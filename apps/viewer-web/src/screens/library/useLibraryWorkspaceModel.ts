@@ -171,10 +171,8 @@ export function useLibraryWorkspaceModel({
     selectedNovelId && mobileLibraryPanel === "details" ? "details" : "library";
 
   function handleSelectNovel(novelId: string) {
-    const result = readerWorkspace.commands.selectNovelFromLibrary(novelId, {
-      openInReaderOnSelect: isMobileLibraryViewport
-    });
-    if (isMobileLibraryViewport && result === "selected-library") {
+    readerWorkspace.commands.readerCommands.selectNovel(novelId, { openInReader: isMobileLibraryViewport });
+    if (isMobileLibraryViewport) {
       setMobileLibraryPanel("library");
     }
   }

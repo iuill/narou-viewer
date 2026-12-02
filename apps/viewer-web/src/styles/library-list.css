@@ -318,6 +318,11 @@
 }
 
 .library-card-chip.reading {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-color: rgba(157, 75, 47, 0.2);
   background: rgba(157, 75, 47, 0.14);
   color: var(--accent-strong);
