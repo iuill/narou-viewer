@@ -465,7 +465,7 @@ export function useReaderCommands({
   }, [cancelPendingReaderTouchNavigation]);
 
   useEffect(() => {
-    if (screenMode !== "reader" || isTouchDevice || isReaderKeyboardPagingBlocked || isReaderModalOpen) {
+    if (screenMode !== "reader" || isReaderKeyboardPagingBlocked || isReaderModalOpen) {
       return;
     }
 
@@ -492,7 +492,7 @@ export function useReaderCommands({
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [screenMode, isTouchDevice, isReaderKeyboardPagingBlocked, isReaderModalOpen, pageMoveDirections, handlePageMove]);
+  }, [screenMode, isReaderKeyboardPagingBlocked, isReaderModalOpen, pageMoveDirections, handlePageMove]);
 
   const handleResetReaderSpeechPreferences = useCallback(() => {
     setReaderSpeechEnabled(DEFAULT_READER_LOCAL_PREFERENCES.speechEnabled);

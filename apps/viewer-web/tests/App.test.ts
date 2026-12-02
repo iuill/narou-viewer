@@ -3268,8 +3268,12 @@ describe("App", () => {
     });
   });
 
-  it("reader 画面の縦書き keyboard forward で最終ページから次話確認を出す", async () => {
+  it.each([
+    { device: "PC", viewportWidth: 1280, coarsePointer: false, maxTouchPoints: 0 },
+    { device: "スマホ", viewportWidth: 390, coarsePointer: true, maxTouchPoints: 5 }
+  ])("$device の縦書き reader で矢印キーでページを送り、最終ページから次話確認を出す", async (device) => {
     const { container, root, dom } = await renderApp(createReaderFetchHandler(), {
+      ...device,
       url: "http://localhost/?novelId=n1&episode=1"
     });
 
@@ -3282,7 +3286,7 @@ describe("App", () => {
     const getClientRectsSpy = vi.spyOn(dom.window.Element.prototype, "getClientRects");
     const getBoundingClientRectSpy = vi.spyOn(dom.window.Element.prototype, "getBoundingClientRect");
 
-    await keyDown(dom.window, "ArrowLeft");
+    await keyDownElement(dom.window.document.body, dom, "ArrowLeft");
     expect(getClientRectsSpy).not.toHaveBeenCalled();
     expect(getBoundingClientRectSpy).not.toHaveBeenCalled();
     getClientRectsSpy.mockRestore();
