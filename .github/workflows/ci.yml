@@ -390,11 +390,11 @@ jobs:
       - name: Verify runtime public icon configuration
         run: |
           docker run --rm --network none --entrypoint sh \
-            -e NAROU_VIEWER_PUBLIC_ASSET_BASE_URL=https://icons.example.test:4443 \
+            -e NAROU_VIEWER_PUBLIC_ASSET_BASE_URL=https://icons.example.test:8443 \
             "$IMAGE_NAMESPACE/viewer-web:$GITHUB_SHA" -ec '
               /docker-entrypoint.d/25-configure-public-icons.sh
-              grep -Fq "https://icons.example.test:4443/apple-touch-icon.png" /usr/share/nginx/html/index.html
-              grep -Fq "https://icons.example.test:4443/pwa-192x192.png" /usr/share/nginx/html/manifest.webmanifest
+              grep -Fq "https://icons.example.test:8443/apple-touch-icon.png" /usr/share/nginx/html/index.html
+              grep -Fq "https://icons.example.test:8443/pwa-192x192.png" /usr/share/nginx/html/manifest.webmanifest
               invalid_origin="$(printf "https://icons.example.test\nhttps://other.example.test")"
               if output="$(NAROU_VIEWER_PUBLIC_ASSET_BASE_URL="$invalid_origin" /docker-entrypoint.d/25-configure-public-icons.sh 2>&1)"; then
                 exit 1
