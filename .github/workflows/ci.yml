@@ -23,8 +23,8 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   viewer-web-build:
@@ -344,6 +344,9 @@ jobs:
   publish-app-images:
     name: Publish application images
     if: github.repository == 'iuill/narou-viewer' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: publish-app-images-${{ github.sha }}
+      cancel-in-progress: false
     needs:
       [
         viewer-web-build,

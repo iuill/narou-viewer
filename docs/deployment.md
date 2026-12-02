@@ -13,6 +13,8 @@
 
 公開リポジトリの CI は `main` の必須ビルド・テストが通過した後、`viewer-web`、`viewer-api`、`novel-fetcher` の Linux amd64 イメージを `ghcr.io/iuill/narou-viewer/<service>:<full-commit-sha>` に公開する。公開には当該ジョブの GitHub トークンを使い、ビルドコンテキストには対象コミットから取り出した app source と build 定義だけを含める。
 
+新しいコミットが `main` に入っても、先に開始したコミットの CI と配布は継続する。対象コミットの配布ジョブが成功し、3イメージが揃ってから配備する。
+
 各 package は初回公開後に公開範囲を確認し、認証なしの pull を許可する場合は public に設定する。デプロイでは3イメージのコミットが揃っていることを確認し、取得した digest を固定すると、同じ成果物を再指定できる。同じコミットを再ビルドした場合でも、ベースイメージ等の更新で digest が変わり得る。
 
 `viewer-web` で PWA icon を別の HTTPS origin から配信する場合は、コンテナ起動時に `NAROU_VIEWER_PUBLIC_ASSET_BASE_URL` を渡す。CI イメージの HTML と manifest にある icon URL に適用される。未指定の場合は同一 origin を使う。従来の source build で `VITE_PUBLIC_ASSET_BASE_URL` を指定する場合はそちらを使う。
