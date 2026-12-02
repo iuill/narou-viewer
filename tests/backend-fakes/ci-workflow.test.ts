@@ -13,8 +13,14 @@ const applicationConcurrencyGroup = [
   "ci",
   ["$", "{{ github.workflow }}"].join(""),
   ["$", "{{ github.event_name }}"].join(""),
-  ["$", "{{ github.ref }}"].join(""),
+  ["$", "{{ github.event_name == 'pull_request' && github.ref || github.sha }}"].join(""),
 ].join("-");
+const pullRequestCancellation = ["$", "{{ github.event_name == 'pull_request' }}"].join("");
+
+type WorkflowConcurrency = {
+  group?: string;
+  "cancel-in-progress"?: boolean | string;
+};
 
 type WorkflowStep = {
   id?: string;
@@ -27,6 +33,7 @@ type WorkflowJob = {
   name?: string;
   needs?: string | string[];
   steps?: WorkflowStep[];
+  concurrency?: WorkflowConcurrency;
 };
 
 type BranchTrigger = {
@@ -35,10 +42,7 @@ type BranchTrigger = {
 };
 
 type Workflow = {
-  concurrency?: {
-    group?: string;
-    "cancel-in-progress"?: boolean;
-  };
+  concurrency?: WorkflowConcurrency;
   jobs: Record<string, WorkflowJob>;
   on?: {
     pull_request?: BranchTrigger;
@@ -108,11 +112,20 @@ describe("ci.yml application workflow", () => {
     expect(workflow.on?.push?.branches).toEqual(["main"]);
   });
 
-  it("cancels only older runs for the same event and ref", () => {
+  it("cancels superseded pull requests while keeping different main commits independent", () => {
     const workflow = readWorkflow("ci.yml");
 
     expect(workflow.concurrency?.group).toBe(applicationConcurrencyGroup);
-    expect(workflow.concurrency?.["cancel-in-progress"]).toBe(true);
+    expect(workflow.concurrency?.["cancel-in-progress"]).toBe(pullRequestCancellation);
+  });
+
+  it("serializes publication of the same commit without cancelling an active publication", () => {
+    const publish = readWorkflow("ci.yml").jobs["publish-app-images"];
+
+    expect(publish.concurrency).toEqual({
+      group: ["publish-app-images-", "$", "{{ github.sha }}"].join(""),
+      "cancel-in-progress": false,
+    });
   });
 
   it("keeps auxiliary checks outside application jobs", () => {

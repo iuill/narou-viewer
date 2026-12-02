@@ -23,8 +23,8 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   viewer-web-build:
@@ -340,3 +340,81 @@ jobs:
             playwright-report
             test-results
           if-no-files-found: warn
+
+  publish-app-images:
+    name: Publish application images
+    if: github.repository == 'iuill/narou-viewer' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    concurrency:
+      group: publish-app-images-${{ github.sha }}
+      cancel-in-progress: false
+    needs:
+      [
+        viewer-web-build,
+        repository-quality,
+        viewer-api-go,
+        novel-fetcher,
+        api-contract,
+        e2e,
+      ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE_NAMESPACE: ghcr.io/iuill/narou-viewer
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+
+      - name: Build from tracked application sources
+        run: |
+          set -euo pipefail
+          context="$(mktemp -d)"
+          trap 'rm -rf "$context"' EXIT
+          git archive "$GITHUB_SHA" -- .dockerignore .bun-version bun.lock bunfig.toml package.json tsconfig.base.json \
+            scripts/run-with-root-env.mjs apps/viewer-web apps/viewer-api-go services/novel-fetcher \
+            deploy/viewer-web deploy/viewer-api-go deploy/novel-fetcher | tar -x -C "$context"
+          common_args=(--pull --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/iuill/narou-viewer" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA")
+          docker build "${common_args[@]}" -f "$context/deploy/viewer-api-go/Dockerfile" \
+            -t "$IMAGE_NAMESPACE/viewer-api:$GITHUB_SHA" "$context"
+          docker build "${common_args[@]}" -f "$context/deploy/novel-fetcher/Dockerfile" \
+            -t "$IMAGE_NAMESPACE/novel-fetcher:$GITHUB_SHA" "$context"
+          docker build "${common_args[@]}" -f "$context/deploy/viewer-web/Dockerfile" \
+            --build-arg "VITE_APP_GIT_SHA=$GITHUB_SHA" \
+            --build-arg "VITE_APP_GIT_COMMIT_DATE=$(git show -s --format=%cI "$GITHUB_SHA")" \
+            -t "$IMAGE_NAMESPACE/viewer-web:$GITHUB_SHA" "$context"
+
+      - name: Verify runtime public icon configuration
+        run: |
+          docker run --rm --network none --entrypoint sh \
+            -e NAROU_VIEWER_PUBLIC_ASSET_BASE_URL=https://icons.example.test:8443 \
+            "$IMAGE_NAMESPACE/viewer-web:$GITHUB_SHA" -ec '
+              /docker-entrypoint.d/25-configure-public-icons.sh
+              grep -Fq "https://icons.example.test:8443/apple-touch-icon.png" /usr/share/nginx/html/index.html
+              grep -Fq "https://icons.example.test:8443/pwa-192x192.png" /usr/share/nginx/html/manifest.webmanifest
+              invalid_origin="$(printf "https://icons.example.test\nhttps://other.example.test")"
+              if output="$(NAROU_VIEWER_PUBLIC_ASSET_BASE_URL="$invalid_origin" /docker-entrypoint.d/25-configure-public-icons.sh 2>&1)"; then
+                exit 1
+              fi
+              test "$output" = "Invalid public icon origin"
+            '
+
+      - name: Push commit-tagged images to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          for service in viewer-api novel-fetcher viewer-web; do
+            docker push "$IMAGE_NAMESPACE/$service:$GITHUB_SHA"
+          done

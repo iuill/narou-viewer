@@ -9,6 +9,16 @@
 - `data/` や named volume に入る本文、raw HTML、画像、state、AI model output は runtime data として扱い、repository へ保存しない。
 - API key や LLM provider の認証情報は `.env.local`、shell environment、hosting platform secrets などで渡し、Git 管理しない。
 
+## 配布イメージ
+
+公開リポジトリの CI は `main` の必須ビルド・テストが通過した後、`viewer-web`、`viewer-api`、`novel-fetcher` の Linux amd64 イメージを `ghcr.io/iuill/narou-viewer/<service>:<full-commit-sha>` に公開する。公開には当該ジョブの GitHub トークンを使い、ビルドコンテキストには対象コミットから取り出した app source と build 定義だけを含める。
+
+新しいコミットが `main` に入っても、先に開始したコミットの CI と配布は継続する。対象コミットの配布ジョブが成功し、3イメージが揃ってから配備する。
+
+各 package は初回公開後に公開範囲を確認し、認証なしの pull を許可する場合は public に設定する。デプロイでは3イメージのコミットが揃っていることを確認し、取得した digest を固定すると、同じ成果物を再指定できる。同じコミットを再ビルドした場合でも、ベースイメージ等の更新で digest が変わり得る。
+
+`viewer-web` で PWA icon を別の HTTPS origin から配信する場合は、コンテナ起動時に `NAROU_VIEWER_PUBLIC_ASSET_BASE_URL` を渡す。CI イメージの HTML と manifest にある icon URL に適用される。未指定の場合は同一 origin を使う。従来の source build で `VITE_PUBLIC_ASSET_BASE_URL` を指定する場合はそちらを使う。
+
 ## base image の更新
 
 Go build と viewer-api runtime は Debian 13（trixie）、novel-fetcher runtime は distroless Debian 13、viewer-web は Nginx 1.30.7 / Alpine 3.24 を使用する。初期化・backup 用の Alpine も3.24に揃える。OS / CA の修正は image の再取得・再buildで取り込む。viewer-web は build 時に `apk upgrade --no-cache --ignore 'nginx*'` も実行し、ベースイメージ公開後の Alpine の修正を取り込む。nginx 本体と module は公式イメージの組み合わせを維持し、Alpine 版への置換を避けるため更新対象から除外する。nginx 自体の修正はベースイメージの更新で取り込む。更新時は以下の `--no-cache` 付き build で、この処理の Docker layer cache も更新する。

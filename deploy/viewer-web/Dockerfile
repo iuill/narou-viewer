@@ -30,3 +30,6 @@ RUN apk upgrade --no-cache --ignore 'nginx*'
 
 COPY --from=build /workspace/apps/viewer-web/dist /usr/share/nginx/html
 COPY deploy/viewer-web/default.conf /etc/nginx/conf.d/default.conf
+
+COPY --from=build /workspace/apps/viewer-web/dist/index.html /workspace/apps/viewer-web/dist/manifest.webmanifest /opt/narou-viewer/
+COPY --chmod=755 deploy/viewer-web/25-configure-public-icons.sh /docker-entrypoint.d/25-configure-public-icons.sh
