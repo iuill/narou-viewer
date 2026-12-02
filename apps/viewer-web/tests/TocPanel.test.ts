@@ -89,6 +89,7 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onDeleteBookmark: vi.fn(),
     onOpenBookmark: vi.fn(),
     onOpenEpisode: vi.fn(),
+    onOpenLastRead: vi.fn(),
     onRemoveNovel: vi.fn(),
     onResumeNovel: vi.fn(),
     onTocPageChange: vi.fn(),
@@ -97,12 +98,9 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onUpdateNovel: vi.fn(),
     pendingBookmarkId: null,
     preferFriendlyEpisodeLabels: false,
-    readerState: {
-      lastReadEpisodeIndex: "12",
-      position: 321
-    },
     selectedEpisodeIndex: "12",
     toc: {
+      novelId: "n1",
       updatedAt: "2026-03-22T10:00:00Z"
     },
     tocPagination: {

@@ -145,6 +145,7 @@ function createInput(overrides: Record<string, unknown> = {}) {
     onMobileHomeTabChange: vi.fn(),
     onOpenBookmark: vi.fn(),
     onOpenEpisode: vi.fn(),
+    onOpenLastRead: vi.fn(),
     onOpenNovelPublications: vi.fn(),
     onSelectNovel: vi.fn(),
     panels: {
@@ -157,7 +158,6 @@ function createInput(overrides: Record<string, unknown> = {}) {
       pendingBookmarkId: null,
       visibleBookmarks: []
     },
-    readerState: null,
     readerToc: {
       isTocStoryTruncated: false,
       lastReadEpisodeIndex: null,

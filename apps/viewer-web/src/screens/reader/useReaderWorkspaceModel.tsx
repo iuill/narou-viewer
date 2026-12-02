@@ -884,7 +884,6 @@ export function useReaderWorkspaceModel({
     },
     selection: {
       bookmarks,
-      readerState,
       selectedEpisodeIndex,
       selectedPosition,
       toc

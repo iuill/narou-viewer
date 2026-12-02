@@ -114,6 +114,16 @@ test("既読位置が保存・復元され、一覧へ戻ると対象作品が�
         message: "reader should reopen on the saved page"
       })
       .toBe(currentPage.current);
+
+    await page.getByRole("button", { name: "一覧へ戻る" }).click();
+    await ensureLibraryPanelVisible(page);
+    const lastRead = page.locator(".novel-summary dl div").filter({ hasText: "最終既読" }).first().getByRole("button");
+    await expect(lastRead).toBeEnabled();
+
+    await putReadingState(request, novelId, resumeEpisodeIndex);
+    await lastRead.click();
+    await expect(page.getByRole("button", { name: "一覧へ戻る" })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get("pos")).toBe("0");
   } finally {
     await disableReaderStateSave(page);
     await page.goto("about:blank");

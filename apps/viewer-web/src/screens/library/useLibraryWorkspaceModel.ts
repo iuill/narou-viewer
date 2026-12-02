@@ -239,6 +239,7 @@ export function useLibraryWorkspaceModel({
     onMobileHomeTabChange: handleMobileHomeTabChange,
     onOpenBookmark: readerWorkspace.commands.handleOpenBookmark,
     onOpenEpisode: readerWorkspace.commands.readerCommands.openEpisode,
+    onOpenLastRead: (novelId) => readerWorkspace.commands.readerCommands.selectNovel(novelId, { openInReader: true }),
     onOpenNovelPublications: handleOpenNovelPublications,
     onSelectNovel: handleSelectNovel,
     panels: libraryShellPanels,
@@ -248,7 +249,6 @@ export function useLibraryWorkspaceModel({
       pendingBookmarkId: readerWorkspace.metadata.pendingBookmarkId,
       visibleBookmarks: readerWorkspace.metadata.visibleBookmarks
     },
-    readerState: readerWorkspace.selection.readerState,
     readerToc: {
       isTocStoryTruncated: readerWorkspace.metadata.tocStoryPreview.isTruncated,
       lastReadEpisodeIndex: readerWorkspace.metadata.lastReadEpisodeIndex,
