@@ -2013,7 +2013,9 @@ describe("App", () => {
     consoleError.mockRestore();
   });
 
-  it("モバイル表示では作品選択後に最終既読の本文へ直接遷移する", async () => {
+  it("モバイルでは同じ作品を開き直したときもサーバーの最終既読位置から読む", async () => {
+    let savedPosition = 7;
+    let stateVersion = 1;
     const fetchHandler: FetchHandler = async (url) => {
       const requestUrl = new URL(url, "http://localhost");
 
@@ -2129,7 +2131,8 @@ describe("App", () => {
         return jsonResponse({
           novelId: "n1",
           lastReadEpisodeIndex: "2",
-          position: 7,
+          position: savedPosition,
+          stateVersion,
           updatedAt: "2026-03-22T10:00:00Z"
         });
       }
@@ -2200,8 +2203,11 @@ describe("App", () => {
     await click(container.querySelector('button[aria-label="一覧へ戻る"]') as Element, dom);
     await waitFor(() => Boolean(container.querySelector(".library-panel")) && container.textContent?.includes("小説A") === true);
 
+    savedPosition = 3;
+    stateVersion = 2;
     await click(getButtonByText(container, "小説A"), dom);
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("本文2です。") === true);
+    expect(dom.window.location.search).toContain("pos=3");
 
     await act(async () => {
       root.unmount();

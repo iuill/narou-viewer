@@ -181,7 +181,6 @@
 
 .mobile-home-shell .library-card-chip.reading {
   justify-self: end;
-  white-space: nowrap;
 }
 
 .mobile-home-shell .library-card-meta,
@@ -231,7 +230,6 @@
 
   .mobile-home-shell .library-card-chip.reading {
     justify-self: start;
-    white-space: normal;
   }
 
   .mobile-home-shell .library-card-meta {
@@ -289,13 +287,6 @@
   .mobile-home-shell .library-card-primary-button.has-cover .library-fetch-status,
   .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-fetch-status {
     grid-column: 2;
-  }
-
-  .mobile-home-shell .library-card.has-cover .library-card-chip.reading,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-chip.reading,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-chip.reading,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-chip.reading {
-    white-space: nowrap;
   }
 
   .mobile-home-shell .library-card.has-cover .library-card-meta,
@@ -370,7 +361,7 @@
   }
 
   .mobile-home-shell .library-card-main {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
     align-items: baseline;
     column-gap: 12px;
   }

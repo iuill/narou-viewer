@@ -47,14 +47,13 @@ type UseLibraryShellModelInput = {
   onMobileHomeTabChange: LibraryScreenShellProps["onMobileHomeTabChange"];
   onOpenBookmark: TocPanelProps["onOpenBookmark"];
   onOpenEpisode: TocPanelProps["onOpenEpisode"];
+  onOpenLastRead: TocPanelProps["onOpenLastRead"];
   onOpenNovelPublications: (novelId: string) => void;
   onSelectNovel: ReaderRouteControllerProps["onSelectNovel"];
   panels: LibraryShellPanels;
   readerBookmarks: Pick<TocPanelProps, "bookmarks" | "latestBookmark" | "pendingBookmarkId" | "visibleBookmarks">;
-  readerState: TocPanelProps["readerState"];
   readerToc: Pick<
     TocPanelProps,
-    | "lastReadEpisodeIndex"
     | "preferFriendlyEpisodeLabels"
     | "selectedEpisodeIndex"
     | "toc"
@@ -106,11 +105,11 @@ export function useLibraryShellModel({
   onMobileHomeTabChange,
   onOpenBookmark,
   onOpenEpisode,
+  onOpenLastRead,
   onOpenNovelPublications,
   onSelectNovel,
   panels,
   readerBookmarks,
-  readerState,
   readerToc,
   runtimeStatus,
   runtimeStatusLabel,
@@ -250,13 +249,13 @@ export function useLibraryShellModel({
               isShowingAllBookmarks,
               isTocStoryExpanded,
               isTocStoryTruncated: readerToc.isTocStoryTruncated,
-              lastReadEpisodeIndex: readerToc.lastReadEpisodeIndex,
               latestBookmark: readerBookmarks.latestBookmark,
               novelsCount,
               onBackToLibrary,
               onDeleteBookmark,
               onOpenBookmark,
               onOpenEpisode,
+              onOpenLastRead,
               onRemoveNovel: fetcher.handleRemoveCurrentNovel,
               onResumeNovel: fetcher.handleResumeNovel,
               onTocPageChange: setTocPage,
@@ -265,7 +264,6 @@ export function useLibraryShellModel({
               onUpdateNovel: fetcher.handleUpdateCurrentNovel,
               pendingBookmarkId: readerBookmarks.pendingBookmarkId,
               preferFriendlyEpisodeLabels: readerToc.preferFriendlyEpisodeLabels,
-              readerState,
               selectedEpisodeIndex: readerToc.selectedEpisodeIndex,
               toc: readerToc.toc,
               tocPagination: readerToc.tocPagination,

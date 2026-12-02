@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { fetchInitialData } from "../features/library/api";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { fetchInitialData, fetchLibraryNovels } from "../features/library/api";
 import type { NovelSummary } from "../features/library/types";
 import type { RuntimeStatusResponse } from "../features/runtime/types";
 import { paginateItems, type PaginationResult } from "../features/library/pagination";
@@ -130,19 +130,17 @@ export function useLibrary({
     }
   }, [libraryPage, libraryPagination.currentPage]);
 
-  useEffect(() => {
-    if (!selectedNovelId) {
-      return;
-    }
+  const selectedNovelIndex = filteredNovels.findIndex((novel) => novel.novelId === selectedNovelId);
 
-    const selectedNovelIndex = filteredNovels.findIndex((novel) => novel.novelId === selectedNovelId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: selection and filter changes still align the page when the index stays the same.
+  useEffect(() => {
     if (selectedNovelIndex < 0) {
       return;
     }
 
     const nextPage = Math.floor(selectedNovelIndex / LIBRARY_PAGE_SIZE) + 1;
     setLibraryPage((currentPage) => (currentPage === nextPage ? currentPage : nextPage));
-  }, [filteredNovels, selectedNovelId]);
+  }, [libraryFilterQuery, selectedNovelId, selectedNovelIndex]);
 
   return {
     novels,
@@ -163,4 +161,88 @@ export function useLibrary({
     currentNovel,
     isInitialLoading
   };
+}
+
+export function useLibraryReadingRefresh(
+  enabled: boolean,
+  novels: NovelSummary[],
+  setNovels: Dispatch<SetStateAction<NovelSummary[]>>
+): void {
+  const refresh = useEffectEvent(async (signal: AbortSignal) => {
+    const requestedNovels = new Map(novels.map((novel) => [novel.novelId, novel]));
+    const latestNovels = await fetchLibraryNovels(signal);
+    if (signal.aborted) {
+      return;
+    }
+    const latestById = new Map(latestNovels.map((novel) => [novel.novelId, novel]));
+    setNovels((current) => {
+      if (signal.aborted) {
+        return current;
+      }
+      let changed = false;
+      const next = current.map((novel) => {
+        const latest = latestById.get(novel.novelId);
+        if (
+          !latest ||
+          requestedNovels.get(novel.novelId) !== novel ||
+          (novel.lastReadEpisodeIndex === latest.lastReadEpisodeIndex &&
+            novel.lastReadEpisodeTitle === latest.lastReadEpisodeTitle)
+        ) {
+          return novel;
+        }
+        changed = true;
+        return {
+          ...novel,
+          lastReadEpisodeIndex: latest.lastReadEpisodeIndex,
+          lastReadEpisodeTitle: latest.lastReadEpisodeTitle
+        };
+      });
+      return changed ? next : current;
+    });
+  });
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    let pending: AbortController | null = null;
+
+    function cancelRefresh() {
+      pending?.abort();
+      pending = null;
+    }
+
+    async function refreshOnResume() {
+      if (document.hidden || pending) {
+        return;
+      }
+      const request = new AbortController();
+      pending = request;
+      try {
+        await refresh(request.signal);
+      } catch {
+        // A background refresh can be retried the next time the window resumes.
+      } finally {
+        if (pending === request) {
+          pending = null;
+        }
+      }
+    }
+
+    function handleVisibilityChange() {
+      if (document.hidden) {
+        cancelRefresh();
+      } else {
+        void refreshOnResume();
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", refreshOnResume);
+    return () => {
+      cancelRefresh();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", refreshOnResume);
+    };
+  }, [enabled]);
 }

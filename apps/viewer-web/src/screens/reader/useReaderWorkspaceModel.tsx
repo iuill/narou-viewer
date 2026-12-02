@@ -313,7 +313,6 @@ export function useReaderWorkspaceModel({
     hasStableReaderEpisode,
     hasUnlistedEpisodes,
     imageViewerWidth,
-    lastReadEpisodeIndex,
     nextEpisode,
     nextPageActionLabel,
     pageMoveDirections,
@@ -674,22 +673,6 @@ export function useReaderWorkspaceModel({
     toggleReaderPanel
   });
 
-  function selectNovelFromLibrary(novelId: string, options: { openInReaderOnSelect: boolean }) {
-    if (options.openInReaderOnSelect && novelId === selectedNovelId) {
-      const resolvedEpisodeIndex = selectedEpisodeIndex ?? readerState?.lastReadEpisodeIndex ?? toc?.episodes[0]?.episodeIndex ?? null;
-      if (resolvedEpisodeIndex !== null) {
-        const resolvedPosition =
-          readerState?.lastReadEpisodeIndex === resolvedEpisodeIndex ? readerState.position : null;
-        return readerCommands.openEpisode(resolvedEpisodeIndex, resolvedPosition)
-          ? "opened-reader"
-          : "open-failed";
-      }
-    }
-
-    readerCommands.selectNovel(novelId, { openInReader: options.openInReaderOnSelect });
-    return "selected-library" as const;
-  }
-
   const displayedPageNumber = currentPageIndex + 1;
   const model: ReaderScreenModel = useReaderScreenModel({
     activeReaderSettings,
@@ -878,15 +861,13 @@ export function useReaderWorkspaceModel({
       handleDeleteBookmark,
       handleOpenBookmark,
       readerCommands,
-      readerSessionCommands,
-      selectNovelFromLibrary
+      readerSessionCommands
     },
     metadata: {
       episodeDisplayLookup,
       isNovelLoading,
       isShowingAllBookmarks,
       isTocStoryExpanded,
-      lastReadEpisodeIndex,
       latestBookmark,
       pendingBookmarkId,
       preferFriendlyEpisodeLabels,
@@ -901,7 +882,6 @@ export function useReaderWorkspaceModel({
     },
     selection: {
       bookmarks,
-      readerState,
       selectedEpisodeIndex,
       selectedPosition,
       toc

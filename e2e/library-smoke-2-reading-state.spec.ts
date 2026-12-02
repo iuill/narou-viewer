@@ -3,6 +3,7 @@ import {
   disableReaderStateSave,
   enableReaderStateSave,
   ensureLibraryPanelVisible,
+  findFirstReadableEpisodeIndex,
   findNovelIdByTitle,
   getLongNarouEpisodeIndex,
   getReadingState,
@@ -114,6 +115,31 @@ test("既読位置が保存・復元され、一覧へ戻ると対象作品が�
         message: "reader should reopen on the saved page"
       })
       .toBe(currentPage.current);
+
+    await page.getByRole("button", { name: "一覧へ戻る" }).click();
+    await ensureLibraryPanelVisible(page);
+    const lastRead = page.locator(".novel-summary dl div").filter({ hasText: "最終既読" }).first().getByRole("button");
+    await expect(lastRead).toBeEnabled();
+
+    await putReadingState(request, novelId, resumeEpisodeIndex);
+    await lastRead.click();
+    await expect(page.getByRole("button", { name: "一覧へ戻る" })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get("pos")).toBe("0");
+
+    await page.getByRole("button", { name: "一覧へ戻る" }).click();
+    await ensureLibraryPanelVisible(page);
+    await expect(lastRead).toHaveAttribute("data-episode-index", resumeEpisodeIndex);
+    const otherEpisodeIndex = await findFirstReadableEpisodeIndex(request, novelId);
+    expect(otherEpisodeIndex).not.toBe(resumeEpisodeIndex);
+
+    await putReadingState(request, novelId, otherEpisodeIndex);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.locator(`.library-card[data-novel-id="${novelId}"] .library-card-chip.reading`)).toHaveText(
+      `既読: ${otherEpisodeIndex}`
+    );
+    await expect(lastRead).toHaveAttribute("data-episode-index", otherEpisodeIndex);
+    await lastRead.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("episode")).toBe(otherEpisodeIndex);
   } finally {
     await disableReaderStateSave(page);
     await page.goto("about:blank");

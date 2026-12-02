@@ -665,6 +665,7 @@ export function LibraryPanel({
                   : storyPreview.text
                 : "あらすじはありません。";
 
+              const lastReadLabel = formatNovelLastReadLabel(novel);
               const cardTextContents = (
                 <>
                   <span className="library-card-title-row">
@@ -672,7 +673,9 @@ export function LibraryPanel({
                     <span className="library-site">{novel.siteName}</span>
                   </span>
                   <span className="library-card-author">{novel.author || "著者未設定"}</span>
-                  <span className="library-card-chip reading">既読: {formatNovelLastReadLabel(novel)}</span>
+                  <span className="library-card-chip reading" title={`既読: ${lastReadLabel}`}>
+                    既読: {lastReadLabel}
+                  </span>
                   <span className="library-card-meta">
                     <span className="library-card-chip compact episodes">話数: {novel.totalEpisodes}</span>
                     {novel.fetchStatus && novel.fetchStatus !== "complete" ? (

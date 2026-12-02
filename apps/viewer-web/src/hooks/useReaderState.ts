@@ -36,6 +36,7 @@ export type UseReaderStateResult = {
   pendingReadingStateKeyRef: MutableRefObject<string | null>;
   putReaderState: (input: PutReaderStateInput) => Promise<ReaderState>;
   resetReaderStateCache: (novelId: string) => void;
+  requestNovelContextReload: () => void;
   readerState: ReaderState | null;
   readerSettings: NovelReaderSettingsResponse | null;
   readerSyncConflict: ReaderSyncConflict | null;
@@ -98,6 +99,8 @@ export function useReaderState({
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [screenMode, setScreenMode] = useState<ScreenMode>(initialScreenMode);
   const [isNovelLoading, setIsNovelLoading] = useState(false);
+  const [novelContextReloadKey, setNovelContextReloadKey] = useState(0);
+  const requestNovelContextReload = useCallback(() => setNovelContextReloadKey((current) => current + 1), []);
   const [isEpisodeLoading, setIsEpisodeLoading] = useState(false);
   const [isReaderLoadingOverlayVisible, setIsReaderLoadingOverlayVisible] = useState(false);
   const selectedEpisodeIndexRef = useRef<EpisodeIndex | null>(initialEpisodeIndex);
@@ -175,7 +178,7 @@ export function useReaderState({
     };
   }, [isEpisodeLoading, isReaderLoadingOverlayVisible, screenMode]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: libraryReloadKey intentionally reloads the selected novel context.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload keys intentionally reload the selected novel context.
   useEffect(() => {
     if (!selectedNovelId) {
       openSelectedNovelInReaderRef.current = false;
@@ -244,12 +247,15 @@ export function useReaderState({
 
         setSelectedEpisodeIndex(resolvedEpisodeIndex);
         setSelectedPosition(resolvedPosition);
-        if (openSelectedNovelInReaderRef.current && resolvedEpisodeIndex !== null) {
+        if (openSelectedNovelInReaderRef.current) {
           openSelectedNovelInReaderRef.current = false;
-          setScreenMode("reader");
+          if (resolvedEpisodeIndex !== null) {
+            setScreenMode("reader");
+          }
         }
       } catch (loadError) {
         if (!cancelled) {
+          openSelectedNovelInReaderRef.current = false;
           onError(toErrorMessage(loadError));
         }
       } finally {
@@ -267,6 +273,7 @@ export function useReaderState({
   }, [
     getReaderStateGeneration,
     libraryReloadKey,
+    novelContextReloadKey,
     onError,
     reconcileIncomingReaderState,
     setReaderStateFromOutside,
@@ -364,6 +371,7 @@ export function useReaderState({
     pendingReadingStateKeyRef,
     putReaderState,
     resetReaderStateCache,
+    requestNovelContextReload,
     readerState,
     readerSettings,
     readerSyncConflict,

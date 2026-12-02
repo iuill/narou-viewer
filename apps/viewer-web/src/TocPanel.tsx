@@ -6,7 +6,7 @@ import { formatBookmarkLocation } from "./features/library/bookmarkSummary";
 import type { NovelSummary } from "./features/library/types";
 import { buildEpisodeLabel, formatEpisodeIndexLabel, formatEpisodeReferenceLabel } from "./features/reader/episodeLabels";
 import type { EpisodeDisplayReference } from "./features/reader/episodeLabels";
-import type { Bookmark, ReaderState, TocEpisode, TocResponse } from "./features/reader/types";
+import type { Bookmark, TocEpisode, TocResponse } from "./features/reader/types";
 import type { PublicationEntry, PublicationKind } from "./features/publications/types";
 
 type Pagination = {
@@ -19,7 +19,7 @@ type Pagination = {
 
 type CurrentNovel = Pick<
   NovelSummary,
-  "novelId" | "title" | "author" | "fetcherWorkId" | "fetchStatus" | "savedEpisodes" | "totalEpisodes" | "resumeEpisodeId"
+  "novelId" | "title" | "author" | "fetcherWorkId" | "fetchStatus" | "savedEpisodes" | "totalEpisodes" | "resumeEpisodeId" | "lastReadEpisodeIndex"
 >;
 
 type TocSection = "episodes" | "publications" | "bookmarks";
@@ -46,8 +46,6 @@ type Props = {
   tocStoryText: string;
   isTocStoryTruncated: boolean;
   isTocStoryExpanded: boolean;
-  lastReadEpisodeIndex: string | null;
-  readerState: ReaderState | null;
   latestBookmark: Bookmark | null;
   isNovelActionSubmitting: boolean;
   isResumeSubmitting: boolean;
@@ -62,7 +60,8 @@ type Props = {
   preferFriendlyEpisodeLabels: boolean;
   onBackToLibrary: () => void;
   onToggleStoryExpanded: () => void;
-  onOpenEpisode: (episodeIndex: string, position?: number | null) => void;
+  onOpenEpisode: (episodeIndex: string) => void;
+  onOpenLastRead: (novelId: string) => void;
   onOpenBookmark: (bookmark: Bookmark) => void;
   onResumeNovel: (novelId: string) => void | Promise<void>;
   onUpdateNovel: () => void | Promise<void>;
@@ -83,8 +82,6 @@ export function TocPanel({
   tocStoryText,
   isTocStoryTruncated,
   isTocStoryExpanded,
-  lastReadEpisodeIndex,
-  readerState,
   latestBookmark,
   isNovelActionSubmitting,
   isResumeSubmitting,
@@ -100,6 +97,7 @@ export function TocPanel({
   onBackToLibrary,
   onToggleStoryExpanded,
   onOpenEpisode,
+  onOpenLastRead,
   onOpenBookmark,
   onResumeNovel,
   onUpdateNovel,
@@ -120,6 +118,7 @@ export function TocPanel({
   );
   const [activeSection, setActiveSection] = useState<TocSection>(initialSection);
   const currentNovelId = currentNovel?.novelId ?? null;
+  const lastReadEpisodeIndex = currentNovel?.lastReadEpisodeIndex ?? null;
   const publicationCount = publicationProps.entries.filter(
     (entry) => entry.status !== "unknown" && entry.status !== "disabled"
   ).length;
@@ -174,12 +173,8 @@ export function TocPanel({
                     <button
                       className="summary-link-button"
                       data-episode-index={lastReadEpisodeIndex}
-                      onClick={() =>
-                        onOpenEpisode(
-                          lastReadEpisodeIndex,
-                          lastReadEpisodeIndex === readerState?.lastReadEpisodeIndex ? readerState.position : null
-                        )
-                      }
+                      disabled={isNovelLoading || currentNovelId !== toc.novelId}
+                      onClick={() => onOpenLastRead(toc.novelId)}
                       type="button"
                     >
                       {formatEpisodeReferenceLabel(lastReadEpisodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}

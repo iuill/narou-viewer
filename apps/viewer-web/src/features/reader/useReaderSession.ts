@@ -40,6 +40,7 @@ type UseReaderSessionResult = Omit<
   UseReaderStateResult,
   | "putReaderState"
   | "resetReaderStateCache"
+  | "requestNovelContextReload"
   | "setBookmarks"
   | "setReaderSettings"
   | "setReaderState"
@@ -171,6 +172,9 @@ export function useReaderSession({
   const selectNovel = useCallback(
     (novelId: string, options: { openInReader?: boolean } = {}) => {
       readerState.openSelectedNovelInReaderRef.current = options.openInReader ?? false;
+      if (options.openInReader && novelId === selectedNovelId) {
+        readerState.requestNovelContextReload();
+      }
       setSelectedNovelId(novelId);
       readerState.setSelectedEpisodeIndex(null);
       readerState.setSelectedPosition(null);
@@ -178,9 +182,11 @@ export function useReaderSession({
     },
     [
       readerState.openSelectedNovelInReaderRef,
+      readerState.requestNovelContextReload,
       readerState.setScreenMode,
       readerState.setSelectedEpisodeIndex,
       readerState.setSelectedPosition,
+      selectedNovelId,
       setSelectedNovelId
     ]
   );
@@ -195,6 +201,7 @@ export function useReaderSession({
   const {
     putReaderState: _putReaderState,
     resetReaderStateCache: _resetReaderStateCache,
+    requestNovelContextReload: _requestNovelContextReload,
     setBookmarks: _setBookmarks,
     setReaderState: _setReaderState,
     setReaderSettings: _setReaderSettings,

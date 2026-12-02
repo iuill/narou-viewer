@@ -48,7 +48,8 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
       title: "小説A",
       author: "作者A",
       fetcherWorkId: "work-1",
-      totalEpisodes: 18
+      totalEpisodes: 18,
+      lastReadEpisodeIndex: "12"
     },
     episodeDisplayLookup: new Map([
       ["9", { episodeIndex: "9", title: "第9話", chapter: null, subchapter: null, order: 9 }],
@@ -75,7 +76,6 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     isShowingAllBookmarks: false,
     isTocStoryExpanded: false,
     isTocStoryTruncated: true,
-    lastReadEpisodeIndex: "12",
     latestBookmark: {
       id: "b1",
       novelId: "n1",
@@ -89,6 +89,7 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onDeleteBookmark: vi.fn(),
     onOpenBookmark: vi.fn(),
     onOpenEpisode: vi.fn(),
+    onOpenLastRead: vi.fn(),
     onRemoveNovel: vi.fn(),
     onResumeNovel: vi.fn(),
     onTocPageChange: vi.fn(),
@@ -97,12 +98,9 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onUpdateNovel: vi.fn(),
     pendingBookmarkId: null,
     preferFriendlyEpisodeLabels: false,
-    readerState: {
-      lastReadEpisodeIndex: "12",
-      position: 321
-    },
     selectedEpisodeIndex: "12",
     toc: {
+      novelId: "n1",
       updatedAt: "2026-03-22T10:00:00Z"
     },
     tocPagination: {
@@ -279,9 +277,10 @@ describe("TocPanel", () => {
   });
 
   it("栞や話が空なら補助メッセージを出す", async () => {
+    const defaults = createProps();
     const props = createProps({
       bookmarks: [],
-      lastReadEpisodeIndex: null,
+      currentNovel: { ...defaults.currentNovel, lastReadEpisodeIndex: null },
       latestBookmark: null,
       tocPagination: {
         currentPage: 1,
@@ -345,6 +344,7 @@ describe("TocPanel", () => {
         title: "小説A",
         author: "作者A",
         fetcherWorkId: "work-1",
+        lastReadEpisodeIndex: null,
         fetchStatus: "failed",
         savedEpisodes: 12,
         totalEpisodes: 30,
@@ -371,6 +371,7 @@ describe("TocPanel", () => {
         title: "小説A",
         author: "作者A",
         fetcherWorkId: "work-1",
+        lastReadEpisodeIndex: null,
         fetchStatus: "partial",
         savedEpisodes: 12,
         totalEpisodes: 30,
@@ -396,6 +397,7 @@ describe("TocPanel", () => {
         title: "小説A",
         author: "作者A",
         fetcherWorkId: "work-1",
+        lastReadEpisodeIndex: null,
         totalEpisodes: 30
       },
       visibleTocEpisodes: [

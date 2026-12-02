@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLibrary } from "../hooks/useLibrary";
+import { useLibrary, useLibraryReadingRefresh } from "../hooks/useLibrary";
 import { useMobileLibraryViewport } from "../hooks/useMobileLibraryViewport";
 import { useRuntimeStatus } from "../hooks/useRuntimeStatus";
 import { parseRouteSelection } from "../routing/readerRoute";
@@ -69,6 +69,7 @@ export function useViewerAppModel(): ViewerAppModel {
     setNovels,
     setSelectedNovelId
   });
+  useLibraryReadingRefresh(readerWorkspace.screenMode === "library" && !isInitialLoading, novels, setNovels);
   const libraryWorkspace = useLibraryWorkspaceModel({
     aiGenerationRuntimeService,
     clientUpdateRequired,

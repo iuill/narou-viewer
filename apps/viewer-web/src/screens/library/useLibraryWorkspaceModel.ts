@@ -171,10 +171,8 @@ export function useLibraryWorkspaceModel({
     selectedNovelId && mobileLibraryPanel === "details" ? "details" : "library";
 
   function handleSelectNovel(novelId: string) {
-    const result = readerWorkspace.commands.selectNovelFromLibrary(novelId, {
-      openInReaderOnSelect: isMobileLibraryViewport
-    });
-    if (isMobileLibraryViewport && result === "selected-library") {
+    readerWorkspace.commands.readerCommands.selectNovel(novelId, { openInReader: isMobileLibraryViewport });
+    if (isMobileLibraryViewport) {
       setMobileLibraryPanel("library");
     }
   }
@@ -241,6 +239,7 @@ export function useLibraryWorkspaceModel({
     onMobileHomeTabChange: handleMobileHomeTabChange,
     onOpenBookmark: readerWorkspace.commands.handleOpenBookmark,
     onOpenEpisode: readerWorkspace.commands.readerCommands.openEpisode,
+    onOpenLastRead: (novelId) => readerWorkspace.commands.readerCommands.selectNovel(novelId, { openInReader: true }),
     onOpenNovelPublications: handleOpenNovelPublications,
     onSelectNovel: handleSelectNovel,
     panels: libraryShellPanels,
@@ -250,10 +249,8 @@ export function useLibraryWorkspaceModel({
       pendingBookmarkId: readerWorkspace.metadata.pendingBookmarkId,
       visibleBookmarks: readerWorkspace.metadata.visibleBookmarks
     },
-    readerState: readerWorkspace.selection.readerState,
     readerToc: {
       isTocStoryTruncated: readerWorkspace.metadata.tocStoryPreview.isTruncated,
-      lastReadEpisodeIndex: readerWorkspace.metadata.lastReadEpisodeIndex,
       preferFriendlyEpisodeLabels: readerWorkspace.metadata.preferFriendlyEpisodeLabels,
       selectedEpisodeIndex: readerWorkspace.selection.selectedEpisodeIndex,
       toc: readerWorkspace.selection.toc,

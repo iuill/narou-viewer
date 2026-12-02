@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 
 import type { NovelSummary } from "../src/features/library/types";
 import type { RuntimeStatusResponse } from "../src/features/runtime/types";
-import { useLibrary } from "../src/hooks/useLibrary";
+import { useLibrary, useLibraryReadingRefresh } from "../src/hooks/useLibrary";
 
 type HookResult = ReturnType<typeof useLibrary>;
 
@@ -32,6 +32,7 @@ function renderHookHarness(props: {
   fetchData: () => Promise<{ runtimeStatus: RuntimeStatusResponse; novels: NovelSummary[] }>;
   onRuntimeStatusLoaded?: (status: RuntimeStatusResponse) => void;
   onError?: (message: string | null) => void;
+  refreshOnResume?: boolean;
   onRender: (result: HookResult) => void;
 }): Root {
   const rootElement = document.getElementById("root");
@@ -49,6 +50,7 @@ function renderHookHarness(props: {
       onRuntimeStatusLoaded,
       onError
     });
+    useLibraryReadingRefresh(Boolean(props.refreshOnResume) && !result.isInitialLoading, result.novels, result.setNovels);
     props.onRender(result);
     return null;
   }
@@ -219,6 +221,58 @@ describe("useLibrary", () => {
     expect(latest?.libraryFilterQuery).toBe("");
     expect(latest?.libraryPagination.currentPage).toBe(1);
     expect(latest?.visibleLibraryNovels).toHaveLength(12);
+
+    await act(async () => {
+      root?.unmount();
+    });
+  });
+
+  it("refreshes reading labels on resume without replacing the current page or reordering the novels", async () => {
+    const dom = installDom();
+    Object.defineProperty(document, "hidden", { value: false });
+    const novels = Array.from({ length: 14 }, (_, index) => createNovel(`novel-${index + 1}`, `Title ${index + 1}`));
+    const updatedNovel = {
+      ...novels[12],
+      lastReadEpisodeIndex: "4",
+      lastReadEpisodeTitle: "第4話",
+      lastActivityAt: "2026-06-16T00:00:00.000Z"
+    };
+    const fetchData = vi.fn().mockResolvedValue({ runtimeStatus: createRuntimeStatus(), novels });
+    const fetch = vi.fn().mockImplementation(async () => new Response(JSON.stringify({
+      novels: [updatedNovel, ...novels.filter((novel) => novel.novelId !== updatedNovel.novelId)]
+    }), { headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    let latest: HookResult | null = null;
+    let root: Root | null = null;
+    await act(async () => {
+      root = renderHookHarness({
+        fetchData,
+        refreshOnResume: true,
+        onRender: (result) => {
+          latest = result;
+        }
+      });
+    });
+
+    await act(async () => {
+      latest?.setLibraryPage(2);
+    });
+
+    await act(async () => {
+      document.dispatchEvent(new dom.window.Event("visibilitychange"));
+      window.dispatchEvent(new dom.window.Event("focus"));
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(latest?.novels.map((novel) => novel.novelId)).toEqual(novels.map((novel) => novel.novelId));
+    expect(latest?.selectedNovelId).toBe("novel-1");
+    expect(latest?.libraryPagination.currentPage).toBe(2);
+    expect(latest?.visibleLibraryNovels[0]).toEqual({
+      ...novels[12],
+      lastReadEpisodeIndex: "4",
+      lastReadEpisodeTitle: "第4話"
+    });
 
     await act(async () => {
       root?.unmount();

@@ -136,7 +136,6 @@ export function useReaderDerivedState({
     () => (toc ? resolveTocPageForEpisode(toc.episodes, selectedEpisodeIndex) : 1),
     [selectedEpisodeIndex, toc]
   );
-  const lastReadEpisodeIndex = readerState?.lastReadEpisodeIndex ?? null;
   const normalizedTocStory = toc ? normalizeStoryText(toc.story) : "";
   const tocStoryPreview = createStoryPreview(normalizedTocStory, NOVEL_STORY_PREVIEW_LENGTH);
   const tocStoryText =
@@ -221,7 +220,6 @@ export function useReaderDerivedState({
     hasStableReaderEpisode,
     hasUnlistedEpisodes,
     imageViewerWidth,
-    lastReadEpisodeIndex,
     nextEpisode,
     nextPageActionLabel,
     pageMoveDirections,
