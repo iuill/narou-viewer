@@ -19,7 +19,7 @@ type Pagination = {
 
 type CurrentNovel = Pick<
   NovelSummary,
-  "novelId" | "title" | "author" | "fetcherWorkId" | "fetchStatus" | "savedEpisodes" | "totalEpisodes" | "resumeEpisodeId"
+  "novelId" | "title" | "author" | "fetcherWorkId" | "fetchStatus" | "savedEpisodes" | "totalEpisodes" | "resumeEpisodeId" | "lastReadEpisodeIndex"
 >;
 
 type TocSection = "episodes" | "publications" | "bookmarks";
@@ -46,7 +46,6 @@ type Props = {
   tocStoryText: string;
   isTocStoryTruncated: boolean;
   isTocStoryExpanded: boolean;
-  lastReadEpisodeIndex: string | null;
   latestBookmark: Bookmark | null;
   isNovelActionSubmitting: boolean;
   isResumeSubmitting: boolean;
@@ -83,7 +82,6 @@ export function TocPanel({
   tocStoryText,
   isTocStoryTruncated,
   isTocStoryExpanded,
-  lastReadEpisodeIndex,
   latestBookmark,
   isNovelActionSubmitting,
   isResumeSubmitting,
@@ -120,6 +118,7 @@ export function TocPanel({
   );
   const [activeSection, setActiveSection] = useState<TocSection>(initialSection);
   const currentNovelId = currentNovel?.novelId ?? null;
+  const lastReadEpisodeIndex = currentNovel?.lastReadEpisodeIndex ?? null;
   const publicationCount = publicationProps.entries.filter(
     (entry) => entry.status !== "unknown" && entry.status !== "disabled"
   ).length;

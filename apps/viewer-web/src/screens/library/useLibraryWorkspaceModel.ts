@@ -251,7 +251,6 @@ export function useLibraryWorkspaceModel({
     },
     readerToc: {
       isTocStoryTruncated: readerWorkspace.metadata.tocStoryPreview.isTruncated,
-      lastReadEpisodeIndex: readerWorkspace.metadata.lastReadEpisodeIndex,
       preferFriendlyEpisodeLabels: readerWorkspace.metadata.preferFriendlyEpisodeLabels,
       selectedEpisodeIndex: readerWorkspace.selection.selectedEpisodeIndex,
       toc: readerWorkspace.selection.toc,

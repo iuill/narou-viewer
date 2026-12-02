@@ -160,7 +160,6 @@ function createInput(overrides: Record<string, unknown> = {}) {
     },
     readerToc: {
       isTocStoryTruncated: false,
-      lastReadEpisodeIndex: null,
       preferFriendlyEpisodeLabels: false,
       selectedEpisodeIndex: null,
       toc: null,

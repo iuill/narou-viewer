@@ -54,7 +54,6 @@ type UseLibraryShellModelInput = {
   readerBookmarks: Pick<TocPanelProps, "bookmarks" | "latestBookmark" | "pendingBookmarkId" | "visibleBookmarks">;
   readerToc: Pick<
     TocPanelProps,
-    | "lastReadEpisodeIndex"
     | "preferFriendlyEpisodeLabels"
     | "selectedEpisodeIndex"
     | "toc"
@@ -250,7 +249,6 @@ export function useLibraryShellModel({
               isShowingAllBookmarks,
               isTocStoryExpanded,
               isTocStoryTruncated: readerToc.isTocStoryTruncated,
-              lastReadEpisodeIndex: readerToc.lastReadEpisodeIndex,
               latestBookmark: readerBookmarks.latestBookmark,
               novelsCount,
               onBackToLibrary,
