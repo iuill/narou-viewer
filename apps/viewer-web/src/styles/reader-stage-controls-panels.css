@@ -2060,8 +2060,19 @@
 .memo-dialog .reader-overlay-panel-body,
 .memo-editor {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+label.memo-editor {
+  overflow: clip;
+}
+
+.memo-editor select {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .memo-editor [aria-pressed="true"] {
@@ -2076,7 +2087,7 @@
 }
 
 .memo-editor textarea,
-.memo-editor input:not([type="file"]) {
+.memo-editor input:not([type="file"], [type="checkbox"]) {
   box-sizing: border-box;
   width: 100%;
   padding: 8px;

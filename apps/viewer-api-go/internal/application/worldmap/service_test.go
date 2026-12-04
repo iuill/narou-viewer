@@ -1,0 +1,327 @@
+package worldmap
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/store"
+)
+
+type fixtureLibrary struct {
+	mu    sync.Mutex
+	loads []string
+}
+
+func (*fixtureLibrary) GetToc(_ context.Context, id string) (*library.TocResponse, error) {
+	if id != "fixture" {
+		return nil, nil
+	}
+	return &library.TocResponse{NovelSummary: library.NovelSummary{NovelID: id}, Episodes: []library.TocEpisodeSummary{
+		{EpisodeIndex: "1", Title: "第1話", BodyStatus: "complete", ContentEtag: "one"},
+		{EpisodeIndex: "3", Title: "第2話", BodyStatus: "complete", ContentEtag: "three"},
+		{EpisodeIndex: "2", Title: "未来の題名", BodyStatus: "complete", ContentEtag: "two"},
+	}}, nil
+}
+
+func (f *fixtureLibrary) GetEpisode(_ context.Context, id, index string) (*library.EpisodeResponse, error) {
+	f.mu.Lock()
+	f.loads = append(f.loads, index)
+	f.mu.Unlock()
+	body := "北の山を越えると合成の港がある。"
+	if index == "2" {
+		body = "北の山には境界外限定地名がある。"
+	}
+	return &library.EpisodeResponse{NovelID: id, EpisodeIndex: index, ContentEtag: index, ReaderDocument: library.ReaderDocument{
+		Blocks: []library.ReaderBlock{{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{{Type: "text", Text: body}}}},
+	}}, nil
+}
+
+type fixtureSettings struct {
+	config *store.ResolvedAIGenerationConfig
+}
+
+func (f fixtureSettings) ResolveActiveAIGenerationConfig() (*store.ResolvedAIGenerationConfig, error) {
+	return f.config, nil
+}
+
+func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
+	const goodSpec = `{"boundaryEpisodeIndex":"3","worldName":"","regions":[],"places":[{"name":"合成の港","kind":"city","region":"","note":"","evidenceEpisodes":[1]}],"relations":[],"factions":[],"uncertain":[]}`
+	var calls int
+	release := make(chan struct{})
+	var once sync.Once
+	defer once.Do(func() { close(release) })
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var input struct {
+			Messages   []ai.ChatMessage    `json:"messages"`
+			Tools      []ai.ToolDefinition `json:"tools"`
+			Usage      map[string]bool     `json:"usage"`
+			ToolChoice string              `json:"tool_choice"`
+			MaxTokens  int                 `json:"max_tokens"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+			t.Error(err)
+			w.WriteHeader(400)
+			return
+		}
+		payload, _ := json.Marshal(input.Messages)
+		if strings.Contains(string(payload), "境界外限定地名") || strings.Contains(string(payload), "未来の題名") {
+			t.Error("outside-boundary information reached the provider")
+		}
+		if !input.Usage["include"] {
+			t.Error("expected usage reporting")
+		}
+		calls++
+		content := goodSpec
+		var toolCalls []ai.ToolCall
+		switch calls {
+		case 1:
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+			if len(input.Tools) != 2 || input.Tools[0].Function.Name != "search_full_text" || input.Tools[1].Function.Name != "load_passages" {
+				t.Error("unexpected tool set")
+			}
+			content = ""
+			var tool ai.ToolCall
+			tool.ID, tool.Type = "search", "function"
+			tool.Function.Name = "search_full_text"
+			tool.Function.Arguments = `{"query":"北の山"}`
+			for i := 1; i <= readerassistant.WorldMapToolLimit+1; i++ {
+				tool.ID = "search-" + strconv.Itoa(i)
+				toolCalls = append(toolCalls, tool)
+			}
+		case 2:
+			if len(input.Tools) != 2 || input.ToolChoice != "none" || !strings.Contains(string(payload), "合成の港") {
+				t.Error("expected a tool-disabled final turn with the bounded evidence and tool definitions")
+			}
+			var replies []ai.ChatMessage
+			for _, message := range input.Messages {
+				if message.Role == "tool" {
+					replies = append(replies, message)
+				}
+			}
+			if len(replies) != readerassistant.WorldMapToolLimit+1 ||
+				replies[len(replies)-1].ToolCallID != "search-21" ||
+				!strings.Contains(replies[len(replies)-1].Content.(string), "上限に達しました") {
+				t.Error("expected matching rejection for the last tool call")
+			}
+			content = strings.Replace(goodSpec, `"boundaryEpisodeIndex":"3"`, `"boundaryEpisodeIndex":"2"`, 1)
+		case 3:
+			if len(input.Tools) != 2 || input.ToolChoice != "none" {
+				t.Error("repair must not run any tools")
+			}
+			if !strings.Contains(string(payload), "前回の検証エラー") ||
+				!strings.Contains(string(payload), errSpecBoundary.Error()) ||
+				!strings.Contains(string(payload), "合成の港") ||
+				input.Messages[len(input.Messages)-2].Content != strings.Replace(goodSpec, `"boundaryEpisodeIndex":"3"`, `"boundaryEpisodeIndex":"2"`, 1) {
+				t.Error("expected the invalid JSON and bounded tool evidence in the repair")
+			}
+		case 4:
+			if len(input.Tools) != 0 || input.MaxTokens <= 2500 || !strings.Contains(string(payload), "古地図・羊皮紙風") {
+				t.Error("prompt stage input is invalid")
+			}
+			content = "日本語ラベル「合成の港」を描く。"
+		default:
+			t.Error("unexpected generation request")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": content, "tool_calls": toolCalls}}},
+			"usage": map[string]any{"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15, "cost": 0.01}})
+	}))
+	defer provider.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
+
+	dir := t.TempDir()
+	lib := &fixtureLibrary{}
+	usageDB := filepath.Join(dir, "usage.sqlite")
+	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir,
+		Settings: fixtureSettings{&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/world-map"}}})
+	s := NewService(lib, assistant, dir, usageDB)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	input := Request{Current: "2", Style: "parchment", Mode: "prompt_only"}
+	preview, err := s.Preview(ctx, "fixture", input)
+	if err != nil || preview.Boundary != "3" || preview.BoundaryNumber != 2 || preview.TermsReady {
+		t.Fatalf("preview %+v %v", preview, err)
+	}
+	if _, err := s.Start(ctx, ctx, "fixture", input); !errors.Is(err, ErrTerms) {
+		t.Fatalf("terms consent %v", err)
+	}
+	input.SearchOnly = true
+	doc, err := s.Start(ctx, ctx, "fixture", input)
+	if err != nil || doc.Status != specRunning {
+		t.Fatalf("start %+v %v", doc, err)
+	}
+	if _, err := s.Start(ctx, ctx, "fixture", input); !errors.Is(err, ErrBusy) {
+		t.Fatalf("concurrent generation %v", err)
+	}
+	once.Do(func() { close(release) })
+	for {
+		doc, err = s.Get("fixture", doc.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Status == promptReady {
+			break
+		}
+		if doc.Status == failed || doc.Status == interrupted {
+			t.Fatalf("terminal status %+v", doc)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	lib.mu.Lock()
+	for _, index := range lib.loads {
+		if index == "2" {
+			t.Error("out-of-bound episode was read")
+		}
+	}
+	lib.mu.Unlock()
+	for _, feature := range []string{"world_map_spec", "world_map_prompt"} {
+		run, found, err := ai.LoadUsageRun(usageDB, doc.ID+"-"+feature)
+		if err != nil || !found || run.HasSnapshot || run.Snapshot != nil || run.TotalCost <= 0 || run.TotalTokens <= 0 {
+			t.Fatalf("usage record %+v %v %v", run, found, err)
+		}
+		if feature == "world_map_spec" && (run.ToolCallCount != readerassistant.WorldMapToolLimit || run.TotalTokens != 45) {
+			t.Fatalf("expected only executed tools and all three model responses: %+v", run)
+		}
+	}
+	if _, err := s.EditPrompt("fixture", doc.ID, " ", 1); !errors.Is(err, ErrPrompt) {
+		t.Fatalf("empty prompt: %v", err)
+	}
+	if _, err := s.EditPrompt("fixture", doc.ID, "編集", 0); !errors.Is(err, ErrBusy) {
+		t.Fatalf("stale prompt: %v", err)
+	}
+	edited, err := s.EditPrompt("fixture", doc.ID, "編集", 1)
+	if err != nil || len(edited.Prompts) != 2 || edited.Prompts[1].Text != "編集" {
+		t.Fatalf("edit %+v %v", edited, err)
+	}
+	items, err := s.List("fixture")
+	if err != nil || len(items) != 1 || items[0].Status != promptReady {
+		t.Fatalf("list %+v %v", items, err)
+	}
+	if err := Prune(dir, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get("fixture", doc.ID); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("pruned session: %v", err)
+	}
+}
+
+func TestBoundaryAndSessionRecovery(t *testing.T) {
+	dir := t.TempDir()
+	lib := &fixtureLibrary{}
+	s := NewService(lib, readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir}), dir, filepath.Join(dir, "usage.sqlite"))
+	for _, input := range []Request{{Current: "1"}, {Current: "1", Boundary: "2"}, {Current: "unknown"}} {
+		if _, err := s.Preview(t.Context(), "fixture", input); !errors.Is(err, ErrBoundary) {
+			t.Fatalf("boundary %+v: %v", input, err)
+		}
+	}
+	if _, err := s.Preview(t.Context(), "missing", Request{}); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unknown work: %v", err)
+	}
+	if _, err := s.Start(t.Context(), t.Context(), "fixture", Request{Style: "unknown"}); !errors.Is(err, ErrStyle) {
+		t.Fatalf("unknown style: %v", err)
+	}
+	if _, err := s.Start(t.Context(), t.Context(), "fixture", Request{Current: "2", Style: "atlas", SearchOnly: true}); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("unconfigured AI: %v", err)
+	}
+	id := "map_" + strings.Repeat("A", 26)
+	if err := writeSession(dir, Session{SchemaVersion: 1, ID: id, NovelID: "fixture", Status: specRunning}); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := s.Get("fixture", id)
+	if err != nil || doc.Status != interrupted {
+		t.Fatalf("recovered %+v %v", doc, err)
+	}
+	if _, err := s.Get("fixture", "../session.yaml"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid session ID: %v", err)
+	}
+	if err := writeSession(dir, Session{SchemaVersion: 99, ID: id, NovelID: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Prune(dir, "fixture"); err == nil {
+		t.Fatal("unsupported schema was removed")
+	}
+}
+
+func TestGenerationSkipsPromptAfterUnusableGeography(t *testing.T) {
+	for _, test := range []struct {
+		name, answer, notice string
+		calls                int
+	}{
+		{"invalid JSON", "invalid JSON", "地理情報の生成に失敗しました。", 2},
+		{"no places after filtering", `{"boundaryEpisodeIndex":"1","places":[{"name":"合成の未来の港","kind":"city","evidenceEpisodes":[2]}]}`, "確認できる地名がありませんでした。", 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checkGenerationFailure(t, test.answer, test.notice, test.calls)
+		})
+	}
+}
+
+func checkGenerationFailure(t *testing.T, answer, notice string, expectedCalls int) {
+	t.Helper()
+	dir := t.TempDir()
+	lib := &fixtureLibrary{}
+	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir})
+	usageDB := filepath.Join(dir, "usage.sqlite")
+	service := NewService(lib, assistant, dir, usageDB)
+	id := "map_" + strings.Repeat("B", 26)
+	doc := Session{SchemaVersion: 1, ID: id, NovelID: "fixture", Boundary: "1", BoundaryNumber: 1, ModelID: "fixture/bad-map", Status: specRunning}
+	toc, err := lib.GetToc(t.Context(), doc.NovelID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		calls++
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}}}})
+	}))
+	defer provider.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
+	model := ai.OpenRouterConfig{APIKey: "test", ModelID: doc.ModelID}
+	scope := scope{episodes: toc.Episodes[:1]}
+	if err := writeSession(dir, doc); err != nil {
+		t.Fatal(err)
+	}
+	service.generate(t.Context(), doc, scope, styles["atlas"], model)
+	result, err := service.Get(doc.NovelID, id)
+	if err != nil || result.Status != failed || result.Error != notice || len(result.Prompts) != 0 || calls != expectedCalls {
+		t.Fatalf("failure: %+v, calls %d, error %v", result, calls, err)
+	}
+	run, found, err := ai.LoadUsageRun(usageDB, id+"-world_map_spec")
+	if err != nil || !found || run.Status != "failed" || run.HasSnapshot {
+		t.Fatalf("usage: %+v %v %v", run, found, err)
+	}
+	if err := Prune(dir, doc.NovelID); err != nil {
+		t.Fatal(err)
+	}
+	if service.finishStage(doc, promptReady, "", stageUsage(doc, "world_map_prompt", time.Now(), ai.ChatResult{}, 0)) {
+		t.Fatal("deleted session unexpectedly updated")
+	}
+}

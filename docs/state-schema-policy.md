@@ -166,6 +166,7 @@ path は `data/` からの相対 path を表す。
 | `VA-TERM-PROFILES` | `state/term_profiles/*.yaml` | viewer-api / 実装済み | AI 生成正本 | 再生成は有償・非決定的 | 作品単位で削除 | model output、作品由来情報 |
 | `VA-NOVEL-MEMOS` | `state/novel_memos/*.yaml` | viewer-api / 実装済み | 利用者のメモの正本 | 再生成不能 | 作品単位で削除 | 作品由来情報、利用者の記述 |
 | `VA-NOVEL-MEMO-ASSETS` | `state/novel_memo_assets/<novelId>/` | viewer-api / 実装済み | メモ添付画像の正本 | 再生成不能 | 作品単位で削除、参照されない画像は猶予後に掃除 | 第三者作品の画像を含み得る |
+| `VA-WORLD-MAP-SESSIONS` | `state/world_map_sessions/*/*/session.yaml` | viewer-api / 実装済み | AI 生成正本と利用者の編集版 | 再生成は有償・非決定的 | 作品単位で削除 | 作品由来の地名・位置関係とプロンプト |
 | `VA-EXTRACTION-JOBS` | `state/extraction_jobs/*.yaml` | viewer-api / 実装済み | 運用正本・job 履歴 | 再構築不能。破棄・再投入は重複課金や重複適用の判断が必要 | 作品単位で削除 | model / profile、error、進捗 |
 | `VA-EXTRACTION-INDEX` | `state/extraction_jobs/index/*.yaml` | viewer-api / 実装済み | 派生 index | job file から rebuild 可 | 作品単位で削除 | job ID、進捗 |
 | `VA-EXTRACTION-CHECKPOINT` | `state/extraction_jobs/checkpoints/*.json` | viewer-api / 実装済み | 一時 state | 再実行できるが provider request と料金が再発生し得る | commit 後と作品削除時に削除 | 未commit model output |
@@ -196,6 +197,7 @@ path は `data/` からの相対 path を表す。
 | `VA-TERM-PROFILES` | `schema_version: 1`、supported legacy なし | current のみ typed read / write / prune。未知 version は拒否。`description_facts` は同一 v1 内の既存 rollback hazard | 対応 build / backup を使う。fence 前 build へ rollback しない |
 | `VA-NOVEL-MEMOS` | `schema_version: 1` | current のみ typed read / write / prune。未知 version は拒否 | メモ画像と同じバックアップから復元 |
 | `VA-NOVEL-MEMO-ASSETS` | SHA-256 + 検出画像形式の拡張子 | PNG / JPEG / WebP / GIF の元 bytes | メモ YAML と同じバックアップから復元 |
+| `VA-WORLD-MAP-SESSIONS` | `schema_version: 1` | current のみ typed read / write / prune。未知 version は拒否 | データルートのバックアップから復元 |
 | `VA-EXTRACTION-JOBS` | `schema_version: 2`、supported legacy なし | current job はfile名と`job_id`の一致、安全な単一componentの`novel_id`、非負整数のrequested boundary、既知statusをtyped decode後に検証し、作品ごとのactive jobを最大1件に制限する。`queued` / `running` / `pausing`をactiveとし、pause後は`paused`、起動時の旧running/pausingは`interrupted`へ確定して明示resumeを待つ。cancelは`canceled`へ確定して自動再実行しない。違反時は一覧・実行・recovery・overwriteを拒否して元bytesを維持する。未知 version を一覧では `incompatible` と表示し、同一作品のcurrent jobも含む自動 queue / background実行 / resume / recovery / overwrite / prune を拒否。未知versionの`novel_id`が文字列かつ安全な単一path componentとして特定できなければbackground実行・recovery・全作品のqueueを停止。malformed job は一覧・queue・recovery・全作品の prune を停止 | 対応 build、migration、または明示的な破棄・再投入。状態遷移と停止境界は [`extraction.md`](extraction.md) を参照 |
 | `VA-EXTRACTION-INDEX` | `schema_version: 2`、derived | mismatch / malformed / 未知 version を quarantine し、current job file から rebuild | job file から rebuild |
 | `VA-EXTRACTION-CHECKPOINT` | `schemaVersion: 5` + generation fingerprint、supported legacy なし | 順次抽出の集約済み状態に加え、`parallel_identity` は成功した runtime batch の正規化済み delta を保存する。schema、typed payload、novel、boundary、strategy、fingerprint mismatch では、running jobの自動再開停止を先に保存してからquarantineする。provider 呼出し前に停止し、空 checkpoint として自動再実行しない | 重複 request / cost を確認し、対応 build または明示再実行を使う |
@@ -301,16 +303,16 @@ novels:
 2. character events、term profiles、extraction jobs、checkpoints
 3. publications
 4. `ai_usage.sqlite` の future migration と baseline migration 可能性
-5. 作品メモ YAML の schema version と作品 ID
+5. 作品メモとワールドマップセッションの YAML の schema version と識別子
 
 いずれかに unknown version、malformed document、I/O error、partial usage schema があれば最初の mutation 前に全体を拒否する。特に malformed extraction job / checkpoint は `novel_id` を安全に特定できないため、対象外作品の削除も停止する。malformed job はさらにjob一覧・新規queue・起動 recoveryを停止し、checkpointは対象生成・対応jobのrecoveryでprovider呼出し前に停止する。preflight 後は再生成可能な `reader_search.sqlite` の作品 row を先に削除し、各作品について次の順に処理する。
 
 1. reading state を tombstone 化し、bookmarks と novel reader settings を削除
 2. derived character profile、character events、term profile、derived job index、job、checkpoint を削除
 3. publications の作品 entry を削除
-4. `ai_usage.sqlite` の作品紐づき run / request / snapshot を削除
-5. AI 校正の派生データを削除
-6. 作品メモと添付画像を削除
+4. AI 校正の派生データを削除
+5. ワールドマップセッションと、作品メモおよび添付画像を削除
+6. `ai_usage.sqlite` の作品紐づき run / request / snapshot を削除
 
 reader preferences と AI settings は作品非依存なので prune しない。derived character profile / job index / reader search は正本の unknown version fence を妨げず削除できる。再 prune は reading tombstone の世代だけを加算し、他の削除対象を復活させない。複数 file / DB を跨ぐ全体 transaction はないため、preflight 後の I/O failure や process crash では先行変更を rollback しない。orphan / partial failure は次回の runtime access と service log で確認する。
 

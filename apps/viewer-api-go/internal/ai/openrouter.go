@@ -33,6 +33,8 @@ type OpenRouterConfig struct {
 	Temperature       *float64
 	MaxTokens         int
 	ResponseFormat    any
+	IncludeUsage      bool
+	DisableToolCalls  bool
 }
 
 type ChatMessage struct {
@@ -72,6 +74,7 @@ type ChatResult struct {
 	InputTokens      int
 	OutputTokens     int
 	TotalTokens      int
+	Cost             float64
 	FinishReason     string
 	ToolCalls        []ToolCall
 	Reasoning        json.RawMessage
@@ -146,6 +149,9 @@ func GenerateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messag
 	body := map[string]any{
 		"model":    strings.TrimSpace(config.ModelID),
 		"messages": messages,
+	}
+	if config.IncludeUsage {
+		body["usage"] = map[string]bool{"include": true}
 	}
 	if config.Temperature != nil {
 		body["temperature"] = *config.Temperature
@@ -254,6 +260,12 @@ func GenerateOpenRouterToolChat(ctx context.Context, config OpenRouterConfig, me
 		"model":    strings.TrimSpace(config.ModelID),
 		"messages": messages,
 		"tools":    tools,
+	}
+	if config.DisableToolCalls {
+		body["tool_choice"] = "none"
+	}
+	if config.IncludeUsage {
+		body["usage"] = map[string]bool{"include": true}
 	}
 	if config.Temperature != nil {
 		body["temperature"] = *config.Temperature
@@ -375,9 +387,10 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-			TotalTokens      int `json:"total_tokens"`
+			PromptTokens     int     `json:"prompt_tokens"`
+			CompletionTokens int     `json:"completion_tokens"`
+			TotalTokens      int     `json:"total_tokens"`
+			Cost             float64 `json:"cost"`
 		} `json:"usage"`
 		Error *struct {
 			Message string `json:"message"`
@@ -393,6 +406,7 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 		InputTokens:  decoded.Usage.PromptTokens,
 		OutputTokens: decoded.Usage.CompletionTokens,
 		TotalTokens:  totalTokens(decoded.Usage.TotalTokens, decoded.Usage.PromptTokens, decoded.Usage.CompletionTokens),
+		Cost:         decoded.Usage.Cost,
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if decoded.Error != nil && strings.TrimSpace(decoded.Error.Message) != "" {
