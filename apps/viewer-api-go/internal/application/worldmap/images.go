@@ -20,7 +20,7 @@ import (
 const sessionRetention = 30 * 24 * time.Hour
 
 var (
-	ErrImageModel = errors.New("AI 生成設定で地図画像モデルを設定してください。")
+	ErrImageModel = errors.New("AI 生成設定で画像生成モデルを設定してください。")
 	ErrImageCount = errors.New("画像は一度に1〜4枚、1セッションで最大40枚まで生成できます。")
 	candidateID   = regexp.MustCompile(`^image_[A-Z2-7]{26}$`)
 )
