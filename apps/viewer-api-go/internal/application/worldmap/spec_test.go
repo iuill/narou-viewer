@@ -8,7 +8,7 @@ import (
 
 func TestDecodeSpecKeepsSupportedItems(t *testing.T) {
 	const mixed = `{"boundaryEpisodeIndex":"4","regions":[{"name":"山地","evidenceEpisodes":[1]},{"name":"未来の島","evidenceEpisodes":[3]},{"name":"根拠なし","evidenceEpisodes":[]}],"places":[{"name":"港","kind":"city","region":"未来の島","evidenceEpisodes":[2]},{"name":"不明な建物","kind":"unknown","evidenceEpisodes":[1]},{"name":"不正な根拠","kind":"city","evidenceEpisodes":"1"}],"relations":[{"from":"港","to":"山地","type":"adjacent","confidence":"low"},{"from":"港","to":"未来の島","type":"adjacent","confidence":"high"}],"factions":[{"name":"連合","territory":["港"]},{"name":"未確認","territory":["未来の島"]}],"uncertain":["距離は不明",false]}`
-	spec, err := decodeSpec("```JSON\r\n"+mixed+"\r\n```", "4", 2)
+	spec, err := decodeSpec("以下が JSON です。\r\n\r\n```JSON\r\n"+mixed+"\r\n```", "4", 2)
 	if err != nil {
 		t.Fatal(err)
 	}

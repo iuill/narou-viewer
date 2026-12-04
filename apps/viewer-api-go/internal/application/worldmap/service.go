@@ -234,6 +234,10 @@ func (s *Service) generate(ctx context.Context, doc Session, prepared scope, sty
 		s.finishStage(doc, failed, "地理情報の生成に失敗しました。", usage)
 		return
 	}
+	if len(spec.Regions) == 0 && len(spec.Places) == 0 {
+		s.finishStage(doc, failed, "確認できる地名がありませんでした。", usage)
+		return
+	}
 	doc.Spec = spec
 	if !s.finishStage(doc, promptRunning, "", usage) {
 		return

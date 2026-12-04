@@ -65,10 +65,12 @@ func decodeSpec(answer, boundary string, through int) (*Spec, error) {
 	if len(raw) > 64<<10 {
 		return nil, errInvalidSpec
 	}
-	if opening, body, ok := strings.Cut(raw, "\n"); ok {
-		opening = strings.ToLower(strings.TrimSpace(opening))
-		if opening == "```json" || opening == "```" {
-			raw = strings.TrimSpace(strings.TrimSuffix(body, "\n```"))
+	if _, fenced, ok := strings.Cut("\n"+raw, "\n```"); ok {
+		language, body, hasBody := strings.Cut(fenced, "\n")
+		if language = strings.ToLower(strings.TrimSpace(language)); hasBody && (language == "json" || language == "") {
+			if inner, closed := strings.CutSuffix(body, "\n```"); closed {
+				raw = strings.TrimSpace(inner)
+			}
 		}
 	}
 

@@ -117,14 +117,20 @@ export function WorldMapPanel({
     return !dirty || window.confirm("保存していないプロンプトの変更を破棄しますか？");
   }
 
-  const boundaryNumber = preview?.boundaryEpisodeNumber ?? 0;
+  function historyWarning(item: WorldMapSession) {
+    if (!preview) return "境界未確認";
+    return item.boundaryEpisodeNumber > preview.boundaryEpisodeNumber ? "境界より先" : "";
+  }
 
   function chooseSession(sessionId: string) {
     const next = history.find((item) => item.sessionId === sessionId) ?? null;
     if (next && next.sessionId === session?.sessionId) return;
-    if (next && next.boundaryEpisodeNumber > boundaryNumber && !window.confirm(
-      `第${next.boundaryEpisodeNumber}話までの生成結果です。現在のネタバレ境界より先の情報を含む可能性があります。開きますか？`
-    )) return;
+    if (next && historyWarning(next)) {
+      const notice = preview
+        ? "現在のネタバレ境界より先の情報を含む可能性があります。"
+        : "現在のネタバレ境界を確認できていません。";
+      if (!window.confirm(`第${next.boundaryEpisodeNumber}話までの生成結果です。${notice}開きますか？`)) return;
+    }
     if (mayReplaceDraft()) loadSession(next);
   }
 
@@ -212,9 +218,12 @@ export function WorldMapPanel({
           生成履歴
           <select disabled={busy} value={session?.sessionId ?? ""} onChange={(event) => chooseSession(event.target.value)}>
             <option value="">選択する</option>
-            {history.map((item) => (
-              <option key={item.sessionId} value={item.sessionId}>{preview && item.boundaryEpisodeNumber > boundaryNumber ? "境界より先・" : ""}第{item.boundaryEpisodeNumber}話まで・{worldMapStyles[item.stylePreset]}・{statusLabels[item.status]}</option>
-            ))}
+            {history.map((item) => {
+              const warning = historyWarning(item);
+              return (
+                <option key={item.sessionId} value={item.sessionId}>{warning ? `${warning}・` : ""}第{item.boundaryEpisodeNumber}話まで・{worldMapStyles[item.stylePreset]}・{statusLabels[item.status]}</option>
+              );
+            })}
           </select>
         </label>
       ) : null}

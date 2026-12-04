@@ -266,7 +266,22 @@ func TestBoundaryAndSessionRecovery(t *testing.T) {
 	}
 }
 
-func TestGenerationRecordsValidationFailureAndDoesNotRecreatePrunedSession(t *testing.T) {
+func TestGenerationSkipsPromptAfterUnusableGeography(t *testing.T) {
+	for _, test := range []struct {
+		name, answer, notice string
+		calls                int
+	}{
+		{"invalid JSON", "invalid JSON", "地理情報の生成に失敗しました。", 2},
+		{"no places after filtering", `{"boundaryEpisodeIndex":"1","places":[{"name":"合成の未来の港","kind":"city","evidenceEpisodes":[2]}]}`, "確認できる地名がありませんでした。", 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checkGenerationFailure(t, test.answer, test.notice, test.calls)
+		})
+	}
+}
+
+func checkGenerationFailure(t *testing.T, answer, notice string, expectedCalls int) {
+	t.Helper()
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
 	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir})
@@ -285,7 +300,7 @@ func TestGenerationRecordsValidationFailureAndDoesNotRecreatePrunedSession(t *te
 			return
 		}
 		calls++
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"invalid JSON"}}]}`))
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": answer}}}})
 	}))
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
@@ -296,7 +311,7 @@ func TestGenerationRecordsValidationFailureAndDoesNotRecreatePrunedSession(t *te
 	}
 	service.generate(t.Context(), doc, scope, styles["atlas"], model)
 	result, err := service.Get(doc.NovelID, id)
-	if err != nil || result.Status != failed || result.Error == "" || calls != 2 {
+	if err != nil || result.Status != failed || result.Error != notice || len(result.Prompts) != 0 || calls != expectedCalls {
 		t.Fatalf("failure: %+v, calls %d, error %v", result, calls, err)
 	}
 	run, found, err := ai.LoadUsageRun(usageDB, id+"-world_map_spec")

@@ -72,13 +72,24 @@ describe("地図用プロンプト", () => {
   it("明示的なチェックで現在話を含む境界を再取得する", async () => {
     api.previewWorldMap.mockRejectedValueOnce(new Error("対象の話がありません。"));
     api.previewWorldMap.mockResolvedValue({ ...preview, boundaryEpisodeIndex: "3", boundaryEpisodeNumber: 3, termsProcessedThrough: 0 });
-    api.listWorldMaps.mockResolvedValue({ sessions: [] });
+    api.listWorldMaps.mockResolvedValue({ sessions: [ready] });
     const { container } = await render();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("対象の話がありません。");
+    expect(container.textContent).toContain("境界未確認・第2話まで");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const history = container.querySelector<HTMLSelectElement>('select:has(option[value="map_fixture"])');
+    if (!history) throw new Error("Missing session selector");
+    await act(async () => {
+      history.value = ready.sessionId;
+      history.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ネタバレ境界を確認できていません"));
+    expect(container.querySelector("textarea")).toBeNull();
     await act(async () => container.querySelector("input")?.click());
     expect(api.previewWorldMap).toHaveBeenLastCalledWith("fixture", "3", true, expect.any(AbortSignal));
     expect(container.textContent).toContain("第3話まで");
     expect(container.textContent).toContain("用語抽出はまだありません");
+    expect(container.textContent).not.toContain("境界未確認");
   });
   it("用語抽出の不足を通知し、同意後に境界付きで生成して結果を表示する", async () => {
     api.previewWorldMap.mockResolvedValue(preview);
