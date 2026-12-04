@@ -43,6 +43,15 @@
 
 AI 生成設定のプロファイルに OpenRouter Images API 対応のモデル ID を「地図画像モデル」として設定すると、「地図画像まで生成」が使えます。既定は4枚で、1回に1〜4枚、1セッションで最大40枚までです。画像には、生成または編集した地図用プロンプトが OpenRouter に送られます。生成前に枚数を確認し、すべての配信先が画像単位の定額を公表している場合は画像料金の目安も表示します。地理情報とプロンプトのテキスト生成料金はこの目安に含みません。
 
+「地図画像モデル（任意）」には、たとえば次のモデル ID を指定できます。モデルごとの品質や解像度の追加パラメーターは送らず、OpenRouter の既定値で1回に1枚を生成します。複数枚を選ぶと1枚ずつリクエストします。
+
+| モデル | モデル ID |
+| --- | --- |
+| [GPT Image 2.6 Sunburst](https://openrouter.ai/openai/gpt-image-2.6-sunburst) | `openai/gpt-image-2.6-sunburst` |
+| [GPT Image 2.6 Flare](https://openrouter.ai/openai/gpt-image-2.6-flare) | `openai/gpt-image-2.6-flare` |
+| [Nano Banana 2.1](https://openrouter.ai/google/gemini-nano-banana-2.1) | `google/gemini-nano-banana-2.1` |
+| [MAI-Image-2.7](https://openrouter.ai/microsoft/mai-image-2.7) | `microsoft/mai-image-2.7` |
+
 候補は1枚ずつ保存します。途中で失敗しても生成済みの候補を開けます。保存済みのプロンプトを使って、本文の再検索をせずに候補を追加生成できます。「生成を停止」は後続のリクエストを止めます。すでに送信した生成に料金がかかることがあります。再起動で中断された処理は再送しません。
 
 候補の「メモに追加」から、新規メモか既存メモへの追記を選べます。境界の話数と生成時のモデル・日付をキャプションに記載し、地名一覧も任意で追加できます。採用した画像は作品メモの添付先にコピーされ、生成履歴を削除しても残ります。作品メモは読んでいる話に関わらず表示されます。
