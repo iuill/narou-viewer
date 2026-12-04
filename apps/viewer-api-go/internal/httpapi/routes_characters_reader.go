@@ -61,6 +61,10 @@ func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 		s.handleMemoRoute(w, r, novelID, parts[1:])
 		return
 	}
+	if len(parts) > 1 && parts[1] == "world-maps" {
+		s.handleWorldMap(w, r, novelID, parts[2:])
+		return
+	}
 	suffix := strings.Join(parts[1:], "/")
 
 	switch suffix {

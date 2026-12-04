@@ -538,30 +538,58 @@ func (s *Service) runReaderAssistantAgentLoop(ctx context.Context, assistantCont
 		{Role: "system", Content: buildReaderAssistantInstructions(assistantContext)},
 		{Role: "user", Content: buildReaderAssistantInput(assistantContext)},
 	}
-	tools := readerAssistantToolDefinitions()
+	return runAssistantAgentLoop(ctx, config, messages, agentOptions{
+		tools: readerAssistantToolDefinitions(), maxTurns: readerAssistantMaxAgentTurns, maxTools: -1,
+		execute: func(ctx context.Context, name, arguments string) readerAssistantToolResult {
+			return s.executeReaderAssistantTool(ctx, assistantContext, name, arguments)
+		},
+	}, streamSink)
+}
+
+type agentOptions struct {
+	tools              []ai.ToolDefinition
+	maxTurns, maxTools int
+	execute            func(context.Context, string, string) readerAssistantToolResult
+}
+
+func runAssistantAgentLoop(ctx context.Context, config ai.OpenRouterConfig, messages []ai.ChatMessage, options agentOptions, streamSink StreamSink) (ai.ChatResult, []map[string]any, []map[string]any, error) {
 	toolRequests := []map[string]any{}
 	toolResults := []map[string]any{}
 	tokenTotals := ai.ChatResult{}
 
-	for turn := 0; turn < readerAssistantMaxAgentTurns; turn++ {
+	for turn := 0; turn < options.maxTurns; turn++ {
+		tools := options.tools
+		if options.maxTools >= 0 && len(toolRequests) >= options.maxTools {
+			tools = nil
+		}
 		promptTokens := estimateOpenRouterChatRequestTokens(messages, tools, nil)
 		maxTokens, err := resolveOpenRouterMaxOutputTokens(ctx, config.APIKey, config.ModelID, config.ProviderOrder, readerAssistantDefaultMaxTokens, promptTokens)
 		if err != nil {
-			return ai.ChatResult{}, toolRequests, toolResults, err
+			return tokenTotals, toolRequests, toolResults, err
 		}
 		config.MaxTokens = maxTokens
-		result, err := ai.GenerateOpenRouterToolChat(ctx, config, messages, tools)
-		if err != nil {
-			return result, toolRequests, toolResults, err
+		var result ai.ChatResult
+		if len(tools) == 0 {
+			result, err = ai.GenerateOpenRouterChat(ctx, config, messages)
+		} else {
+			result, err = ai.GenerateOpenRouterToolChat(ctx, config, messages, tools)
 		}
 		tokenTotals.InputTokens += result.InputTokens
 		tokenTotals.OutputTokens += result.OutputTokens
 		tokenTotals.TotalTokens += result.TotalTokens
+		tokenTotals.Cost += result.Cost
+		if err != nil {
+			return tokenTotals, toolRequests, toolResults, err
+		}
+		if options.maxTools >= 0 && len(toolRequests)+len(result.ToolCalls) > options.maxTools {
+			return tokenTotals, toolRequests, toolResults, errors.New("ツール呼び出し回数の上限を超えました。")
+		}
 		tokenTotals.FinishReason = result.FinishReason
 		if len(result.ToolCalls) == 0 {
 			result.InputTokens = tokenTotals.InputTokens
 			result.OutputTokens = tokenTotals.OutputTokens
 			result.TotalTokens = tokenTotals.TotalTokens
+			result.Cost = tokenTotals.Cost
 			return result, toolRequests, toolResults, nil
 		}
 
@@ -578,7 +606,7 @@ func (s *Service) runReaderAssistantAgentLoop(ctx context.Context, assistantCont
 					return ai.ChatResult{}, toolRequests, toolResults, context.Canceled
 				}
 			}
-			toolResult := s.executeReaderAssistantTool(ctx, assistantContext, toolCall.Function.Name, toolCall.Function.Arguments)
+			toolResult := options.execute(ctx, toolCall.Function.Name, toolCall.Function.Arguments)
 			toolRequests = append(toolRequests, map[string]any{
 				"name":      toolCall.Function.Name,
 				"arguments": decodeToolArguments(toolCall.Function.Arguments),
@@ -601,7 +629,7 @@ func (s *Service) runReaderAssistantAgentLoop(ctx context.Context, assistantCont
 		}
 	}
 
-	return ai.ChatResult{}, toolRequests, toolResults, errors.New("読書AIの応答生成に失敗しました: tool call の最大ターン数を超えました。")
+	return tokenTotals, toolRequests, toolResults, errors.New("読書AIの応答生成に失敗しました: tool call の最大ターン数を超えました。")
 }
 
 func buildReaderAssistantInstructions(context readerAssistantContext) string {

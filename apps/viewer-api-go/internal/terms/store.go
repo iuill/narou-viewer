@@ -297,6 +297,15 @@ func ProjectTerms(generated []GeneratedTerm, boundary string) []Term {
 }
 
 func BuildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string) (TermsResponse, error) {
+	return buildResponse(stateDir, novelID, requestedBoundary, committedFrontier, nil)
+}
+
+// BuildScopedResponse also excludes history outside the supplied TOC prefix.
+func BuildScopedResponse(stateDir, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool) (TermsResponse, error) {
+	return buildResponse(stateDir, novelID, requestedBoundary, committedFrontier, allowed)
+}
+
+func buildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string, allowed map[string]bool) (TermsResponse, error) {
 	generated, termFrontier, ok, err := LoadGeneratedTerms(stateDir, novelID)
 	if err != nil {
 		return TermsResponse{}, err
@@ -308,6 +317,9 @@ func BuildResponse(stateDir string, novelID string, requestedBoundary string, co
 	effectiveFrontier := minEpisode(*termFrontier, committedFrontier)
 	response.ProcessedUpToEpisodeIndex = stringPointer(effectiveFrontier)
 	visibilityCap := minEpisode(requestedBoundary, effectiveFrontier)
+	if allowed != nil {
+		generated = filterGeneratedTerms(generated, func(index string) bool { return allowed[index] })
+	}
 	response.Terms = ProjectTerms(generated, visibilityCap)
 	if compareEpisode(effectiveFrontier, requestedBoundary) >= 0 {
 		response.Status = "ready"
@@ -318,12 +330,16 @@ func BuildResponse(stateDir string, novelID string, requestedBoundary string, co
 }
 
 func truncateAfter(generated []GeneratedTerm, boundary string) []GeneratedTerm {
+	return filterGeneratedTerms(generated, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
+}
+
+func filterGeneratedTerms(generated []GeneratedTerm, keep func(string) bool) []GeneratedTerm {
 	result := make([]GeneratedTerm, 0, len(generated))
 	for _, term := range generated {
-		term.ReadingHistory = filterTextVersions(term.ReadingHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		term.CategoryHistory = filterCategoryVersions(term.CategoryHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		term.DescriptionHistory = filterHistoryVersions(term.DescriptionHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		term.DescriptionFacts = filterHistoryVersions(term.DescriptionFacts, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
+		term.ReadingHistory = filterTextVersions(term.ReadingHistory, keep)
+		term.CategoryHistory = filterCategoryVersions(term.CategoryHistory, keep)
+		term.DescriptionHistory = filterHistoryVersions(term.DescriptionHistory, keep)
+		term.DescriptionFacts = filterHistoryVersions(term.DescriptionFacts, keep)
 		if len(term.DescriptionHistory) > 0 || len(term.DescriptionFacts) > 0 {
 			result = append(result, term)
 		}

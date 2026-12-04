@@ -286,3 +286,26 @@ func TestTermStoreBoundaryHelperEdges(t *testing.T) {
 		t.Fatal("stringPointer(blank) should be nil")
 	}
 }
+
+func TestBuildScopedResponseExcludesHistoryOutsideTOCPrefix(t *testing.T) {
+	dir := t.TempDir()
+	novelID := "fixture"
+	if err := SaveGeneratedTerms(dir, novelID, "3", []GeneratedTerm{
+		{
+			Term:               "港",
+			CategoryHistory:    []CategoryVersion{{Category: CategoryPlace, EpisodeIndex: "1"}},
+			DescriptionHistory: []HistoryVersion{{Text: "古い港", EpisodeIndex: "1"}, {Text: "境界外の地名", EpisodeIndex: "2"}},
+		},
+		{
+			Term:               "境界外の都市",
+			CategoryHistory:    []CategoryVersion{{Category: CategoryPlace, EpisodeIndex: "2"}},
+			DescriptionHistory: []HistoryVersion{{Text: "境界外のみ", EpisodeIndex: "2"}},
+		},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	result, err := BuildScopedResponse(dir, novelID, "3", "3", map[string]bool{"1": true, "3": true})
+	if err != nil || len(result.Terms) != 1 || result.Terms[0].Description != "古い港" {
+		t.Fatalf("scoped terms: %+v %v", result, err)
+	}
+}

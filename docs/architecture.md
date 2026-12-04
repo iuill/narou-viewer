@@ -145,6 +145,8 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `state/publications.yaml`
 - `state/novel_memos/*.yaml` と `state/novel_memo_assets/<novelId>/`
   - 作品メモと添付画像の正本。作品単位で保存し、作品削除後に pruning する。
+- `state/world_map_sessions/<novelId>/<sessionId>/session.yaml`
+  - AI が生成した地理情報とプロンプトの版を保持する。作品削除時に pruning する。
 - `state/character_events/*.yaml`
   - AI 生成キャラクター一覧の差分更新用正本。安定した character id、削除・merge 済み ID、名前・full name・gender を含む人物履歴、言及、未解決 mention、処理済み episode の `contentEtag` を保持し、長編作品では生成済み範囲以降だけを追加処理する。
 - `state/character_profiles/*.yaml`
@@ -208,6 +210,8 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `/api/library/novels/{novelId}/memos` と `/api/library/novels/{novelId}/memo-assets`
   - メモ一覧、作成、バージョン付き更新・削除、並べ替え、画像アップロード、本文画像の取り込みと画像配信。詳細は [作品メモ](novel-memos.md) を参照。
 
+- `/api/library/novels/{novelId}/world-maps`
+  - 目次で確認したネタバレ境界内から、地理情報と地図用プロンプトを生成し、結果とプロンプトの版を保存する。
 - `GET /api/system/status`
   - `viewer-api` / 取得 sidecar / ローカルライブラリの稼働状況をトップ画面向けに集約返却
 - `GET /api/fetcher/status`

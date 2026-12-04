@@ -8,6 +8,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
+	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
@@ -109,12 +110,6 @@ func (s *Service) PruneRemovedNovelState(novelIDs []string) (CleanupResult, erro
 		}
 		cleanup.PublicationEntriesDeleted += publicationsDeleted
 
-		usageDeleted, err := ai.PruneUsageByNovelID(s.aiUsageDBPath, novelID)
-		if err != nil {
-			return cleanup, err
-		}
-		cleanup.AIUsageRunsDeleted += usageDeleted
-
 		proofreadsDeleted, err := readerproofread.PruneNovelState(s.stateDir, novelID)
 		if err != nil {
 			return cleanup, err
@@ -125,11 +120,19 @@ func (s *Service) PruneRemovedNovelState(novelIDs []string) (CleanupResult, erro
 			if err != nil {
 				return err
 			}
+			if err := worldmap.Prune(s.stateDir, novelID); err != nil {
+				return err
+			}
 			return db.Prune()
 		}); err != nil {
 			return cleanup, err
 		}
 
+		usageDeleted, err := ai.PruneUsageByNovelID(s.aiUsageDBPath, novelID)
+		if err != nil {
+			return cleanup, err
+		}
+		cleanup.AIUsageRunsDeleted += usageDeleted
 	}
 	return cleanup, nil
 }
@@ -146,6 +149,9 @@ func (s *Service) preflightPruneRemovedNovelState(novelIDs []string) error {
 			}
 		}
 		if err := extractdomain.PreflightPruneNovelState(s.stateDir, novelID); err != nil {
+			return err
+		}
+		if err := worldmap.PreflightPrune(s.stateDir, novelID); err != nil {
 			return err
 		}
 		if _, err := memos.Open(s.stateDir, novelID); err != nil {

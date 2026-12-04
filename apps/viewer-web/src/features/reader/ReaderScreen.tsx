@@ -794,7 +794,20 @@ export function ReaderScreen(props: ReaderScreenProps) {
             />
           </section>
         ) : null}
-        {isReaderMemoOpen && selectedNovelId ? <MemoDialog key={selectedNovelId} novelId={selectedNovelId} onClose={closeActiveReaderPanel} /> : null}
+        {isReaderMemoOpen && selectedNovelId ? (
+          <MemoDialog
+            key={selectedNovelId}
+            novelId={selectedNovelId}
+            onClose={closeActiveReaderPanel}
+            worldMap={selectedEpisodeIndex ? {
+              episodeIndex: selectedEpisodeIndex,
+              onOpenTerms: () => {
+                closeActiveReaderPanel();
+                void handleOpenTerms();
+              }
+            } : undefined}
+          />
+        ) : null}
         {isReaderAiAssistantOpen ? (
           <section ref={readerPanelRef}>
             <ReaderAiAssistantPanel
