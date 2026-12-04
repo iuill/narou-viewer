@@ -100,6 +100,7 @@
 - 現在の単一アプリ構成は、必要性が明確でない限り維持する。
 - React + Vite + TypeScript の既存スタイルに合わせる。強い理由なしに状態管理ライブラリやルーティングライブラリを追加しない。
 - UI 変更は、デスクトップとモバイルの両方で破綻しない範囲で段階的に行う。
+- 読書 UI の色を追加・変更するときは既存のテーマ変数を優先し、明色・暗色テーマの両方で文字・背景・操作状態を見分けられるかコードレビューで確認する。コードから判断しづらい場合は実画面で確認する。
 - UI を変更した場合は、機能検証用の E2E とは別に、`playwright-cli` コマンドによる画面確認フェーズを入れる。対象画面は `pc-xga`、`ipad-mini`、`iphone-16e` の 3 パターンを確認し、レイアウト崩れや視認性を見たうえで必要なら再修正する。
 - オフライン読書まわりは `public/reader-sw.js` と `src/registerServiceWorker.ts` の流れを前提に互換性を保つ。
 - 本文表示画面下部アイコンから開く reader panel を追加・変更する場合は、まず既存の共通要素を再利用できないか確認する。少なくとも `ReaderFloatingPanel`、`reader-overlay-panel--*` 幅指定、`reader-panel-card`、`reader-panel-card--compact`、`reader-panel-card--hero`、`reader-panel-chip`、`reader-panel-link` の利用可否を先に検討し、panel 固有スタイルの新設は共通化で表現できない差分に限定する。
