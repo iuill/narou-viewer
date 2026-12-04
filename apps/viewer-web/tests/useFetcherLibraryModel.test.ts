@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   importLibraryDocument: vi.fn(),
   parseLibraryImportYaml: vi.fn(),
   removeFetcherWorks: vi.fn(),
+  listMemos: vi.fn(),
   resumeFetcherWorks: vi.fn(),
   updateFetcherWorks: vi.fn(),
   fetcherStatus: {
@@ -30,6 +31,8 @@ vi.mock("../src/features/fetcher/api", () => ({
   resumeFetcherWorks: mocks.resumeFetcherWorks,
   updateFetcherWorks: mocks.updateFetcherWorks
 }));
+
+vi.mock("../src/features/memos/api", () => ({ listMemos: mocks.listMemos }));
 
 vi.mock("../src/hooks/useFetcherStatus", () => ({
   useFetcherStatus: () => mocks.fetcherStatus
@@ -135,6 +138,7 @@ describe("useFetcherLibraryModel", () => {
     mocks.importLibraryDocument.mockReset();
     mocks.parseLibraryImportYaml.mockReset();
     mocks.removeFetcherWorks.mockReset();
+    mocks.listMemos.mockReset();
     mocks.resumeFetcherWorks.mockReset();
     mocks.updateFetcherWorks.mockReset();
     mocks.fetcherStatus.tasks = null;
@@ -179,6 +183,7 @@ describe("useFetcherLibraryModel", () => {
     const setLibraryNotice = vi.fn();
     const clearSelection = vi.fn();
     const forgetReaderStateCache = vi.fn();
+    mocks.listMemos.mockResolvedValue({ memos: [], memoCount: 2, assetCount: 3 });
     mocks.removeFetcherWorks.mockResolvedValue({ message: "removed", novelIds: ["novel-1"] });
     const { snapshots } = await renderHookHost({
       readerCommands: { clearSelection },
@@ -195,12 +200,36 @@ describe("useFetcherLibraryModel", () => {
       await snapshots[snapshots.length - 1].handleRemoveCurrentNovel();
     });
 
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("メモ2件・画像3件"));
     expect(mocks.removeFetcherWorks).toHaveBeenCalledWith({ novelIds: ["novel-1"], withFiles: true });
     expect(forgetReaderStateCache).toHaveBeenCalledWith("novel-1");
     expect(clearSelection).toHaveBeenCalledWith({ clearNovel: true });
     expect(setLibraryNotice).toHaveBeenCalledWith("removed");
     expect(requestLibraryReload).toHaveBeenCalled();
 
+  });
+
+  it("permits removal when memo counts fail and reports partial cleanup", async () => {
+    const setLibraryNotice = vi.fn();
+    mocks.listMemos.mockRejectedValue(new Error("memo counts unavailable"));
+    mocks.removeFetcherWorks.mockResolvedValue({
+      message: "removed",
+      novelIds: ["novel-1"],
+      viewerStateCleanupStatus: "partial"
+    });
+    const { snapshots } = await renderHookHost({ setLibraryNotice });
+    Object.defineProperty(window, "confirm", {
+      configurable: true,
+      value: vi.fn(() => true)
+    });
+
+    await act(async () => {
+      await snapshots.at(-1)?.handleRemoveCurrentNovel();
+    });
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("メモと画像の件数を取得できませんでした"));
+    expect(mocks.removeFetcherWorks).toHaveBeenCalledWith({ novelIds: ["novel-1"], withFiles: true });
+    expect(setLibraryNotice).toHaveBeenCalledWith("作品は削除されましたが、関連データの一部を削除できませんでした。");
   });
 
   it("previews and applies an imported library after confirmation", async () => {
@@ -277,6 +306,7 @@ describe("useFetcherLibraryModel", () => {
     const setLibraryNotice = vi.fn();
     mocks.resumeFetcherWorks.mockRejectedValue(new Error("resume failed"));
     mocks.updateFetcherWorks.mockRejectedValue(new Error("update failed"));
+    mocks.listMemos.mockResolvedValue({ memos: [], memoCount: 0, assetCount: 0 });
     mocks.removeFetcherWorks.mockRejectedValue(new Error("remove failed"));
     mocks.cancelFetcherTask.mockRejectedValue(new Error("cancel failed"));
     const { snapshots } = await renderHookHost({ onError, setLibraryNotice });

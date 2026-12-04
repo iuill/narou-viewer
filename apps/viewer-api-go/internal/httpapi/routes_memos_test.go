@@ -1,0 +1,140 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/memos"
+	"narou-viewer/apps/viewer-api-go/internal/store"
+)
+
+func TestMemoRoutesVersionsOrderAndAssets(t *testing.T) {
+	dataDir := newHTTPAPITestData(t)
+	stateStore := store.New(dataDir)
+	if err := stateStore.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	prefix := "/api/library/novels/" + novelID
+	memoPath := prefix + "/memos"
+	assetPath := prefix + "/memo-assets"
+	serve := func(method, path, contentType string, body io.Reader) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, path, body)
+		req.Header.Set("Content-Type", contentType)
+		setTestAPIContractHeaders(req)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
+	upload := func(data []byte) *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		file, err := form.CreateFormFile("file", "synthetic.png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(data); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return serve(http.MethodPost, assetPath, form.FormDataContentType(), &body)
+	}
+	requestJSON(t, handler, http.MethodGet, "/api/library/novels/invalid.id/memos", nil, http.StatusNotFound)
+	requestJSON(t, handler, http.MethodGet, "/api/library/novels/missing/memos", nil, http.StatusNotFound)
+	requestJSON(t, handler, http.MethodGet, memoPath+"/nested/missing", nil, http.StatusNotFound)
+	requestJSON(t, handler, http.MethodGet, assetPath+"/nested/missing", nil, http.StatusNotFound)
+	requestJSON(t, handler, http.MethodPut, memoPath, map[string]any{}, http.StatusMethodNotAllowed)
+	requestJSON(t, handler, http.MethodGet, memoPath+"/order", nil, http.StatusMethodNotAllowed)
+	requestJSON(t, handler, http.MethodGet, memoPath+"/missing", nil, http.StatusMethodNotAllowed)
+	requestJSON(t, handler, http.MethodGet, assetPath, nil, http.StatusMethodNotAllowed)
+	requestJSON(t, handler, http.MethodPost, assetPath, map[string]any{}, http.StatusUnsupportedMediaType)
+	requestJSON(t, handler, http.MethodPost, memoPath, map[string]any{
+		"source": map[string]any{"kind": "unsupported", "episodeIndex": 1},
+	}, http.StatusUnprocessableEntity)
+
+	for _, path := range []string{memoPath, memoPath + "/order"} {
+		method := http.MethodPost
+		if strings.HasSuffix(path, "/order") {
+			method = http.MethodPut
+		}
+		if res := serve(method, path, "application/json", strings.NewReader("{")); res.Code != http.StatusBadRequest {
+			t.Fatalf("malformed JSON response: %d %s", res.Code, res.Body)
+		}
+	}
+	if res := serve(http.MethodPost, assetPath, "multipart/form-data; boundary=missing", strings.NewReader("incomplete")); res.Code != http.StatusBadRequest {
+		t.Fatalf("malformed multipart response: %d %s", res.Code, res.Body)
+	}
+
+	unsupported := upload([]byte("<svg/>"))
+	if unsupported.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("SVG response: %d %s", unsupported.Code, unsupported.Body)
+	}
+	large := upload(make([]byte, memos.MaxAssetBytes+1))
+	if large.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversize response: %d %s", large.Code, large.Body)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n")
+	image := upload(png)
+	var asset struct{ AssetID string }
+	if image.Code != http.StatusCreated || json.Unmarshal(image.Body.Bytes(), &asset) != nil || !strings.HasSuffix(asset.AssetID, ".png") {
+		t.Fatalf("upload response: %d %s", image.Code, image.Body)
+	}
+	imageURL := assetPath + "/" + asset.AssetID
+	requestJSON(t, handler, http.MethodPost, imageURL, map[string]any{}, http.StatusMethodNotAllowed)
+	fetched := serve(http.MethodGet, imageURL, "", nil)
+	if fetched.Code != http.StatusOK || !bytes.Equal(fetched.Body.Bytes(), png) ||
+		fetched.Header().Get("Content-Type") != "image/png" ||
+		fetched.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		fetched.Header().Get("ETag") != `"`+strings.TrimSuffix(asset.AssetID, ".png")+`"` {
+		t.Fatalf("asset response: %d %v", fetched.Code, fetched.Header())
+	}
+	requestJSON(t, handler, http.MethodGet, assetPath+"/invalid.png", nil, http.StatusNotFound)
+
+	first := requestJSON(t, handler, http.MethodPost, memoPath, map[string]any{
+		"title": "図", "body": "![](memo-asset:" + asset.AssetID + ")",
+	}, http.StatusCreated)["id"].(string)
+	second := requestJSON(t, handler, http.MethodPost, memoPath, map[string]any{"title": "説明"}, http.StatusCreated)["id"].(string)
+	order := serve(http.MethodPut, memoPath+"/order", "application/json", strings.NewReader(`{"memoIds":["`+second+`","`+first+`"]}`))
+	if order.Code != http.StatusNoContent {
+		t.Fatalf("reorder response: %d %s", order.Code, order.Body)
+	}
+	requestJSON(t, handler, http.MethodPut, memoPath+"/order", map[string]any{
+		"memoIds": []string{first, first},
+	}, http.StatusConflict)
+	list := requestJSON(t, handler, http.MethodGet, memoPath, nil, http.StatusOK)
+	if list["memoCount"] != float64(2) || list["assetCount"] != float64(1) || list["memos"].([]any)[0].(map[string]any)["id"] != second {
+		t.Fatalf("list response: %v", list)
+	}
+
+	entry := memoPath + "/" + first
+	requestJSON(t, handler, http.MethodPut, entry, map[string]any{"title": "missing version"}, http.StatusBadRequest)
+	requestJSON(t, handler, http.MethodPut, entry, map[string]any{"expectedVersion": 1, "title": strings.Repeat("a", memos.MaxTitleBytes+1)}, http.StatusUnprocessableEntity)
+	update := requestJSON(t, handler, http.MethodPut, entry, map[string]any{"expectedVersion": 1, "title": "更新"}, http.StatusOK)
+	if update["version"] != float64(2) {
+		t.Fatalf("updated memo: %v", update)
+	}
+	conflict := requestJSON(t, handler, http.MethodDelete, entry, map[string]any{"expectedVersion": 1}, http.StatusConflict)
+	current := conflict["details"].(map[string]any)["current"].(map[string]any)
+	if current["title"] != "更新" || current["version"] != float64(2) {
+		t.Fatalf("conflict response: %v", conflict)
+	}
+	removed := serve(http.MethodDelete, entry, "application/json", strings.NewReader(`{"expectedVersion":2}`))
+	if removed.Code != http.StatusNoContent {
+		t.Fatalf("delete response: %d %s", removed.Code, removed.Body)
+	}
+	requestJSON(t, handler, http.MethodPut, entry, map[string]any{"expectedVersion": 2}, http.StatusNotFound)
+}

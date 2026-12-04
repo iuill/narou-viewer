@@ -30,6 +30,7 @@ type UseReaderControlActionsOptions = {
   isEpisodeLoading: boolean;
   isReaderAiAssistantAvailable: boolean;
   isReaderAiAssistantOpen: boolean;
+  isReaderMemoOpen: boolean;
   isReaderAiAssistantUnavailableMessage: string | null;
   isReaderBookmarksOpen: boolean;
   isReaderExperimentalFontOpen: boolean;
@@ -71,6 +72,7 @@ export function useReaderControlActions({
   isEpisodeLoading,
   isReaderAiAssistantAvailable,
   isReaderAiAssistantOpen,
+  isReaderMemoOpen,
   isReaderAiAssistantUnavailableMessage,
   isReaderBookmarksOpen,
   isReaderExperimentalFontOpen,
@@ -296,6 +298,18 @@ export function useReaderControlActions({
           />
         </svg>
       )
+    },
+    {
+      id: "memo",
+      label: "作品メモ",
+      title: "作品メモ",
+      className: "reader-memo-button",
+      ariaExpanded: isReaderMemoOpen,
+      disabled: !episode,
+      onClick: () => toggleReaderPanel("memo"),
+      icon: <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
+        <path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
     },
     {
       id: "reader-ai",

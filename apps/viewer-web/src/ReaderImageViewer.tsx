@@ -50,6 +50,7 @@ export function ReaderImageViewer({
 
   function handleBackdropKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
+      event.preventDefault();
       event.stopPropagation();
       onClose();
     }

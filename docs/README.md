@@ -33,6 +33,7 @@
 ## 機能別設計
 
 - [`extraction.md`](extraction.md): 人物・用語抽出機能の仕様
+- [`novel-memos.md`](novel-memos.md): 作品メモと添付画像の仕様
 - [`publication-info.md`](publication-info.md): 書籍情報とカバー画像表示の仕様
 - [`reader-ai-assistant.md`](reader-ai-assistant.md): 本文表示画面の読書AI機能仕様
 - [`reader-ai-proofread.md`](reader-ai-proofread.md): 通常校正、作品別文字列置換、AI校正と原文保持・派生データ境界

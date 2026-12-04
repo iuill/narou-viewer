@@ -1,3 +1,4 @@
+import { MemoDialog } from "../memos/MemoDialog";
 import type {
   Dispatch,
   KeyboardEvent as ReactKeyboardEvent,
@@ -91,6 +92,7 @@ export type ReaderScreenState = {
   isImageViewerDragging: boolean;
   isImageViewerInfoOpen: boolean;
   isReaderAiAssistantOpen: boolean;
+  isReaderMemoOpen: boolean;
   isReaderBookmarksOpen: boolean;
   isReaderCorrectionUnavailable: boolean;
   readerAIProofreadState: ReaderAIProofreadState;
@@ -321,6 +323,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isImageViewerDragging,
     isImageViewerInfoOpen,
     isReaderAiAssistantOpen,
+    isReaderMemoOpen,
     isReaderBookmarksOpen,
     isReaderCorrectionUnavailable,
     readerAIProofreadState,
@@ -775,6 +778,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             />
           </section>
         ) : null}
+        {isReaderMemoOpen && selectedNovelId ? <MemoDialog key={selectedNovelId} novelId={selectedNovelId} onClose={closeActiveReaderPanel} /> : null}
         {isReaderAiAssistantOpen ? (
           <section ref={readerPanelRef}>
             <ReaderAiAssistantPanel

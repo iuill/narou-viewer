@@ -2644,6 +2644,7 @@ describe("App", () => {
       "読書設定",
       "実験フォント",
       "人物・用語一覧",
+      "作品メモ",
       "読書AI",
       "情報",
       "フルスクリーン表示"
@@ -6592,6 +6593,10 @@ describe("App", () => {
         });
       }
 
+      if (requestUrl.pathname === "/api/library/novels/n1/memos") {
+        return jsonResponse({ memos: [], memoCount: 0, assetCount: 0 });
+      }
+
       if (requestUrl.pathname === "/api/fetcher/works/remove") {
         expect(init?.method).toBe("POST");
         expect(JSON.parse(String(init?.body))).toEqual({
@@ -7051,6 +7056,10 @@ describe("App", () => {
           },
           { status: 502 }
         );
+      }
+
+      if (requestUrl.pathname === "/api/library/novels/n1/memos") {
+        return jsonResponse({ memos: [], memoCount: 0, assetCount: 0 });
       }
 
       if (requestUrl.pathname === "/api/fetcher/works/remove") {

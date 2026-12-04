@@ -1,0 +1,163 @@
+import { JSDOM } from "jsdom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiResponseError } from "../src/api/errors";
+import { MemoDialog } from "../src/features/memos/MemoDialog";
+import type { Memo } from "../src/features/memos/api";
+
+const api = vi.hoisted(() => ({
+  listMemos: vi.fn(),
+  memoAssetUrl: vi.fn(() => "/memo-image.png"),
+  reorderMemos: vi.fn(),
+  uploadMemoAsset: vi.fn(),
+  writeMemo: vi.fn()
+}));
+vi.mock("../src/features/memos/api", () => api);
+
+const first: Memo = { id: "first", version: 1, title: "最初", body: "本文", updatedAt: "" };
+const second: Memo = { ...first, id: "second", title: "次" };
+let root: Root | undefined;
+let dom: JSDOM | undefined;
+
+async function render(memos = [first, second]) {
+  const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
+  dom = browser;
+  vi.stubGlobal("window", browser.window);
+  vi.stubGlobal("document", browser.window.document);
+  vi.stubGlobal("navigator", browser.window.navigator);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
+  Object.assign(browser.window.HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() });
+  browser.window.confirm = vi.fn(() => true);
+  api.listMemos.mockResolvedValue({ memos });
+  const container = browser.window.document.getElementById("root");
+  if (!container) throw new Error("Missing test container");
+  root = createRoot(container);
+  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={vi.fn()} />));
+  return container;
+}
+
+async function click(container: HTMLElement, name: string) {
+  const button = [...container.querySelectorAll("button")].find(
+    (candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent) === name
+  );
+  expect(button, name).toBeDefined();
+  await act(async () => button?.click());
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  dom?.window.close();
+  root = undefined;
+  dom = undefined;
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("作品メモ", () => {
+  it("空白だけのタイトルは無題と表示し、編集欄では空白を保持する", async () => {
+    const title = " \u3000 ";
+    const container = await render([{ ...first, title }, second]);
+    expect(container.querySelector('button[aria-label="無題のメモを下に移動"]')).not.toBeNull();
+    await click(container, "無題のメモ");
+    expect(container.querySelector("h3")?.textContent).toBe("無題のメモ");
+
+    await click(container, "編集");
+    expect(container.querySelector("input")?.value).toBe(title);
+    await click(container, "閲覧へ");
+
+    api.writeMemo.mockResolvedValueOnce(undefined);
+    await click(container, "削除");
+    expect(window.confirm).toHaveBeenCalledWith("「無題のメモ」を削除しますか？");
+  });
+
+  it("並べ替えを保存し、更新競合時は相手の内容を確認してから削除できる", async () => {
+    const container = await render();
+    api.reorderMemos.mockResolvedValue(undefined);
+    await click(container, "最初を下に移動");
+    expect(api.reorderMemos).toHaveBeenCalledWith("fixture", ["second", "first"]);
+    expect([...container.querySelectorAll(".memo-list-item .reader-panel-link")].map((button) => button.textContent))
+      .toEqual(["次", "最初"]);
+
+    await click(container, "最初");
+    const updated = { ...first, title: "相手の更新", version: 2 };
+    api.writeMemo.mockRejectedValueOnce(new ApiResponseError(
+      "競合", 409, "MEMO_VERSION_CONFLICT", { current: updated }, null, false
+    ));
+    await click(container, "削除");
+    expect(container.querySelector("h3")?.textContent).toBe(updated.title);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("別の端末で更新されました");
+
+    api.writeMemo.mockResolvedValueOnce(undefined);
+    await click(container, "削除");
+    expect(api.writeMemo).toHaveBeenLastCalledWith("fixture", { title: "", body: "" }, updated, "DELETE");
+    expect(container.querySelectorAll(".memo-list-item")).toHaveLength(1);
+  });
+
+  it("競合したメモを読み込み、削除済みなら新しいメモとして保存する", async () => {
+    const container = await render();
+    await click(container, "最初");
+    await click(container, "編集");
+    const updated = { ...first, title: "他端末のメモ", body: "他端末で編集", version: 2 };
+
+    async function editBody(value: string) {
+      const editor = container.querySelector("textarea");
+      if (!editor) throw new Error("Missing editor");
+      api.uploadMemoAsset.mockResolvedValueOnce({ assetId: value });
+      const file = new window.File(["fixture"], "fixture.png", { type: "image/png" });
+      const event = new window.Event("drop", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: { files: [file] } });
+      await act(async () => { editor.dispatchEvent(event); });
+    }
+
+    await editBody(`${"a".repeat(64)}.png`);
+    api.writeMemo.mockRejectedValueOnce(new ApiResponseError(
+      "競合", 409, "MEMO_VERSION_CONFLICT", { current: updated }, null, false
+    ));
+    await click(container, "保存");
+    await click(container, "相手の内容を読み込む");
+    expect(container.querySelector("textarea")?.value).toBe(updated.body);
+
+    await editBody(`${"b".repeat(64)}.png`);
+    api.writeMemo.mockRejectedValueOnce(new ApiResponseError("更新対象なし", 404, null, null, null, false));
+    await click(container, "保存");
+    const recreated = { ...updated, id: "recreated", version: 1, body: container.querySelector("textarea")?.value ?? "" };
+    api.writeMemo.mockResolvedValueOnce(recreated);
+    await click(container, "新規メモとして保存");
+    expect(api.writeMemo).toHaveBeenLastCalledWith("fixture", expect.objectContaining({ body: recreated.body }), null);
+
+    await click(container, "プレビュー");
+    expect(container.querySelector("article img")?.getAttribute("src")).toBe("/memo-image.png");
+    await click(container, "閲覧へ");
+    expect(container.querySelector("h3")?.textContent).toBe(recreated.title);
+  });
+
+  it("保存中の画像ドロップを通知し、保存完了後に同じ画像を追加できる", async () => {
+    const container = await render([]);
+    await click(container, "新規メモ");
+    const saved = Promise.withResolvers<Memo>();
+    api.writeMemo.mockReturnValueOnce(saved.promise);
+    await click(container, "保存");
+
+    const textarea = container.querySelector("textarea");
+    if (!textarea) throw new Error("Missing editor");
+    const file = new window.File(["fixture"], "fixture.png", { type: "image/png" });
+    const drop = async () => {
+      const event = new window.Event("drop", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: { files: [file] } });
+      await act(async () => { textarea.dispatchEvent(event); });
+    };
+
+    await drop();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("完了後にもう一度");
+    expect(api.uploadMemoAsset).not.toHaveBeenCalled();
+
+    await act(async () => { saved.resolve({ ...first, title: "", body: "" }); });
+    api.uploadMemoAsset.mockResolvedValue({ assetId: `${"a".repeat(64)}.png` });
+    await drop();
+    expect(api.uploadMemoAsset).toHaveBeenCalledWith("fixture", file);
+    expect(textarea.value).toContain("![](memo-asset:");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+});

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"mime"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/config"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
 	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -183,6 +185,9 @@ func (s *Server) StartBackground(ctx context.Context) {
 	s.backgroundOnce.Do(func() {
 		if ctx == nil {
 			ctx = s.ctx
+		}
+		if err := memos.CollectAllOrphans(s.stateDir(), time.Now()); err != nil {
+			log.Printf("collect memo images at startup: %v", err)
 		}
 		s.extractionJobs.Recover()
 		s.extractionJobs.Kick(ctx)
