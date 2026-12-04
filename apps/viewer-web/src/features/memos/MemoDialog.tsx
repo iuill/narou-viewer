@@ -222,7 +222,7 @@ export function MemoDialog({
         {pendingEpisodeImage ? (
           <>
             <div className="reader-actions">
-              <button disabled={!memos || !!busy} onClick={() => void pasteEpisodeImage(null)} type="button">新規メモに貼る</button>
+              <button disabled={(!memos && !error) || !!busy} onClick={() => void pasteEpisodeImage(null)} type="button">新規メモに貼る</button>
             </div>
             {busy ? <p role="status">画像を取り込み中…</p> : null}
             {memos?.map((item) => (

@@ -250,6 +250,16 @@ type ReaderScreenProps = {
   state: ReaderScreenState;
 };
 
+function localEpisodeImagePath(src: string, novelId: string): string | null {
+  try {
+    const url = new URL(src, window.location.href);
+    const prefix = `/api/library/novels/${encodeURIComponent(novelId)}/assets/assets/`;
+    return url.origin === window.location.origin && url.pathname.startsWith(prefix) ? url.pathname : null;
+  } catch {
+    return null;
+  }
+}
+
 export function ReaderScreen(props: ReaderScreenProps) {
   const [memoImage, setMemoImage] = useState<(EpisodeMemoImage & { novelId: string }) | null>(null);
   const flatProps = { ...props.state, ...props.commands, ...props.refs };
@@ -433,11 +443,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
     visibleBookmarks,
     visibleTocEpisodes,
   } = flatProps;
-  const episodeImage = imageViewer && episode && episode.novelId === selectedNovelId && URL.canParse(imageViewer.src, window.location.href)
-    ? new URL(imageViewer.src, window.location.href)
+  const episodeImagePath = imageViewer && episode && episode.novelId === selectedNovelId
+    ? localEpisodeImagePath(imageViewer.src, episode.novelId)
     : null;
-  const canPasteImage = episodeImage?.origin === window.location.origin &&
-    episodeImage.pathname.startsWith(`/api/library/novels/${encodeURIComponent(selectedNovelId ?? "")}/assets/assets/`);
   const selectedTocEpisodePosition = toc?.episodes.findIndex(
     (tocEpisode) => tocEpisode.episodeIndex === selectedEpisodeIndex
   ) ?? -1;
@@ -912,12 +920,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
             isDragging={isImageViewerDragging}
             isInfoOpen={isImageViewerInfoOpen}
             onClose={closeImageViewer}
-            onPasteToMemo={canPasteImage && episode && episodeImage ? () => {
+            onPasteToMemo={episode && episodeImagePath ? () => {
               closeActiveReaderPanel();
               setMemoImage({
                 novelId: episode.novelId,
                 episodeIndex: episode.episodeIndex,
-                imageUrl: episodeImage.pathname,
+                imageUrl: episodeImagePath,
                 caption: `第${episodeDisplayLookup.get(episode.episodeIndex)?.order ?? episode.episodeIndex}話より`
               });
             } : undefined}

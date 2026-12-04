@@ -77,6 +77,9 @@ test("作品メモを自動保存し、添付画像を拡大して、別端末�
 });
 
 test("本文の画像を新しい作品メモに取り込み、同じメモに追記できる", async ({ page, request }, testInfo) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(URL, "canParse", { configurable: true, value: undefined });
+  });
   await gotoLibrary(page);
   const { novelId } = await openNovelByTitle(page, request, illustratedNarouTitle);
   await openEpisodeByIndex(page, "1");

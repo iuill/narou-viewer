@@ -71,8 +71,10 @@ describe("作品メモ", () => {
     expect(container.querySelector("textarea")?.value).toBe("本文\n\n![](memo-asset:fixture.png)\n\n第1話より");
   });
 
-  it("本文画像から新規メモを作る際に取得元の話番号を保存する", async () => {
+  it("一覧を取得できなくても本文画像と出典を新規メモに保存できる", async () => {
+    api.listMemos.mockRejectedValueOnce(new Error("一覧を取得できませんでした"));
     const container = await render([], episodeImage);
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("一覧を取得できませんでした");
     api.copyEpisodeMemoAsset.mockResolvedValueOnce({ assetId: "fixture.png" });
     await click(container, "新規メモに貼る");
     const body = "![](memo-asset:fixture.png)\n\n第1話より";
