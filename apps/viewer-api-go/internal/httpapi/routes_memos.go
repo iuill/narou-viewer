@@ -30,7 +30,18 @@ func (s *Server) handleMemoRoute(w http.ResponseWriter, r *http.Request, novelID
 	}
 	var data []byte
 	var file *os.File
-	if parts[0] == "memo-assets" && len(parts) == 1 && r.Method == http.MethodPost {
+	assetRoute := parts[0] == "memo-assets"
+	copyEpisodeAsset := assetRoute && len(parts) == 2 && parts[1] == "from-episode-asset"
+	if copyEpisodeAsset {
+		if !methodOnly(w, r, http.MethodPost) {
+			return
+		}
+		var ok bool
+		data, ok = s.readEpisodeMemoAsset(w, r, novelID)
+		if !ok {
+			return
+		}
+	} else if assetRoute && len(parts) == 1 && r.Method == http.MethodPost {
 		var ok bool
 		data, ok = readMemoAsset(w, r)
 		if !ok {
@@ -50,7 +61,10 @@ func (s *Server) handleMemoRoute(w http.ResponseWriter, r *http.Request, novelID
 		if err != nil {
 			return err
 		}
-		if parts[0] == "memo-assets" {
+		if assetRoute {
+			if copyEpisodeAsset {
+				return saveMemoAsset(w, db, data)
+			}
 			file, err = handleMemoAssets(w, r, db, parts[1:], data)
 			return err
 		}
@@ -222,16 +236,20 @@ func handleMemoAssets(w http.ResponseWriter, r *http.Request, db *memos.Store, p
 	if !methodOnly(w, r, http.MethodPost) {
 		return nil, nil
 	}
+	return nil, saveMemoAsset(w, db, data)
+}
+
+func saveMemoAsset(w http.ResponseWriter, db *memos.Store, data []byte) error {
 	id, err := db.PutAsset(data, time.Now())
 	if errors.Is(err, memos.ErrAssetType) {
 		writeError(w, http.StatusUnsupportedMediaType, "Only PNG, JPEG, WebP and GIF images are supported.")
-		return nil, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	writeJSON(w, http.StatusCreated, map[string]string{"assetId": id})
-	return nil, nil
+	return nil
 }
 
 func serveMemoAsset(w http.ResponseWriter, r *http.Request, id string, file *os.File) {
@@ -262,6 +280,50 @@ func readMemoAsset(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Could not read image upload.")
+		return nil, false
+	}
+	return data, true
+}
+
+func (s *Server) readEpisodeMemoAsset(w http.ResponseWriter, r *http.Request, novelID string) ([]byte, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	input, ok := decodeJSONOrBadRequest[struct {
+		EpisodeIndex string `json:"episodeIndex"`
+		ImageURL     string `json:"imageUrl"`
+	}](w, r)
+	if !ok {
+		return nil, false
+	}
+	if !isDigits(input.EpisodeIndex) || input.ImageURL == "" {
+		writeError(w, http.StatusBadRequest, "episodeIndex and imageUrl are required.")
+		return nil, false
+	}
+	asset, err := s.library.GetEpisodeAsset(r.Context(), novelID, input.EpisodeIndex, input.ImageURL)
+	if err != nil {
+		writeResult(w, nil, err)
+		return nil, false
+	}
+	if asset == nil {
+		writeError(w, http.StatusNotFound, "Episode image not found.")
+		return nil, false
+	}
+	file, err := os.Open(asset.FilePath)
+	if errors.Is(err, os.ErrNotExist) {
+		writeError(w, http.StatusNotFound, "Episode image not found.")
+		return nil, false
+	}
+	if err != nil {
+		writeResult(w, nil, err)
+		return nil, false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, memos.MaxAssetBytes+1))
+	if err != nil {
+		writeResult(w, nil, err)
+		return nil, false
+	}
+	if len(data) > memos.MaxAssetBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "Memo image is too large.")
 		return nil, false
 	}
 	return data, true

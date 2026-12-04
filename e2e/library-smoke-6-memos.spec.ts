@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   clickReaderActionButton,
   gotoLibrary,
+  illustratedNarouTitle,
   openEpisodeByIndex,
   openNovelByTitle,
   readerControlsNarouTitle,
@@ -66,6 +67,59 @@ test("作品メモを自動保存し、添付画像を拡大して、別端末�
     await memoDialog.getByRole("button", { name: "こちらで上書き" }).click();
     await expect(memoDialog.getByRole("status")).toHaveText("保存済み");
     expect((await findMemo())?.body).toContain("この端末の変更");
+  } finally {
+    const saved = await findMemo();
+    if (saved) {
+      const removed = await request.delete(`${path}/${saved.id}`, { data: { expectedVersion: saved.version } });
+      expect(removed.status()).toBe(204);
+    }
+  }
+});
+
+test("本文の画像を新しい作品メモに取り込み、同じメモに追記できる", async ({ page, request }, testInfo) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(URL, "canParse", { configurable: true, value: undefined });
+  });
+  await gotoLibrary(page);
+  const { novelId } = await openNovelByTitle(page, request, illustratedNarouTitle);
+  await openEpisodeByIndex(page, "1");
+  await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
+  const inlineImage = page.locator(".reader-prose-paged img").first();
+  if (!(await inlineImage.isVisible())) {
+    await page.getByRole("button", { name: "次のページへ進む" }).click();
+  }
+  await inlineImage.click();
+
+  const title = `本文画像の取り込み ${testInfo.project.name} ${Date.now()}`;
+  const path = `/api/library/novels/${encodeURIComponent(novelId)}/memos`;
+  const viewer = page.getByRole("dialog", { name: "画像拡大表示" });
+  const editor = page.getByRole("dialog", { name: "作品メモ", exact: true });
+
+  async function findMemo() {
+    const response = await request.get(path);
+    expect(response.ok()).toBe(true);
+    const result: { memos: { id: string; title: string; body: string; version: number; source?: unknown }[] } = await response.json();
+    return result.memos.find((memo) => memo.title === title);
+  }
+
+  try {
+    await viewer.getByRole("button", { name: "メモに貼る" }).click();
+    await editor.getByRole("button", { name: "新規メモに貼る" }).click();
+    await editor.getByLabel("タイトル").fill(title);
+    await expect(editor.getByRole("status")).toHaveText("保存済み");
+    const saved = await findMemo();
+    expect(saved?.source).toEqual({ kind: "episode_asset", episodeIndex: 1 });
+    expect(saved?.body).toMatch(/!\[\]\(memo-asset:[a-f0-9]{64}\.png\)\n\n第1話より/);
+
+    await editor.getByRole("button", { name: "作品メモを閉じる" }).click();
+    await viewer.getByRole("button", { name: "メモに貼る" }).click();
+    await editor.getByRole("button", { name: `${title}に追記` }).click();
+    await expect(editor.getByRole("status")).toHaveText("保存済み");
+    expect((await findMemo())?.body.match(/第1話より/g)).toHaveLength(2);
+    await editor.getByRole("button", { name: "プレビュー" }).click();
+    const images = editor.getByRole("img", { name: "メモ画像を拡大" });
+    await expect(images).toHaveCount(2);
+    await expect.poll(() => images.first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   } finally {
     const saved = await findMemo();
     if (saved) {
