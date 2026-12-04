@@ -70,7 +70,6 @@ func GenerateOpenRouterImage(ctx context.Context, config OpenRouterConfig, promp
 	var result struct {
 		Data []struct {
 			Base64 string `json:"b64_json"`
-			MIME   string `json:"media_type"`
 		} `json:"data"`
 		Usage struct {
 			Input  int     `json:"prompt_tokens"`
@@ -94,8 +93,7 @@ func GenerateOpenRouterImage(ctx context.Context, config OpenRouterConfig, promp
 		return image, errors.New("invalid inline image")
 	}
 	mime := http.DetectContentType(data)
-	if (mime != "image/png" && mime != "image/jpeg" && mime != "image/webp") ||
-		(result.Data[0].MIME != "" && result.Data[0].MIME != mime) {
+	if mime != "image/png" && mime != "image/jpeg" && mime != "image/webp" {
 		return image, errors.New("unsupported image format")
 	}
 	image.Bytes, image.MIME = data, mime

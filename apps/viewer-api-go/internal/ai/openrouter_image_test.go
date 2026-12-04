@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"image"
+	"image/jpeg"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -18,18 +19,24 @@ func TestGenerateOpenRouterImageRejectsNonInlineOrUnsafeOutputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	imageBase64 := base64.StdEncoding.EncodeToString(pngBytes.Bytes())
+	var jpegBytes bytes.Buffer
+	if err := jpeg.Encode(&jpegBytes, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
+		t.Fatal(err)
+	}
+	jpegBase64 := base64.StdEncoding.EncodeToString(jpegBytes.Bytes())
 	for _, tt := range []struct {
 		name, content string
-		wantError     bool
+		wantMIME      string
 	}{
-		{"valid", `{"data":[{"b64_json":"` + imageBase64 + `","media_type":"image/png"}]}`, false},
-		{"external URL", `{"data":[{"url":"https://example.invalid/untrusted.png"}]}`, true},
-		{"type mismatch", `{"data":[{"b64_json":"` + imageBase64 + `","media_type":"image/jpeg"}]}`, true},
-		{"SVG", `{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString([]byte("<svg/>")) + `","media_type":"image/svg+xml"}]}`, true},
-		{"bad base64", `{"data":[{"b64_json":"???"}]}`, true},
-		{"empty", `{"data":[]}`, true},
-		{"bad JSON", "{", true},
-		{"oversized", strings.Repeat("x", (15<<20)+1), true},
+		{"valid", `{"data":[{"b64_json":"` + imageBase64 + `","media_type":"image/png"}]}`, "image/png"},
+		{"external URL", `{"data":[{"url":"https://example.invalid/untrusted.png"}]}`, ""},
+		{"type mismatch", `{"data":[{"b64_json":"` + imageBase64 + `","media_type":"image/jpeg"}]}`, "image/png"},
+		{"JPEG alias", `{"data":[{"b64_json":"` + jpegBase64 + `","media_type":"image/jpg"}]}`, "image/jpeg"},
+		{"SVG", `{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString([]byte("<svg/>")) + `","media_type":"image/svg+xml"}]}`, ""},
+		{"bad base64", `{"data":[{"b64_json":"???"}]}`, ""},
+		{"empty", `{"data":[]}`, ""},
+		{"bad JSON", "{", ""},
+		{"oversized", strings.Repeat("x", (15<<20)+1), ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,9 +44,9 @@ func TestGenerateOpenRouterImageRejectsNonInlineOrUnsafeOutputs(t *testing.T) {
 			}))
 			defer provider.Close()
 			t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-			_, err := GenerateOpenRouterImage(t.Context(), OpenRouterConfig{APIKey: "test", ModelID: "fixture/image"}, "合成の地図")
-			if (err != nil) != tt.wantError {
-				t.Fatalf("error = %v", err)
+			got, err := GenerateOpenRouterImage(t.Context(), OpenRouterConfig{APIKey: "test", ModelID: "fixture/image"}, "合成の地図")
+			if (err != nil) != (tt.wantMIME == "") || got.MIME != tt.wantMIME {
+				t.Fatalf("MIME = %q, error = %v", got.MIME, err)
 			}
 		})
 	}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
 import type { Memo } from "../memos/api";
+import { displayMemoTitle } from "../memos/model";
 import {
   type WorldMapPreview,
   type WorldMapSession,
@@ -230,7 +231,7 @@ export function WorldMapPanel({
       const saved = await adoptWorldMapCandidate(novelId, session.sessionId, adoption, target, includePlaces);
       onAdopt?.(saved);
       setAdoption("");
-      setAdoptionNotice(`「${saved.title || "無題のメモ"}」に追加しました。`);
+      setAdoptionNotice(`「${displayMemoTitle(saved.title)}」に追加しました。`);
     } catch (failure) {
       if (failure instanceof ApiResponseError && failure.code === "MEMO_VERSION_CONFLICT") {
         const current = (failure.details as { current?: Memo } | null)?.current;
@@ -325,24 +326,27 @@ export function WorldMapPanel({
           {session.error ? <p role="alert">{session.error}</p> : null}
           {session.status === "images_running" ? <p>{session.candidates?.filter((item) => item.status !== "pending").length} / {session.candidates?.length} 枚処理済み</p> : null}
           {session.candidates?.length ? (
-            <div className="world-map-candidates">
-              {session.candidates.map((item, index) => {
-                const title = `地図候補 ${index + 1}`;
-                const src = candidateImageUrl(novelId, session.sessionId, item.candidateId);
-                return (
-                  <div className="reader-panel-card reader-panel-card--compact" key={item.candidateId}>
-                    {item.status === "ready" ? (
-                      <>
-                        <button type="button" className="memo-image-button" onClick={() => onOpenImage?.({ src, alt: title, title, originalUrl: null, naturalWidth: null, naturalHeight: null })}>
-                          <img loading="lazy" src={src} alt={title} />
-                        </button>
-                        <button type="button" disabled={busy} onClick={() => { setAdoption(item.candidateId); setAdoptionNotice(""); }}>メモに追加</button>
-                      </>
-                    ) : <span>{title}・{({ pending: "待機中", failed: "失敗", canceled: "停止", interrupted: "中断" })[item.status]}</span>}
-                  </div>
-                );
-              })}
-            </div>
+            <>
+              <div className="world-map-candidates">
+                {session.candidates.map((item, index) => {
+                  const title = `地図候補 ${index + 1}`;
+                  const src = candidateImageUrl(novelId, session.sessionId, item.candidateId);
+                  return (
+                    <div className="reader-panel-card reader-panel-card--compact" key={item.candidateId}>
+                      {item.status === "ready" ? (
+                        <>
+                          <button type="button" className="memo-image-button" onClick={() => onOpenImage?.({ src, alt: title, title, originalUrl: null, naturalWidth: null, naturalHeight: null })}>
+                            <img loading="lazy" src={src} alt={title} />
+                          </button>
+                          <button type="button" disabled={busy} onClick={() => { setAdoption(item.candidateId); setAdoptionNotice(""); }}>メモに追加</button>
+                        </>
+                      ) : <span>{title}・{({ pending: "待機中", failed: "失敗", canceled: "停止", interrupted: "中断" })[item.status]}</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              <p>生成履歴と候補画像は最終更新から30日で削除されます。メモに追加した画像はメモに残ります。</p>
+            </>
           ) : null}
           {adoption ? (
             <div className="reader-panel-card reader-panel-card--compact memo-editor">
@@ -350,7 +354,7 @@ export function WorldMapPanel({
                 追加先
                 <select value={targetMemoId} onChange={(event) => setTargetMemoId(event.target.value)}>
                   <option value="">新規メモ</option>
-                  {memos.map((item) => <option value={item.id} key={item.id}>{item.title || "無題のメモ"}</option>)}
+                  {memos.map((item) => <option value={item.id} key={item.id}>{displayMemoTitle(item.title)}</option>)}
                 </select>
               </label>
               <label><span><input type="checkbox" checked={includePlaces} onChange={(event) => setIncludePlaces(event.target.checked)} /> 地名一覧も追加する</span></label>

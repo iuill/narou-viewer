@@ -144,7 +144,7 @@ describe("地図用プロンプト", () => {
         { candidateId: "map_failed", promptVersion: 1, status: "failed" }
       ]
     } satisfies WorldMapSession;
-    const memo = { id: "memo_fixture", title: "旅の記録", body: "", updatedAt: "", version: 2 };
+    const memo = { id: "memo_fixture", title: "   ", body: "", updatedAt: "", version: 2 };
     const onOpenImage = vi.fn();
     const onAdopt = vi.fn();
     api.previewWorldMap.mockResolvedValue({
@@ -165,12 +165,14 @@ describe("地図用プロンプト", () => {
     await click(container, "地図画像まで生成");
     expect(api.startWorldMap).toHaveBeenCalledWith("fixture", "3", "2", "parchment", false, 4);
     expect(container.textContent).toContain("地図候補 2・失敗");
+    expect(container.textContent).toContain("最終更新から30日で削除されます");
     const thumbnail = container.querySelector<HTMLButtonElement>(".memo-image-button");
     await act(async () => thumbnail?.click());
     expect(onOpenImage).toHaveBeenCalledWith(expect.objectContaining({ src: "/fixture.png" }));
     await click(container, "メモに追加");
     const target = container.querySelector<HTMLSelectElement>('select:has(option[value="memo_fixture"])');
     if (!target) throw new Error("Missing memo selector");
+    expect(target.querySelector('option[value="memo_fixture"]')?.textContent).toBe("無題のメモ");
     await act(async () => {
       target.value = memo.id;
       target.dispatchEvent(new window.Event("change", { bubbles: true }));
@@ -182,6 +184,7 @@ describe("地図用プロンプト", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("作品メモが変更されました");
     await click(container, "追加する");
     expect(onAdopt).toHaveBeenCalledWith(expect.objectContaining({ id: memo.id, version: 4 }));
+    expect(container.textContent).toContain("「無題のメモ」に追加しました。");
     await click(container, "もう一回画像を生成");
     expect(api.startWorldMapCandidates).toHaveBeenCalledWith("fixture", images.sessionId, 4, 1);
     confirm.mockReturnValueOnce(false);

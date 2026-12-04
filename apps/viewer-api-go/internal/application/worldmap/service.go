@@ -358,17 +358,21 @@ func (s *Service) finishStage(doc Session, status, notice string, usage ai.Usage
 		if err != nil {
 			return err
 		}
-		if current.Status == canceled {
-			return context.Canceled
-		}
-		doc.Status, doc.Error, doc.UpdatedAt = status, notice, time.Now().UTC()
-		usage.Status = "completed"
-		if status == failed {
-			usage.Status = "failed"
+		switch {
+		case current.Status == canceled:
+			usage.Status = canceled
+		case status == failed:
+			usage.Status = failed
+		default:
+			usage.Status = "completed"
 		}
 		if err := ai.SaveUsageRun(s.usageDB, usage); err != nil {
 			log.Print("world map usage: save failed")
 		}
+		if current.Status == canceled {
+			return context.Canceled
+		}
+		doc.Status, doc.Error, doc.UpdatedAt = status, notice, time.Now().UTC()
 		return writeSession(s.stateDir, doc)
 	})
 	if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, context.Canceled) {

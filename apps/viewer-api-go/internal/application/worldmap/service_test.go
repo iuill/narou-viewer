@@ -390,3 +390,44 @@ func checkGenerationFailure(t *testing.T, answer, notice string, expectedCalls i
 		t.Fatal("deleted session unexpectedly updated")
 	}
 }
+
+func TestCanceledTextStagesKeepReportedUsage(t *testing.T) {
+	for _, tt := range []struct {
+		status, feature, nextStatus string
+	}{
+		{specRunning, "world_map_spec", promptRunning},
+		{promptRunning, "world_map_prompt", promptReady},
+	} {
+		t.Run(tt.feature, func(t *testing.T) {
+			stateDir := t.TempDir()
+			usageDB := filepath.Join(stateDir, "usage.sqlite")
+			service := NewService(nil, nil, stateDir, usageDB)
+			doc := Session{SchemaVersion: schema.Current, ID: "map_" + strings.Repeat("A", 26),
+				NovelID: "fixture", ModelID: "fixture/text", Status: tt.status}
+			if err := writeSession(stateDir, doc); err != nil {
+				t.Fatal(err)
+			}
+			ctx := service.registerWorker(t.Context(), doc)
+			defer service.releaseWorker(doc)
+			stopped, err := service.Cancel(doc.NovelID, doc.ID)
+			if err != nil || stopped.Status != canceled || ctx.Err() != context.Canceled {
+				t.Fatalf("cancel failed: %+v %v", stopped, err)
+			}
+			usage := stageUsage(doc, tt.feature, time.Now(), ai.ChatResult{
+				InputTokens: 12, OutputTokens: 3, TotalTokens: 15, Cost: 0.024,
+			}, 0)
+			doc.Prompts = []PromptVersion{{Version: 1, Text: "停止後の応答"}}
+			if service.finishStage(doc, tt.nextStatus, "", usage) {
+				t.Fatal("a canceled worker can advance the session")
+			}
+			stored, err := service.Get(doc.NovelID, doc.ID)
+			if err != nil || stored.Status != canceled || len(stored.Prompts) != 0 || !stored.UpdatedAt.Equal(stopped.UpdatedAt) {
+				t.Fatalf("canceled session was overwritten: %+v %v", stored, err)
+			}
+			record, found, err := ai.LoadUsageRun(usageDB, usage.RunID)
+			if err != nil || !found || record.Status != canceled || record.TotalTokens != 15 || record.TotalCost != 0.024 || record.HasSnapshot {
+				t.Fatalf("unexpected canceled usage: %+v %v %v", record, found, err)
+			}
+		})
+	}
+}
