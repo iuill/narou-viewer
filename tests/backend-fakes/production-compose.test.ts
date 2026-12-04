@@ -83,7 +83,7 @@ describe("viewer-web production Nginx", () => {
     expect(apiLocation).toContain("proxy_http_version 1.1;");
     expect(apiLocation).toContain("proxy_buffering off;");
     expect(apiLocation).toContain("proxy_read_timeout 180s;");
-    expect(apiLocation).toContain("proxy_set_header Host $host;");
+    expect(apiLocation).toContain("proxy_set_header Host $http_host;");
     expect(apiLocation).toContain("proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;");
     expect(apiLocation).toContain("proxy_set_header X-Forwarded-Proto $scheme;");
     expect(locationBody(config, "= /api")).toContain("return 404;");
