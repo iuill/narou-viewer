@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
+import type { ImageViewerState } from "../../ReaderImageViewer";
+import { ApiResponseError } from "../../api/errors";
+import type { Memo } from "../memos/api";
 import {
   type WorldMapPreview,
   type WorldMapSession,
   type WorldMapStyle,
+  adoptWorldMapCandidate,
+  cancelWorldMap,
+  candidateImageUrl,
+  deleteWorldMap,
   getWorldMap,
   listWorldMaps,
   previewWorldMap,
   saveWorldMapPrompt,
   startWorldMap,
+  startWorldMapCandidates,
   worldMapStyles
 } from "./api";
 
@@ -15,6 +23,9 @@ const statusLabels = {
   spec_running: "地理情報を調べています…",
   prompt_running: "プロンプトを作っています…",
   prompt_ready: "プロンプトを作成しました",
+  images_running: "地図画像を生成しています…",
+  ready: "地図画像を作成しました",
+  canceled: "生成を停止しました",
   failed: "生成に失敗しました",
   interrupted: "生成が中断されました"
 };
@@ -29,13 +40,19 @@ export function WorldMapPanel({
   episodeIndex,
   onBack,
   onOpenTerms,
-  onDirtyChange
+  onDirtyChange,
+  memos = [],
+  onOpenImage,
+  onAdopt
 }: {
   novelId: string;
   episodeIndex: string;
   onBack: () => void;
   onOpenTerms: () => void;
   onDirtyChange: (dirty: boolean) => void;
+  memos?: Memo[];
+  onOpenImage?: (image: ImageViewerState) => void;
+  onAdopt?: (memo: Memo) => void;
 }) {
   const [includeCurrent, setIncludeCurrent] = useState(false);
   const [searchOnly, setSearchOnly] = useState(false);
@@ -48,10 +65,15 @@ export function WorldMapPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
+  const [imageCount, setImageCount] = useState(4);
+  const [adoption, setAdoption] = useState("");
+  const [targetMemoId, setTargetMemoId] = useState("");
+  const [includePlaces, setIncludePlaces] = useState(false);
+  const [adoptionNotice, setAdoptionNotice] = useState("");
   const textarea = useRef<HTMLTextAreaElement>(null);
   const latestPrompt = session?.prompts.at(-1);
   const dirty = latestPrompt !== undefined && draft !== latestPrompt.text;
-  const running = session?.status === "spec_running" || session?.status === "prompt_running";
+  const running = session?.status === "spec_running" || session?.status === "prompt_running" || session?.status === "images_running";
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -110,6 +132,9 @@ export function WorldMapPanel({
     setSession(next);
     setDraft(next?.prompts.at(-1)?.text ?? "");
     setCopyNotice("");
+    setAdoption("");
+    setAdoptionNotice("");
+    setTargetMemoId("");
     setError("");
   }
 
@@ -134,12 +159,19 @@ export function WorldMapPanel({
     if (mayReplaceDraft()) loadSession(next);
   }
 
-  async function start() {
-    if (!preview || !mayReplaceDraft()) return;
+  const imageEstimate = estimateImageCost(preview, imageCount);
+
+  function confirmImages() {
+    return window.confirm(`画像を ${imageCount} 枚生成します。${imageEstimate ? `画像の目安料金は ${imageEstimate} です。` : ""}地図用プロンプトが OpenRouter に送信され、利用料金がかかる場合があります。生成を開始しますか？`);
+  }
+
+  async function start(candidateCount?: number) {
+    if (!preview || !mayReplaceDraft() || (candidateCount !== undefined && !confirmImages())) return;
     setBusy(true);
     setError("");
     try {
-      const next = await startWorldMap(novelId, episodeIndex, preview.boundaryEpisodeIndex, style, !preview.termsReady && searchOnly);
+      const args = [novelId, episodeIndex, preview.boundaryEpisodeIndex, style, !preview.termsReady && searchOnly] as const;
+      const next = candidateCount === undefined ? await startWorldMap(...args) : await startWorldMap(...args, candidateCount);
       loadSession(next);
       setHistory((items) => [next, ...items]);
     } catch (failure) {
@@ -158,6 +190,52 @@ export function WorldMapPanel({
       loadSession(saved);
       setHistory((items) => items.map((item) => item.sessionId === saved.sessionId ? saved : item));
     } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function manageSession(action: "images" | "cancel" | "delete") {
+    if (!session || !mayReplaceDraft()) return;
+    if (action === "images" && (!latestPrompt || !confirmImages())) return;
+    if (action === "delete" && !window.confirm("この生成履歴と候補画像を削除しますか？")) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (action === "delete") {
+        await deleteWorldMap(novelId, session.sessionId);
+        setHistory((items) => items.filter((item) => item.sessionId !== session.sessionId));
+        loadSession(null);
+        return;
+      }
+      const next = action === "images" && latestPrompt
+        ? await startWorldMapCandidates(novelId, session.sessionId, imageCount, latestPrompt.version)
+        : await cancelWorldMap(novelId, session.sessionId);
+      loadSession(next);
+      setHistory((items) => items.map((item) => item.sessionId === next.sessionId ? next : item));
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function adopt() {
+    if (!session || !adoption) return;
+    setBusy(true);
+    setError("");
+    try {
+      const target = memos.find((item) => item.id === targetMemoId) ?? null;
+      const saved = await adoptWorldMapCandidate(novelId, session.sessionId, adoption, target, includePlaces);
+      onAdopt?.(saved);
+      setAdoption("");
+      setAdoptionNotice(`「${saved.title || "無題のメモ"}」に追加しました。`);
+    } catch (failure) {
+      if (failure instanceof ApiResponseError && failure.code === "MEMO_VERSION_CONFLICT") {
+        const current = (failure.details as { current?: Memo } | null)?.current;
+        if (current) onAdopt?.(current);
+      }
       setError(message(failure));
     } finally {
       setBusy(false);
@@ -207,7 +285,19 @@ export function WorldMapPanel({
           </select>
         </label>
         <p>生成すると、境界内の本文の一部と用語が設定先の AI provider に送信されます。検索ツールは最大{preview?.toolLimit ?? 20}回使います。AI の利用料金が発生する場合があります。モデルの知識により、境界外の情報が混ざる可能性があります。</p>
+        {preview?.imageModel ? (
+          <label>
+            画像の枚数（{preview.imageModel}）
+            <select value={imageCount} onChange={(event) => setImageCount(Number(event.target.value))}>
+              {[1, 2, 3, 4].map((count) => <option value={count} key={count}>{count} 枚</option>)}
+            </select>
+            {imageEstimate ? <span>画像の目安料金 {imageEstimate}</span> : null}
+          </label>
+        ) : null}
         <div className="reader-actions">
+          {preview?.imageModel ? <button type="button" disabled={busy || running || (!preview.termsReady && !searchOnly)} onClick={() => void start(imageCount)}>
+            地図画像まで生成
+          </button> : null}
           <button type="button" disabled={busy || running || !preview || (!preview.termsReady && !searchOnly)} onClick={() => void start()}>
             地理情報とプロンプトを生成
           </button>
@@ -233,6 +323,45 @@ export function WorldMapPanel({
         <section className="reader-panel-card memo-editor">
           <p role="status">第{session.boundaryEpisodeNumber}話まで・{statusLabels[session.status]}</p>
           {session.error ? <p role="alert">{session.error}</p> : null}
+          {session.status === "images_running" ? <p>{session.candidates?.filter((item) => item.status !== "pending").length} / {session.candidates?.length} 枚処理済み</p> : null}
+          {session.candidates?.length ? (
+            <div className="world-map-candidates">
+              {session.candidates.map((item, index) => {
+                const title = `地図候補 ${index + 1}`;
+                const src = candidateImageUrl(novelId, session.sessionId, item.candidateId);
+                return (
+                  <div className="reader-panel-card reader-panel-card--compact" key={item.candidateId}>
+                    {item.status === "ready" ? (
+                      <>
+                        <button type="button" className="memo-image-button" onClick={() => onOpenImage?.({ src, alt: title, title, originalUrl: null, naturalWidth: null, naturalHeight: null })}>
+                          <img loading="lazy" src={src} alt={title} />
+                        </button>
+                        <button type="button" disabled={busy} onClick={() => { setAdoption(item.candidateId); setAdoptionNotice(""); }}>メモに追加</button>
+                      </>
+                    ) : <span>{title}・{({ pending: "待機中", failed: "失敗", canceled: "停止", interrupted: "中断" })[item.status]}</span>}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {adoption ? (
+            <div className="reader-panel-card reader-panel-card--compact memo-editor">
+              <label>
+                追加先
+                <select value={targetMemoId} onChange={(event) => setTargetMemoId(event.target.value)}>
+                  <option value="">新規メモ</option>
+                  {memos.map((item) => <option value={item.id} key={item.id}>{item.title || "無題のメモ"}</option>)}
+                </select>
+              </label>
+              <label><span><input type="checkbox" checked={includePlaces} onChange={(event) => setIncludePlaces(event.target.checked)} /> 地名一覧も追加する</span></label>
+              <div className="reader-actions">
+                <button type="button" disabled={busy} onClick={() => void adopt()}>追加する</button>
+                <button type="button" onClick={() => setAdoption("")}>取り消す</button>
+              </div>
+              <p>追加したメモは読んでいる話に関わらず表示されます。</p>
+            </div>
+          ) : null}
+          {adoptionNotice ? <p role="status">{adoptionNotice}</p> : null}
           {session.spec ? (
             <>
               <h3>{session.spec.worldName || "地理情報"}</h3>
@@ -254,6 +383,16 @@ export function WorldMapPanel({
               {copyNotice ? <p role="status">{copyNotice}</p> : null}
             </>
           ) : null}
+          <div className="reader-actions">
+            {running ? <button type="button" disabled={busy} onClick={() => void manageSession("cancel")}>生成を停止</button> : (
+              <>
+                {preview?.imageModel && latestPrompt ? <button type="button" disabled={busy || dirty} onClick={() => void manageSession("images")}>
+                  {session.candidates?.length ? "もう一回画像を生成" : "画像を生成"}
+                </button> : null}
+                <button type="button" disabled={busy} onClick={() => void manageSession("delete")}>生成履歴を削除</button>
+              </>
+            )}
+          </div>
         </section>
       ) : null}
     </>
@@ -262,4 +401,14 @@ export function WorldMapPanel({
 
 function message(failure: unknown) {
   return failure instanceof Error ? failure.message : "地図用プロンプトを取得できませんでした。";
+}
+
+function estimateImageCost(preview: WorldMapPreview | null, count: number): string {
+  if (preview?.imageCostMinUsd === undefined || preview.imageCostMaxUsd === undefined) return "";
+  const usd = new Intl.NumberFormat("en-US", {
+    style: "currency", currency: "USD", maximumFractionDigits: 4
+  });
+  const low = usd.format(preview.imageCostMinUsd * count);
+  const high = usd.format(preview.imageCostMaxUsd * count);
+  return low === high ? low : `${low}〜${high}`;
 }

@@ -234,6 +234,11 @@ export function MemoDialog({
             onBack={() => setIsWorldMapOpen(false)}
             onOpenTerms={worldMap.onOpenTerms}
             onDirtyChange={setWorldMapDirty}
+            memos={memos ?? []}
+            onOpenImage={viewer.openImageViewer}
+            onAdopt={(saved) => setMemos((items) => items?.some((item) => item.id === saved.id)
+              ? items.map((item) => item.id === saved.id ? saved : item)
+              : [...(items ?? []), saved])}
           />
         ) : (
           <>

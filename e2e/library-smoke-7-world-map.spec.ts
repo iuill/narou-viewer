@@ -78,3 +78,56 @@ test("作品メモでネタバレ境界を確認し、地図用プロンプト�
   await panel.getByRole("button", { name: "新しい版として保存" }).click();
   await expect(panel.getByLabel("プロンプト（版 2）")).toHaveValue("合成の港を水彩で描く");
 });
+
+test("生成した画像を拡大し、地名一覧とともに作品メモに採用する", async ({ page, request }) => {
+  const initial = {
+    sessionId: "map_images", boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1,
+    status: "images_running", stylePreset: "parchment", prompts: [{ version: 1, text: "合成の港を描く" }],
+    candidates: [{ candidateId: "image_synthetic", status: "pending", promptVersion: 1 }]
+  };
+  const ready = {
+    ...initial, status: "ready", candidates: [{ ...initial.candidates[0], status: "ready" }]
+  };
+  await page.route("**/world-maps/preview?*", (route) => route.fulfill({ json: {
+    boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1, termsReady: true, termsProcessedThrough: 1,
+    toolLimit: 20, imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.02
+  } }));
+  await page.route("**/world-maps/sessions", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: { sessions: [] } });
+    } else {
+      expect(route.request().postDataJSON()).toMatchObject({ mode: "full", candidateCount: 1 });
+      await route.fulfill({ status: 202, json: initial });
+    }
+  });
+  await page.route("**/world-maps/sessions/map_images", (route) => route.fulfill({ json: ready }));
+  await page.route("**/candidates/image_synthetic/image", (route) => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=", "base64")
+  }));
+  await page.route("**/candidates/image_synthetic/adopt", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ includePlaces: true });
+    await route.fulfill({ json: { id: "memo_map", title: "ワールドマップ（第1話時点）", body: "合成の港", version: 1 } });
+  });
+
+  await gotoLibrary(page);
+  await openNovelByTitle(page, request, readerControlsNarouTitle);
+  await openEpisodeByIndex(page, "2");
+  await clickReaderActionButton(page, "作品メモ");
+  const panel = page.getByRole("dialog", { name: "作品メモ", exact: true });
+  await panel.getByRole("button", { name: "ワールドマップ" }).click();
+  await panel.getByLabel("画像の枚数").selectOption("1");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("$0.02");
+    await dialog.accept();
+  });
+  await panel.getByRole("button", { name: "地図画像まで生成" }).click();
+  await panel.getByRole("button", { name: "地図候補 1" }).click();
+  await page.locator(".reader-image-viewer").getByRole("button", { name: "画像拡大表示を閉じる", exact: true }).click();
+  await panel.getByRole("button", { name: "メモに追加" }).click();
+  await panel.getByRole("checkbox", { name: "地名一覧も追加する" }).check();
+  await panel.getByRole("button", { name: "追加する" }).click();
+  await expect(panel.getByText("「ワールドマップ（第1話時点）」に追加しました。")).toBeVisible();
+  await panel.getByRole("button", { name: "作品メモへ" }).click();
+  await expect(panel.getByRole("button", { name: "ワールドマップ（第1話時点）", exact: true })).toBeVisible();
+});

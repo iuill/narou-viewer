@@ -145,8 +145,9 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `state/publications.yaml`
 - `state/novel_memos/*.yaml` と `state/novel_memo_assets/<novelId>/`
   - 作品メモと添付画像の正本。作品単位で保存し、作品削除後に pruning する。
-- `state/world_map_sessions/<novelId>/<sessionId>/session.yaml`
-  - AI が生成した地理情報とプロンプトの版を保持する。作品削除時に pruning する。
+- `state/world_map_sessions/<novelId>/<sessionId>/`
+  - `session.yaml` に地理情報とプロンプトの版、画像候補の状態を保持する。候補の画像は `candidates/` に保存する。
+  - 最終更新から30日経過したセッションと、削除した作品のセッションを pruning する。採用した画像は作品メモの添付先にコピーする。
 - `state/character_events/*.yaml`
   - AI 生成キャラクター一覧の差分更新用正本。安定した character id、削除・merge 済み ID、名前・full name・gender を含む人物履歴、言及、未解決 mention、処理済み episode の `contentEtag` を保持し、長編作品では生成済み範囲以降だけを追加処理する。
 - `state/character_profiles/*.yaml`

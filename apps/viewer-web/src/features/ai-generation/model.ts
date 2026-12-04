@@ -13,6 +13,7 @@ export type AiGenerationSettingsProfileLike = {
     updatedAt?: string | null;
   };
   modelId: string | null;
+  imageModel?: string | null;
   modelInfo?: {
     contextLength: number;
     maxCompletionTokens: number;
@@ -75,6 +76,7 @@ export type AiGenerationProfileDraft = {
   hasApiKey: boolean;
   credentialsUpdatedAt?: string | null;
   modelId: string;
+  imageModel?: string;
   modelInfo?: {
     contextLength: number;
     maxCompletionTokens: number;
@@ -262,6 +264,7 @@ export function toAiGenerationProfileDraft(profile: AiGenerationSettingsProfileL
     hasApiKey: credentials.hasApiKey,
     credentialsUpdatedAt: credentials.updatedAt ?? null,
     modelId: profile.modelId ?? "",
+    ...(profile.imageModel !== undefined ? { imageModel: profile.imageModel ?? "" } : {}),
     modelInfo: profile.modelInfo,
     providerOrder: profile.providerOrder.join(", "),
     allowFallbacks: profile.allowFallbacks,

@@ -13,6 +13,7 @@ type ResolvedAIGenerationConfig struct {
 	ProfileLabel                   string
 	APIKey                         string
 	ModelID                        string
+	ImageModel                     string
 	ProviderOrder                  []string
 	AllowFallbacks                 bool
 	RequireParameters              bool
@@ -144,6 +145,7 @@ func resolveAIGenerationConfigFromDocument(doc aiGenerationSettingsDocument, pro
 		ProfileLabel:                   profile.Label,
 		APIKey:                         strings.TrimSpace(apiKey),
 		ModelID:                        strings.TrimSpace(*modelID),
+		ImageModel:                     stringValue(profile.ImageModel),
 		ProviderOrder:                  providerOrder,
 		AllowFallbacks:                 allowFallbacks,
 		RequireParameters:              requireParameters,

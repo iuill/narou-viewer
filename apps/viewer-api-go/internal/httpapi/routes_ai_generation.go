@@ -410,6 +410,11 @@ func parseAIProfile(value any, index int) (store.AIProfileInput, bool) {
 	if !ok {
 		return store.AIProfileInput{}, false
 	}
+	imageModel, ok := nullableStringField(record, "imageModel")
+	if !ok {
+		return store.AIProfileInput{}, false
+	}
+	_, imageModelSet := record["imageModel"]
 	allowFallbacks, ok := boolField(record, "allowFallbacks", false)
 	if !ok {
 		return store.AIProfileInput{}, false
@@ -424,6 +429,8 @@ func parseAIProfile(value any, index int) (store.AIProfileInput, bool) {
 		Provider:          provider,
 		Credentials:       credentials,
 		ModelID:           modelID,
+		ImageModel:        imageModel,
+		ImageModelSet:     imageModelSet,
 		ProviderOrder:     providerOrder,
 		AllowFallbacks:    allowFallbacks,
 		RequireParameters: requireParameters,

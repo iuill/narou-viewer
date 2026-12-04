@@ -2139,3 +2139,9 @@ label.memo-editor {
     min-height: 36dvh;
   }
 }
+
+.world-map-candidates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 8px;
+}

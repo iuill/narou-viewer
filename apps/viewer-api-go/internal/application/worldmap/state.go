@@ -17,6 +17,9 @@ const (
 	specRunning   = "spec_running"
 	promptRunning = "prompt_running"
 	promptReady   = "prompt_ready"
+	imagesRunning = "images_running"
+	ready         = "ready"
+	canceled      = "canceled"
 	interrupted   = "interrupted"
 	failed        = "failed"
 )
@@ -24,6 +27,15 @@ const (
 type PromptVersion struct {
 	Version int    `json:"version" yaml:"version"`
 	Text    string `json:"text" yaml:"text"`
+}
+
+type Candidate struct {
+	ID            string    `json:"candidateId" yaml:"candidate_id"`
+	Status        string    `json:"status" yaml:"status"`
+	ModelID       string    `json:"modelId" yaml:"model_id"`
+	PromptVersion int       `json:"promptVersion" yaml:"prompt_version"`
+	MIME          string    `json:"-" yaml:"mime,omitempty"`
+	CreatedAt     time.Time `json:"createdAt" yaml:"created_at"`
 }
 
 type Session struct {
@@ -39,12 +51,13 @@ type Session struct {
 	UpdatedAt      time.Time       `json:"updatedAt" yaml:"updated_at"`
 	Spec           *Spec           `json:"spec,omitempty" yaml:"spec,omitempty"`
 	Prompts        []PromptVersion `json:"prompts" yaml:"prompts"`
+	Candidates     []Candidate     `json:"candidates,omitempty" yaml:"candidates,omitempty"`
 	Error          string          `json:"error,omitempty" yaml:"error,omitempty"`
 }
 
 var schema = schemaguard.Contract{
 	ID: "VA-WORLD-MAP-SESSIONS", Path: "world_map_sessions/*/*/session.yaml",
-	Current: 1, MissingPolicy: schemaguard.MissingReject,
+	Current: 2, ReadableLegacy: []int{1}, MissingPolicy: schemaguard.MissingReject,
 }
 var sessionID = regexp.MustCompile(`^map_[A-Z2-7]{26}$`)
 
@@ -71,6 +84,9 @@ func readSession(stateDir, novelID, id string) (Session, error) {
 }
 
 func writeSession(stateDir string, doc Session) error {
+	if len(doc.Candidates) > 0 {
+		doc.SchemaVersion = schema.Current
+	}
 	return yamlfile.WriteAtomicMode(sessionPath(stateDir, doc.NovelID, doc.ID), doc, 0o600)
 }
 

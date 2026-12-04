@@ -1,9 +1,13 @@
 package worldmap
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -229,6 +233,67 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	}
 }
 
+func TestFullSessionTransitionsDirectlyFromPromptToImages(t *testing.T) {
+	dir := t.TempDir()
+	lib := &fixtureLibrary{}
+	var fixture bytes.Buffer
+	if err := png.Encode(&fixture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/images/models/fixture/images/endpoints":
+			_, _ = w.Write([]byte(`{"endpoints":[{"pricing":[{"billable":"output_image","unit":"image","cost_usd":0.05}]}]}`))
+		case r.Method == http.MethodGet:
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/images":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(fixture.Bytes())}}})
+		default:
+			calls++
+			answer := `{"boundaryEpisodeIndex":"1","places":[{"name":"合成の港","kind":"city","evidenceEpisodes":[1]}]}`
+			if calls == 2 {
+				answer = "合成の港を描く"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]string{"content": answer}}}})
+		}
+	}))
+	defer provider.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
+	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir, Settings: fixtureSettings{
+		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
+	}})
+	service := NewService(lib, assistant, dir, filepath.Join(dir, "usage.sqlite"))
+	request := Request{Current: "3", Mode: "full", Style: "atlas", SearchOnly: true, CandidateCount: 1}
+	preview, err := service.Preview(t.Context(), "fixture", request)
+	if err != nil || preview.ImageModel != "fixture/images" || preview.ImageCostMinUSD == nil || *preview.ImageCostMinUSD != 0.05 {
+		t.Fatalf("image preview: %+v %v", preview, err)
+	}
+	doc, err := service.Start(t.Context(), t.Context(), "fixture", request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		current, err := service.Get(doc.NovelID, doc.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch current.Status {
+		case ready:
+			if len(current.Candidates) != 1 || current.Candidates[0].Status != ready {
+				t.Fatalf("unexpected session: %+v", current)
+			}
+			return
+		case promptReady, failed, interrupted:
+			t.Fatalf("full generation ended early: %+v", current)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("full generation did not complete")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestBoundaryAndSessionRecovery(t *testing.T) {
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
@@ -309,7 +374,7 @@ func checkGenerationFailure(t *testing.T, answer, notice string, expectedCalls i
 	if err := writeSession(dir, doc); err != nil {
 		t.Fatal(err)
 	}
-	service.generate(t.Context(), doc, scope, styles["atlas"], model)
+	service.generate(t.Context(), doc, scope, styles["atlas"], model, imageBatch{})
 	result, err := service.Get(doc.NovelID, id)
 	if err != nil || result.Status != failed || result.Error != notice || len(result.Prompts) != 0 || calls != expectedCalls {
 		t.Fatalf("failure: %+v, calls %d, error %v", result, calls, err)
