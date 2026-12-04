@@ -129,7 +129,7 @@ export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () 
   }
 
   async function remove(expected: Memo) {
-    if (!window.confirm(`「${expected.title || "無題のメモ"}」を削除しますか？`)) return;
+    if (!window.confirm(`「${displayMemoTitle(expected.title)}」を削除しますか？`)) return;
     setBusy("delete");
     setError("");
     try {
@@ -201,10 +201,10 @@ export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () 
             {memos?.map((item, index) => (
               <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
                 <button className="reader-panel-link" type="button" disabled={!!busy} onClick={() => select(item, "detail")}>
-                  {item.title || "無題のメモ"}
+                  {displayMemoTitle(item.title)}
                 </button>
-                <button aria-label={`${item.title || "無題のメモ"}を上に移動`} disabled={!!busy || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
-                <button aria-label={`${item.title || "無題のメモ"}を下に移動`} disabled={!!busy || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
+                <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={!!busy || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
+                <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={!!busy || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
               </div>
             ))}
           </>
@@ -294,7 +294,7 @@ export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () 
         ) : null}
         {view === "detail" || (view === "edit" && preview) ? (
           <article className="reader-panel-card">
-            <h3>{draft.title || "無題のメモ"}</h3>
+            <h3>{displayMemoTitle(draft.title)}</h3>
             <MemoMarkdown body={draft.body} novelId={novelId} onOpenImage={viewer.openImageViewer} />
           </article>
         ) : null}
@@ -317,6 +317,10 @@ export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () 
       ) : null}
     </dialog>
   );
+}
+
+function displayMemoTitle(title: string): string {
+  return title.trim() ? title : "無題のメモ";
 }
 
 function errorMessage(error: unknown) {

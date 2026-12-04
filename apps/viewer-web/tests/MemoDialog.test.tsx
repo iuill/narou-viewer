@@ -56,6 +56,22 @@ afterEach(async () => {
 });
 
 describe("作品メモ", () => {
+  it("空白だけのタイトルは無題と表示し、編集欄では空白を保持する", async () => {
+    const title = " \u3000 ";
+    const container = await render([{ ...first, title }, second]);
+    expect(container.querySelector('button[aria-label="無題のメモを下に移動"]')).not.toBeNull();
+    await click(container, "無題のメモ");
+    expect(container.querySelector("h3")?.textContent).toBe("無題のメモ");
+
+    await click(container, "編集");
+    expect(container.querySelector("input")?.value).toBe(title);
+    await click(container, "閲覧へ");
+
+    api.writeMemo.mockResolvedValueOnce(undefined);
+    await click(container, "削除");
+    expect(window.confirm).toHaveBeenCalledWith("「無題のメモ」を削除しますか？");
+  });
+
   it("並べ替えを保存し、更新競合時は相手の内容を確認してから削除できる", async () => {
     const container = await render();
     api.reorderMemos.mockResolvedValue(undefined);
