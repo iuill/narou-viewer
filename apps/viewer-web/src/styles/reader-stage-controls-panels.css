@@ -2066,6 +2066,10 @@
   overflow-wrap: anywhere;
 }
 
+label.memo-editor {
+  overflow: clip;
+}
+
 .memo-editor select {
   min-width: 0;
   max-width: 100%;
