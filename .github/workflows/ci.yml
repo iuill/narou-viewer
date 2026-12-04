@@ -377,18 +377,11 @@ jobs:
           trap 'rm -rf "$context"' EXIT
           git archive "$GITHUB_SHA" -- .dockerignore .bun-version bun.lock bunfig.toml package.json tsconfig.base.json \
             scripts/run-with-root-env.mjs apps/viewer-web apps/viewer-api-go services/novel-fetcher \
-            deploy/viewer-web deploy/viewer-api-go deploy/novel-fetcher | tar -x -C "$context"
-          common_args=(--pull --platform linux/amd64 \
-            --label "org.opencontainers.image.source=https://github.com/iuill/narou-viewer" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA")
-          docker build "${common_args[@]}" -f "$context/deploy/viewer-api-go/Dockerfile" \
-            -t "$IMAGE_NAMESPACE/viewer-api:$GITHUB_SHA" "$context"
-          docker build "${common_args[@]}" -f "$context/deploy/novel-fetcher/Dockerfile" \
-            -t "$IMAGE_NAMESPACE/novel-fetcher:$GITHUB_SHA" "$context"
-          docker build "${common_args[@]}" -f "$context/deploy/viewer-web/Dockerfile" \
-            --build-arg "VITE_APP_GIT_SHA=$GITHUB_SHA" \
-            --build-arg "VITE_APP_GIT_COMMIT_DATE=$(git show -s --format=%cI "$GITHUB_SHA")" \
-            -t "$IMAGE_NAMESPACE/viewer-web:$GITHUB_SHA" "$context"
+            deploy/docker-bake.hcl deploy/viewer-web deploy/viewer-api-go deploy/novel-fetcher | tar -x -C "$context"
+          export GIT_COMMIT_DATE
+          GIT_COMMIT_DATE="$(git show -s --format=%cI "$GITHUB_SHA")"
+          cd "$context"
+          docker buildx bake --file deploy/docker-bake.hcl --load
 
       - name: Verify runtime public icon configuration
         run: |
