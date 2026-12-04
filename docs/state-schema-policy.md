@@ -190,14 +190,14 @@ path は `data/` からの相対 path を表す。
 | `VA-BOOKMARKS` | `schema_version: 3`、supported legacy なし | current のみ typed read / write / prune。未知 version は作品単位 prune でも拒否 | 対応 build または supported backup を使う |
 | `VA-PREFERENCES` | `schema_version: 3`、supported legacy なし | current のみ typed read / write。未知 version を既定値へ暗黙変換しない | 対応 build または supported backup を使う |
 | `VA-NOVEL-SETTINGS` | `schema_version: 5`、legacy v3 / v4 | v3 / v4をreadし、次回writeでv5化する。v5では作品単位の任意文字列置換ルールを追加する。その他の未知versionを作品単位pruneで上書きしない | v3 / v4は対応buildでmigration。その他は対応buildまたはsupported backupを使う |
-| `VA-AI-SETTINGS` | document `schema_version: 2`、credential `api_key_version: 1` | document / crypto を独立判定。document は current のみ。平文 key は passphrase があれば encrypted v1 へ lazy migrationし、未知 crypto payload は decrypt・消去・再保存しない | document または crypto に対応する build と同じ master passphrase を使う |
+| `VA-AI-SETTINGS` | document `schema_version: 3`、legacy v2、credential `api_key_version: 1` | document / crypto を独立判定。v2 は画像モデル未設定として読み取り、次回の書き込みで v3 を保存する。平文 key は passphrase があれば encrypted v1 へ lazy migration し、未知 crypto payload は decrypt・消去・再保存しない | document または crypto に対応する build と同じ master passphrase を使う |
 | `VA-PUBLICATIONS` | `schema_version: 1`、legacy v0（field 欠落 / `0`） | v0 を read し、次回 materialize / write で v1 化。その他の未知 version は write / prune を拒否 | v0 は対応 build で migration。未知 version は対応 build / backup を使う |
 | `VA-CHAR-EVENTS` | `schema_version: 1`、legacy v0（field 欠落 / `0`） | v0 を legacy profile migration として read。未知 version は生成、materialize、prune を拒否 | events を生成正本として復旧。fence 前 build への rollback は新 field 消失の危険がある |
 | `VA-CHAR-PROFILES` | `schema_version: 1`、legacy v0（field 欠落 / `0`） | writer は v1。非対応 / malformed profile は `.unsupported-*` へ quarantine し、events があれば rebuild。events がなければ heuristic 情報を quarantine に保持 | events から rebuild。profiles-only restore は禁止 |
 | `VA-TERM-PROFILES` | `schema_version: 1`、supported legacy なし | current のみ typed read / write / prune。未知 version は拒否。`description_facts` は同一 v1 内の既存 rollback hazard | 対応 build / backup を使う。fence 前 build へ rollback しない |
 | `VA-NOVEL-MEMOS` | `schema_version: 1` | current のみ typed read / write / prune。未知 version は拒否 | メモ画像と同じバックアップから復元 |
 | `VA-NOVEL-MEMO-ASSETS` | SHA-256 + 検出画像形式の拡張子 | PNG / JPEG / WebP / GIF の元 bytes | メモ YAML と同じバックアップから復元 |
-| `VA-WORLD-MAP-SESSIONS` | `schema_version: 1` | current のみ typed read / write / prune。未知 version は拒否 | データルートのバックアップから復元 |
+| `VA-WORLD-MAP-SESSIONS` | `schema_version: 2`、legacy v1 | v1 のプロンプト専用セッションも読み取る。新規作成と既存セッションへの候補画像追加は v2 で保存する。未知 version は拒否 | データルートのバックアップから復元 |
 | `VA-EXTRACTION-JOBS` | `schema_version: 2`、supported legacy なし | current job はfile名と`job_id`の一致、安全な単一componentの`novel_id`、非負整数のrequested boundary、既知statusをtyped decode後に検証し、作品ごとのactive jobを最大1件に制限する。`queued` / `running` / `pausing`をactiveとし、pause後は`paused`、起動時の旧running/pausingは`interrupted`へ確定して明示resumeを待つ。cancelは`canceled`へ確定して自動再実行しない。違反時は一覧・実行・recovery・overwriteを拒否して元bytesを維持する。未知 version を一覧では `incompatible` と表示し、同一作品のcurrent jobも含む自動 queue / background実行 / resume / recovery / overwrite / prune を拒否。未知versionの`novel_id`が文字列かつ安全な単一path componentとして特定できなければbackground実行・recovery・全作品のqueueを停止。malformed job は一覧・queue・recovery・全作品の prune を停止 | 対応 build、migration、または明示的な破棄・再投入。状態遷移と停止境界は [`extraction.md`](extraction.md) を参照 |
 | `VA-EXTRACTION-INDEX` | `schema_version: 2`、derived | mismatch / malformed / 未知 version を quarantine し、current job file から rebuild | job file から rebuild |
 | `VA-EXTRACTION-CHECKPOINT` | `schemaVersion: 5` + generation fingerprint、supported legacy なし | 順次抽出の集約済み状態に加え、`parallel_identity` は成功した runtime batch の正規化済み delta を保存する。schema、typed payload、novel、boundary、strategy、fingerprint mismatch では、running jobの自動再開停止を先に保存してからquarantineする。provider 呼出し前に停止し、空 checkpoint として自動再実行しない | 重複 request / cost を確認し、対応 build または明示再実行を使う |
@@ -246,7 +246,7 @@ novels:
 
 ### 4.2 AI settings と暗号化 credential
 
-AI settings は schema version 3 でプロファイルに任意の `image_model` を追加します。version 2 を読み取り、画像モデル未設定として扱います。設定を書き込むときに version 3 を保存します。ワールドマップセッションは候補画像の登録時に version 2 を保存し、version 1 のプロンプト専用セッションも読み取れます。旧バージョンに戻すときは、対応する data root 全体のバックアップを使用します。採用済み画像は独立したメモ添付として扱います。
+AI settings は schema version 3 でプロファイルに任意の `image_model` を追加します。version 2 を読み取り、画像モデル未設定として扱います。設定を書き込むときに version 3 を保存します。ワールドマップセッションは新規作成時と既存セッションへの候補画像追加時に version 2 を保存し、version 1 のプロンプト専用セッションも読み取れます。旧バージョンに戻すときは、対応する data root 全体のバックアップを使用します。採用済み画像は独立したメモ添付として扱います。
 
 - document schema version と `api_key_version` を独立管理する。
 - encrypted credential の restore には同じ `AI_GENERATION_SETTINGS_MASTER_PASSPHRASE` が必要である。
