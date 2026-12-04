@@ -10,7 +10,8 @@ export type ReaderPanelView =
   | "info"
   | "characters"
   | "terms"
-  | "reader-ai";
+  | "reader-ai"
+  | "memo";
 
 type UseReaderPanelsParams = {
   closeImageViewer: () => void;
@@ -96,7 +97,7 @@ export function useReaderPanels({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && activeReaderPanel !== "memo") {
         setActiveReaderPanel(null);
       }
     }
@@ -127,6 +128,7 @@ export function useReaderPanels({
     isCharacterSummaryOpen: activeReaderPanel === "characters",
     isTermsOpen: activeReaderPanel === "terms",
     isReaderAiAssistantOpen: activeReaderPanel === "reader-ai",
+    isReaderMemoOpen: activeReaderPanel === "memo",
     isReaderBookmarksOpen: activeReaderPanel === "bookmarks",
     isReaderExperimentalFontOpen: activeReaderPanel === "experimental-font",
     isReaderInfoOpen: activeReaderPanel === "info",

@@ -2078,6 +2078,14 @@ job_ids:
 		t.Fatalf("SaveUsageRun target returned error: %v", err)
 	}
 
+	memoPath := "/api/library/novels/" + novelID + "/memos"
+	requestJSON(t, handler, http.MethodPost, memoPath, map[string]any{"title": "Fixture memo"}, http.StatusCreated)
+	assetDir := filepath.Join(server.stateDir(), "novel_memo_assets", novelID)
+	if err := os.MkdirAll(assetDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeHTTPFixtureFile(t, filepath.Join(assetDir, strings.Repeat("a", 64)+".png"), "\x89PNG\r\n\x1a\n")
+
 	response := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/remove", map[string]any{"novelIds": []string{novelID}}, http.StatusAccepted)
 	if response["viewerStateCleanupStatus"] != "ok" {
 		t.Fatalf("cleanup status should be ok: %+v", response)
@@ -2126,6 +2134,11 @@ job_ids:
 	}, http.StatusGone)
 	if _, err := os.Stat(filepath.Join(server.stateDir(), "character_profiles", novelID+".yaml")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("character profile should be pruned: %v", err)
+	}
+	for _, path := range []string{assetDir, filepath.Join(server.stateDir(), "novel_memos", novelID+".yaml")} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("memo state should be pruned: %s: %v", path, err)
+		}
 	}
 	if jobs, ok, err := extractdomain.LoadJobs(server.stateDir(), novelID); err != nil || ok || len(jobs) != 0 {
 		t.Fatalf("character jobs should be pruned: ok=%v jobs=%+v err=%v", ok, jobs, err)

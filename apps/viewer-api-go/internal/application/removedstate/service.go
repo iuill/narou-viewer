@@ -9,6 +9,8 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/memos"
+	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -118,6 +120,15 @@ func (s *Service) PruneRemovedNovelState(novelIDs []string) (CleanupResult, erro
 			return cleanup, err
 		}
 		cleanup.ReaderAIProofreadsDeleted += proofreadsDeleted
+		if err := novelstate.WithLock(novelID, func() error {
+			db, err := memos.Open(s.stateDir, novelID)
+			if err != nil {
+				return err
+			}
+			return db.Prune()
+		}); err != nil {
+			return cleanup, err
+		}
 
 	}
 	return cleanup, nil
@@ -135,6 +146,9 @@ func (s *Service) preflightPruneRemovedNovelState(novelIDs []string) error {
 			}
 		}
 		if err := extractdomain.PreflightPruneNovelState(s.stateDir, novelID); err != nil {
+			return err
+		}
+		if _, err := memos.Open(s.stateDir, novelID); err != nil {
 			return err
 		}
 		if err := publicationRepository.PreflightPruneNovel(novelID); err != nil {

@@ -143,6 +143,8 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `state/novel_reader_settings.yaml`
 - `state/ai_generation_settings.yaml`
 - `state/publications.yaml`
+- `state/novel_memos/*.yaml` と `state/novel_memo_assets/<novelId>/`
+  - 作品メモと添付画像の正本。作品単位で保存し、作品削除後に pruning する。
 - `state/character_events/*.yaml`
   - AI 生成キャラクター一覧の差分更新用正本。安定した character id、削除・merge 済み ID、名前・full name・gender を含む人物履歴、言及、未解決 mention、処理済み episode の `contentEtag` を保持し、長編作品では生成済み範囲以降だけを追加処理する。
 - `state/character_profiles/*.yaml`
@@ -196,12 +198,15 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - 現行既定の sidecar は `novel-fetcher` であり、`viewer-api` は内部 API を呼び出し、sidecar が共有データルートの `novel-fetcher/` 配下を更新する。
 - ブラウザ操作は原則 `viewer-web` -> `viewer-api` -> 取得 sidecar で扱う。
 - 一覧・目次・本文を `novel-fetcher` の内部 API 経由で参照する。asset 配信だけは `viewer-api` が `VIEWER_API_DATA_DIR/novel-fetcher` 配下の保存済みファイルを検証して返す。
-- `viewer-api` の取得 sidecar 操作用 API は `/api/fetcher/*` とする。旧 `/api/narou/*` 互換 API は廃止済みで、現行 frontend / contract test / 正本 docs は `/api/fetcher/*` だけを公開 BFF として扱う。実体は `novel-fetcher` sidecar への中継で構成し、取得 backend 側 work 削除が成功した後は、`viewer-api` が reader state / bookmarks / character state / AI usage の孤立 state を novel 単位で pruning する。
+- `viewer-api` の取得 sidecar 操作用 API は `/api/fetcher/*` とする。旧 `/api/narou/*` 互換 API は廃止済みで、現行 frontend / contract test / 正本 docs は `/api/fetcher/*` だけを公開 BFF として扱う。実体は `novel-fetcher` sidecar への中継で構成し、取得 backend 側 work 削除が成功した後は、`viewer-api` が reader state / bookmarks / character state / AI usage / 作品メモと添付画像の孤立 state を novel 単位で pruning する。
 - `novel-fetcher` の内部 API は、保存済み work の読み取りに `/api/v1/works...`、取得・更新・削除・task 操作に `/api/v2/...` を使う。これは sidecar 内部 API の分割であり、ブラウザへ直接公開する API バージョンではない。
 - task の運用正本は `library.sqlite` 内の task table とする。`taskqueue.Queue` は永続 repository と wake 通知をまとめるだけの adapter とし、runner は実行中 task の cancellation signal だけを memory に保持する。同一 task の episode 保存と checkpoint 更新は SQLite transaction で確定する。
 - fetcher 操作 option は camelCase の request DTO で受ける。`force`、`forceRedownload`、`skipUnchanged` は `novel-fetcher` の実行経路へ反映する。`convertAfterDownload`、`mail`、`includeFrozen`、`convertAfterUpdate` は現行 `novel-fetcher` では未対応のため、true 指定時は 501 として拒否する。
 
 ### 6.2 `viewer-api` 提供 API
+
+- `/api/library/novels/{novelId}/memos` と `/api/library/novels/{novelId}/memo-assets`
+  - メモ一覧、作成、バージョン付き更新・削除、並べ替え、画像アップロードと配信。詳細は [作品メモ](novel-memos.md) を参照。
 
 - `GET /api/system/status`
   - `viewer-api` / 取得 sidecar / ローカルライブラリの稼働状況をトップ画面向けに集約返却
@@ -218,7 +223,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `POST /api/fetcher/works/resume`
   - viewer 側の `novelId` を取得 backend 側の小説 ID に解決して、失敗または途中停止した取得 backend 側 work の再開を依頼する
 - `POST /api/fetcher/works/remove`
-  - viewer 側の `novelId` を取得 backend 側の小説 ID に解決して削除を依頼する。削除成功後は reader state / bookmarks / character state / AI usage の孤立 state を pruning する
+  - viewer 側の `novelId` を取得 backend 側の小説 ID に解決して削除を依頼する。削除成功後は reader state / bookmarks / character state / AI usage / 作品メモと添付画像の孤立 state を pruning する
 - `POST /api/fetcher/tasks/{taskId}/cancel`
   - 更新 UI からのキャンセル操作を取得 backend へ中継する
 - `POST /api/fetcher/tasks/{taskId}/pause`
@@ -228,7 +233,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `GET /api/system/storage`
   - サーバ側 `data/` 配下の現行データのファイル論理サイズを走査し、`小説データ` / `キャッシュ` / `その他` のカテゴリ別合計と、作品単位の合計・内訳を返す
   - 旧作品データのディレクトリは走査・集計の対象外とする
-  - 容量集計上は `novel-fetcher/works/**/episodes` と `assets` を小説データ、`raw` と `state/reader_search.sqlite*` をキャッシュへ分類する。raw HTML は同一 bytes の再取得を保証できないため、backup 上の扱いは [`state-schema-policy.md`](state-schema-policy.md) を優先する。分類できない管理ファイルはその他に含める
+  - 容量集計上は `novel-fetcher/works/**/episodes` と `assets` を小説データ、`raw` と `state/reader_search.sqlite*` をキャッシュへ分類する。raw HTML は同一 bytes の再取得を保証できないため、backup 上の扱いは [`state-schema-policy.md`](state-schema-policy.md) を優先する。作品メモと添付画像、および分類できない管理ファイルはその他に含める
 - `GET /api/system/storage/progress`
   - 直近のストレージ使用量走査について、処理状態と作品数単位の目安進捗を返す
 - `GET /api/library/novels`

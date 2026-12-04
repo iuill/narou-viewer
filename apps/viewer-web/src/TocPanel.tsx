@@ -1,3 +1,4 @@
+import { MemoDialog } from "./features/memos/MemoDialog";
 import { useEffect, useState } from "react";
 import { formatDate } from "./shared/date";
 import { ListPaginationControls } from "./ListPaginationControls";
@@ -117,6 +118,7 @@ export function TocPanel({
       (currentNovel.resumeEpisodeId || hasVisibleUnfetchedEpisode || hasIncompleteFetchStatus || hasUnsavedEpisodes)
   );
   const [activeSection, setActiveSection] = useState<TocSection>(initialSection);
+  const [memoNovelId, setMemoNovelId] = useState<string | null>(null);
   const currentNovelId = currentNovel?.novelId ?? null;
   const lastReadEpisodeIndex = currentNovel?.lastReadEpisodeIndex ?? null;
   const publicationCount = publicationProps.entries.filter(
@@ -132,6 +134,7 @@ export function TocPanel({
 
   return (
     <section className="panel toc-panel">
+      {currentNovelId && memoNovelId === currentNovelId ? <MemoDialog key={currentNovelId} novelId={currentNovelId} onClose={() => setMemoNovelId(null)} /> : null}
       <div className="panel-header">
         <div>
           <h2>{currentNovel?.title ?? "目次"}</h2>
@@ -143,6 +146,7 @@ export function TocPanel({
               ライブラリへ
             </button>
           ) : null}
+          {currentNovelId ? <button className="summary-action-button" type="button" onClick={() => setMemoNovelId(currentNovelId)}>作品メモ</button> : null}
           {isNovelLoading ? <p>loading...</p> : null}
         </div>
       </div>

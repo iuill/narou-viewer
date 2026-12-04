@@ -1,0 +1,117 @@
+package memos
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestAssetLifecycle(t *testing.T) {
+	root := t.TempDir()
+	now := time.Now()
+	db, err := Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	png := []byte("\x89PNG\r\n\x1a\n")
+	kept, err := db.PutAsset(png, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unused, err := db.PutAsset(append(png, 1), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.PutAsset([]byte("<svg/>"), now); !errors.Is(err, ErrAssetType) {
+		t.Fatalf("SVG upload error = %v", err)
+	}
+	if _, err := db.PutAsset(make([]byte, MaxAssetBytes+1), now); err == nil {
+		t.Fatal("oversized upload succeeded")
+	}
+	if err := db.Save([]Memo{{ID: "memo_test", Body: "![](memo-asset:" + kept + ")", Version: 1}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A repeated upload of the same bytes renews the editing grace period.
+	touched := now.Add(23 * time.Hour)
+	if id, err := db.PutAsset(append(png, 1), touched); err != nil || id != unused {
+		t.Fatalf("repeat upload: id=%q err=%v", id, err)
+	}
+	if err := CollectAllOrphans(root, now.Add(25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := db.AssetCount(); err != nil || count != 2 {
+		t.Fatalf("asset count during grace period: %d (%v)", count, err)
+	}
+	if err := CollectAllOrphans(root, touched.Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(db.assets, unused)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unreferenced asset stat: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(db.assets, kept)); err != nil {
+		t.Fatalf("referenced asset stat: %v", err)
+	}
+	reopened, err := Open(root, "fixture")
+	if err != nil || len(reopened.Memos()) != 1 || reopened.Memos()[0].Version != 1 {
+		t.Fatalf("open saved memo: %v (%v)", reopened, err)
+	}
+	if err := reopened.Prune(); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{db.path, db.assets} {
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("pruned path %q: %v", path, err)
+		}
+	}
+}
+
+func TestAssetMIMEUsesDetectedFormat(t *testing.T) {
+	db, err := Open(t.TempDir(), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		magic string
+		mime  string
+	}{
+		{"\xff\xd8\xff", "image/jpeg"},
+		{"GIF89a", "image/gif"},
+		{"RIFF\x00\x00\x00\x00WEBPVP8 ", "image/webp"},
+	} {
+		id, err := db.PutAsset([]byte(test.magic), time.Now())
+		if err != nil || AssetMIME(id) != test.mime {
+			t.Fatalf("asset format %s: id=%q err=%v", test.mime, id, err)
+		}
+	}
+}
+
+func TestUnknownMemoSchemaRefusesOrphanCollection(t *testing.T) {
+	root := t.TempDir()
+	db, err := Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := db.PutAsset([]byte("\x89PNG\r\n\x1a\n"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Save(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(db.path, []byte("schema_version: 99\nnovel_id: fixture\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(root, "fixture"); err == nil {
+		t.Fatal("unknown memo schema accepted")
+	}
+	if err := CollectAllOrphans(root, time.Now().Add(48*time.Hour)); err == nil {
+		t.Fatal("orphan collection accepted an unknown memo schema")
+	}
+	if _, err := os.Stat(filepath.Join(db.assets, id)); err != nil {
+		t.Fatalf("image should survive rejected collection: %v", err)
+	}
+}

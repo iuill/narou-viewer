@@ -52,6 +52,7 @@ type UseReaderCommandsOptions = {
   isEpisodeLoading: boolean;
   isReaderAiAssistantAvailable: boolean;
   isReaderAiAssistantOpen: boolean;
+  isReaderMemoOpen: boolean;
   isReaderAiAssistantUnavailableMessage: string | null;
   isReaderBookmarksOpen: boolean;
   isReaderExperimentalFontOpen: boolean;
@@ -115,6 +116,7 @@ export function useReaderCommands({
   isEpisodeLoading,
   isReaderAiAssistantAvailable,
   isReaderAiAssistantOpen,
+  isReaderMemoOpen,
   isReaderAiAssistantUnavailableMessage,
   isReaderBookmarksOpen,
   isReaderExperimentalFontOpen,
@@ -529,6 +531,7 @@ export function useReaderCommands({
     isEpisodeLoading,
     isReaderAiAssistantAvailable,
     isReaderAiAssistantOpen,
+    isReaderMemoOpen,
     isReaderAiAssistantUnavailableMessage,
     isReaderBookmarksOpen,
     isReaderExperimentalFontOpen,

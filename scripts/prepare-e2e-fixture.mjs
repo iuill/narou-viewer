@@ -234,6 +234,8 @@ async function writeStateDocuments() {
     fs.rm(characterProfilesDir, { recursive: true, force: true }),
     fs.rm(characterEventsDir, { recursive: true, force: true }),
     fs.rm(termProfilesDir, { recursive: true, force: true }),
+    fs.rm(path.join(stateDir, "novel_memos"), { recursive: true, force: true }),
+    fs.rm(path.join(stateDir, "novel_memo_assets"), { recursive: true, force: true }),
   ]);
   await fs.writeFile(readingStatePath, stringify(createEmptyReadingStateDocument()), "utf8");
   await fs.writeFile(bookmarksPath, stringify(createEmptyBookmarksDocument()), "utf8");

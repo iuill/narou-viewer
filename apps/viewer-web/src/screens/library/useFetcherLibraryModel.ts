@@ -1,3 +1,4 @@
+import { listMemos } from "../../features/memos/api";
 import { type DragEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   cancelFetcherTask,
@@ -375,16 +376,15 @@ export function useFetcherLibraryModel({
       return;
     }
 
-    const confirmed = window.confirm(`「${currentNovel.title}」を削除します。既存データも削除されます。`);
-    if (!confirmed) {
-      return;
-    }
-
     setIsNovelActionSubmitting(true);
     onError(null);
     setLibraryNotice(null);
 
     try {
+      const { memoCount, assetCount } = await listMemos(currentNovel.novelId);
+      if (!window.confirm(`「${currentNovel.title}」を削除します。既存データとともにメモ${memoCount}件・画像${assetCount}件も削除されます。`)) {
+        return;
+      }
       const result = await removeFetcherWorks({
         novelIds: [currentNovel.novelId],
         withFiles: true
@@ -392,7 +392,7 @@ export function useFetcherLibraryModel({
 
       readerSessionCommands.forgetReaderStateCache(currentNovel.novelId);
       readerCommands.clearSelection({ clearNovel: true });
-      setLibraryNotice(result.message);
+      setLibraryNotice(result.viewerStateCleanupStatus === "partial" ? "作品は削除されましたが、関連データの一部を削除できませんでした。" : result.message);
       requestLibraryReload();
     } catch (removeError) {
       onError(removeError instanceof Error ? removeError.message : "Unknown error");

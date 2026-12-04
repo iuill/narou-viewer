@@ -57,6 +57,10 @@ func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	novelID := trimPathValue(parts[0])
+	if len(parts) > 1 && (parts[1] == "memos" || parts[1] == "memo-assets") {
+		s.handleMemoRoute(w, r, novelID, parts[1:])
+		return
+	}
 	suffix := strings.Join(parts[1:], "/")
 
 	switch suffix {

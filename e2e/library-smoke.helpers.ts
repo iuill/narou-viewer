@@ -607,7 +607,7 @@ export async function clickReaderActionButton(page: Page, label: string) {
   await clickVisibleReaderButton(overflowButton, "reader overflow button");
   const overflowAction = page.locator(".reader-overflow-panel").getByRole("menuitem", { name: label, exact: true });
   await expect(overflowAction).toBeVisible();
-  await overflowAction.click({ force: true });
+  await overflowAction.click();
 }
 
 export async function clickReaderBackToLibrary(page: Page) {
