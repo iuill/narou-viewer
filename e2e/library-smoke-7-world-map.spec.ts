@@ -66,6 +66,46 @@ test("作品メモでネタバレ境界を確認し、地図用プロンプト�
   await expect(reader).toHaveClass(/reader-theme-midnight/);
   const readerSurface = await reader.evaluate((element) => getComputedStyle(element).getPropertyValue("--reader-surface"));
   await expect(panel.locator(".reader-panel-card").first()).toHaveCSS("--reader-surface", readerSurface);
+
+  const contrast = await panel.evaluate((dialog) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas 2D context is unavailable");
+    const dialogBackground = getComputedStyle(dialog).backgroundColor;
+
+    const paint = (color: string) => {
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+    };
+
+    const luminance = () => {
+      const [red, green, blue] = Array.from(context.getImageData(0, 0, 1, 1).data, (value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+
+    function lightTextContrast(selector: string) {
+      const element = dialog.querySelector(selector);
+      if (!element) throw new Error(`Missing element for contrast check: ${selector}`);
+      const style = getComputedStyle(element);
+      paint(dialogBackground);
+      paint(style.backgroundColor);
+      const background = luminance();
+      paint(style.color);
+      return (luminance() + 0.05) / (background + 0.05);
+    }
+
+    return {
+      card: lightTextContrast(".reader-panel-card"),
+      closeButton: lightTextContrast(".reader-overlay-panel-close")
+    };
+  });
+  expect(contrast.card, "地図パネルの明るい文字と暗い背景").toBeGreaterThanOrEqual(4.5);
+  expect(contrast.closeButton, "閉じるボタンの明るいアイコンと暗い背景").toBeGreaterThanOrEqual(4.5);
   const history = panel.getByLabel("生成履歴");
   await expect(history.getByRole("option", { name: /境界より先・第2話まで/ })).toBeAttached();
   page.once("dialog", async (dialog) => {
