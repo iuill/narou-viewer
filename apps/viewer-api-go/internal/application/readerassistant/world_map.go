@@ -37,9 +37,9 @@ func (s *Service) WorldMapTerms(novelID string, episodes []library.TocEpisodeSum
 	return response, err
 }
 
-func (s *Service) RunWorldMapSearch(ctx context.Context, novelID string, episodes []library.TocEpisodeSummary, config ai.OpenRouterConfig, messages []ai.ChatMessage, limit int) (ai.ChatResult, int, error) {
+func (s *Service) RunWorldMapSearch(ctx context.Context, novelID string, episodes []library.TocEpisodeSummary, config ai.OpenRouterConfig, messages []ai.ChatMessage, limit int) (ai.ChatResult, int, []ai.ChatMessage, error) {
 	if len(episodes) == 0 || limit < 0 {
-		return ai.ChatResult{}, 0, errors.New("地図生成の検索範囲または上限が無効です。")
+		return ai.ChatResult{}, 0, nil, errors.New("地図生成の検索範囲または上限が無効です。")
 	}
 	scope := readerAssistantContext{
 		NovelID: novelID, TocEpisodes: episodes, HitRegistry: newReaderAssistantHitRegistry(),
@@ -54,8 +54,12 @@ func (s *Service) RunWorldMapSearch(ctx context.Context, novelID string, episode
 		}
 		return s.executeReaderAssistantTool(ctx, scope, name, arguments)
 	}
-	result, requests, _, err := runAssistantAgentLoop(ctx, config, messages, agentOptions{
+	result, requests, _, transcript, err := runAssistantAgentLoop(ctx, config, messages, agentOptions{
 		tools: tools, maxTurns: limit + 1, maxTools: limit, execute: execute,
 	}, nil)
-	return result, len(requests), err
+	return result, len(requests), transcript, err
+}
+
+func GenerateWorldMapPrompt(ctx context.Context, config ai.OpenRouterConfig, messages []ai.ChatMessage) (ai.ChatResult, error) {
+	return generateAssistantChatTurn(ctx, config, messages, nil)
 }

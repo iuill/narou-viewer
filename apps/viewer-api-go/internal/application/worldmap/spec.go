@@ -3,7 +3,6 @@ package worldmap
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"slices"
 	"strings"
 )
@@ -56,56 +55,86 @@ var styles = map[string]string{
 	"watercolor": "水彩",
 }
 
-var errInvalidSpec = errors.New("地理情報の形式または根拠話数が不正です。")
+var (
+	errInvalidSpec  = errors.New("地理情報を JSON として読み取れません。")
+	errSpecBoundary = errors.New("地理情報のネタバレ境界が指定と一致しません。")
+)
 
 func decodeSpec(answer, boundary string, through int) (*Spec, error) {
 	raw := strings.TrimSpace(answer)
-	if raw == "" || len(raw) > 64<<10 {
+	if len(raw) > 64<<10 {
 		return nil, errInvalidSpec
 	}
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	var spec Spec
-	if err := decoder.Decode(&spec); err != nil {
-		return nil, errInvalidSpec
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF || spec.Boundary != boundary ||
-		spec.Regions == nil || spec.Places == nil || spec.Relations == nil ||
-		spec.Factions == nil || spec.Uncertain == nil {
-		return nil, errInvalidSpec
-	}
-	names := map[string]bool{}
-	for _, region := range spec.Regions {
-		if strings.TrimSpace(region.Name) == "" || !validEvidence(region.Evidence, through) {
-			return nil, errInvalidSpec
+	if opening, body, ok := strings.Cut(raw, "\n"); ok {
+		opening = strings.ToLower(strings.TrimSpace(opening))
+		if opening == "```json" || opening == "```" {
+			raw = strings.TrimSpace(strings.TrimSuffix(body, "\n```"))
 		}
+	}
+
+	var fields struct {
+		Boundary  string          `json:"boundaryEpisodeIndex"`
+		WorldName json.RawMessage `json:"worldName"`
+		Regions   json.RawMessage `json:"regions"`
+		Places    json.RawMessage `json:"places"`
+		Relations json.RawMessage `json:"relations"`
+		Factions  json.RawMessage `json:"factions"`
+		Uncertain json.RawMessage `json:"uncertain"`
+	}
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+		return nil, errInvalidSpec
+	}
+	if fields.Boundary != boundary {
+		return nil, errSpecBoundary
+	}
+
+	spec := &Spec{Boundary: boundary}
+	_ = json.Unmarshal(fields.WorldName, &spec.WorldName)
+	spec.Regions = decodeItems(fields.Regions, func(region Region) bool {
+		return strings.TrimSpace(region.Name) != "" && validEvidence(region.Evidence, through)
+	})
+	spec.Places = decodeItems(fields.Places, func(place Place) bool {
+		return strings.TrimSpace(place.Name) != "" && validEvidence(place.Evidence, through) &&
+			slices.Contains([]string{"city", "castle", "dungeon", "landmark", "other"}, place.Kind)
+	})
+	names := make(map[string]bool, len(spec.Regions)+len(spec.Places))
+	for _, region := range spec.Regions {
 		names[region.Name] = true
 	}
-	for _, place := range spec.Places {
-		if strings.TrimSpace(place.Name) == "" || !validEvidence(place.Evidence, through) ||
-			!slices.Contains([]string{"city", "castle", "dungeon", "landmark", "other"}, place.Kind) {
-			return nil, errInvalidSpec
+	for i := range spec.Places {
+		if !names[spec.Places[i].Region] {
+			spec.Places[i].Region = ""
 		}
+	}
+	for _, place := range spec.Places {
 		names[place.Name] = true
 	}
-	for _, relation := range spec.Relations {
-		if !names[relation.From] || !names[relation.To] ||
-			!slices.Contains([]string{"north_of", "adjacent", "across_sea", "on_route", "inside", "distance"}, relation.Type) ||
-			!slices.Contains([]string{"high", "medium", "low"}, relation.Confidence) {
-			return nil, errInvalidSpec
+	spec.Relations = decodeItems(fields.Relations, func(relation Relation) bool {
+		return names[relation.From] && names[relation.To] &&
+			slices.Contains([]string{"north_of", "adjacent", "across_sea", "on_route", "inside", "distance"}, relation.Type) &&
+			slices.Contains([]string{"high", "medium", "low"}, relation.Confidence)
+	})
+	spec.Factions = decodeItems(fields.Factions, func(faction Faction) bool {
+		return strings.TrimSpace(faction.Name) != "" && faction.Territory != nil &&
+			!slices.ContainsFunc(faction.Territory, func(name string) bool { return !names[name] })
+	})
+	spec.Uncertain = decodeItems(fields.Uncertain, func(note string) bool { return strings.TrimSpace(note) != "" })
+	return spec, nil
+}
+
+func decodeItems[T any](raw json.RawMessage, valid func(T) bool) []T {
+	items := []T{}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return items
+	}
+	for _, entry := range entries {
+		var item T
+		if json.Unmarshal(entry, &item) == nil && valid(item) {
+			items = append(items, item)
 		}
 	}
-	for _, faction := range spec.Factions {
-		if strings.TrimSpace(faction.Name) == "" || faction.Territory == nil {
-			return nil, errInvalidSpec
-		}
-		for _, name := range faction.Territory {
-			if !names[name] {
-				return nil, errInvalidSpec
-			}
-		}
-	}
-	return &spec, nil
+	return items
 }
 
 func validEvidence(episodes []int, through int) bool {

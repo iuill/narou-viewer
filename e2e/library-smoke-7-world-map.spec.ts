@@ -33,7 +33,10 @@ test("作品メモでネタバレ境界を確認し、地図用プロンプト�
   });
   await page.route("**/world-maps/sessions", async (route) => {
     if (route.request().method() === "GET") {
-      await route.fulfill({ json: { sessions: [] } });
+      await route.fulfill({ json: { sessions: [{
+        ...ready, sessionId: "map_future", boundaryEpisodeIndex: "2", boundaryEpisodeNumber: 2,
+        prompts: [{ version: 1, text: "合成の森を描く" }]
+      }] } });
     } else {
       expect(route.request().postDataJSON()).toMatchObject({
         currentEpisodeIndex: "2", spoilerBoundaryEpisodeIndex: "1", mode: "prompt_only", searchOnly: true
@@ -56,6 +59,14 @@ test("作品メモでネタバレ境界を確認し、地図用プロンプト�
   const panel = page.getByRole("dialog", { name: "作品メモ", exact: true });
   await panel.getByRole("button", { name: "ワールドマップ" }).click();
   await expect(panel.getByText("ネタバレ境界は第1話までです。")).toBeVisible();
+  const history = panel.getByLabel("生成履歴");
+  await expect(history.getByRole("option", { name: /境界より先・第2話まで/ })).toBeAttached();
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("現在のネタバレ境界より先");
+    await dialog.dismiss();
+  });
+  await history.selectOption("map_future");
+  await expect(panel.getByLabel("プロンプト（版 1）")).toHaveCount(0);
   const start = panel.getByRole("button", { name: "地理情報とプロンプトを生成" });
   await expect(start).toBeDisabled();
   await panel.getByRole("checkbox", { name: "本文検索だけで続ける" }).check();

@@ -117,6 +117,17 @@ export function WorldMapPanel({
     return !dirty || window.confirm("保存していないプロンプトの変更を破棄しますか？");
   }
 
+  const boundaryNumber = preview?.boundaryEpisodeNumber ?? 0;
+
+  function chooseSession(sessionId: string) {
+    const next = history.find((item) => item.sessionId === sessionId) ?? null;
+    if (next && next.sessionId === session?.sessionId) return;
+    if (next && next.boundaryEpisodeNumber > boundaryNumber && !window.confirm(
+      `第${next.boundaryEpisodeNumber}話までの生成結果です。現在のネタバレ境界より先の情報を含む可能性があります。開きますか？`
+    )) return;
+    if (mayReplaceDraft()) loadSession(next);
+  }
+
   async function start() {
     if (!preview || !mayReplaceDraft()) return;
     setBusy(true);
@@ -189,7 +200,7 @@ export function WorldMapPanel({
             {Object.entries(worldMapStyles).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
           </select>
         </label>
-        <p>生成すると、境界内の本文の一部と用語が設定先の AI provider に送信されます。検索ツールは最大{preview?.toolLimit ?? 20}回使います。AI の利用料金が発生する場合があります。</p>
+        <p>生成すると、境界内の本文の一部と用語が設定先の AI provider に送信されます。検索ツールは最大{preview?.toolLimit ?? 20}回使います。AI の利用料金が発生する場合があります。モデルの知識により、境界外の情報が混ざる可能性があります。</p>
         <div className="reader-actions">
           <button type="button" disabled={busy || running || !preview || (!preview.termsReady && !searchOnly)} onClick={() => void start()}>
             地理情報とプロンプトを生成
@@ -199,12 +210,10 @@ export function WorldMapPanel({
       {history.length ? (
         <label className="reader-panel-card memo-editor">
           生成履歴
-          <select disabled={busy} value={session?.sessionId ?? ""} onChange={(event) => {
-            if (mayReplaceDraft()) loadSession(history.find((item) => item.sessionId === event.target.value) ?? null);
-          }}>
+          <select disabled={busy} value={session?.sessionId ?? ""} onChange={(event) => chooseSession(event.target.value)}>
             <option value="">選択する</option>
             {history.map((item) => (
-              <option key={item.sessionId} value={item.sessionId}>第{item.boundaryEpisodeNumber}話まで・{worldMapStyles[item.stylePreset]}・{statusLabels[item.status]}</option>
+              <option key={item.sessionId} value={item.sessionId}>{preview && item.boundaryEpisodeNumber > boundaryNumber ? "境界より先・" : ""}第{item.boundaryEpisodeNumber}話まで・{worldMapStyles[item.stylePreset]}・{statusLabels[item.status]}</option>
             ))}
           </select>
         </label>

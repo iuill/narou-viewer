@@ -34,6 +34,7 @@ type OpenRouterConfig struct {
 	MaxTokens         int
 	ResponseFormat    any
 	IncludeUsage      bool
+	DisableToolCalls  bool
 }
 
 type ChatMessage struct {
@@ -259,6 +260,9 @@ func GenerateOpenRouterToolChat(ctx context.Context, config OpenRouterConfig, me
 		"model":    strings.TrimSpace(config.ModelID),
 		"messages": messages,
 		"tools":    tools,
+	}
+	if config.DisableToolCalls {
+		body["tool_choice"] = "none"
 	}
 	if config.IncludeUsage {
 		body["usage"] = map[string]bool{"include": true}

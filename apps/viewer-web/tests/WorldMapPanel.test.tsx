@@ -105,6 +105,25 @@ describe("地図用プロンプト", () => {
     expect(container.textContent).toContain("プロンプトを選択しました");
   });
 
+  it("境界より先の履歴は確認してから開く", async () => {
+    api.previewWorldMap.mockResolvedValue(preview);
+    api.listWorldMaps.mockResolvedValue({ sessions: [{ ...ready, boundaryEpisodeNumber: 3 }] });
+    const { container } = await render();
+    expect(container.textContent).toContain("境界より先・第3話まで");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const choice = container.querySelector<HTMLSelectElement>('select:has(option[value="map_fixture"])');
+    if (!choice) throw new Error("Missing session selector");
+    const choose = () => {
+      choice.value = ready.sessionId;
+      choice.dispatchEvent(new window.Event("change", { bubbles: true }));
+    };
+    await act(async () => choose());
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("第3話まで"));
+    expect(container.querySelector("textarea")).toBeNull();
+    await act(async () => choose());
+    expect(container.querySelector("textarea")?.value).toBe(ready.prompts[0]?.text);
+  });
+
   it("以前の結果を明示的に開いて、編集したプロンプトを次の版に保存する", async () => {
     api.previewWorldMap.mockResolvedValue({ ...preview, termsReady: true });
     api.listWorldMaps.mockResolvedValue({ sessions: [ready] });

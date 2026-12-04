@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -68,9 +69,11 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 			return
 		}
 		var input struct {
-			Messages []ai.ChatMessage    `json:"messages"`
-			Tools    []ai.ToolDefinition `json:"tools"`
-			Usage    map[string]bool     `json:"usage"`
+			Messages   []ai.ChatMessage    `json:"messages"`
+			Tools      []ai.ToolDefinition `json:"tools"`
+			Usage      map[string]bool     `json:"usage"`
+			ToolChoice string              `json:"tool_choice"`
+			MaxTokens  int                 `json:"max_tokens"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 			t.Error(err)
@@ -102,18 +105,38 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 			tool.ID, tool.Type = "search", "function"
 			tool.Function.Name = "search_full_text"
 			tool.Function.Arguments = `{"query":"北の山"}`
-			toolCalls = []ai.ToolCall{tool}
-		case 2:
-			if !strings.Contains(string(payload), "合成の港") {
-				t.Error("expected bounded tool evidence")
+			for i := 1; i <= readerassistant.WorldMapToolLimit+1; i++ {
+				tool.ID = "search-" + strconv.Itoa(i)
+				toolCalls = append(toolCalls, tool)
 			}
-			content = strings.Replace(goodSpec, `"evidenceEpisodes":[1]`, `"evidenceEpisodes":[3]`, 1)
+		case 2:
+			if len(input.Tools) != 2 || input.ToolChoice != "none" || !strings.Contains(string(payload), "合成の港") {
+				t.Error("expected a tool-disabled final turn with the bounded evidence and tool definitions")
+			}
+			var replies []ai.ChatMessage
+			for _, message := range input.Messages {
+				if message.Role == "tool" {
+					replies = append(replies, message)
+				}
+			}
+			if len(replies) != readerassistant.WorldMapToolLimit+1 ||
+				replies[len(replies)-1].ToolCallID != "search-21" ||
+				!strings.Contains(replies[len(replies)-1].Content.(string), "上限に達しました") {
+				t.Error("expected matching rejection for the last tool call")
+			}
+			content = strings.Replace(goodSpec, `"boundaryEpisodeIndex":"3"`, `"boundaryEpisodeIndex":"2"`, 1)
 		case 3:
-			if !strings.Contains(string(payload), "前回の形式") {
-				t.Error("expected a validation retry")
+			if len(input.Tools) != 2 || input.ToolChoice != "none" {
+				t.Error("repair must not run any tools")
+			}
+			if !strings.Contains(string(payload), "前回の検証エラー") ||
+				!strings.Contains(string(payload), errSpecBoundary.Error()) ||
+				!strings.Contains(string(payload), "合成の港") ||
+				input.Messages[len(input.Messages)-2].Content != strings.Replace(goodSpec, `"boundaryEpisodeIndex":"3"`, `"boundaryEpisodeIndex":"2"`, 1) {
+				t.Error("expected the invalid JSON and bounded tool evidence in the repair")
 			}
 		case 4:
-			if len(input.Tools) != 0 || !strings.Contains(string(payload), "古地図・羊皮紙風") {
+			if len(input.Tools) != 0 || input.MaxTokens <= 2500 || !strings.Contains(string(payload), "古地図・羊皮紙風") {
 				t.Error("prompt stage input is invalid")
 			}
 			content = "日本語ラベル「合成の港」を描く。"
@@ -179,6 +202,9 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 		run, found, err := ai.LoadUsageRun(usageDB, doc.ID+"-"+feature)
 		if err != nil || !found || run.HasSnapshot || run.Snapshot != nil || run.TotalCost <= 0 || run.TotalTokens <= 0 {
 			t.Fatalf("usage record %+v %v %v", run, found, err)
+		}
+		if feature == "world_map_spec" && (run.ToolCallCount != readerassistant.WorldMapToolLimit || run.TotalTokens != 45) {
+			t.Fatalf("expected only executed tools and all three model responses: %+v", run)
 		}
 	}
 	if _, err := s.EditPrompt("fixture", doc.ID, " ", 1); !errors.Is(err, ErrPrompt) {
