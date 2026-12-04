@@ -166,7 +166,7 @@ path は `data/` からの相対 path を表す。
 | `VA-TERM-PROFILES` | `state/term_profiles/*.yaml` | viewer-api / 実装済み | AI 生成正本 | 再生成は有償・非決定的 | 作品単位で削除 | model output、作品由来情報 |
 | `VA-NOVEL-MEMOS` | `state/novel_memos/*.yaml` | viewer-api / 実装済み | 利用者のメモの正本 | 再生成不能 | 作品単位で削除 | 作品由来情報、利用者の記述 |
 | `VA-NOVEL-MEMO-ASSETS` | `state/novel_memo_assets/<novelId>/` | viewer-api / 実装済み | メモ添付画像の正本 | 再生成不能 | 作品単位で削除、参照されない画像は猶予後に掃除 | 第三者作品の画像を含み得る |
-| `VA-WORLD-MAP-SESSIONS` | `state/world_map_sessions/*/*/session.yaml` | viewer-api / 実装済み | AI 生成正本と利用者の編集版 | 再生成は有償・非決定的 | 作品単位で削除 | 作品由来の地名・位置関係とプロンプト |
+| `VA-WORLD-MAP-SESSIONS` | `state/world_map_sessions/*/*/session.yaml` と `candidates/` | viewer-api / 実装済み | AI 生成正本と利用者の編集版 | 再生成は有償・非決定的 | 作品単位で削除、最終更新から30日間保存 | 作品由来の地名・位置関係、プロンプト、候補画像 |
 | `VA-EXTRACTION-JOBS` | `state/extraction_jobs/*.yaml` | viewer-api / 実装済み | 運用正本・job 履歴 | 再構築不能。破棄・再投入は重複課金や重複適用の判断が必要 | 作品単位で削除 | model / profile、error、進捗 |
 | `VA-EXTRACTION-INDEX` | `state/extraction_jobs/index/*.yaml` | viewer-api / 実装済み | 派生 index | job file から rebuild 可 | 作品単位で削除 | job ID、進捗 |
 | `VA-EXTRACTION-CHECKPOINT` | `state/extraction_jobs/checkpoints/*.json` | viewer-api / 実装済み | 一時 state | 再実行できるが provider request と料金が再発生し得る | commit 後と作品削除時に削除 | 未commit model output |
@@ -245,6 +245,8 @@ novels:
 - bookmarks、preferences、novel reader settings にも同じ unknown-version write fence 原則を適用する。
 
 ### 4.2 AI settings と暗号化 credential
+
+AI settings は schema version 3 でプロファイルに任意の `image_model` を追加します。version 2 を読み取り、画像モデル未設定として扱います。設定を書き込むときに version 3 を保存します。ワールドマップセッションは候補画像の登録時に version 2 を保存し、version 1 のプロンプト専用セッションも読み取れます。旧バージョンに戻すときは、対応する data root 全体のバックアップを使用します。採用済み画像は独立したメモ添付として扱います。
 
 - document schema version と `api_key_version` を独立管理する。
 - encrypted credential の restore には同じ `AI_GENERATION_SETTINGS_MASTER_PASSPHRASE` が必要である。

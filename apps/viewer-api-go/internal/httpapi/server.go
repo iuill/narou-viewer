@@ -196,6 +196,9 @@ func (s *Server) StartBackground(ctx context.Context) {
 		if err := memos.CollectAllOrphans(s.stateDir(), time.Now()); err != nil {
 			log.Printf("collect memo images at startup: %v", err)
 		}
+		if s.worldMap != nil {
+			go s.worldMap.RunRetention(s.ctx)
+		}
 		s.extractionJobs.Recover()
 		s.extractionJobs.Kick(ctx)
 	})

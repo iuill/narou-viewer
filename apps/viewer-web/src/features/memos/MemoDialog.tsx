@@ -7,6 +7,7 @@ import { type EpisodeMemoImage, type Memo, type MemoDraft, copyEpisodeMemoAsset,
 import { calculateImageViewerWidth } from "../reader/imageViewer";
 import { WorldMapPanel } from "../world-map/WorldMapPanel";
 import { MemoMarkdown } from "./MemoMarkdown";
+import { displayMemoTitle } from "./model";
 
 const emptyDraft = { title: "", body: "" };
 
@@ -234,6 +235,11 @@ export function MemoDialog({
             onBack={() => setIsWorldMapOpen(false)}
             onOpenTerms={worldMap.onOpenTerms}
             onDirtyChange={setWorldMapDirty}
+            memos={memos ?? []}
+            onOpenImage={viewer.openImageViewer}
+            onAdopt={(saved) => setMemos((items) => items?.some((item) => item.id === saved.id)
+              ? items.map((item) => item.id === saved.id ? saved : item)
+              : [...(items ?? []), saved])}
           />
         ) : (
           <>
@@ -386,10 +392,6 @@ export function MemoDialog({
       ) : null}
     </dialog>
   );
-}
-
-function displayMemoTitle(title: string): string {
-  return title.trim() ? title : "無題のメモ";
 }
 
 function errorMessage(error: unknown) {

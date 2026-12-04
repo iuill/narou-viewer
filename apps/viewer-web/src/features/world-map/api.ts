@@ -1,3 +1,4 @@
+import type { Memo } from "../memos/api";
 import { requestJson } from "../../api/http";
 
 export const worldMapStyles = {
@@ -15,13 +16,22 @@ export type WorldMapPreview = {
   termsReady: boolean;
   termsProcessedThrough: number;
   toolLimit: number;
+  imageModel?: string;
+  imageCostMinUsd?: number;
+  imageCostMaxUsd?: number;
+};
+
+export type WorldMapCandidate = {
+  candidateId: string;
+  status: "pending" | "ready" | "failed" | "interrupted" | "canceled";
+  promptVersion: number;
 };
 
 export type WorldMapSession = {
   sessionId: string;
   boundaryEpisodeIndex: string;
   boundaryEpisodeNumber: number;
-  status: "spec_running" | "prompt_running" | "prompt_ready" | "failed" | "interrupted";
+  status: "spec_running" | "prompt_running" | "prompt_ready" | "images_running" | "ready" | "failed" | "interrupted" | "canceled";
   stylePreset: WorldMapStyle;
   spec?: {
     worldName: string;
@@ -31,6 +41,7 @@ export type WorldMapSession = {
     uncertain: string[];
   };
   prompts: { version: number; text: string }[];
+  candidates?: WorldMapCandidate[];
   error?: string;
 };
 
@@ -52,11 +63,11 @@ export function getWorldMap(novelId: string, sessionId: string, signal: AbortSig
   return requestJson<WorldMapSession>(`${path(novelId)}/sessions/${encodeURIComponent(sessionId)}`, { signal }, "生成状況を取得できませんでした。");
 }
 
-export function startWorldMap(novelId: string, current: string, boundary: string, stylePreset: WorldMapStyle, searchOnly: boolean) {
+export function startWorldMap(novelId: string, current: string, boundary: string, stylePreset: WorldMapStyle, searchOnly: boolean, candidateCount?: number) {
   return requestJson<WorldMapSession>(`${path(novelId)}/sessions`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ currentEpisodeIndex: current, spoilerBoundaryEpisodeIndex: boundary, stylePreset, searchOnly, mode: "prompt_only" })
+    body: JSON.stringify({ currentEpisodeIndex: current, spoilerBoundaryEpisodeIndex: boundary, stylePreset, searchOnly, candidateCount, mode: candidateCount ? "full" : "prompt_only" })
   }, "地図用プロンプトの生成を開始できませんでした。");
 }
 
@@ -66,4 +77,34 @@ export function saveWorldMapPrompt(novelId: string, sessionId: string, prompt: s
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ prompt, expectedVersion })
   }, "プロンプトの版を保存できませんでした。");
+}
+
+export function candidateImageUrl(novelId: string, sessionId: string, candidateId: string) {
+  return `${path(novelId)}/sessions/${encodeURIComponent(sessionId)}/candidates/${encodeURIComponent(candidateId)}/image`;
+}
+
+export function startWorldMapCandidates(novelId: string, sessionId: string, count: number, promptVersion: number) {
+  return postWorldMap<WorldMapSession>(novelId, sessionId, "candidates", { count, promptVersion }, "画像生成を開始できませんでした。");
+}
+
+export function adoptWorldMapCandidate(novelId: string, sessionId: string, candidateId: string, memo: Memo | null, includePlaces: boolean) {
+  return postWorldMap<Memo>(novelId, sessionId, `candidates/${encodeURIComponent(candidateId)}/adopt`,
+    { memoId: memo?.id, expectedVersion: memo?.version, includePlaces }, "メモに画像を追加できませんでした。");
+}
+
+export function cancelWorldMap(novelId: string, sessionId: string) {
+  return postWorldMap<WorldMapSession>(novelId, sessionId, "cancel", {}, "実行を停止できませんでした。");
+}
+
+export function deleteWorldMap(novelId: string, sessionId: string) {
+  return requestJson<void>(`${path(novelId)}/sessions/${encodeURIComponent(sessionId)}`,
+    { method: "DELETE" }, "生成履歴を削除できませんでした。");
+}
+
+function postWorldMap<T>(novelId: string, sessionId: string, action: string, data: object, error: string) {
+  return requestJson<T>(`${path(novelId)}/sessions/${encodeURIComponent(sessionId)}/${action}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(data)
+  }, error);
 }

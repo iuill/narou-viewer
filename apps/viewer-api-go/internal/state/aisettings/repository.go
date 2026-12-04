@@ -12,16 +12,17 @@ import (
 
 const (
 	FileName           = "ai_generation_settings.yaml"
-	SchemaVersion      = 2
+	SchemaVersion      = 3
 	defaultAIProfileID = "default"
 	timestampFormat    = "2006-01-02T15:04:05.000Z07:00"
 )
 
 var SchemaContract = schemaguard.Contract{
-	ID:            "VA-AI-SETTINGS",
-	Path:          FileName,
-	Current:       SchemaVersion,
-	MissingPolicy: schemaguard.MissingReject,
+	ID:             "VA-AI-SETTINGS",
+	Path:           FileName,
+	Current:        SchemaVersion,
+	ReadableLegacy: []int{2},
+	MissingPolicy:  schemaguard.MissingReject,
 }
 
 type Repository struct {
@@ -85,6 +86,8 @@ type AIProfileInput struct {
 	Provider          string
 	Credentials       AIProfileCredentialsInput
 	ModelID           *string
+	ImageModel        *string
+	ImageModelSet     bool
 	ProviderOrder     []string
 	AllowFallbacks    bool
 	RequireParameters bool
@@ -158,12 +161,17 @@ func (r *Repository) PutAIGenerationSettings(input AIGenerationSettingsUpdate) (
 			if err != nil {
 				return ai.SettingsResponse{}, err
 			}
+			imageModel := existingProfiles[id].ImageModel
+			if profile.ImageModelSet {
+				imageModel = normalizeStringPtr(profile.ImageModel)
+			}
 			profiles = append(profiles, aiGenerationProfileRecord{
 				ID:                id,
 				Label:             strings.TrimSpace(profile.Label),
 				Provider:          normalizedAIProvider(profile.Provider),
 				Credentials:       credentials,
 				ModelID:           normalizeStringPtr(profile.ModelID),
+				ImageModel:        imageModel,
 				ProviderOrder:     normalizeStringList(profile.ProviderOrder),
 				AllowFallbacks:    profile.AllowFallbacks,
 				RequireParameters: profile.RequireParameters,

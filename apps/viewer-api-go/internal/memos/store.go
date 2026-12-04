@@ -48,8 +48,9 @@ type Memo struct {
 }
 
 type Source struct {
-	Kind         string `json:"kind" yaml:"kind"`
-	EpisodeIndex *int   `json:"episodeIndex" yaml:"episode_index"`
+	Kind                  string `json:"kind" yaml:"kind"`
+	EpisodeIndex          *int   `json:"episodeIndex" yaml:"episode_index"`
+	BoundaryEpisodeNumber int    `json:"boundaryEpisodeNumber,omitempty" yaml:"boundary_episode_number,omitempty"`
 }
 
 type document struct {

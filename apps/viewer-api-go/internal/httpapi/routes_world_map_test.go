@@ -1,12 +1,18 @@
 package httpapi
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/png"
+	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	"narou-viewer/apps/viewer-api-go/internal/library"
@@ -38,6 +44,50 @@ func TestWorldMapBoundaryAndRoutes(t *testing.T) {
 	requestJSON(t, handler, http.MethodPost, path+"/sessions/missing", map[string]any{}, 405)
 	requestJSON(t, handler, http.MethodGet, path+"/sessions/missing/prompt", nil, 405)
 	requestJSON(t, handler, http.MethodPut, path+"/sessions", map[string]any{}, 405)
+	requestJSON(t, handler, http.MethodGet, path+"/sessions/missing/cancel", nil, 405)
+	requestJSON(t, handler, http.MethodPost, path+"/sessions/missing/cancel", map[string]any{}, 404)
+	requestJSON(t, handler, http.MethodGet, path+"/sessions/missing/candidates", nil, 405)
+	requestJSON(t, handler, http.MethodPost, path+"/sessions/missing/candidates", map[string]any{"count": 2, "promptVersion": 1}, 503)
+	requestJSON(t, handler, http.MethodDelete, path+"/sessions/missing", nil, 404)
+
+	sessionID := "map_" + strings.Repeat("A", 26)
+	imageID := "image_" + strings.Repeat("B", 26)
+	root := filepath.Join(dir, "state", "world_map_sessions", id, sessionID)
+	imagePath := path + "/sessions/" + sessionID + "/candidates/" + imageID
+	doc := worldmap.Session{SchemaVersion: 2, ID: sessionID, NovelID: id, Boundary: "1", BoundaryNumber: 1,
+		Status: "ready", UpdatedAt: time.Now(), Candidates: []worldmap.Candidate{
+			{ID: imageID, Status: "ready", MIME: "image/png", ModelID: "fixture/images", CreatedAt: time.Now()},
+		}}
+	if err := yamlfile.WriteAtomicMode(filepath.Join(root, "session.yaml"), doc, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var fixture bytes.Buffer
+	if err := png.Encode(&fixture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "candidates"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "candidates", imageID), fixture.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requestJSON(t, handler, http.MethodPost, imagePath+"/image", map[string]any{}, 405)
+	requestJSON(t, handler, http.MethodGet, imagePath+"/adopt", nil, 405)
+	requestJSON(t, handler, http.MethodGet, imagePath+"/unknown", nil, 404)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, imagePath+"/image", nil))
+	if res.Code != 200 || res.Header().Get("Content-Type") != "image/png" || !bytes.Equal(res.Body.Bytes(), fixture.Bytes()) {
+		t.Fatalf("invalid image response %d", res.Code)
+	}
+	created := requestJSON(t, handler, http.MethodPost, imagePath+"/adopt", map[string]any{}, 200)
+	updated := requestJSON(t, handler, http.MethodPost, imagePath+"/adopt", map[string]any{"memoId": created["id"], "expectedVersion": 1}, 200)
+	if updated["version"] != float64(2) {
+		t.Fatalf("memo version %+v", updated)
+	}
+	requestJSON(t, handler, http.MethodPost, imagePath+"/adopt", map[string]any{"memoId": created["id"], "expectedVersion": 1}, 409)
+	requestRaw(t, handler, http.MethodDelete, path+"/sessions/"+sessionID, nil, 204)
+	requestJSON(t, handler, http.MethodGet, imagePath+"/image", nil, 404)
+	requestJSON(t, handler, http.MethodPost, imagePath+"/adopt", map[string]any{}, 404)
 }
 
 func TestWorldMapErrorResponses(t *testing.T) {

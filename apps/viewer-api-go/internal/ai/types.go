@@ -43,6 +43,7 @@ type Profile struct {
 	Provider          string             `json:"provider"`
 	Credentials       ProfileCredentials `json:"credentials"`
 	ModelID           *string            `json:"modelId"`
+	ImageModel        *string            `json:"imageModel,omitempty"`
 	ModelInfo         *ModelInfoMetadata `json:"modelInfo,omitempty"`
 	ProviderOrder     []string           `json:"providerOrder"`
 	AllowFallbacks    bool               `json:"allowFallbacks"`

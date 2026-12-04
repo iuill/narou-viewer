@@ -202,6 +202,7 @@ export function useAiSettings({
               : {})
           },
           modelId: profile.modelId.trim() || null,
+          ...(profile.imageModel !== undefined ? { imageModel: profile.imageModel.trim() || null } : {}),
           providerOrder: profile.providerOrder,
           allowFallbacks: profile.allowFallbacks,
           requireParameters: profile.requireParameters

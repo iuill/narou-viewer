@@ -53,6 +53,7 @@ type aiGenerationProfileRecord struct {
 	Provider          string                       `yaml:"provider"`
 	Credentials       aiProfileCredentialsDocument `yaml:"credentials"`
 	ModelID           *string                      `yaml:"model_id"`
+	ImageModel        *string                      `yaml:"image_model,omitempty"`
 	ProviderOrder     []string                     `yaml:"provider_order"`
 	AllowFallbacks    bool                         `yaml:"allow_fallbacks"`
 	RequireParameters bool                         `yaml:"require_parameters"`
@@ -172,6 +173,7 @@ func normalizeAIGenerationSettingsDocument(raw aiGenerationSettingsDocument) aiG
 			Provider:          normalizedAIProvider(profile.Provider),
 			Credentials:       normalizeAIProfileCredentialsDocument(profile.Credentials),
 			ModelID:           normalizeStringPtr(profile.ModelID),
+			ImageModel:        normalizeStringPtr(profile.ImageModel),
 			ProviderOrder:     normalizeStringList(profile.ProviderOrder),
 			AllowFallbacks:    profile.AllowFallbacks,
 			RequireParameters: profile.RequireParameters,
@@ -217,6 +219,7 @@ func toAIGenerationSettingsResponse(doc aiGenerationSettingsDocument) ai.Setting
 				UpdatedAt:    updatedAt,
 			},
 			ModelID:           profile.ModelID,
+			ImageModel:        profile.ImageModel,
 			ProviderOrder:     normalizeStringList(profile.ProviderOrder),
 			AllowFallbacks:    profile.AllowFallbacks,
 			RequireParameters: profile.RequireParameters,

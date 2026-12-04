@@ -459,6 +459,15 @@ export function AiSettingsView({
                 ) : null}
               </label>
               <label className="download-form-field">
+                画像生成モデル（任意）
+                <input type="text" value={editingAiGenerationProfileDraft.imageModel ?? ""}
+                  onChange={(event) => onUpdateAiGenerationProfileDraft(editingAiGenerationProfileDraft.id, (current) => ({
+                    ...current, imageModel: event.target.value
+                  }))}
+                />
+                <p className="field-help-text">OpenRouter Images API 対応のモデル ID を指定します。現在はワールドマップの画像生成で使用します。</p>
+              </label>
+              <label className="download-form-field">
                 <span>
                   provider order
                   <button

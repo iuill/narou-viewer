@@ -36,6 +36,7 @@ export type AiGenerationSettingsResponse = {
         updatedAt: string | null;
       };
       modelId: string | null;
+      imageModel?: string | null;
       modelInfo?: {
         contextLength: number;
         maxCompletionTokens: number;
@@ -75,6 +76,7 @@ export type AiGenerationSettingsRequest = Partial<{
       apiKey?: string;
     };
     modelId: string | null;
+    imageModel?: string | null;
     providerOrder: string;
     allowFallbacks: boolean;
     requireParameters: boolean;

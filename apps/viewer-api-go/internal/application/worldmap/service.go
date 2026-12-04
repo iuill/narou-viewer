@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -31,19 +32,23 @@ var (
 )
 
 type Request struct {
-	Current    string `json:"currentEpisodeIndex"`
-	Boundary   string `json:"spoilerBoundaryEpisodeIndex"`
-	Style      string `json:"stylePreset"`
-	Mode       string `json:"mode"`
-	SearchOnly bool   `json:"searchOnly"`
+	Current        string `json:"currentEpisodeIndex"`
+	Boundary       string `json:"spoilerBoundaryEpisodeIndex"`
+	Style          string `json:"stylePreset"`
+	Mode           string `json:"mode"`
+	SearchOnly     bool   `json:"searchOnly"`
+	CandidateCount int    `json:"candidateCount"`
 }
 
 type Preview struct {
-	Boundary              string `json:"boundaryEpisodeIndex"`
-	BoundaryNumber        int    `json:"boundaryEpisodeNumber"`
-	TermsReady            bool   `json:"termsReady"`
-	TermsProcessedThrough int    `json:"termsProcessedThrough"`
-	ToolLimit             int    `json:"toolLimit"`
+	Boundary              string   `json:"boundaryEpisodeIndex"`
+	BoundaryNumber        int      `json:"boundaryEpisodeNumber"`
+	TermsReady            bool     `json:"termsReady"`
+	TermsProcessedThrough int      `json:"termsProcessedThrough"`
+	ToolLimit             int      `json:"toolLimit"`
+	ImageModel            string   `json:"imageModel,omitempty"`
+	ImageCostMinUSD       *float64 `json:"imageCostMinUsd,omitempty"`
+	ImageCostMaxUSD       *float64 `json:"imageCostMaxUsd,omitempty"`
 }
 
 type Service struct {
@@ -51,6 +56,7 @@ type Service struct {
 	assistant         *readerassistant.Service
 	stateDir, usageDB string
 	active            sync.Map
+	workers           sync.Map
 }
 
 func NewService(library readerassistant.Library, assistant *readerassistant.Service, stateDir, usageDB string) *Service {
@@ -101,6 +107,18 @@ func episodeNumber(episodes []library.TocEpisodeSummary, index string) int {
 
 func (s *Service) Preview(ctx context.Context, novelID string, input Request) (Preview, error) {
 	prepared, err := s.prepare(ctx, novelID, input)
+	if err == nil {
+		config, _ := s.assistant.ResolveConfig()
+		if config != nil {
+			prepared.ImageModel = config.ImageModel
+			if config.ImageModel != "" {
+				low, high, ok := ai.EstimateOpenRouterImageUSD(ctx, config.ImageModel)
+				if ok {
+					prepared.ImageCostMinUSD, prepared.ImageCostMaxUSD = &low, &high
+				}
+			}
+		}
+	}
 	return prepared.Preview, err
 }
 
@@ -116,6 +134,13 @@ func (s *Service) Start(ctx, workerCtx context.Context, novelID string, input Re
 	if config == nil {
 		return Session{}, ErrUnavailable
 	}
+	var images imageBatch
+	if input.Mode == "full" {
+		images = imageBatch{count: input.CandidateCount, version: 1, model: ai.OpenRouterConfig{APIKey: config.APIKey, ModelID: config.ImageModel}}
+		if err := images.validate(); err != nil {
+			return Session{}, err
+		}
+	}
 	prepared, err := s.prepare(ctx, novelID, input)
 	if err != nil {
 		return Session{}, err
@@ -127,6 +152,7 @@ func (s *Service) Start(ctx, workerCtx context.Context, novelID string, input Re
 		prepared.terms = nil
 	}
 	var session Session
+	var runCtx context.Context
 	err = novelstate.WithLock(novelID, func() error {
 		if _, ok := s.active.Load(novelID); ok {
 			return ErrBusy
@@ -150,7 +176,7 @@ func (s *Service) Start(ctx, workerCtx context.Context, novelID string, input Re
 		if err := writeSession(s.stateDir, session); err != nil {
 			return err
 		}
-		s.active.Store(novelID, session.ID)
+		runCtx = s.registerWorker(workerCtx, session)
 		return nil
 	})
 	if err != nil {
@@ -158,7 +184,7 @@ func (s *Service) Start(ctx, workerCtx context.Context, novelID string, input Re
 	}
 	model := ai.OpenRouterConfig{APIKey: config.APIKey, ModelID: config.ModelID, ProviderOrder: config.ProviderOrder,
 		AllowFallbacks: config.AllowFallbacks, RequireParameters: config.RequireParameters, ReasoningEffort: config.ReasoningEffort, IncludeUsage: true}
-	go s.generate(workerCtx, session, prepared, style, model)
+	go s.generate(runCtx, session, prepared, style, model, images)
 	return session, nil
 }
 
@@ -167,6 +193,9 @@ func (s *Service) Get(novelID, id string) (Session, error) {
 	err := novelstate.WithLock(novelID, func() error {
 		var err error
 		doc, err = readSession(s.stateDir, novelID, id)
+		if err == nil && s.expired(doc) {
+			return s.removeExpired(doc)
+		}
 		doc = s.withRuntimeStatus(doc)
 		return err
 	})
@@ -178,17 +207,29 @@ func (s *Service) List(novelID string) ([]Session, error) {
 	err := novelstate.WithLock(novelID, func() error {
 		var err error
 		docs, err = listSessions(s.stateDir, novelID)
-		for i, doc := range docs {
-			docs[i] = s.withRuntimeStatus(doc)
+		if err != nil {
+			return err
 		}
-		return err
+		current := docs[:0]
+		for _, doc := range docs {
+			if s.expired(doc) {
+				if err := os.RemoveAll(filepath.Dir(sessionPath(s.stateDir, doc.NovelID, doc.ID))); err != nil {
+					return err
+				}
+				continue
+			}
+			current = append(current, s.withRuntimeStatus(doc))
+		}
+		docs = current
+		return nil
 	})
 	return docs, err
 }
 
 func (s *Service) withRuntimeStatus(doc Session) Session {
-	if active, _ := s.active.Load(doc.NovelID); (doc.Status == specRunning || doc.Status == promptRunning) && active != doc.ID {
+	if active, _ := s.active.Load(doc.NovelID); isRunning(doc.Status) && active != doc.ID {
 		doc.Status = interrupted
+		closePending(&doc, interrupted)
 	}
 	return doc
 }
@@ -204,7 +245,10 @@ func (s *Service) EditPrompt(novelID, id, text string, expectedVersion int) (Ses
 		if err != nil {
 			return err
 		}
-		if doc.Status != promptReady || len(doc.Prompts) != expectedVersion {
+		if s.expired(doc) {
+			return s.removeExpired(doc)
+		}
+		if isRunning(s.withRuntimeStatus(doc).Status) || expectedVersion < 1 || len(doc.Prompts) != expectedVersion {
 			return ErrBusy
 		}
 		if len(doc.Prompts) >= 50 {
@@ -221,9 +265,9 @@ func validPrompt(text string) bool {
 	return strings.TrimSpace(text) != "" && len(text) <= maxPromptBytes
 }
 
-func (s *Service) generate(ctx context.Context, doc Session, prepared scope, style string, model ai.OpenRouterConfig) {
-	defer s.active.Delete(doc.NovelID)
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+func (s *Service) generate(workerCtx context.Context, doc Session, prepared scope, style string, model ai.OpenRouterConfig, images imageBatch) {
+	defer s.releaseWorker(doc)
+	ctx, cancel := context.WithTimeout(workerCtx, 5*time.Minute)
 	defer cancel()
 
 	termsJSON, _ := json.Marshal(prepared.terms)
@@ -258,6 +302,12 @@ func (s *Service) generate(ctx context.Context, doc Session, prepared scope, sty
 		return
 	}
 	doc.Prompts = append(doc.Prompts, PromptVersion{Version: 1, Text: strings.TrimSpace(result.Answer)})
+	if images.count > 0 && queueImages(&doc, images) == nil {
+		if s.finishStage(doc, imagesRunning, "", usage) {
+			s.runImages(workerCtx, doc, images)
+		}
+		return
+	}
 	s.finishStage(doc, promptReady, "", usage)
 }
 
@@ -304,20 +354,28 @@ func stageUsage(doc Session, feature string, start time.Time, result ai.ChatResu
 
 func (s *Service) finishStage(doc Session, status, notice string, usage ai.UsageRun) bool {
 	err := novelstate.WithLock(doc.NovelID, func() error {
-		if _, err := readSession(s.stateDir, doc.NovelID, doc.ID); err != nil {
+		current, err := readSession(s.stateDir, doc.NovelID, doc.ID)
+		if err != nil {
 			return err
 		}
-		doc.Status, doc.Error, doc.UpdatedAt = status, notice, time.Now().UTC()
-		usage.Status = "completed"
-		if status == failed {
-			usage.Status = "failed"
+		switch {
+		case current.Status == canceled:
+			usage.Status = canceled
+		case status == failed:
+			usage.Status = failed
+		default:
+			usage.Status = "completed"
 		}
 		if err := ai.SaveUsageRun(s.usageDB, usage); err != nil {
 			log.Print("world map usage: save failed")
 		}
+		if current.Status == canceled {
+			return context.Canceled
+		}
+		doc.Status, doc.Error, doc.UpdatedAt = status, notice, time.Now().UTC()
 		return writeSession(s.stateDir, doc)
 	})
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, context.Canceled) {
 		log.Print("world map session: save failed")
 	}
 	return err == nil

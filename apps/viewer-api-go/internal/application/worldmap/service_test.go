@@ -1,9 +1,13 @@
 package worldmap
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -229,6 +233,67 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	}
 }
 
+func TestFullSessionTransitionsDirectlyFromPromptToImages(t *testing.T) {
+	dir := t.TempDir()
+	lib := &fixtureLibrary{}
+	var fixture bytes.Buffer
+	if err := png.Encode(&fixture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/images/models/fixture/images/endpoints":
+			_, _ = w.Write([]byte(`{"endpoints":[{"pricing":[{"billable":"output_image","unit":"image","cost_usd":0.05}]}]}`))
+		case r.Method == http.MethodGet:
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/images":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(fixture.Bytes())}}})
+		default:
+			calls++
+			answer := `{"boundaryEpisodeIndex":"1","places":[{"name":"合成の港","kind":"city","evidenceEpisodes":[1]}]}`
+			if calls == 2 {
+				answer = "合成の港を描く"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]string{"content": answer}}}})
+		}
+	}))
+	defer provider.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
+	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir, Settings: fixtureSettings{
+		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
+	}})
+	service := NewService(lib, assistant, dir, filepath.Join(dir, "usage.sqlite"))
+	request := Request{Current: "3", Mode: "full", Style: "atlas", SearchOnly: true, CandidateCount: 1}
+	preview, err := service.Preview(t.Context(), "fixture", request)
+	if err != nil || preview.ImageModel != "fixture/images" || preview.ImageCostMinUSD == nil || *preview.ImageCostMinUSD != 0.05 {
+		t.Fatalf("image preview: %+v %v", preview, err)
+	}
+	doc, err := service.Start(t.Context(), t.Context(), "fixture", request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		current, err := service.Get(doc.NovelID, doc.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch current.Status {
+		case ready:
+			if len(current.Candidates) != 1 || current.Candidates[0].Status != ready {
+				t.Fatalf("unexpected session: %+v", current)
+			}
+			return
+		case promptReady, failed, interrupted:
+			t.Fatalf("full generation ended early: %+v", current)
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("full generation did not complete")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestBoundaryAndSessionRecovery(t *testing.T) {
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
@@ -309,7 +374,7 @@ func checkGenerationFailure(t *testing.T, answer, notice string, expectedCalls i
 	if err := writeSession(dir, doc); err != nil {
 		t.Fatal(err)
 	}
-	service.generate(t.Context(), doc, scope, styles["atlas"], model)
+	service.generate(t.Context(), doc, scope, styles["atlas"], model, imageBatch{})
 	result, err := service.Get(doc.NovelID, id)
 	if err != nil || result.Status != failed || result.Error != notice || len(result.Prompts) != 0 || calls != expectedCalls {
 		t.Fatalf("failure: %+v, calls %d, error %v", result, calls, err)
@@ -323,5 +388,46 @@ func checkGenerationFailure(t *testing.T, answer, notice string, expectedCalls i
 	}
 	if service.finishStage(doc, promptReady, "", stageUsage(doc, "world_map_prompt", time.Now(), ai.ChatResult{}, 0)) {
 		t.Fatal("deleted session unexpectedly updated")
+	}
+}
+
+func TestCanceledTextStagesKeepReportedUsage(t *testing.T) {
+	for _, tt := range []struct {
+		status, feature, nextStatus string
+	}{
+		{specRunning, "world_map_spec", promptRunning},
+		{promptRunning, "world_map_prompt", promptReady},
+	} {
+		t.Run(tt.feature, func(t *testing.T) {
+			stateDir := t.TempDir()
+			usageDB := filepath.Join(stateDir, "usage.sqlite")
+			service := NewService(nil, nil, stateDir, usageDB)
+			doc := Session{SchemaVersion: schema.Current, ID: "map_" + strings.Repeat("A", 26),
+				NovelID: "fixture", ModelID: "fixture/text", Status: tt.status}
+			if err := writeSession(stateDir, doc); err != nil {
+				t.Fatal(err)
+			}
+			ctx := service.registerWorker(t.Context(), doc)
+			defer service.releaseWorker(doc)
+			stopped, err := service.Cancel(doc.NovelID, doc.ID)
+			if err != nil || stopped.Status != canceled || ctx.Err() != context.Canceled {
+				t.Fatalf("cancel failed: %+v %v", stopped, err)
+			}
+			usage := stageUsage(doc, tt.feature, time.Now(), ai.ChatResult{
+				InputTokens: 12, OutputTokens: 3, TotalTokens: 15, Cost: 0.024,
+			}, 0)
+			doc.Prompts = []PromptVersion{{Version: 1, Text: "停止後の応答"}}
+			if service.finishStage(doc, tt.nextStatus, "", usage) {
+				t.Fatal("a canceled worker can advance the session")
+			}
+			stored, err := service.Get(doc.NovelID, doc.ID)
+			if err != nil || stored.Status != canceled || len(stored.Prompts) != 0 || !stored.UpdatedAt.Equal(stopped.UpdatedAt) {
+				t.Fatalf("canceled session was overwritten: %+v %v", stored, err)
+			}
+			record, found, err := ai.LoadUsageRun(usageDB, usage.RunID)
+			if err != nil || !found || record.Status != canceled || record.TotalTokens != 15 || record.TotalCost != 0.024 || record.HasSnapshot {
+				t.Fatalf("unexpected canceled usage: %+v %v %v", record, found, err)
+			}
+		})
 	}
 }

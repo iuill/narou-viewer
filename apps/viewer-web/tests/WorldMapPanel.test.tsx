@@ -2,12 +2,14 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiResponseError } from "../src/api/errors";
 import { WorldMapPanel } from "../src/features/world-map/WorldMapPanel";
 import type { WorldMapPreview, WorldMapSession } from "../src/features/world-map/api";
 
 const api = vi.hoisted(() => ({
   previewWorldMap: vi.fn(), listWorldMaps: vi.fn(), startWorldMap: vi.fn(),
-  getWorldMap: vi.fn(), saveWorldMapPrompt: vi.fn(),
+  getWorldMap: vi.fn(), saveWorldMapPrompt: vi.fn(), candidateImageUrl: vi.fn(() => "/fixture.png"),
+  startWorldMapCandidates: vi.fn(), adoptWorldMapCandidate: vi.fn(), cancelWorldMap: vi.fn(), deleteWorldMap: vi.fn(),
   worldMapStyles: { parchment: "古地図・羊皮紙風", fantasy: "ファンタジー小説の見返し地図風", atlas: "地図帳風", watercolor: "水彩" }
 }));
 vi.mock("../src/features/world-map/api", () => api);
@@ -30,7 +32,7 @@ const ready: WorldMapSession = {
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render() {
+async function render(extra: Partial<React.ComponentProps<typeof WorldMapPanel>> = {}) {
   dom = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("document", dom.window.document);
@@ -43,7 +45,7 @@ async function render() {
   const onOpenTerms = vi.fn();
   const onDirtyChange = vi.fn();
   await act(async () => root?.render(
-    <WorldMapPanel novelId="fixture" episodeIndex="3" onBack={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} />
+    <WorldMapPanel novelId="fixture" episodeIndex="3" onBack={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} {...extra} />
   ));
   return { container, onOpenTerms, onDirtyChange };
 }
@@ -133,6 +135,91 @@ describe("地図用プロンプト", () => {
     expect(container.querySelector("textarea")).toBeNull();
     await act(async () => choose());
     expect(container.querySelector("textarea")?.value).toBe(ready.prompts[0]?.text);
+  });
+
+  it("画像生成の枚数と料金を確認し、候補を選択してメモへ追加できる", async () => {
+    const images = {
+      ...ready, status: "ready", candidates: [
+        { candidateId: "map_image", promptVersion: 1, status: "ready" },
+        { candidateId: "map_failed", promptVersion: 1, status: "failed" }
+      ]
+    } satisfies WorldMapSession;
+    const memo = { id: "memo_fixture", title: "   ", body: "", updatedAt: "", version: 2 };
+    const onOpenImage = vi.fn();
+    const onAdopt = vi.fn();
+    api.previewWorldMap.mockResolvedValue({
+      ...preview, termsReady: true, imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.04
+    });
+    api.listWorldMaps.mockResolvedValue({ sessions: [images] });
+    api.startWorldMap.mockResolvedValue(images);
+    api.startWorldMapCandidates.mockResolvedValue(images);
+    api.adoptWorldMapCandidate
+      .mockRejectedValueOnce(new ApiResponseError("作品メモが変更されました。", 409, "MEMO_VERSION_CONFLICT", { current: { ...memo, version: 3 } }, null, false))
+      .mockResolvedValue({ ...memo, version: 4 });
+    api.deleteWorldMap.mockResolvedValue(undefined);
+    const { container } = await render({ memos: [memo], onOpenImage, onAdopt });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    await click(container, "地図画像まで生成");
+    expect(api.startWorldMap).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("$0.08〜$0.16"));
+    await click(container, "地図画像まで生成");
+    expect(api.startWorldMap).toHaveBeenCalledWith("fixture", "3", "2", "parchment", false, 4);
+    expect(container.textContent).toContain("地図候補 2・失敗");
+    expect(container.textContent).toContain("最終更新から30日で削除されます");
+    const thumbnail = container.querySelector<HTMLButtonElement>(".memo-image-button");
+    await act(async () => thumbnail?.click());
+    expect(onOpenImage).toHaveBeenCalledWith(expect.objectContaining({ src: "/fixture.png" }));
+    await click(container, "メモに追加");
+    const target = container.querySelector<HTMLSelectElement>('select:has(option[value="memo_fixture"])');
+    if (!target) throw new Error("Missing memo selector");
+    expect(target.querySelector('option[value="memo_fixture"]')?.textContent).toBe("無題のメモ");
+    await act(async () => {
+      target.value = memo.id;
+      target.dispatchEvent(new window.Event("change", { bubbles: true }));
+      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]?.click();
+    });
+    await click(container, "追加する");
+    expect(api.adoptWorldMapCandidate).toHaveBeenCalledWith("fixture", images.sessionId, "map_image", memo, true);
+    expect(onAdopt).toHaveBeenCalledWith(expect.objectContaining({ id: memo.id, version: 3 }));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("作品メモが変更されました");
+    await click(container, "追加する");
+    expect(onAdopt).toHaveBeenCalledWith(expect.objectContaining({ id: memo.id, version: 4 }));
+    expect(container.textContent).toContain("「無題のメモ」に追加しました。");
+    await click(container, "もう一回画像を生成");
+    expect(api.startWorldMapCandidates).toHaveBeenCalledWith("fixture", images.sessionId, 4, 1);
+    confirm.mockReturnValueOnce(false);
+    await click(container, "生成履歴を削除");
+    expect(api.deleteWorldMap).not.toHaveBeenCalled();
+    await click(container, "生成履歴を削除");
+    expect(api.deleteWorldMap).toHaveBeenCalledWith("fixture", images.sessionId);
+  });
+
+  it("中断した候補を残し、進行中の画像生成を停止できる", async () => {
+    const active: WorldMapSession = {
+      ...ready, status: "images_running", candidates: [{ candidateId: "image_a", promptVersion: 1, status: "pending" }]
+    };
+    api.previewWorldMap.mockResolvedValue({ ...preview, termsReady: true, imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.02 });
+    api.listWorldMaps.mockResolvedValue({ sessions: [active] });
+    api.cancelWorldMap.mockResolvedValue({
+      ...active, status: "canceled", candidates: [{ candidateId: "image_a", promptVersion: 1, status: "canceled" }]
+    });
+    api.startWorldMapCandidates.mockRejectedValue(new Error("画像生成は開始できませんでした。"));
+    const { container } = await render();
+    const history = container.querySelector<HTMLSelectElement>('select:has(option[value="map_fixture"])');
+    if (!history) throw new Error("Missing history");
+    await act(async () => {
+      history.value = active.sessionId;
+      history.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("0 / 1 枚処理済み");
+    expect(container.textContent).toContain("地図候補 1・待機中");
+    await click(container, "生成を停止");
+    expect(api.cancelWorldMap).toHaveBeenCalledWith("fixture", active.sessionId);
+    expect(container.textContent).toContain("地図候補 1・停止");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await click(container, "もう一回画像を生成");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("目安料金は $0.08 です"));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("開始できませんでした");
   });
 
   it("以前の結果を明示的に開いて、編集したプロンプトを次の版に保存する", async () => {
