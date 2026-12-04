@@ -11,6 +11,9 @@ import {
 setupLibrarySmokeSuite(test);
 
 test("作品メモでネタバレ境界を確認し、地図用プロンプトの編集を保存する", async ({ page, request }) => {
+  await page.route("**/api/reader/preferences", (route) => route.fulfill({
+    json: { readingMode: "vertical", fontFamily: "mincho", theme: "midnight" }
+  }));
   const initial = {
     sessionId: "map_fixture", boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1,
     status: "spec_running", stylePreset: "parchment", prompts: []
@@ -59,6 +62,10 @@ test("作品メモでネタバレ境界を確認し、地図用プロンプト�
   const panel = page.getByRole("dialog", { name: "作品メモ", exact: true });
   await panel.getByRole("button", { name: "ワールドマップ" }).click();
   await expect(panel.getByText("ネタバレ境界は第1話までです。")).toBeVisible();
+  const reader = page.locator(".reader-shell");
+  await expect(reader).toHaveClass(/reader-theme-midnight/);
+  const readerSurface = await reader.evaluate((element) => getComputedStyle(element).getPropertyValue("--reader-surface"));
+  await expect(panel.locator(".reader-panel-card").first()).toHaveCSS("--reader-surface", readerSurface);
   const history = panel.getByLabel("生成履歴");
   await expect(history.getByRole("option", { name: /境界より先・第2話まで/ })).toBeAttached();
   page.once("dialog", async (dialog) => {

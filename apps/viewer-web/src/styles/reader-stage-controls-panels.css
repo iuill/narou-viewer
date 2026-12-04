@@ -2039,6 +2039,7 @@
 }
 
 .reader-shell .memo-dialog {
+  --reader-surface: inherit;
   background: linear-gradient(var(--reader-panel-surface), var(--reader-panel-surface)), var(--reader-shell-bg-top);
 }
 
