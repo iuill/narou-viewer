@@ -381,8 +381,11 @@ export function useFetcherLibraryModel({
     setLibraryNotice(null);
 
     try {
-      const { memoCount, assetCount } = await listMemos(currentNovel.novelId);
-      if (!window.confirm(`「${currentNovel.title}」を削除します。既存データとともにメモ${memoCount}件・画像${assetCount}件も削除されます。`)) {
+      const counts = await listMemos(currentNovel.novelId).catch(() => null);
+      const memoNotice = counts
+        ? `メモ${counts.memoCount}件・画像${counts.assetCount}件も削除されます。`
+        : "メモと画像の件数を取得できませんでした。保存済みのメモと画像も削除対象です。";
+      if (!window.confirm(`「${currentNovel.title}」を削除します。既存データも削除されます。${memoNotice}`)) {
         return;
       }
       const result = await removeFetcherWorks({

@@ -92,15 +92,31 @@ func Open(stateDir, novelID string) (*Store, error) {
 func (s *Store) Memos() []Memo { return s.doc.Memos }
 
 func (s *Store) Save(memos []Memo) error {
-	s.doc.Memos = memos
-	data, err := yaml.Marshal(s.doc)
+	previous := referencedAssets(s.doc.Memos)
+	for id := range referencedAssets(memos) {
+		delete(previous, id)
+	}
+	// Renew the grace period before publishing the document without these references.
+	now := time.Now()
+	for id := range previous {
+		if err := os.Chtimes(filepath.Join(s.assets, id), now, now); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	next := s.doc
+	next.Memos = memos
+	data, err := yaml.Marshal(next)
 	if err != nil {
 		return err
 	}
 	if err := ensureDir(filepath.Dir(s.path)); err != nil {
 		return err
 	}
-	return fsatomic.WriteFile(s.path, data, 0o600)
+	if err := fsatomic.WriteFile(s.path, data, 0o600); err != nil {
+		return err
+	}
+	s.doc = next
+	return nil
 }
 
 func ensureDir(path string) error {
@@ -183,14 +199,19 @@ func (s *Store) assetEntries() ([]os.DirEntry, error) {
 	}), err
 }
 
-func (s *Store) CollectOrphans(now time.Time) error {
+func referencedAssets(memos []Memo) map[string]bool {
 	// Keep literal IDs anywhere in a memo, including Markdown reference definitions.
 	referenced := map[string]bool{}
-	for _, memo := range s.doc.Memos {
+	for _, memo := range memos {
 		for _, id := range assetPattern.FindAllString(memo.Body, -1) {
 			referenced[id] = true
 		}
 	}
+	return referenced
+}
+
+func (s *Store) CollectOrphans(now time.Time) error {
+	referenced := referencedAssets(s.doc.Memos)
 	entries, err := s.assetEntries()
 	if err != nil {
 		return err

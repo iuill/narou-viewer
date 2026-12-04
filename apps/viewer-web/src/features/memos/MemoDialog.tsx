@@ -98,7 +98,11 @@ export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () 
   }, [busy, conflict, deletedElsewhere, dirty, draft, error, memo, save]);
 
   async function addImages(files: File[]) {
-    if (busy || files.length === 0) return;
+    if (files.length === 0) return;
+    if (busy) {
+      setUploadError("処理中は画像を追加できません。完了後にもう一度追加してください。");
+      return;
+    }
     const position = textarea.current?.selectionStart ?? draft.body.length;
     setBusy("upload");
     setUploadError("");

@@ -209,6 +209,29 @@ describe("useFetcherLibraryModel", () => {
 
   });
 
+  it("permits removal when memo counts fail and reports partial cleanup", async () => {
+    const setLibraryNotice = vi.fn();
+    mocks.listMemos.mockRejectedValue(new Error("memo counts unavailable"));
+    mocks.removeFetcherWorks.mockResolvedValue({
+      message: "removed",
+      novelIds: ["novel-1"],
+      viewerStateCleanupStatus: "partial"
+    });
+    const { snapshots } = await renderHookHost({ setLibraryNotice });
+    Object.defineProperty(window, "confirm", {
+      configurable: true,
+      value: vi.fn(() => true)
+    });
+
+    await act(async () => {
+      await snapshots.at(-1)?.handleRemoveCurrentNovel();
+    });
+
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("メモと画像の件数を取得できませんでした"));
+    expect(mocks.removeFetcherWorks).toHaveBeenCalledWith({ novelIds: ["novel-1"], withFiles: true });
+    expect(setLibraryNotice).toHaveBeenCalledWith("作品は削除されましたが、関連データの一部を削除できませんでした。");
+  });
+
   it("previews and applies an imported library after confirmation", async () => {
     const requestLibraryReload = vi.fn();
     const setLibraryNotice = vi.fn();

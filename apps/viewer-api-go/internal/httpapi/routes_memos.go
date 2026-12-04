@@ -28,6 +28,15 @@ func (s *Server) handleMemoRoute(w http.ResponseWriter, r *http.Request, novelID
 		writeError(w, http.StatusNotFound, "Novel not found.")
 		return
 	}
+	var data []byte
+	var file *os.File
+	if parts[0] == "memo-assets" && len(parts) == 1 && r.Method == http.MethodPost {
+		var ok bool
+		data, ok = readMemoAsset(w, r)
+		if !ok {
+			return
+		}
+	}
 	err := novelstate.WithLock(novelID, func() error {
 		work, found, err := s.library.FindWork(novelID)
 		if err != nil {
@@ -42,7 +51,8 @@ func (s *Server) handleMemoRoute(w http.ResponseWriter, r *http.Request, novelID
 			return err
 		}
 		if parts[0] == "memo-assets" {
-			return handleMemoAssets(w, r, db, parts[1:])
+			file, err = handleMemoAssets(w, r, db, parts[1:], data)
+			return err
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		return handleMemos(w, r, db, parts[1:])
@@ -50,10 +60,14 @@ func (s *Server) handleMemoRoute(w http.ResponseWriter, r *http.Request, novelID
 	if err != nil {
 		writeResult(w, nil, err)
 	}
+	if file != nil {
+		defer file.Close()
+		serveMemoAsset(w, r, parts[1], file)
+	}
 }
 
 func handleMemos(w http.ResponseWriter, r *http.Request, db *memos.Store, parts []string) error {
-	items := db.Memos()
+	items := slices.Clone(db.Memos())
 	switch {
 	case len(parts) == 0 && r.Method == http.MethodGet:
 		count, err := db.AssetCount()
@@ -127,7 +141,7 @@ func handleMemos(w http.ResponseWriter, r *http.Request, db *memos.Store, parts 
 		writeError(w, http.StatusUnprocessableEntity, "Memo title or body is too large.")
 		return nil
 	}
-	memo.Title, memo.Body = strings.TrimSpace(input.Title), input.Body
+	memo.Title, memo.Body = input.Title, input.Body
 	memo.UpdatedAt = now
 	memo.Version++
 	if status == http.StatusCreated {
@@ -185,64 +199,70 @@ func saveMemos(db *memos.Store, items []memos.Memo, now time.Time) error {
 	return nil
 }
 
-func handleMemoAssets(w http.ResponseWriter, r *http.Request, db *memos.Store, parts []string) error {
+func handleMemoAssets(w http.ResponseWriter, r *http.Request, db *memos.Store, parts []string, data []byte) (*os.File, error) {
 	if len(parts) == 1 {
 		if !methodOnly(w, r, http.MethodGet, http.MethodHead) {
-			return nil
+			return nil, nil
 		}
 		id := parts[0]
 		file, err := db.OpenAsset(id)
 		if errors.Is(err, os.ErrNotExist) {
 			writeError(w, http.StatusNotFound, "Memo image not found.")
-			return nil
+			return nil, nil
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
-		defer file.Close()
-		w.Header().Set("Content-Type", memos.AssetMIME(id))
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-		w.Header().Set("ETag", `"`+strings.SplitN(id, ".", 2)[0]+`"`)
-		http.ServeContent(w, r, id, time.Time{}, file)
-		return nil
+		return file, nil
 	}
 	if len(parts) != 0 {
 		writeError(w, http.StatusNotFound, "Not found.")
-		return nil
+		return nil, nil
 	}
 	if !methodOnly(w, r, http.MethodPost) {
-		return nil
+		return nil, nil
 	}
+	id, err := db.PutAsset(data, time.Now())
+	if errors.Is(err, memos.ErrAssetType) {
+		writeError(w, http.StatusUnsupportedMediaType, "Only PNG, JPEG, WebP and GIF images are supported.")
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"assetId": id})
+	return nil, nil
+}
+
+func serveMemoAsset(w http.ResponseWriter, r *http.Request, id string, file *os.File) {
+	w.Header().Set("Content-Type", memos.AssetMIME(id))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Header().Set("ETag", `"`+strings.SplitN(id, ".", 2)[0]+`"`)
+	http.ServeContent(w, r, id, time.Time{}, file)
+}
+
+func readMemoAsset(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, memos.MaxAssetBytes+(64<<10))
 	reader, err := r.MultipartReader()
 	if err != nil {
 		writeError(w, http.StatusUnsupportedMediaType, "Expected multipart image upload.")
-		return nil
+		return nil, false
 	}
 	part, err := reader.NextPart()
 	if err != nil || part.FormName() != "file" || part.FileName() == "" {
 		writeError(w, http.StatusBadRequest, "Expected a file part.")
-		return nil
+		return nil, false
 	}
 	data, err := io.ReadAll(io.LimitReader(part, memos.MaxAssetBytes+1))
 	var tooLarge *http.MaxBytesError
 	if len(data) > memos.MaxAssetBytes || errors.As(err, &tooLarge) {
 		writeError(w, http.StatusRequestEntityTooLarge, "Memo image is too large.")
-		return nil
+		return nil, false
 	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Could not read image upload.")
-		return nil
+		return nil, false
 	}
-	id, err := db.PutAsset(data, time.Now())
-	if errors.Is(err, memos.ErrAssetType) {
-		writeError(w, http.StatusUnsupportedMediaType, "Only PNG, JPEG, WebP and GIF images are supported.")
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusCreated, map[string]string{"assetId": id})
-	return nil
+	return data, true
 }

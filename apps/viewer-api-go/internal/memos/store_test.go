@@ -115,3 +115,40 @@ func TestUnknownMemoSchemaRefusesOrphanCollection(t *testing.T) {
 		t.Fatalf("image should survive rejected collection: %v", err)
 	}
 }
+
+func TestRemovingLastReferenceRenewsAssetGracePeriod(t *testing.T) {
+	stateDir := t.TempDir()
+	db, err := Open(stateDir, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := db.PutAsset([]byte("\x89PNG\r\n\x1a\n"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Save([]Memo{{ID: "first", Body: "![](memo-asset:" + id + ")"}}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(db.assets, id)
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Save([]Memo{{ID: "first"}}); err != nil {
+		t.Fatal(err)
+	}
+	// Reopen as startup GC would, so retention must survive a restart.
+	if err := CollectAllOrphans(stateDir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("image removed immediately after last reference: %v", err)
+	}
+	if err := CollectAllOrphans(stateDir, info.ModTime().Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expired asset: %v", err)
+	}
+}
