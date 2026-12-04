@@ -4,10 +4,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiResponseError } from "../src/api/errors";
 import { MemoDialog } from "../src/features/memos/MemoDialog";
-import type { Memo } from "../src/features/memos/api";
+import type { EpisodeMemoImage, Memo } from "../src/features/memos/api";
 
 const api = vi.hoisted(() => ({
   listMemos: vi.fn(),
+  copyEpisodeMemoAsset: vi.fn(),
   memoAssetUrl: vi.fn(() => "/memo-image.png"),
   reorderMemos: vi.fn(),
   uploadMemoAsset: vi.fn(),
@@ -20,7 +21,7 @@ const second: Memo = { ...first, id: "second", title: "次" };
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render(memos = [first, second]) {
+async function render(memos = [first, second], episodeImage?: EpisodeMemoImage) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
   vi.stubGlobal("window", browser.window);
@@ -34,7 +35,7 @@ async function render(memos = [first, second]) {
   const container = browser.window.document.getElementById("root");
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
-  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={vi.fn()} />));
+  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={vi.fn()} episodeImage={episodeImage} />));
   return container;
 }
 
@@ -56,6 +57,32 @@ afterEach(async () => {
 });
 
 describe("作品メモ", () => {
+  const episodeImage = { episodeIndex: "1", imageUrl: "/api/library/novels/fixture/assets/assets/episodes/1/synthetic.png", caption: "第1話より" };
+
+  it("本文画像の取得に失敗した後も同じメモへ追記できる", async () => {
+    const container = await render([first], episodeImage);
+    api.copyEpisodeMemoAsset.mockRejectedValueOnce(new Error("画像が見つかりません"));
+    await click(container, "最初に追記");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("画像が見つかりません");
+
+    api.copyEpisodeMemoAsset.mockResolvedValueOnce({ assetId: "fixture.png" });
+    await click(container, "最初に追記");
+    expect(api.copyEpisodeMemoAsset).toHaveBeenLastCalledWith("fixture", episodeImage);
+    expect(container.querySelector("textarea")?.value).toBe("本文\n\n![](memo-asset:fixture.png)\n\n第1話より");
+  });
+
+  it("本文画像から新規メモを作る際に取得元の話番号を保存する", async () => {
+    const container = await render([], episodeImage);
+    api.copyEpisodeMemoAsset.mockResolvedValueOnce({ assetId: "fixture.png" });
+    await click(container, "新規メモに貼る");
+    const body = "![](memo-asset:fixture.png)\n\n第1話より";
+    api.writeMemo.mockResolvedValueOnce({ ...first, body, title: "" });
+    await click(container, "保存");
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", {
+      title: "", body, source: { kind: "episode_asset", episodeIndex: 1 }
+    }, null);
+  });
+
   it("空白だけのタイトルは無題と表示し、編集欄では空白を保持する", async () => {
     const title = " \u3000 ";
     const container = await render([{ ...first, title }, second]);

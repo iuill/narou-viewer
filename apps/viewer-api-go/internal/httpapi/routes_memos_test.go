@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -137,4 +138,54 @@ func TestMemoRoutesVersionsOrderAndAssets(t *testing.T) {
 		t.Fatalf("delete response: %d %s", removed.Code, removed.Body)
 	}
 	requestJSON(t, handler, http.MethodPut, entry, map[string]any{"expectedVersion": 2}, http.StatusNotFound)
+}
+
+func TestMemoEpisodeImageCopy(t *testing.T) {
+	dataDir := newHTTPAPITestData(t)
+	libraryRoot := filepath.Join(dataDir, "novel-fetcher")
+	workRoot := filepath.Join(libraryRoot, "works", "syosetu", "n1234")
+	episodeBody := filepath.Join(workRoot, "episodes", "1.json")
+	asset := filepath.Join(workRoot, "assets", "episodes", "1", "fixture image.png")
+	png := "\x89PNG\r\n\x1a\n"
+	writeHTTPFixtureFile(t, asset, png)
+	body, err := os.ReadFile(episodeBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeHTTPFixtureFile(t, episodeBody, strings.Replace(string(body),
+		`"blocks": [`, `"blocks": [{"type":"image","section":"body","src":"../assets/episodes/1/fixture image.png"},`, 1))
+
+	stateStore := store.New(dataDir)
+	if err := stateStore.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(libraryRoot), stateStore)
+	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
+	path := "/api/library/novels/" + novelID + "/memo-assets"
+	source := "/api/library/novels/" + novelID + "/assets/assets/episodes/1/"
+	for _, test := range []struct {
+		index, url string
+		status     int
+	}{
+		{"", source + "fixture%20image.png", http.StatusBadRequest},
+		{"2", source + "fixture%20image.png", http.StatusNotFound},
+		{"1", "https://example.org/fixture.png", http.StatusNotFound},
+		{"1", source + "pic.jpg", http.StatusNotFound},
+		{"1", source + "../1/fixture%20image.png", http.StatusNotFound},
+	} {
+		requestJSON(t, handler, http.MethodPost, path+"/from-episode-asset", map[string]any{
+			"episodeIndex": test.index, "imageUrl": test.url,
+		}, test.status)
+	}
+	copied := requestJSON(t, handler, http.MethodPost, path+"/from-episode-asset", map[string]any{
+		"episodeIndex": "1", "imageUrl": source + "fixture%20image.png",
+	}, http.StatusCreated)
+	if err := os.Remove(asset); err != nil {
+		t.Fatal(err)
+	}
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, path+"/"+copied["assetId"].(string), nil))
+	if res.Code != http.StatusOK || res.Body.String() != png {
+		t.Fatalf("copy after removing original: %d %q", res.Code, res.Body.String())
+	}
 }

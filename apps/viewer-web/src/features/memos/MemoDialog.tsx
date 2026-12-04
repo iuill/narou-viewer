@@ -3,13 +3,18 @@ import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { ReaderImageViewer } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
 import { useReaderImageViewer } from "../../hooks/useReaderImageViewer";
-import { type Memo, type MemoDraft, listMemos, reorderMemos, uploadMemoAsset, writeMemo } from "./api";
+import { type EpisodeMemoImage, type Memo, type MemoDraft, copyEpisodeMemoAsset, listMemos, reorderMemos, uploadMemoAsset, writeMemo } from "./api";
 import { calculateImageViewerWidth } from "../reader/imageViewer";
 import { MemoMarkdown } from "./MemoMarkdown";
 
 const emptyDraft = { title: "", body: "" };
 
-export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () => void }) {
+export function MemoDialog({
+  novelId,
+  onClose,
+  episodeImage
+}: { novelId: string; onClose: () => void; episodeImage?: EpisodeMemoImage }) {
+  const [pendingEpisodeImage, setPendingEpisodeImage] = useState(episodeImage);
   const dialog = useRef<HTMLDialogElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const imageStage = useRef<HTMLDivElement>(null);
@@ -96,6 +101,29 @@ export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () 
     const timer = window.setTimeout(() => void save(memo, draft), 1500);
     return () => window.clearTimeout(timer);
   }, [busy, conflict, deletedElsewhere, dirty, draft, error, memo, save]);
+
+  async function pasteEpisodeImage(target: Memo | null) {
+    if (!pendingEpisodeImage || busy) return;
+    setBusy("upload");
+    setError("");
+    try {
+      const { assetId } = await copyEpisodeMemoAsset(novelId, pendingEpisodeImage);
+      const episodeIndex = Number(pendingEpisodeImage.episodeIndex);
+      const source = !target && Number.isSafeInteger(episodeIndex) ? { kind: "episode_asset" as const, episodeIndex } : undefined;
+      const image = `![](memo-asset:${assetId})\n\n${pendingEpisodeImage.caption}`;
+      select(target, "edit");
+      setDraft({
+        title: target?.title ?? "",
+        body: target?.body ? `${target.body}\n\n${image}` : image,
+        source
+      });
+      setPendingEpisodeImage(undefined);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function addImages(files: File[]) {
     if (files.length === 0) return;
@@ -191,7 +219,26 @@ export function MemoDialog({ novelId, onClose }: { novelId: string; onClose: () 
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onClose={close} role="region" title="作品メモ">
         {error ? <p role="alert">{error}</p> : null}
-        {view === "list" ? (
+        {pendingEpisodeImage ? (
+          <>
+            <div className="reader-actions">
+              <button disabled={!memos || !!busy} onClick={() => void pasteEpisodeImage(null)} type="button">新規メモに貼る</button>
+            </div>
+            {busy ? <p role="status">画像を取り込み中…</p> : null}
+            {memos?.map((item) => (
+              <div className="reader-panel-card reader-panel-card--compact" key={item.id}>
+                <button
+                  className="reader-panel-link"
+                  disabled={!!busy}
+                  type="button"
+                  onClick={() => void pasteEpisodeImage(item)}
+                >
+                  {displayMemoTitle(item.title)}に追記
+                </button>
+              </div>
+            ))}
+          </>
+        ) : view === "list" ? (
           <>
             <div className="reader-actions">
               <button disabled={!memos || !!busy} onClick={() => select(null, "edit")} type="button">新規メモ</button>

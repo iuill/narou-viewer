@@ -21,6 +21,7 @@ type ReaderImageViewerProps = {
   stageRef: RefObject<HTMLDivElement | null>;
   zoomPercent: number;
   onClose: () => void;
+  onPasteToMemo?: () => void;
   onInfoOpenChange: Dispatch<SetStateAction<boolean>>;
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerMove: (event: PointerEvent<HTMLDivElement>) => void;
@@ -36,6 +37,7 @@ export function ReaderImageViewer({
   stageRef,
   zoomPercent,
   onClose,
+  onPasteToMemo,
   onInfoOpenChange,
   onPointerDown,
   onPointerMove,
@@ -75,6 +77,11 @@ export function ReaderImageViewer({
       >
         ×
       </button>
+      {onPasteToMemo ? (
+        <button className="reader-image-viewer-memo-button" onClick={onPasteToMemo} type="button">
+          メモに貼る
+        </button>
+      ) : null}
       <div
         className={`reader-image-viewer-stage ${isDragging ? "dragging" : ""}`}
         onPointerCancel={onPointerUp}

@@ -206,7 +206,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 ### 6.2 `viewer-api` 提供 API
 
 - `/api/library/novels/{novelId}/memos` と `/api/library/novels/{novelId}/memo-assets`
-  - メモ一覧、作成、バージョン付き更新・削除、並べ替え、画像アップロードと配信。詳細は [作品メモ](novel-memos.md) を参照。
+  - メモ一覧、作成、バージョン付き更新・削除、並べ替え、画像アップロード、本文画像の取り込みと画像配信。詳細は [作品メモ](novel-memos.md) を参照。
 
 - `GET /api/system/status`
   - `viewer-api` / 取得 sidecar / ローカルライブラリの稼働状況をトップ画面向けに集約返却

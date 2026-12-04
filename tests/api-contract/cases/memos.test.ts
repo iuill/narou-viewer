@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   MUTATING_CONTRACT_TESTS_ENABLED,
+  REQUIRE_CONTRACT_FIXTURE,
   expectJsonResponse,
   requestJson,
   requestRaw
@@ -48,4 +49,28 @@ describe("novel memos contract", () => {
       expect(removed.status).toBe(204);
     }
   });
+  it.runIf(MUTATING_CONTRACT_TESTS_ENABLED)("creates a memo asset from a saved episode image", async () => {
+    const library = await requestJson<{ novels: { novelId: string; title: string }[] }>("/api/library/novels");
+    expectJsonResponse(library);
+    const fixture = library.json.novels.find((novel) => novel.title === "E2E ケースA 挿絵表示");
+    if (REQUIRE_CONTRACT_FIXTURE) expect(fixture).toBeDefined();
+    if (!fixture) return;
+
+    const path = `/api/library/novels/${encodeURIComponent(fixture.novelId)}`;
+    const episode = await requestJson<{ readerDocument: { blocks: { type: string; src?: string }[] } }>(`${path}/episodes/1`);
+    expectJsonResponse(episode);
+    const imageUrl = episode.json.readerDocument.blocks.find((block) => block.type === "image")?.src;
+    expect(imageUrl).toContain("synthetic.png");
+
+    const copied = await requestJson<{ assetId: string }>(`${path}/memo-assets/from-episode-asset`, {
+      method: "POST",
+      body: { episodeIndex: "1", imageUrl }
+    });
+    expectJsonResponse(copied, 201);
+    expect(copied.json.assetId).toMatch(/^[0-9a-f]{64}\.png$/);
+    const image = await requestRaw(`${path}/memo-assets/${copied.json.assetId}`);
+    expect(image.status).toBe(200);
+    expect(image.contentType).toBe("image/png");
+  });
+
 });

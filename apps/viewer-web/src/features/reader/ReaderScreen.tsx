@@ -1,3 +1,5 @@
+import { useState } from "react";
+import type { EpisodeMemoImage } from "../memos/api";
 import { MemoDialog } from "../memos/MemoDialog";
 import type {
   Dispatch,
@@ -249,6 +251,7 @@ type ReaderScreenProps = {
 };
 
 export function ReaderScreen(props: ReaderScreenProps) {
+  const [memoImage, setMemoImage] = useState<(EpisodeMemoImage & { novelId: string }) | null>(null);
   const flatProps = { ...props.state, ...props.commands, ...props.refs };
   const {
     activeReaderSettings,
@@ -430,6 +433,11 @@ export function ReaderScreen(props: ReaderScreenProps) {
     visibleBookmarks,
     visibleTocEpisodes,
   } = flatProps;
+  const episodeImage = imageViewer && episode && episode.novelId === selectedNovelId && URL.canParse(imageViewer.src, window.location.href)
+    ? new URL(imageViewer.src, window.location.href)
+    : null;
+  const canPasteImage = episodeImage?.origin === window.location.origin &&
+    episodeImage.pathname.startsWith(`/api/library/novels/${encodeURIComponent(selectedNovelId ?? "")}/assets/assets/`);
   const selectedTocEpisodePosition = toc?.episodes.findIndex(
     (tocEpisode) => tocEpisode.episodeIndex === selectedEpisodeIndex
   ) ?? -1;
@@ -894,6 +902,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
           verticalLastPageReservePx={verticalLastPageReservePx}
           viewportRef={readerViewportRef}
         />
+        {memoImage && memoImage.novelId === selectedNovelId ? (
+          <MemoDialog novelId={memoImage.novelId} episodeImage={memoImage} onClose={() => setMemoImage(null)} />
+        ) : null}
         {imageViewer ? (
           <ReaderImageViewer
             imageViewer={imageViewer}
@@ -901,6 +912,15 @@ export function ReaderScreen(props: ReaderScreenProps) {
             isDragging={isImageViewerDragging}
             isInfoOpen={isImageViewerInfoOpen}
             onClose={closeImageViewer}
+            onPasteToMemo={canPasteImage && episode && episodeImage ? () => {
+              closeActiveReaderPanel();
+              setMemoImage({
+                novelId: episode.novelId,
+                episodeIndex: episode.episodeIndex,
+                imageUrl: episodeImage.pathname,
+                caption: `第${episodeDisplayLookup.get(episode.episodeIndex)?.order ?? episode.episodeIndex}話より`
+              });
+            } : undefined}
             onInfoOpenChange={setIsImageViewerInfoOpen}
             onPointerDown={handleImageViewerPointerDown}
             onPointerMove={handleImageViewerPointerMove}
