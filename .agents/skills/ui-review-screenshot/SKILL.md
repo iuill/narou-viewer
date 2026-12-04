@@ -10,6 +10,7 @@ description: Use when a narou-viewer UI change needs a dedicated visual review p
 ## 基本方針
 
 - UI を変えたら、通常の lint / unit / build / E2E 判断とは別に、対象画面のスクリーンショット確認を入れる。
+- 読書 UI の配色をコードから判断しづらい場合は、読書設定で `classic` と `midnight` に切り替え、同じ画面で文字・背景・選択・フォーカス・無効状態を確認する。新しいパネルでは、共通スタイルを再利用していても開いた状態を確認する。
 - 単発確認の第一候補は `playwright-cli` コマンドとする。
 - まずスクショを取り、崩れや視認性の問題があれば修正し、必要なら再度スクショを取り直す。
 - このフェーズは見た目確認用であり、E2E の代替ではない。

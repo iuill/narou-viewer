@@ -398,6 +398,26 @@ jobs:
               test "$output" = "Invalid public icon origin"
             '
 
+      - name: Verify same-origin writes through the production proxy
+        run: |
+          set -euo pipefail
+          smoke_network=release-smoke
+          smoke_api=release-smoke-api
+          smoke_web=release-smoke-web
+          docker network create "$smoke_network"
+          trap 'docker rm -f "$smoke_web" "$smoke_api" >/dev/null 2>&1; docker network rm "$smoke_network" >/dev/null' EXIT
+          docker run -d --name "$smoke_api" --network "$smoke_network" --network-alias viewer-api \
+            --tmpfs /data:uid=1000,gid=1000,mode=0700 "$IMAGE_NAMESPACE/viewer-api:$GITHUB_SHA"
+          docker run -d --name "$smoke_web" --network "$smoke_network" -p 127.0.0.1::80 \
+            "$IMAGE_NAMESPACE/viewer-web:$GITHUB_SHA"
+          origin="http://$(docker port "$smoke_web" 80)"
+          curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-max-time 25 --max-time 5 \
+            "$origin/api/health" >/dev/null
+          curl --fail-with-body --silent --show-error -X PUT \
+            -H "Origin: $origin" -H 'Content-Type: application/json' -H 'X-Narou-Viewer-API-Contract-Version: 1' \
+            --data '{"theme":"forest"}' "$origin/api/reader/preferences" >/dev/null
+          curl --fail-with-body --silent --show-error "$origin/api/reader/preferences" | jq -e '.theme == "forest"'
+
       - name: Push commit-tagged images to GHCR
         env:
           GHCR_TOKEN: ${{ github.token }}
