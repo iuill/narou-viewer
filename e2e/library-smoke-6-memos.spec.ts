@@ -12,6 +12,7 @@ import {
 setupLibrarySmokeSuite(test);
 
 test.describe("作品メモの背景操作", () => {
+  // Let Playwright intercept the autosave request so the draft stays unsaved.
   test.use({ serviceWorkers: "block" });
 
   test("作品メモは背景クリックで閉じ、未保存の変更は確認する", async ({ page, request }, testInfo) => {
@@ -43,11 +44,14 @@ test.describe("作品メモの背景操作", () => {
     await title.fill("未保存の作品メモ");
     await expect(memoDialog.getByRole("alert")).toHaveText("合成の保存エラー");
 
-    page.once("dialog", async (confirmation) => {
-      expect(confirmation.message()).toBe("未保存の変更を破棄しますか？");
-      await confirmation.dismiss();
-    });
-    await clickBackdrop();
+    const [message] = await Promise.all([
+      page.waitForEvent("dialog").then(async (confirmation) => {
+        await confirmation.dismiss();
+        return confirmation.message();
+      }),
+      clickBackdrop()
+    ]);
+    expect(message).toBe("未保存の変更を破棄しますか？");
     await expect(title).toHaveValue("未保存の作品メモ");
 
     page.once("dialog", (confirmation) => confirmation.accept());
