@@ -21,7 +21,7 @@ const second: Memo = { ...first, id: "second", title: "次" };
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render(memos = [first, second], episodeImage?: EpisodeMemoImage) {
+async function render(memos = [first, second], episodeImage?: EpisodeMemoImage, onClose = vi.fn()) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
   vi.stubGlobal("window", browser.window);
@@ -35,7 +35,7 @@ async function render(memos = [first, second], episodeImage?: EpisodeMemoImage) 
   const container = browser.window.document.getElementById("root");
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
-  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={vi.fn()} episodeImage={episodeImage} />));
+  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} episodeImage={episodeImage} />));
   return container;
 }
 
@@ -58,6 +58,33 @@ afterEach(async () => {
 
 describe("作品メモ", () => {
   const episodeImage = { episodeIndex: "1", imageUrl: "/api/library/novels/fixture/assets/assets/episodes/1/synthetic.png", caption: "第1話より" };
+
+  it("外で押し始め、外で終わったクリックだけで閉じる", async () => {
+    const onClose = vi.fn();
+    const container = await render([], undefined, onClose);
+    const dialog = container.querySelector("dialog");
+    const panel = dialog?.querySelector('[role="region"]');
+    if (!dialog || !panel) throw new Error("Missing memo dialog and panel");
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(new window.DOMRect(10, 10, 80, 80));
+
+    function dispatch(target: Element, type: "pointerdown" | "click", x: number, y: number) {
+      target.dispatchEvent(new window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+    }
+
+    await act(async () => {
+      dispatch(panel, "pointerdown", 50, 50);
+      dispatch(dialog, "click", 5, 50);
+      dispatch(dialog, "pointerdown", 95, 50);
+      dispatch(dialog, "click", 50, 50);
+    });
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      dispatch(dialog, "pointerdown", 50, 5);
+      dispatch(dialog, "click", 50, 95);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 
   it("本文画像の取得に失敗した後も同じメモへ追記できる", async () => {
     const container = await render([first], episodeImage);

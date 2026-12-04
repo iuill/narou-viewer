@@ -11,6 +11,55 @@ import {
 
 setupLibrarySmokeSuite(test);
 
+test.describe("作品メモの背景操作", () => {
+  // Let Playwright intercept the autosave request so the draft stays unsaved.
+  test.use({ serviceWorkers: "block" });
+
+  test("作品メモは背景クリックで閉じ、未保存の変更は確認する", async ({ page, request }, testInfo) => {
+    await gotoLibrary(page);
+    const { novelId } = await openNovelByTitle(page, request, readerControlsNarouTitle);
+    await openEpisodeByIndex(page, "2");
+    await clickReaderActionButton(page, "作品メモ");
+
+    const memoDialog = page.getByRole("dialog", { name: "作品メモ", exact: true });
+    const newMemo = memoDialog.getByRole("button", { name: "新規メモ" });
+    const clickBackdrop = () => testInfo.project.use.hasTouch ? page.touchscreen.tap(1, 1) : page.mouse.click(1, 1);
+    await expect(newMemo).toBeEnabled();
+    await newMemo.hover();
+    await page.mouse.down();
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    await expect(memoDialog).toBeVisible();
+
+    await clickBackdrop();
+    await expect(memoDialog).toBeHidden();
+
+    await page.route(`**/api/library/novels/${encodeURIComponent(novelId)}/memos`, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 500, json: { message: "合成の保存エラー" } })
+        : route.fallback());
+    await clickReaderActionButton(page, "作品メモ");
+    await newMemo.click();
+    const title = memoDialog.getByLabel("タイトル");
+    await title.fill("未保存の作品メモ");
+    await expect(memoDialog.getByRole("alert")).toHaveText("合成の保存エラー");
+
+    const [message] = await Promise.all([
+      page.waitForEvent("dialog").then(async (confirmation) => {
+        await confirmation.dismiss();
+        return confirmation.message();
+      }),
+      clickBackdrop()
+    ]);
+    expect(message).toBe("未保存の変更を破棄しますか？");
+    await expect(title).toHaveValue("未保存の作品メモ");
+
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await clickBackdrop();
+    await expect(memoDialog).toBeHidden();
+  });
+});
+
 test("作品メモを自動保存し、添付画像を拡大して、別端末との更新競合を解決できる", async ({ page, request }, testInfo) => {
   await gotoLibrary(page);
   const { novelId } = await openNovelByTitle(page, request, readerControlsNarouTitle);
