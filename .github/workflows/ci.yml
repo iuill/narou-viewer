@@ -411,7 +411,8 @@ jobs:
           docker run -d --name "$smoke_web" --network "$smoke_network" -p 127.0.0.1::80 \
             "$IMAGE_NAMESPACE/viewer-web:$GITHUB_SHA"
           origin="http://$(docker port "$smoke_web" 80)"
-          curl --fail-with-body --silent --show-error --retry 5 --retry-connrefused "$origin/api/health" >/dev/null
+          curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-max-time 25 --max-time 5 \
+            "$origin/api/health" >/dev/null
           curl --fail-with-body --silent --show-error -X PUT \
             -H "Origin: $origin" -H 'Content-Type: application/json' -H 'X-Narou-Viewer-API-Contract-Version: 1' \
             --data '{"theme":"forest"}' "$origin/api/reader/preferences" >/dev/null

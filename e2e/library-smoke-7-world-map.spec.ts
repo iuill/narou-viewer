@@ -10,7 +10,7 @@ import {
 
 setupLibrarySmokeSuite(test);
 
-test("作品メモでネタバレ境界を確認し、地図用プロンプトの編集を保存する", async ({ page, request }) => {
+test("暗色テーマで地図パネルを表示し、ネタバレ境界とプロンプトの保存を確認する", async ({ page, request }) => {
   await page.route("**/api/reader/preferences", (route) => route.fulfill({
     json: { readingMode: "vertical", fontFamily: "mincho", theme: "midnight" }
   }));
@@ -73,7 +73,7 @@ test("作品メモでネタバレ境界を確認し、地図用プロンプト�
     canvas.height = 1;
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas 2D context is unavailable");
-    const dialogBackground = getComputedStyle(dialog).backgroundColor;
+    const dialogStyle = getComputedStyle(dialog);
 
     const paint = (color: string) => {
       context.fillStyle = color;
@@ -92,7 +92,9 @@ test("作品メモでネタバレ境界を確認し、地図用プロンプト�
       const element = dialog.querySelector(selector);
       if (!element) throw new Error(`Missing element for contrast check: ${selector}`);
       const style = getComputedStyle(element);
-      paint(dialogBackground);
+      paint(dialogStyle.backgroundColor);
+      // The dialog gradient paints the same panel surface color at both stops.
+      paint(dialogStyle.getPropertyValue("--reader-panel-surface"));
       paint(style.backgroundColor);
       const background = luminance();
       paint(style.color);
