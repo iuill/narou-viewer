@@ -60,15 +60,9 @@ func (m Memo) MarshalYAML() (any, error) {
 		key, value := node.Content[index], node.Content[index+1]
 		switch key.Value {
 		case "title":
-			value.SetString(m.Title)
+			*value = yamlfile.TextNode(m.Title)
 		case "body":
-			value.SetString(m.Body)
-		default:
-			continue
-		}
-		// Quoted scalars preserve line breaks without block indentation hints.
-		if value.Style == yaml.LiteralStyle {
-			value.Style = yaml.DoubleQuotedStyle
+			*value = yamlfile.TextNode(m.Body)
 		}
 	}
 	return &node, nil

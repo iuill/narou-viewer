@@ -11,6 +11,8 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
 	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
+
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -27,6 +29,13 @@ const (
 type PromptVersion struct {
 	Version int    `json:"version" yaml:"version"`
 	Text    string `json:"text" yaml:"text"`
+}
+
+func (p PromptVersion) MarshalYAML() (any, error) {
+	return struct {
+		Version int       `yaml:"version"`
+		Text    yaml.Node `yaml:"text"`
+	}{Version: p.Version, Text: yamlfile.TextNode(p.Text)}, nil
 }
 
 type Candidate struct {
