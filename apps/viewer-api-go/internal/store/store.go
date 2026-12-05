@@ -120,6 +120,13 @@ func (s *Store) GetReadingState(novelID string) (ReadingState, error) {
 	return s.readingState.Get(novelID)
 }
 
+func (s *Store) GetReadingStates(novelIDs []string) (map[string]ReadingState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.readingState.GetMany(novelIDs)
+}
+
 func (s *Store) PutReadingState(input ReadingStatePutInput) (ReadingState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

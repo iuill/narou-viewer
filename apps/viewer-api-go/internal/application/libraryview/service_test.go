@@ -64,7 +64,21 @@ func (f fakeState) GetReadingState(novelID string) (store.ReadingState, error) {
 	return f.readingStates[novelID], nil
 }
 
+func (f fakeState) GetReadingStates(_ []string) (map[string]store.ReadingState, error) {
+	return f.readingStates, nil
+}
+
 func (f fakeState) ListBookmarks(novelID string) ([]store.Bookmark, error) {
+	if novelID == "" {
+		var all []store.Bookmark
+		for id, bookmarks := range f.bookmarks {
+			for _, bookmark := range bookmarks {
+				bookmark.NovelID = id
+				all = append(all, bookmark)
+			}
+		}
+		return all, nil
+	}
 	return f.bookmarks[novelID], nil
 }
 

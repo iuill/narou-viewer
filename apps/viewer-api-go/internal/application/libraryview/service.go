@@ -22,6 +22,7 @@ type TocBatchPort interface {
 
 type StatePort interface {
 	GetReadingState(string) (store.ReadingState, error)
+	GetReadingStates([]string) (map[string]store.ReadingState, error)
 	ListBookmarks(string) ([]store.Bookmark, error)
 }
 
@@ -69,30 +70,36 @@ func (s *Service) GetToc(ctx context.Context, novelID string) (*library.TocRespo
 }
 
 func (s *Service) populateNovelStateSummaries(ctx context.Context, result *library.NovelListResult) error {
-	if s == nil || s.state == nil || result == nil {
+	if s == nil || s.state == nil || result == nil || len(result.Novels) == 0 {
 		return nil
+	}
+	novelIDs := make([]string, 0, len(result.Novels))
+	for _, novel := range result.Novels {
+		novelIDs = append(novelIDs, novel.NovelID)
 	}
 	var publicationStates map[string]publications.NovelPublications
 	if s.publication != nil {
-		novelIDs := make([]string, 0, len(result.Novels))
-		for _, novel := range result.Novels {
-			novelIDs = append(novelIDs, novel.NovelID)
-		}
 		states, err := s.publication.ListByNovelIDs(novelIDs)
 		if err != nil {
 			return err
 		}
 		publicationStates = states
 	}
-	readingStates := make(map[string]store.ReadingState, len(result.Novels))
+	readingStates, err := s.state.GetReadingStates(novelIDs)
+	if err != nil {
+		return err
+	}
+	bookmarks, err := s.state.ListBookmarks("")
+	if err != nil {
+		return err
+	}
+	bookmarksByNovel := make(map[string][]store.Bookmark, len(result.Novels))
+	for _, bookmark := range bookmarks {
+		bookmarksByNovel[bookmark.NovelID] = append(bookmarksByNovel[bookmark.NovelID], bookmark)
+	}
 	lastReadWorkIDs := []string{}
 	for _, novel := range result.Novels {
-		readingState, err := s.state.GetReadingState(novel.NovelID)
-		if err != nil {
-			return err
-		}
-		readingStates[novel.NovelID] = readingState
-		if readingState.LastReadEpisodeIndex != nil && strings.TrimSpace(novel.FetcherWorkID) != "" {
+		if readingStates[novel.NovelID].LastReadEpisodeIndex != nil && strings.TrimSpace(novel.FetcherWorkID) != "" {
 			lastReadWorkIDs = append(lastReadWorkIDs, novel.FetcherWorkID)
 		}
 	}
@@ -101,14 +108,15 @@ func (s *Service) populateNovelStateSummaries(ctx context.Context, result *libra
 		tocSummaries = map[string][]library.TocEpisodeSummary{}
 	}
 	for index := range result.Novels {
+		novel := &result.Novels[index]
 		var publicationState *publications.NovelPublications
 		if publicationStates != nil {
-			state := publicationStates[result.Novels[index].NovelID]
+			state := publicationStates[novel.NovelID]
 			publicationState = &state
 		}
-		episodes := tocSummaries[result.Novels[index].FetcherWorkID]
-		readingState := readingStates[result.Novels[index].NovelID]
-		if err := s.populateNovelStateSummaryWithState(ctx, &result.Novels[index], episodes, publicationState, readingState); err != nil {
+		episodes := tocSummaries[novel.FetcherWorkID]
+		readingState := readingStates[novel.NovelID]
+		if err := s.populateNovelStateSummaryWithState(ctx, novel, episodes, publicationState, readingState, bookmarksByNovel[novel.NovelID]); err != nil {
 			return err
 		}
 	}
@@ -136,10 +144,14 @@ func (s *Service) populateNovelStateSummary(ctx context.Context, novel *library.
 	if err != nil {
 		return err
 	}
-	return s.populateNovelStateSummaryWithState(ctx, novel, episodes, publicationState, readingState)
+	bookmarks, err := s.state.ListBookmarks(novel.NovelID)
+	if err != nil {
+		return err
+	}
+	return s.populateNovelStateSummaryWithState(ctx, novel, episodes, publicationState, readingState, bookmarks)
 }
 
-func (s *Service) populateNovelStateSummaryWithState(ctx context.Context, novel *library.NovelSummary, episodes []library.TocEpisodeSummary, publicationState *publications.NovelPublications, readingState store.ReadingState) error {
+func (s *Service) populateNovelStateSummaryWithState(ctx context.Context, novel *library.NovelSummary, episodes []library.TocEpisodeSummary, publicationState *publications.NovelPublications, readingState store.ReadingState, bookmarks []store.Bookmark) error {
 	if s == nil || s.state == nil || novel == nil {
 		return nil
 	}
@@ -152,10 +164,6 @@ func (s *Service) populateNovelStateSummaryWithState(ctx context.Context, novel 
 			}
 		}
 		novel.LastReadEpisodeTitle = episodeTitleByIndex(episodes, *readingState.LastReadEpisodeIndex)
-	}
-	bookmarks, err := s.state.ListBookmarks(novel.NovelID)
-	if err != nil {
-		return err
 	}
 	novel.BookmarkCount = len(bookmarks)
 	if len(bookmarks) > 0 {
