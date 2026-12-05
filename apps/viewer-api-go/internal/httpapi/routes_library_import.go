@@ -11,7 +11,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
-const maxLibraryImportJSONBodyBytes int64 = 2 << 20
+const maxLibraryImportJSONBodyBytes int64 = 4 << 20
 
 type libraryImportRequest struct {
 	DryRun   bool                  `json:"dryRun"`
@@ -83,15 +83,20 @@ func (s *Server) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	novelIDs := make([]string, 0, len(request.Document.Novels))
+	for _, novel := range request.Document.Novels {
+		novelIDs = append(novelIDs, novel.NovelID)
+	}
+	works, err := s.library.FindWorksByNovelIDs(r.Context(), novelIDs)
+	if err != nil {
+		writeResult(w, nil, err)
+		return
+	}
 
 	response := libraryImportResponse{DryRun: request.DryRun, Warnings: []string{}}
 	importNovels := make([]store.LibraryImportNovel, 0, len(request.Document.Novels))
 	for _, novel := range request.Document.Novels {
-		exists, err := s.library.NovelExists(novel.NovelID)
-		if err != nil {
-			writeResult(w, nil, err)
-			return
-		}
+		work, exists := works[novel.NovelID]
 		if !exists {
 			response.NovelsSkipped++
 			response.Warnings = append(response.Warnings, fmt.Sprintf("%s (%s): 未取得作品のためスキップしました。", novel.Title, novel.NovelID))
@@ -99,13 +104,17 @@ func (s *Server) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 		}
 
 		importNovel := store.LibraryImportNovel{NovelID: novel.NovelID, Bookmarks: []store.Bookmark{}}
-		if novel.ReadingState != nil && novel.ReadingState.LastReadEpisodeIndex != nil {
-			_, episodeExists, err := s.library.EpisodeExists(r.Context(), novel.NovelID, *novel.ReadingState.LastReadEpisodeIndex)
+		hasProgress := novel.ReadingState != nil && novel.ReadingState.LastReadEpisodeIndex != nil
+		var episodeIndices map[string]bool
+		if hasProgress || len(novel.Bookmarks) > 0 {
+			episodeIndices, err = s.library.ListEpisodeIndices(r.Context(), work.ID)
 			if err != nil {
 				writeResult(w, nil, err)
 				return
 			}
-			if episodeExists {
+		}
+		if hasProgress {
+			if episodeIndices[*novel.ReadingState.LastReadEpisodeIndex] {
 				importNovel.ReadingState = &store.ReadingState{
 					NovelID:              novel.NovelID,
 					LastReadEpisodeIndex: novel.ReadingState.LastReadEpisodeIndex,
@@ -116,12 +125,7 @@ func (s *Server) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, bookmark := range novel.Bookmarks {
-			_, episodeExists, err := s.library.EpisodeExists(r.Context(), novel.NovelID, bookmark.EpisodeIndex)
-			if err != nil {
-				writeResult(w, nil, err)
-				return
-			}
-			if !episodeExists {
+			if !episodeIndices[bookmark.EpisodeIndex] {
 				response.Warnings = append(response.Warnings, fmt.Sprintf("%s (%s): 存在しない話の栞をスキップしました。", novel.Title, novel.NovelID))
 				continue
 			}

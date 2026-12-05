@@ -181,4 +181,20 @@ func TestServiceEpisodeExistsMatchesEpisodeIDDisplayIndexOrSiteEpisodeID(t *test
 			t.Fatalf("EpisodeExists(%q) = novel:%v episode:%v, want true true", episodeIndex, novelFound, episodeFound)
 		}
 	}
+	indices, err := service.ListEpisodeIndices(t.Context(), work.ID)
+	if err != nil || !indices["5"] || !indices["6"] || !indices["site-6"] || !indices["episode-raw"] || indices["999"] {
+		t.Fatalf("ListEpisodeIndices() = %v, %v", indices, err)
+	}
+}
+
+func TestFindWorksByNovelIDsMatchesCanonicalAndLegacyIDs(t *testing.T) {
+	service := NewServiceWithFetcher(t.TempDir(), fakeFetcherLibraryReader{
+		works: []fetcher.LibraryWork{{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab"}},
+	})
+	canonical := encodeNovelID("site:SYOSETU:n1234ab")
+	legacy := encodeNovelID("novel-fetcher:1")
+	matches, err := service.FindWorksByNovelIDs(t.Context(), []string{canonical, legacy, encodeNovelID("novel-fetcher:2"), "missing"})
+	if err != nil || len(matches) != 2 || matches[canonical].ID != 1 || matches[legacy].ID != 1 {
+		t.Fatalf("FindWorksByNovelIDs() = %v, %v", matches, err)
+	}
 }

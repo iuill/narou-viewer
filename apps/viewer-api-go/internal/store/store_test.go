@@ -819,6 +819,33 @@ func TestImportLibraryKeepsExistingStateAndDeduplicatesBookmarks(t *testing.T) {
 	}
 }
 
+func TestImportLibraryRollsBackReadingStateWhenBookmarkBatchFails(t *testing.T) {
+	stateStore := New(t.TempDir())
+	if err := stateStore.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	episodeIndex := "1"
+	_, err := stateStore.ImportLibrary([]LibraryImportNovel{{
+		NovelID:      "novel-1",
+		ReadingState: &ReadingState{NovelID: "novel-1", LastReadEpisodeIndex: &episodeIndex},
+		Bookmarks: []Bookmark{
+			{NovelID: "novel-1", EpisodeIndex: episodeIndex},
+			{NovelID: "novel-1", EpisodeIndex: "invalid"},
+		},
+	}}, false)
+	if err == nil {
+		t.Fatal("invalid bookmark should fail the import")
+	}
+	state, err := stateStore.GetReadingState("novel-1")
+	if err != nil || state.StateVersion != 0 || state.LastReadEpisodeIndex != nil {
+		t.Fatalf("reading state was not rolled back: %+v, %v", state, err)
+	}
+	bookmarks, err := stateStore.ListBookmarks("novel-1")
+	if err != nil || len(bookmarks) != 0 {
+		t.Fatalf("bookmarks were written despite the failed import: %+v, %v", bookmarks, err)
+	}
+}
+
 func TestStateFileSnapshotRestoresExistingAndMissingFiles(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.yaml")

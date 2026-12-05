@@ -27,6 +27,7 @@ import {
 import {
   formatLibraryImportSummary,
   importLibraryDocument,
+  LIBRARY_IMPORT_FILE_TOO_LARGE,
   MAX_LIBRARY_IMPORT_BYTES,
   parseLibraryImportYaml
 } from "../../features/library/import";
@@ -342,7 +343,7 @@ export function useFetcherLibraryModel({
       return;
     }
     if (file.size > MAX_LIBRARY_IMPORT_BYTES) {
-      onError("読み込みファイルは1MB以下にしてください。");
+      onError(LIBRARY_IMPORT_FILE_TOO_LARGE);
       return;
     }
     setIsLibraryImporting(true);

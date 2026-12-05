@@ -293,7 +293,9 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 
 `formatVersion: 1` importer は viewer-api の `POST /api/library/import` が所有する。strict shape / version validation と unknown field 拒否をmutation前に行い、dry-runとapplyで同じ判定を使う。作品はexport時の `novelId` で既存libraryへ照合し、未取得作品と存在しない話はwarning付きでskipする。
 
-競合方針は個人利用向けの安全な既定として「既存優先」に固定する。既読位置は既存値がない場合だけ復元し、栞は作品・話・位置・labelが同じものを重複追加しない。apply中はviewer-apiのstate facadeで更新を直列化し、`reading_state.yaml` と `bookmarks.yaml` の更新前snapshotを保持して、途中失敗時は両fileをatomic writeで復元する。本文、asset、未取得作品の自動取得は行わない。
+取り込みの上限は YAML ファイルと送信用の JSON リクエストそれぞれ4 MiBとする。ブラウザはファイル読み込み前と JSON 送信前にサイズを確認する。
+
+競合方針は個人利用向けの安全な既定として「既存優先」に固定する。既読位置は既存値がない場合だけ復元し、栞は作品・話・位置・labelが同じものを重複追加しない。apply中はviewer-apiのstate facadeで更新を直列化し、既読位置と栞をそれぞれ一括でatomic writeする。`reading_state.yaml` と `bookmarks.yaml` の更新前snapshotを保持し、途中失敗時は両fileをatomic writeで復元する。本文、asset、未取得作品の自動取得は行わない。
 
 ## 5. prune と reconciliation
 

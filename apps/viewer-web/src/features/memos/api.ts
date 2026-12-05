@@ -1,4 +1,6 @@
-import { requestJson } from "../../api/http";
+import { apiFetch, readApiResponse, requestJson } from "../../api/http";
+
+const MEMO_ASSET_MAX_MIB = 10;
 
 export type Memo = {
   id: string;
@@ -46,12 +48,18 @@ export function reorderMemos(novelId: string, ids: string[]) {
   );
 }
 
-export function uploadMemoAsset(novelId: string, file: File) {
+export async function uploadMemoAsset(novelId: string, file: File) {
+  if (file.size > MEMO_ASSET_MAX_MIB * 1024 * 1024) {
+    throw new Error(`画像は1枚 ${MEMO_ASSET_MAX_MIB} MiB までです。画像を小さくしてからもう一度追加してください。`);
+  }
   const body = new FormData();
   body.set("file", file);
-  return requestJson<{ assetId: string }>(
-    `${novelPath(novelId)}/memo-assets`,
-    { method: "POST", body },
+  const response = await apiFetch(`${novelPath(novelId)}/memo-assets`, { method: "POST", body });
+  if (response.status === 413) {
+    throw new Error("画像がアップロードできるサイズの上限を超えています。画像を小さくしてからもう一度追加してください。");
+  }
+  return readApiResponse<{ assetId: string }>(
+    response,
     "作品メモの画像をアップロードできませんでした。"
   );
 }

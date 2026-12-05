@@ -120,6 +120,13 @@ func (s *Store) GetReadingState(novelID string) (ReadingState, error) {
 	return s.readingState.Get(novelID)
 }
 
+func (s *Store) GetReadingStates(novelIDs []string) (map[string]ReadingState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.readingState.GetMany(novelIDs)
+}
+
 func (s *Store) PutReadingState(input ReadingStatePutInput) (ReadingState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -223,14 +230,20 @@ func (s *Store) ImportLibrary(novels []LibraryImportNovel, dryRun bool) (Library
 	for _, bookmark := range existingBookmarks {
 		bookmarkKeys[libraryImportBookmarkKey(bookmark)] = struct{}{}
 	}
+	novelIDs := make([]string, 0, len(novels))
+	for _, novel := range novels {
+		if novel.ReadingState != nil {
+			novelIDs = append(novelIDs, novel.NovelID)
+		}
+	}
+	currentStates, err := s.readingState.GetMany(novelIDs)
+	if err != nil {
+		return result, err
+	}
 
 	for _, novel := range novels {
 		if novel.ReadingState != nil {
-			current, err := s.readingState.Get(novel.NovelID)
-			if err != nil {
-				return result, err
-			}
-			if current.LastReadEpisodeIndex != nil {
+			if currentStates[novel.NovelID].LastReadEpisodeIndex != nil {
 				result.ReadingStatesSkipped++
 			} else {
 				readingStates = append(readingStates, *novel.ReadingState)
@@ -266,15 +279,11 @@ func (s *Store) ImportLibrary(novels []LibraryImportNovel, dryRun bool) (Library
 		return LibraryImportResult{}, errors.Join(applyErr, readingErr, bookmarkErr)
 	}
 
-	for _, state := range readingStates {
-		if _, err := s.readingState.Put(readingstate.PutInput{State: state}); err != nil {
-			return rollback(err)
-		}
+	if err := s.readingState.PutMany(readingStates); err != nil {
+		return rollback(err)
 	}
-	for _, bookmark := range bookmarksToCreate {
-		if _, err := s.bookmarks.Create(bookmark); err != nil {
-			return rollback(err)
-		}
+	if _, err := s.bookmarks.CreateMany(bookmarksToCreate); err != nil {
+		return rollback(err)
 	}
 	return result, nil
 }
