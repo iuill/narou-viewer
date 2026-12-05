@@ -65,6 +65,39 @@ func (s *Service) FindWork(novelID string) (Work, bool, error) {
 	return s.findWork(context.Background(), novelID)
 }
 
+func (s *Service) FindWorksByNovelIDs(ctx context.Context, novelIDs []string) (map[string]Work, error) {
+	matches := make(map[string]Work, len(novelIDs))
+	if len(novelIDs) == 0 {
+		return matches, nil
+	}
+	works, err := s.listWorks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int]Work, len(works))
+	bySite := make(map[string]Work, len(works))
+	for _, work := range works {
+		byID[work.ID] = work
+		bySite[strings.ToLower(work.Site)+":"+work.SiteWorkID] = work
+	}
+	for _, novelID := range novelIDs {
+		parsed := decodeNovelID(novelID)
+		switch parsed.Kind {
+		case novelIDPrefixSite:
+			site, siteWorkID, valid := parseSiteNovelIDPayload(parsed.Value)
+			if work, found := bySite[strings.ToLower(site)+":"+siteWorkID]; valid && found {
+				matches[novelID] = work
+			}
+		case novelIDPrefixFetcher:
+			workID, err := strconv.Atoi(parsed.Value)
+			if work, found := byID[workID]; err == nil && workID > 0 && found {
+				matches[novelID] = work
+			}
+		}
+	}
+	return matches, nil
+}
+
 func (s *Service) findWork(ctx context.Context, novelID string) (Work, bool, error) {
 	parsed := decodeNovelID(novelID)
 	switch parsed.Kind {
@@ -202,6 +235,20 @@ func (s *Service) queryWorkExists(where string, args ...any) (bool, error) {
 
 func (s *Service) ListEpisodes(workID int) ([]Episode, error) {
 	return s.listEpisodes(context.Background(), workID)
+}
+
+func (s *Service) ListEpisodeIndices(ctx context.Context, workID int) (map[string]bool, error) {
+	episodes, err := s.listEpisodes(ctx, workID)
+	if err != nil {
+		return nil, err
+	}
+	indices := make(map[string]bool, len(episodes))
+	for _, episode := range episodes {
+		indices[episode.EpisodeID] = true
+		indices[episode.DisplayIndex] = true
+		indices[episode.SiteEpisodeID] = true
+	}
+	return indices, nil
 }
 
 func (s *Service) listEpisodes(ctx context.Context, workID int) ([]Episode, error) {

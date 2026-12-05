@@ -461,7 +461,7 @@ func TestValidateLibraryExportDocumentRejectsMalformedEntries(t *testing.T) {
 	}
 }
 
-func TestLibraryImportRejectsInvalidHTTPRequests(t *testing.T) {
+func TestLibraryImportHTTPRequests(t *testing.T) {
 	dataDir := newHTTPAPITestData(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
@@ -470,6 +470,9 @@ func TestLibraryImportRejectsInvalidHTTPRequests(t *testing.T) {
 	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
 
 	requestJSON(t, handler, http.MethodGet, "/api/library/import", nil, http.StatusMethodNotAllowed)
+
+	validImport := `{"dryRun":true,"document":{"formatVersion":1,"exportedAt":"2026-01-01T00:00:00Z","novelsCount":0,"exportWarnings":[],"novels":[]}}`
+	maxSizeImport := validImport + strings.Repeat(" ", (4<<20)-len(validImport))
 
 	for _, test := range []struct {
 		name        string
@@ -480,6 +483,8 @@ func TestLibraryImportRejectsInvalidHTTPRequests(t *testing.T) {
 		{name: "missing content type", body: `{}`, status: http.StatusUnsupportedMediaType},
 		{name: "malformed", contentType: "application/json", body: `{`, status: http.StatusBadRequest},
 		{name: "trailing", contentType: "application/json", body: `{} {}`, status: http.StatusBadRequest},
+		{name: "4 MiB request", contentType: "application/json", body: maxSizeImport, status: http.StatusOK},
+		{name: "over 4 MiB", contentType: "application/json", body: maxSizeImport + " ", status: http.StatusBadRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/api/library/import", strings.NewReader(test.body))

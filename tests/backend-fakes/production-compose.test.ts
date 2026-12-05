@@ -34,10 +34,10 @@ function readViewerWebNginxConfig(): string {
   );
 }
 
-function locationBody(config: string, selector: string): string {
-  const marker = `  location ${selector} {\n`;
+function locationBody(config: string, selector: string, indent = "  "): string {
+  const marker = `\n${indent}location ${selector} {\n`;
   const start = config.indexOf(marker);
-  const end = config.indexOf("\n  }", start + marker.length);
+  const end = config.indexOf(`\n${indent}}`, start + marker.length);
 
   expect(start, `missing location ${selector}`).toBeGreaterThanOrEqual(0);
   expect(end, `unterminated location ${selector}`).toBeGreaterThan(start);
@@ -78,7 +78,7 @@ describe("viewer-web production Nginx", () => {
     const config = readViewerWebNginxConfig();
     const apiLocation = locationBody(config, "/api/");
 
-    expect(apiLocation).toContain("set $viewer_api_upstream viewer-api:8080;");
+    expect(config).toContain("\n  set $viewer_api_upstream viewer-api:8080;");
     expect(apiLocation).toContain("proxy_pass http://$viewer_api_upstream;");
     expect(apiLocation).toContain("proxy_http_version 1.1;");
     expect(apiLocation).toContain("proxy_buffering off;");
@@ -87,6 +87,17 @@ describe("viewer-web production Nginx", () => {
     expect(apiLocation).toContain("proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;");
     expect(apiLocation).toContain("proxy_set_header X-Forwarded-Proto $scheme;");
     expect(locationBody(config, "= /api")).toContain("return 404;");
+  });
+
+  it("sets upload size limits on the import and memo image routes", () => {
+    const apiLocation = locationBody(readViewerWebNginxConfig(), "/api/");
+    const libraryImport = locationBody(`\n${apiLocation}`, "= /api/library/import", "    ");
+    const memoAssets = locationBody(`\n${apiLocation}`, "~ ^/api/library/novels/[^/]+/memo-assets$", "    ");
+
+    expect(libraryImport).toContain("client_max_body_size 4m;");
+    expect(memoAssets).toContain("client_max_body_size 11m;");
+    expect(libraryImport).toContain("proxy_pass http://$viewer_api_upstream;");
+    expect(memoAssets).toContain("proxy_pass http://$viewer_api_upstream;");
   });
 
   it("preserves no-store shell responses, security headers, and SPA fallback", () => {

@@ -38,10 +38,10 @@ vi.mock("../src/hooks/useFetcherStatus", () => ({
   useFetcherStatus: () => mocks.fetcherStatus
 }));
 
-vi.mock("../src/features/library/import", () => ({
+vi.mock(import("../src/features/library/import"), async (importOriginal) => ({
+  ...await importOriginal(),
   formatLibraryImportSummary: mocks.formatLibraryImportSummary,
   importLibraryDocument: mocks.importLibraryDocument,
-  MAX_LIBRARY_IMPORT_BYTES: 1 << 20,
   parseLibraryImportYaml: mocks.parseLibraryImportYaml
 }));
 
@@ -289,7 +289,7 @@ describe("useFetcherLibraryModel", () => {
     const onError = vi.fn();
     const { snapshots } = await renderHookHost({ onError });
     const file = new File(["small"], "library.yaml");
-    Object.defineProperty(file, "size", { value: (1 << 20) + 1 });
+    Object.defineProperty(file, "size", { value: (4 << 20) + 1 });
     const text = vi.spyOn(file, "text");
 
     await act(async () => {
@@ -297,7 +297,7 @@ describe("useFetcherLibraryModel", () => {
     });
 
     expect(text).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith("読み込みファイルは1MB以下にしてください。");
+    expect(onError).toHaveBeenCalledWith("読み込みファイルは 4 MiB 以下にしてください。");
     expect(mocks.importLibraryDocument).not.toHaveBeenCalled();
   });
 

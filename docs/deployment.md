@@ -88,6 +88,7 @@ GOOGLE_BOOKS_API_KEY=...
 - `docker-compose.prod.yml` 自体は TLS や認証を終端せず、既定では `127.0.0.1` に bind する。
 - インターネットへ公開する場合は、Caddy、Traefik、Nginx、Cloudflare Tunnel、VPN など任意の前段で TLS と認証を設定する。
 - 作品メモの画像添付は1枚10 MiBまで。multipart の付加情報を含め、同梱の Nginx では添付先のリクエスト上限を11 MiBに設定している。前段でも添付先のリクエスト上限を11 MiB以上に設定する。
+- ライブラリ取り込みは同梱の Nginx と viewer-api で JSON リクエスト上限を4 MiBに設定している。前段でも `/api/library/import` のリクエスト上限を4 MiB以上に設定する。
 - `novel-fetcher` の `33006` は publish しない。取得 sidecar 操作は `viewer-api` の `/api/fetcher/*` 経由に限定する。
 
 ## backup と restore

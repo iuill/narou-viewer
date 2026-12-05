@@ -1,8 +1,10 @@
 import { parseDocument } from "yaml";
-import { mutateJson } from "../../api/http";
+import { apiFetch, readApiResponse } from "../../api/http";
 import type { LibraryExportDocument } from "./export";
 
-export const MAX_LIBRARY_IMPORT_BYTES = 1 << 20;
+const LIBRARY_IMPORT_MAX_MIB = 4;
+export const MAX_LIBRARY_IMPORT_BYTES = LIBRARY_IMPORT_MAX_MIB * 1024 * 1024;
+export const LIBRARY_IMPORT_FILE_TOO_LARGE = `読み込みファイルは ${LIBRARY_IMPORT_MAX_MIB} MiB 以下にしてください。`;
 
 export type LibraryImportResult = {
   dryRun: boolean;
@@ -17,7 +19,7 @@ export type LibraryImportResult = {
 
 export function parseLibraryImportYaml(source: string): unknown {
   if (new Blob([source]).size > MAX_LIBRARY_IMPORT_BYTES) {
-    throw new Error("読み込みファイルは1MB以下にしてください。");
+    throw new Error(LIBRARY_IMPORT_FILE_TOO_LARGE);
   }
   const document = parseDocument(source, { strict: true, uniqueKeys: true });
   if (document.errors.length > 0) {
@@ -26,12 +28,22 @@ export function parseLibraryImportYaml(source: string): unknown {
   return document.toJS({ maxAliasCount: 0 }) as LibraryExportDocument;
 }
 
-export function importLibraryDocument(document: unknown, dryRun: boolean): Promise<LibraryImportResult> {
-  return mutateJson<LibraryImportResult, { dryRun: boolean; document: unknown }>(
-    "/api/library/import",
-    { dryRun, document },
-    "ライブラリの読み込みに失敗しました。"
-  );
+export async function importLibraryDocument(document: unknown, dryRun: boolean): Promise<LibraryImportResult> {
+  const body = JSON.stringify({ dryRun, document });
+  // Reserve the extra byte used by `false` when the user applies the import.
+  const maxBodyBytes = dryRun ? MAX_LIBRARY_IMPORT_BYTES - 1 : MAX_LIBRARY_IMPORT_BYTES;
+  if (new Blob([body]).size > maxBodyBytes) {
+    throw new Error(`読み込み用のデータは ${LIBRARY_IMPORT_MAX_MIB} MiB 以下にしてください。`);
+  }
+  const response = await apiFetch("/api/library/import", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body
+  });
+  if (response.status === 413) {
+    throw new Error("読み込み用のデータがサーバーの容量上限を超えています。");
+  }
+  return readApiResponse<LibraryImportResult>(response, "ライブラリの読み込みに失敗しました。");
 }
 
 export function formatLibraryImportSummary(result: LibraryImportResult): string {

@@ -24,7 +24,29 @@ novels: []
   it("rejects malformed, aliased, and oversized YAML", () => {
     expect(() => parseLibraryImportYaml("novels: [")).toThrow("YAMLを読み取れませんでした。");
     expect(() => parseLibraryImportYaml("formatVersion: &version 1\ncopy: *version\n")).toThrow();
-    expect(() => parseLibraryImportYaml("x".repeat((1 << 20) + 1))).toThrow("読み込みファイルは1MB以下にしてください。");
+    expect(() => parseLibraryImportYaml("x".repeat((4 << 20) + 1))).toThrow("読み込みファイルは 4 MiB 以下にしてください。");
+  });
+
+  it("checks the UTF-8 request size for the eventual apply before sending a dry run", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const emptyBody = JSON.stringify({ dryRun: true, document: { title: "" } });
+    const padding = (4 << 20) - emptyBody.length;
+    const document = { title: "合".repeat(Math.floor(padding / 3)) + "x".repeat(padding % 3) };
+
+    await expect(importLibraryDocument(document, true)).rejects.toThrow("読み込み用のデータは 4 MiB 以下にしてください。");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a proxy 413 in Japanese", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>413</html>", {
+      status: 413,
+      headers: { "content-type": "text/html" }
+    })));
+
+    await expect(importLibraryDocument({ formatVersion: 1 }, true)).rejects.toThrow(
+      "読み込み用のデータがサーバーの容量上限を超えています。"
+    );
   });
 
   it("sends dry-run and formats its summary", async () => {
