@@ -8,15 +8,17 @@ import (
 	"time"
 )
 
-func TestSavePreservesLeadingBlankLines(t *testing.T) {
+func TestSavePreservesLeadingWhitespace(t *testing.T) {
 	root := t.TempDir()
 	db, err := Open(root, "fixture")
 	if err != nil {
 		t.Fatal(err)
 	}
-	title := "\nTest memo"
-	body := "\n\n![](memo-asset:fixture.png)\n\n"
-	if err := db.Save([]Memo{{ID: "memo_test", Title: title, Body: body}}); err != nil {
+	memos := []Memo{
+		{ID: "memo_image", Title: "\nTest memo", Body: "\n\n![](memo-asset:fixture.png)\n\n"},
+		{ID: "memo_tab", Body: "\ta\nb"},
+	}
+	if err := db.Save(memos); err != nil {
 		t.Fatal(err)
 	}
 
@@ -25,8 +27,13 @@ func TestSavePreservesLeadingBlankLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := db.Memos()
-	if len(items) != 1 || items[0].Title != title || items[0].Body != body {
-		t.Fatalf("reopened memo did not preserve title and body: %#v", items)
+	if len(items) != len(memos) {
+		t.Fatalf("reopened %d memos, want %d", len(items), len(memos))
+	}
+	for i, want := range memos {
+		if got := items[i]; got.ID != want.ID || got.Title != want.Title || got.Body != want.Body {
+			t.Errorf("reopened memo = %#v, want %#v", got, want)
+		}
 	}
 }
 

@@ -50,6 +50,7 @@ type Memo struct {
 func (m Memo) MarshalYAML() (any, error) {
 	type memoFields Memo
 	fields := memoFields(m)
+	// Node.Encode parses its own YAML output, which can lose leading line breaks.
 	fields.Title, fields.Body = "", ""
 	var node yaml.Node
 	if err := node.Encode(fields); err != nil {
