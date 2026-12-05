@@ -32,6 +32,7 @@ type PromptVersion struct {
 }
 
 func (p PromptVersion) MarshalYAML() (any, error) {
+	// Keep this YAML representation in sync with persisted fields added to PromptVersion.
 	return struct {
 		Version int       `yaml:"version"`
 		Text    yaml.Node `yaml:"text"`
