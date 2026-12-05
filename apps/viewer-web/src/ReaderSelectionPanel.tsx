@@ -4,6 +4,8 @@ import type { EpisodeIndex } from "./features/reader/types";
 import { fetchTerms } from "./features/terms/api";
 import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 
+const MAX_SELECTION_LOOKUP_LENGTH = 100;
+
 type Match = { key: string; name: string; detail: string | null };
 type LookupResult = { matches: Match[]; failed: boolean };
 
@@ -53,8 +55,9 @@ async function lookup(novelId: string, boundary: EpisodeIndex, text: string): Pr
 
 export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onClose, panelRef, text }: Props) {
   const [result, setResult] = useState<LookupResult | null>(null);
+  const isSelectionTooLong = Array.from(text).length > MAX_SELECTION_LOOKUP_LENGTH;
   useEffect(() => {
-    if (boundary === null) {
+    if (boundary === null || isSelectionTooLong) {
       return;
     }
     let active = true;
@@ -66,7 +69,7 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
     return () => {
       active = false;
     };
-  }, [boundary, novelId, text]);
+  }, [boundary, isSelectionTooLong, novelId, text]);
 
   useEffect(() => {
     panelRef.current?.querySelector<HTMLButtonElement>(".reader-overlay-panel-close")?.focus({ preventScroll: true });
@@ -82,8 +85,9 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
       <p className="reader-panel-card reader-panel-card--compact">{text}</p>
       <button disabled={!canAskAi} onClick={onAskAi} type="button">読書AIに聞く</button>
       <div aria-live="polite">
-        {boundary === null ? <p className="message">人物・用語一覧の参照対象となる話がありません。</p> : null}
-        {boundary !== null && result === null ? <p className="message">人物・用語を確認中…</p> : null}
+        {isSelectionTooLong ? <p className="message">人物・用語を探すには、100文字以内を選択してください。</p> : null}
+        {!isSelectionTooLong && boundary === null ? <p className="message">人物・用語一覧の参照対象となる話がありません。</p> : null}
+        {!isSelectionTooLong && boundary !== null && result === null ? <p className="message">人物・用語を確認中…</p> : null}
         {result?.failed ? <p className="message">一部またはすべての人物・用語情報を取得できませんでした。</p> : null}
         {result && !result.failed && result.matches.length === 0 ? (
           <p className="message">一致する人物・用語はありません。</p>
