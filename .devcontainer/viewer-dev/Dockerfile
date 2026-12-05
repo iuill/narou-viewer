@@ -2,7 +2,11 @@ FROM mcr.microsoft.com/devcontainers/typescript-node:5-24-trixie
 
 # Node の security patch は .node-version と揃え、base image の同梱版に依存しない。
 ENV TZ=Asia/Tokyo
+
+# Go のバージョン更新時は、両アーキテクチャの公式 SHA-256 も更新する。
 ARG GO_VERSION=1.27.4
+ARG GO_LINUX_AMD64_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+ARG GO_LINUX_ARM64_SHA256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
@@ -34,8 +38,8 @@ ENV LANG=ja_JP.UTF-8 \
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "${arch}" in \
-      amd64) go_arch="amd64"; go_checksum="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840" ;; \
-      arm64) go_arch="arm64"; go_checksum="3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92" ;; \
+      amd64) go_arch="amd64"; go_checksum="${GO_LINUX_AMD64_SHA256}" ;; \
+      arm64) go_arch="arm64"; go_checksum="${GO_LINUX_ARM64_SHA256}" ;; \
       *) echo "unsupported architecture: ${arch}" >&2; exit 1 ;; \
     esac; \
     rm -rf /usr/local/go; \
