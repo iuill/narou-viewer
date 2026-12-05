@@ -1,5 +1,7 @@
 import { apiFetch, readApiResponse, requestJson } from "../../api/http";
 
+const MEMO_ASSET_MAX_MIB = 10;
+
 export type Memo = {
   id: string;
   title: string;
@@ -47,6 +49,9 @@ export function reorderMemos(novelId: string, ids: string[]) {
 }
 
 export async function uploadMemoAsset(novelId: string, file: File) {
+  if (file.size > MEMO_ASSET_MAX_MIB * 1024 * 1024) {
+    throw new Error(`画像は1枚 ${MEMO_ASSET_MAX_MIB} MiB までです。画像を小さくしてからもう一度追加してください。`);
+  }
   const body = new FormData();
   body.set("file", file);
   const response = await apiFetch(`${novelPath(novelId)}/memo-assets`, { method: "POST", body });
