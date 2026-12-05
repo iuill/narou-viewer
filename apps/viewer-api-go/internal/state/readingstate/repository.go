@@ -44,6 +44,24 @@ func (r *Repository) Get(novelID string) (State, error) {
 	return toState(novelID, record), nil
 }
 
+func (r *Repository) GetMany(novelIDs []string) (map[string]State, error) {
+	states := make(map[string]State, len(novelIDs))
+	if len(novelIDs) == 0 {
+		return states, nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	doc, err := r.readDocument()
+	if err != nil {
+		return nil, err
+	}
+	for _, novelID := range novelIDs {
+		states[novelID] = toState(novelID, doc.Novels[novelID])
+	}
+	return states, nil
+}
+
 func (r *Repository) Put(input PutInput) (State, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -52,11 +70,37 @@ func (r *Repository) Put(input PutInput) (State, error) {
 	if err != nil {
 		return State{}, err
 	}
-	now := isoNow()
 	current := doc.Novels[input.NovelID]
 	if input.ExpectedStateVersion != nil && current.StateVersion != *input.ExpectedStateVersion {
 		return toState(input.NovelID, current), ErrVersionConflict
 	}
+	putState(&doc, input.State)
+	if err := writeYAMLAtomic(r.path, doc); err != nil {
+		return State{}, err
+	}
+	return toState(input.NovelID, doc.Novels[input.NovelID]), nil
+}
+
+func (r *Repository) PutMany(states []State) error {
+	if len(states) == 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	doc, err := r.readDocument()
+	if err != nil {
+		return err
+	}
+	for _, state := range states {
+		putState(&doc, state)
+	}
+	return writeYAMLAtomic(r.path, doc)
+}
+
+func putState(doc *document, input State) {
+	now := isoNow()
+	current := doc.Novels[input.NovelID]
 	episodeIndex := normalizeEpisodeIndexPtr(input.LastReadEpisodeIndex)
 	position := normalizePosition(input.Position)
 	if episodeIndex == nil {
@@ -72,10 +116,6 @@ func (r *Repository) Put(input PutInput) (State, error) {
 		StateVersion:         current.StateVersion + 1,
 		UpdatedByClientID:    normalizeClientIDPtr(input.UpdatedByClientID),
 	}
-	if err := writeYAMLAtomic(r.path, doc); err != nil {
-		return State{}, err
-	}
-	return toState(input.NovelID, doc.Novels[input.NovelID]), nil
 }
 
 func (r *Repository) Prune(novelID string) (bool, error) {

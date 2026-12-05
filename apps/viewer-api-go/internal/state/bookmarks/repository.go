@@ -93,31 +93,49 @@ func (r *Repository) List(novelID string) ([]Bookmark, error) {
 }
 
 func (r *Repository) Create(input Bookmark) (Bookmark, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if strings.TrimSpace(input.NovelID) == "" || !IsEpisodeIndex(input.EpisodeIndex) {
-		return Bookmark{}, ErrInvalidBookmark
-	}
-	doc, err := r.readDocument()
+	created, err := r.CreateMany([]Bookmark{input})
 	if err != nil {
 		return Bookmark{}, err
 	}
-	now := isoNow()
-	createdRecord := record{
-		ID:           newID(),
-		NovelID:      input.NovelID,
-		EpisodeIndex: input.EpisodeIndex,
-		Position:     normalizePosition(input.Position),
-		Label:        normalizeLabelPtr(input.Label),
-		CreatedAt:    now,
+	return created[0], nil
+}
+
+func (r *Repository) CreateMany(inputs []Bookmark) ([]Bookmark, error) {
+	if len(inputs) == 0 {
+		return nil, nil
 	}
-	doc.Revision++
-	doc.Bookmarks = append([]record{createdRecord}, doc.Bookmarks...)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, input := range inputs {
+		if strings.TrimSpace(input.NovelID) == "" || !IsEpisodeIndex(input.EpisodeIndex) {
+			return nil, ErrInvalidBookmark
+		}
+	}
+	doc, err := r.readDocument()
+	if err != nil {
+		return nil, err
+	}
+	created := make([]Bookmark, len(inputs))
+	newRecords := make([]record, len(inputs), len(inputs)+len(doc.Bookmarks))
+	for i, input := range inputs {
+		createdRecord := record{
+			ID:           newID(),
+			NovelID:      input.NovelID,
+			EpisodeIndex: input.EpisodeIndex,
+			Position:     normalizePosition(input.Position),
+			Label:        normalizeLabelPtr(input.Label),
+			CreatedAt:    isoNow(),
+		}
+		created[i] = toBookmark(createdRecord)
+		newRecords[len(inputs)-1-i] = createdRecord
+	}
+	doc.Revision += len(inputs)
+	doc.Bookmarks = append(newRecords, doc.Bookmarks...)
 	if err := yamlfile.WriteAtomic(r.path, doc); err != nil {
-		return Bookmark{}, err
+		return nil, err
 	}
-	return toBookmark(createdRecord), nil
+	return created, nil
 }
 
 func (r *Repository) Delete(bookmarkID string) error {
