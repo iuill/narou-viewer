@@ -26,7 +26,7 @@ import {
 
 setupLibrarySmokeSuite(test);
 
-test("本文の選択から用語の説明を確認し、読書AIの下書きに追記できる", async ({ page, request }, testInfo) => {
+test("本文の選択から用語の説明を確認し、読書AIの下書きに追記できる", async ({ page, request }) => {
   const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
   const selectedText = "合成前書きです。";
   const description = "本文選択テスト用の合成用語です。";
@@ -57,23 +57,13 @@ test("本文の選択から用語の説明を確認し、読書AIの下書きに
   const passage = page.locator(".reader-prose p").filter({ hasText: selectedText }).first();
   const selectionPanel = page.getByRole("dialog", { name: "選択したテキスト" });
   async function openSelection() {
-    const point = await passage.evaluate((element) => {
+    await passage.evaluate((element) => {
       const range = document.createRange();
       range.selectNodeContents(element);
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-      const rect = Array.from(range.getClientRects()).find(({ width, height }) => width > 0 && height > 0);
-      if (!rect) {
-        throw new Error("選択範囲の座標を取得できません。");
-      }
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     });
-    if (testInfo.project.use.hasTouch) {
-      await page.touchscreen.tap(point.x, point.y);
-    } else {
-      await page.getByRole("button", { name: "人物・用語／読書AI" }).click();
-    }
     await expect(selectionPanel.getByText(description)).toBeVisible();
     await selectionPanel.getByRole("button", { name: "読書AIに聞く" }).click();
   }

@@ -78,7 +78,7 @@ describe("ReaderSelectionPanel", () => {
     expect(container.textContent).toContain("合成用の地図。");
     expect(container.textContent).not.toContain("別の用語。");
     const close = container.querySelector<HTMLButtonElement>(".reader-overlay-panel-close");
-    expect(document.activeElement).toBe(close);
+    expect(document.activeElement).toBe(document.body);
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".reader-overlay-panel-body button")?.click();
       close?.click();

@@ -71,10 +71,6 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
     };
   }, [boundary, isSelectionTooLong, novelId, text]);
 
-  useEffect(() => {
-    panelRef.current?.querySelector<HTMLButtonElement>(".reader-overlay-panel-close")?.focus({ preventScroll: true });
-  }, [panelRef]);
-
   return (
     <ReaderFloatingPanel
       className="reader-selection-panel reader-overlay-panel--selection"
