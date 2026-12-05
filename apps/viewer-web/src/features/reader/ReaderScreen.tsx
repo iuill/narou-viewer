@@ -470,6 +470,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
   }, [closeActiveReaderPanel, isReaderSelectionOpen, selectionIsCurrent]);
 
   function askAiAboutSelection(text: string) {
+    window.getSelection()?.removeAllRanges();
     const question = `${text}ってなに？`;
     setReaderAiAssistantState((current) => ({
       ...current,
@@ -842,6 +843,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             novelId={selection.episode.novelId}
             onAskAi={() => askAiAboutSelection(selection.text)}
             onClose={() => {
+              window.getSelection()?.removeAllRanges();
               closeReaderPanel();
               readerViewportRef.current?.focus({ preventScroll: true });
             }}
