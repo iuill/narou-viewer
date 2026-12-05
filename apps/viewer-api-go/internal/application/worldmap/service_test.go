@@ -217,13 +217,17 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	if _, err := s.EditPrompt("fixture", doc.ID, "編集", 0); !errors.Is(err, ErrBusy) {
 		t.Fatalf("stale prompt: %v", err)
 	}
-	edited, err := s.EditPrompt("fixture", doc.ID, "編集", 1)
-	if err != nil || len(edited.Prompts) != 2 || edited.Prompts[1].Text != "編集" {
+	const editedPrompt = "\t編集\n二行目\n"
+	edited, err := s.EditPrompt("fixture", doc.ID, editedPrompt, 1)
+	if err != nil || len(edited.Prompts) != 2 || edited.Prompts[1].Text != editedPrompt {
 		t.Fatalf("edit %+v %v", edited, err)
 	}
 	items, err := s.List("fixture")
 	if err != nil || len(items) != 1 || items[0].Status != promptReady {
 		t.Fatalf("list %+v %v", items, err)
+	}
+	if prompts := items[0].Prompts; len(prompts) != 2 || prompts[1].Text != editedPrompt {
+		t.Fatalf("persisted prompts = %+v, want edited prompt %q", prompts, editedPrompt)
 	}
 	if err := Prune(dir, "fixture"); err != nil {
 		t.Fatal(err)

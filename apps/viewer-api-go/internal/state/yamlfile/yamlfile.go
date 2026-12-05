@@ -12,6 +12,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// TextNode preserves multiline text without block scalar indentation hints.
+func TextNode(value string) yaml.Node {
+	var node yaml.Node
+	node.SetString(value)
+	if node.Style == yaml.LiteralStyle {
+		node.Style = yaml.DoubleQuotedStyle
+	}
+	return node
+}
+
 func Ensure(path string, value any) error {
 	return EnsureMode(path, value, 0o644)
 }

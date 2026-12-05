@@ -8,6 +8,35 @@ import (
 	"time"
 )
 
+func TestSavePreservesLeadingWhitespace(t *testing.T) {
+	root := t.TempDir()
+	db, err := Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	memos := []Memo{
+		{ID: "memo_image", Title: "\nTest memo", Body: "\n\n![](memo-asset:fixture.png)\n\n"},
+		{ID: "memo_tab", Body: "\ta\nb"},
+	}
+	if err := db.Save(memos); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err = Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := db.Memos()
+	if len(items) != len(memos) {
+		t.Fatalf("reopened %d memos, want %d", len(items), len(memos))
+	}
+	for i, want := range memos {
+		if got := items[i]; got.ID != want.ID || got.Title != want.Title || got.Body != want.Body {
+			t.Errorf("reopened memo = %#v, want %#v", got, want)
+		}
+	}
+}
+
 func TestAssetLifecycle(t *testing.T) {
 	root := t.TempDir()
 	now := time.Now()
