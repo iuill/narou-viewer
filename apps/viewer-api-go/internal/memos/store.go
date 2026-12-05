@@ -47,6 +47,32 @@ type Memo struct {
 	Source    *Source   `json:"source,omitempty" yaml:"source,omitempty"`
 }
 
+func (m Memo) MarshalYAML() (any, error) {
+	type memoFields Memo
+	fields := memoFields(m)
+	fields.Title, fields.Body = "", ""
+	var node yaml.Node
+	if err := node.Encode(fields); err != nil {
+		return nil, err
+	}
+	for index := 0; index < len(node.Content); index += 2 {
+		key, value := node.Content[index], node.Content[index+1]
+		switch key.Value {
+		case "title":
+			value.SetString(m.Title)
+		case "body":
+			value.SetString(m.Body)
+		default:
+			continue
+		}
+		// Quoted scalars preserve line breaks without block indentation hints.
+		if value.Style == yaml.LiteralStyle {
+			value.Style = yaml.DoubleQuotedStyle
+		}
+	}
+	return &node, nil
+}
+
 type Source struct {
 	Kind                  string `json:"kind" yaml:"kind"`
 	EpisodeIndex          *int   `json:"episodeIndex" yaml:"episode_index"`

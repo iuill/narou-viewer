@@ -8,6 +8,28 @@ import (
 	"time"
 )
 
+func TestSavePreservesLeadingBlankLines(t *testing.T) {
+	root := t.TempDir()
+	db, err := Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	title := "\nTest memo"
+	body := "\n\n![](memo-asset:fixture.png)\n\n"
+	if err := db.Save([]Memo{{ID: "memo_test", Title: title, Body: body}}); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err = Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := db.Memos()
+	if len(items) != 1 || items[0].Title != title || items[0].Body != body {
+		t.Fatalf("reopened memo did not preserve title and body: %#v", items)
+	}
+}
+
 func TestAssetLifecycle(t *testing.T) {
 	root := t.TempDir()
 	now := time.Now()
