@@ -10,6 +10,7 @@ export type ReaderPanelView =
   | "info"
   | "characters"
   | "terms"
+  | "selection"
   | "reader-ai"
   | "memo";
 
@@ -52,6 +53,16 @@ export function useReaderPanels({
   const openTermsPanel = useCallback(() => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel("terms");
+  }, []);
+
+  const openReaderSelectionPanel = useCallback(() => {
+    setIsReaderOverflowOpen(false);
+    setActiveReaderPanel("selection");
+  }, []);
+
+  const openReaderAiAssistantPanel = useCallback(() => {
+    setIsReaderOverflowOpen(false);
+    setActiveReaderPanel("reader-ai");
   }, []);
 
   const toggleReaderPanel = useCallback((panel: Exclude<ReaderPanelView, "characters">) => {
@@ -128,6 +139,7 @@ export function useReaderPanels({
     isCharacterSummaryOpen: activeReaderPanel === "characters",
     isTermsOpen: activeReaderPanel === "terms",
     isReaderAiAssistantOpen: activeReaderPanel === "reader-ai",
+    isReaderSelectionOpen: activeReaderPanel === "selection",
     isReaderMemoOpen: activeReaderPanel === "memo",
     isReaderBookmarksOpen: activeReaderPanel === "bookmarks",
     isReaderExperimentalFontOpen: activeReaderPanel === "experimental-font",
@@ -137,6 +149,8 @@ export function useReaderPanels({
     isReaderSpeechOpen: activeReaderPanel === "speech",
     isReaderTocOpen: activeReaderPanel === "toc",
     openCharacterSummaryPanel,
+    openReaderAiAssistantPanel,
+    openReaderSelectionPanel,
     openTermsPanel,
     setActiveReaderPanel,
     setIsReaderOverflowOpen,

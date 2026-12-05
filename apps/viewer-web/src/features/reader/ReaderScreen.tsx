@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
 import { MemoDialog } from "../memos/MemoDialog";
 import type {
@@ -22,6 +22,7 @@ import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { ReaderImageViewer, type ImageViewerState } from "../../ReaderImageViewer";
 import { ReaderInfoPanel } from "../../ReaderInfoPanel";
 import { ReaderPager } from "../../ReaderPager";
+import { ReaderSelectionPanel } from "../../ReaderSelectionPanel";
 import { ReaderSettingsPanel } from "../../ReaderSettingsPanel";
 import { ReaderSpeechPanel } from "../../ReaderSpeechPanel";
 import { ReaderSyncConflictPanel } from "../../ReaderSyncConflictPanel";
@@ -94,6 +95,7 @@ export type ReaderScreenState = {
   isImageViewerDragging: boolean;
   isImageViewerInfoOpen: boolean;
   isReaderAiAssistantOpen: boolean;
+  isReaderSelectionOpen: boolean;
   isReaderMemoOpen: boolean;
   isReaderBookmarksOpen: boolean;
   isReaderCorrectionUnavailable: boolean;
@@ -184,6 +186,8 @@ export type ReaderScreenCommands = {
   handleDeleteReaderAIProofread: () => void | Promise<void>;
   handleOpenCharacterSummary: () => void | Promise<void>;
   handleOpenTerms: () => void | Promise<void>;
+  openReaderAiAssistantPanel: () => void;
+  openReaderSelectionPanel: () => void;
   setIsShowingReaderAIProofread: (enabled: boolean) => void;
   handleImageViewerPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
   handleImageViewerPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
@@ -262,6 +266,7 @@ function localEpisodeImagePath(src: string, novelId: string): string | null {
 
 export function ReaderScreen(props: ReaderScreenProps) {
   const [memoImage, setMemoImage] = useState<(EpisodeMemoImage & { novelId: string }) | null>(null);
+  const [selection, setSelection] = useState<{ text: string; episode: EpisodeResponse; page: number } | null>(null);
   const flatProps = { ...props.state, ...props.commands, ...props.refs };
   const {
     activeReaderSettings,
@@ -336,6 +341,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isImageViewerDragging,
     isImageViewerInfoOpen,
     isReaderAiAssistantOpen,
+    isReaderSelectionOpen,
     isReaderMemoOpen,
     isReaderBookmarksOpen,
     isReaderCorrectionUnavailable,
@@ -358,6 +364,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isTouchDevice,
     isWebKitEngine,
     nextEpisodeConfirmPrimaryButtonRef,
+    openReaderAiAssistantPanel,
+    openReaderSelectionPanel,
     pendingBookmarkId,
     pendingNextEpisodeConfirmation,
     preferFriendlyEpisodeLabels,
@@ -451,6 +459,24 @@ export function ReaderScreen(props: ReaderScreenProps) {
   ) ?? -1;
   const previousEpisodeIndex =
     selectedTocEpisodePosition > 0 ? toc?.episodes[selectedTocEpisodePosition - 1]?.episodeIndex ?? null : null;
+  const selectionIsCurrent = selection !== null && selection.episode === episode &&
+    selection.page === displayedPageNumber && hasStableReaderEpisode;
+  const selectionBoundary = characterSummaryIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
+
+  useEffect(() => {
+    if (isReaderSelectionOpen && !selectionIsCurrent) {
+      closeActiveReaderPanel();
+    }
+  }, [closeActiveReaderPanel, isReaderSelectionOpen, selectionIsCurrent]);
+
+  function askAiAboutSelection(text: string) {
+    const question = `${text}ってなに？`;
+    setReaderAiAssistantState((current) => ({
+      ...current,
+      draft: current.draft.trim() ? `${current.draft}\n${question}` : question
+    }));
+    openReaderAiAssistantPanel();
+  }
 
   return (
     <ReaderShell
@@ -808,6 +834,21 @@ export function ReaderScreen(props: ReaderScreenProps) {
             } : undefined}
           />
         ) : null}
+        {isReaderSelectionOpen && selectionIsCurrent ? (
+          <ReaderSelectionPanel
+            boundary={selectionBoundary}
+            canAskAi={!readerAiAssistantUnavailableMessage}
+            key={JSON.stringify([selection.episode.novelId, selectionBoundary, selection.text])}
+            novelId={selection.episode.novelId}
+            onAskAi={() => askAiAboutSelection(selection.text)}
+            onClose={() => {
+              closeReaderPanel();
+              readerViewportRef.current?.focus({ preventScroll: true });
+            }}
+            panelRef={readerPanelRef}
+            text={selection.text}
+          />
+        ) : null}
         {isReaderAiAssistantOpen ? (
           <section ref={readerPanelRef}>
             <ReaderAiAssistantPanel
@@ -911,6 +952,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
           letterSpacingEm={readerLetterSpacingEm}
           loadingEpisodeTitle={readerLoadingEpisodeTitle}
           loadingNovelTitle={sourceNovelTitle}
+          onUseSelection={(text) => {
+            if (episode && hasStableReaderEpisode) {
+              setSelection({ text, episode, page: displayedPageNumber });
+              openReaderSelectionPanel();
+            }
+          }}
           onViewportClick={handleViewportClick}
           onViewportTouchCancel={handleViewportTouchCancel}
           onViewportTouchEnd={handleViewportTouchEnd}
