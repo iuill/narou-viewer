@@ -485,8 +485,12 @@ export function ReaderAiAssistantPanel({
 
         {error ? <p className="message error">{error}</p> : null}
 
+        <p className="message" id="reader-ai-provider-note">
+          送信すると、質問や作品本文の抜粋が外部AIサービス（OpenRouterなど）に送られる場合があります。
+        </p>
         <form className="reader-ai-form" onSubmit={handleSubmit}>
           <textarea
+            aria-describedby="reader-ai-provider-note"
             aria-label="読書AIへの質問"
             disabled={isInputDisabled}
             onChange={(event) => updateDraft(event.target.value)}

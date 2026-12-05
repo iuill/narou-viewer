@@ -26,6 +26,70 @@ import {
 
 setupLibrarySmokeSuite(test);
 
+test("本文の選択から用語の説明を確認し、読書AIの下書きに追記できる", async ({ page, request }, testInfo) => {
+  const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+  const selectedText = "合成前書きです。";
+  const description = "本文選択テスト用の合成用語です。";
+  await page.route("**/api/ai-generation/settings", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), effectiveGenerationMode: "openrouter" } });
+  });
+  await page.route(`**/api/library/novels/${novelId}/terms?upToEpisodeIndex=1`, (route) =>
+    route.fulfill({
+      json: {
+        status: "ready",
+        novelId,
+        upToEpisodeIndex: "1",
+        processedUpToEpisodeIndex: "1",
+        terms: [{ term: selectedText, reading: null, category: "other", description }]
+      }
+    })
+  );
+  const aiRequests: string[] = [];
+  await page.route("**/reader-assistant/chat/stream", (route) => {
+    aiRequests.push(route.request().method());
+    return route.abort();
+  });
+
+  await page.goto(`/?novelId=${novelId}&episode=2`);
+  await expect.poll(async () => (await readPageIndicator(page)).total).toBeGreaterThan(1);
+  await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
+  const passage = page.locator(".reader-prose p").filter({ hasText: selectedText }).first();
+  const selectionPanel = page.getByRole("dialog", { name: "選択したテキスト" });
+  async function openSelection() {
+    const point = await passage.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      const rect = Array.from(range.getClientRects()).find(({ width, height }) => width > 0 && height > 0);
+      if (!rect) {
+        throw new Error("選択範囲の座標を取得できません。");
+      }
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    });
+    if (testInfo.project.use.hasTouch) {
+      await page.touchscreen.tap(point.x, point.y);
+    } else {
+      await page.getByRole("button", { name: "人物・用語／読書AI" }).click();
+    }
+    await expect(selectionPanel.getByText(description)).toBeVisible();
+    await selectionPanel.getByRole("button", { name: "読書AIに聞く" }).click();
+  }
+
+  await openSelection();
+  const assistant = page.getByRole("dialog", { name: "読書AI", exact: true });
+  const draft = assistant.getByRole("textbox", { name: "読書AIへの質問" });
+  await expect(draft).toHaveValue(`${selectedText}ってなに？`);
+  await draft.fill("作品内での意味を教えて。");
+  await assistant.getByRole("button", { name: "読書AIを閉じる" }).click();
+
+  await openSelection();
+  await expect(draft).toHaveValue(`作品内での意味を教えて。\n${selectedText}ってなに？`);
+  expect(aiRequests).toHaveLength(0);
+});
+
 test("作品内検索のプレビューは既読位置を変えず、明示操作で本文を開く", async ({ page, request }, testInfo) => {
   await enableReaderStateSave(page);
   await gotoLibrary(page);
