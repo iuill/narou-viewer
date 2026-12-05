@@ -34,8 +34,8 @@ ENV LANG=ja_JP.UTF-8 \
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "${arch}" in \
-      amd64) go_arch="amd64"; go_checksum="65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40" ;; \
-      arm64) go_arch="arm64"; go_checksum="a06e99309dbcbdca1a8ccd2282c3ee146e55930886e26b4f1193269587165f49" ;; \
+      amd64) go_arch="amd64"; go_checksum="7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840" ;; \
+      arm64) go_arch="arm64"; go_checksum="3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92" ;; \
       *) echo "unsupported architecture: ${arch}" >&2; exit 1 ;; \
     esac; \
     rm -rf /usr/local/go; \
