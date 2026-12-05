@@ -2642,12 +2642,12 @@ describe("App", () => {
       "目次・検索",
       "栞を追加",
       "読書設定",
-      "実験フォント",
+      "読書AI",
       "人物・用語一覧",
       "作品メモ",
-      "読書AI",
       "情報",
-      "フルスクリーン表示"
+      "フルスクリーン表示",
+      "実験フォント"
     ]);
     const nextEpisodeButton = container.querySelector('button[aria-label="次の話へ進む"]');
     expect(nextEpisodeButton).toBeInstanceOf(dom.window.HTMLButtonElement);

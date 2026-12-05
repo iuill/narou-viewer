@@ -217,25 +217,6 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    ...(shouldShowReaderSpeechControls
-      ? [
-          {
-            id: "speech",
-            label: "読み上げ",
-            title: "読み上げ",
-            className: `reader-speech-button${isReaderSpeechOpen || isReaderSpeechPlaying || isReaderSpeechPaused ? " is-active" : ""}`,
-            ariaExpanded: isReaderSpeechOpen,
-            onClick: () => {
-              toggleReaderPanel("speech");
-            },
-            icon: (
-              <svg aria-hidden="true" className="reader-speech-icon" viewBox="0 0 24 24">
-                <path d="M5.5 9A1.5 1.5 0 0 1 7 7.5h2.34l4.43-3.54A1 1 0 0 1 15.4 4.7v14.6a1 1 0 0 1-1.63.78L9.34 16.5H7A1.5 1.5 0 0 1 5.5 15Zm10.9-1.43a1 1 0 0 1 1.4-.15 6.32 6.32 0 0 1 0 9.16 1 1 0 1 1-1.26-1.55 4.32 4.32 0 0 0 0-6.06 1 1 0 0 1-.14-1.4Zm2.95-2.92a1 1 0 0 1 1.39-.11 10.17 10.17 0 0 1 0 14.92 1 1 0 0 1-1.28-1.54 8.17 8.17 0 0 0 0-11.84 1 1 0 0 1-.11-1.43Z" />
-              </svg>
-            )
-          }
-        ]
-      : []),
     {
       id: "settings",
       label: "読書設定",
@@ -250,15 +231,21 @@ export function useReaderControlActions({
       )
     },
     {
-      id: "experimental-font",
-      label: "実験フォント",
-      title: "実験フォント",
-      className: "reader-experimental-font-button",
-      ariaExpanded: isReaderExperimentalFontOpen,
-      onClick: () => toggleReaderPanel("experimental-font"),
+      id: "reader-ai",
+      label: "読書AI",
+      title: isReaderAiAssistantUnavailableMessage ?? "読書AI",
+      className: "reader-ai-button",
+      ariaExpanded: isReaderAiAssistantOpen,
+      disabled: !isReaderAiAssistantAvailable,
+      onClick: () => toggleReaderPanel("reader-ai"),
       icon: (
-        <svg aria-hidden="true" className="reader-experimental-font-icon" viewBox="0 0 24 24">
-          <path d="M6 19h2.4l1.24-3.4h4.72L15.6 19H18L13.2 6h-2.4Zm4.39-5.33L12 9.24l1.61 4.43Z" />
+        <svg aria-hidden="true" className="reader-ai-icon" viewBox="0 0 24 24">
+          <path d="M18.15 2.05 19 3.9l1.85.85L19 5.6l-.85 1.85-.85-1.85-1.85-.85 1.85-.85ZM5.7 8.4h1.35v5.2H5.7a2.6 2.6 0 0 1 0-5.2Zm11.25 0h1.35a2.6 2.6 0 0 1 0 5.2h-1.35Z" />
+          <path
+            clipRule="evenodd"
+            d="M11 3h2v2.05h-2ZM8.2 5.65h7.6a3.4 3.4 0 0 1 3.4 3.4v5.4a3.4 3.4 0 0 1-3.4 3.4h-1.05l-2.2 2.45a.75.75 0 0 1-1.1 0l-2.2-2.45H8.2a3.4 3.4 0 0 1-3.4-3.4v-5.4a3.4 3.4 0 0 1 3.4-3.4Zm.3 2.15a1.55 1.55 0 0 0-1.55 1.55v4.8A1.55 1.55 0 0 0 8.5 15.7h7a1.55 1.55 0 0 0 1.55-1.55v-4.8A1.55 1.55 0 0 0 15.5 7.8Zm.55 3.25a1.25 1.25 0 1 1 2.5 0 1.25 1.25 0 0 1-2.5 0Zm5.9 0a1.25 1.25 0 1 0-2.5 0 1.25 1.25 0 0 0 2.5 0Zm-5.35 3.15h4.8v1.35H9.6Z"
+            fillRule="evenodd"
+          />
         </svg>
       )
     },
@@ -312,25 +299,6 @@ export function useReaderControlActions({
       </svg>
     },
     {
-      id: "reader-ai",
-      label: "読書AI",
-      title: isReaderAiAssistantUnavailableMessage ?? "読書AI",
-      className: "reader-ai-button",
-      ariaExpanded: isReaderAiAssistantOpen,
-      disabled: !isReaderAiAssistantAvailable,
-      onClick: () => toggleReaderPanel("reader-ai"),
-      icon: (
-        <svg aria-hidden="true" className="reader-ai-icon" viewBox="0 0 24 24">
-          <path d="M18.15 2.05 19 3.9l1.85.85L19 5.6l-.85 1.85-.85-1.85-1.85-.85 1.85-.85ZM5.7 8.4h1.35v5.2H5.7a2.6 2.6 0 0 1 0-5.2Zm11.25 0h1.35a2.6 2.6 0 0 1 0 5.2h-1.35Z" />
-          <path
-            clipRule="evenodd"
-            d="M11 3h2v2.05h-2ZM8.2 5.65h7.6a3.4 3.4 0 0 1 3.4 3.4v5.4a3.4 3.4 0 0 1-3.4 3.4h-1.05l-2.2 2.45a.75.75 0 0 1-1.1 0l-2.2-2.45H8.2a3.4 3.4 0 0 1-3.4-3.4v-5.4a3.4 3.4 0 0 1 3.4-3.4Zm.3 2.15a1.55 1.55 0 0 0-1.55 1.55v4.8A1.55 1.55 0 0 0 8.5 15.7h7a1.55 1.55 0 0 0 1.55-1.55v-4.8A1.55 1.55 0 0 0 15.5 7.8Zm.55 3.25a1.25 1.25 0 1 1 2.5 0 1.25 1.25 0 0 1-2.5 0Zm5.9 0a1.25 1.25 0 1 0-2.5 0 1.25 1.25 0 0 0 2.5 0Zm-5.35 3.15h4.8v1.35H9.6Z"
-            fillRule="evenodd"
-          />
-        </svg>
-      )
-    },
-    {
       id: "info",
       label: "情報",
       title: "情報",
@@ -359,6 +327,38 @@ export function useReaderControlActions({
           ) : (
             <path d="M5 5h6v2H7v4H5Zm12 0v6h-2V7h-4V5ZM5 13h2v4h4v2H5Zm12 4v-4h2v6h-6v-2Z" />
           )}
+        </svg>
+      )
+    },
+    ...(shouldShowReaderSpeechControls
+      ? [
+          {
+            id: "speech",
+            label: "読み上げ",
+            title: "読み上げ",
+            className: `reader-speech-button${isReaderSpeechOpen || isReaderSpeechPlaying || isReaderSpeechPaused ? " is-active" : ""}`,
+            ariaExpanded: isReaderSpeechOpen,
+            onClick: () => {
+              toggleReaderPanel("speech");
+            },
+            icon: (
+              <svg aria-hidden="true" className="reader-speech-icon" viewBox="0 0 24 24">
+                <path d="M5.5 9A1.5 1.5 0 0 1 7 7.5h2.34l4.43-3.54A1 1 0 0 1 15.4 4.7v14.6a1 1 0 0 1-1.63.78L9.34 16.5H7A1.5 1.5 0 0 1 5.5 15Zm10.9-1.43a1 1 0 0 1 1.4-.15 6.32 6.32 0 0 1 0 9.16 1 1 0 1 1-1.26-1.55 4.32 4.32 0 0 0 0-6.06 1 1 0 0 1-.14-1.4Zm2.95-2.92a1 1 0 0 1 1.39-.11 10.17 10.17 0 0 1 0 14.92 1 1 0 0 1-1.28-1.54 8.17 8.17 0 0 0 0-11.84 1 1 0 0 1-.11-1.43Z" />
+              </svg>
+            )
+          }
+        ]
+      : []),
+    {
+      id: "experimental-font",
+      label: "実験フォント",
+      title: "実験フォント",
+      className: "reader-experimental-font-button",
+      ariaExpanded: isReaderExperimentalFontOpen,
+      onClick: () => toggleReaderPanel("experimental-font"),
+      icon: (
+        <svg aria-hidden="true" className="reader-experimental-font-icon" viewBox="0 0 24 24">
+          <path d="M6 19h2.4l1.24-3.4h4.72L15.6 19H18L13.2 6h-2.4Zm4.39-5.33L12 9.24l1.61 4.43Z" />
         </svg>
       )
     }
