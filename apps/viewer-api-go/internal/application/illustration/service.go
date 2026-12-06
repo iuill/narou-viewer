@@ -247,15 +247,15 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 	return plan, nil
 }
 
-var sceneRuby = regexp.MustCompile(`《[^《》\r\n]+》`)
+var evidenceRuby = regexp.MustCompile(`《[^《》\r\n]+》`)
 
-func normalizeSceneEvidence(text string) string {
+func normalizeEvidenceText(text string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) || unicode.IsPunct(r) {
 			return -1
 		}
 		return r
-	}, sceneRuby.ReplaceAllString(text, ""))
+	}, evidenceRuby.ReplaceAllString(text, ""))
 }
 
 func containsEvidence(evidence string, excerpts []excerpt, currentOnly bool) bool {
@@ -263,9 +263,9 @@ func containsEvidence(evidence string, excerpts []excerpt, currentOnly bool) boo
 		return false
 	}
 	// Scene quotes establish the episode boundary, but the model may simplify
-	// typography. Character quotes are displayed verbatim and still match exactly.
+	// typography. First-stage character quotes still match verbatim.
 	if currentOnly {
-		evidence = normalizeSceneEvidence(evidence)
+		evidence = normalizeEvidenceText(evidence)
 		if evidence == "" {
 			return false
 		}
@@ -276,7 +276,7 @@ func containsEvidence(evidence string, excerpts []excerpt, currentOnly bool) boo
 		}
 		for _, text := range item.Text {
 			if currentOnly {
-				text = normalizeSceneEvidence(text)
+				text = normalizeEvidenceText(text)
 			}
 			if strings.Contains(text, evidence) {
 				return true

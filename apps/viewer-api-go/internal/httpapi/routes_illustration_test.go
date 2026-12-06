@@ -18,6 +18,16 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
+type illustrationDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	writeDeadline time.Time
+}
+
+func (r *illustrationDeadlineRecorder) SetWriteDeadline(deadline time.Time) error {
+	r.writeDeadline = deadline
+	return nil
+}
+
 func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testing.T) {
 	dir := newHTTPAPITestData(t)
 	state := store.New(dir)
@@ -104,7 +114,17 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	if current := requestJSON(t, handler, http.MethodGet, path, nil, 200); len(current) != 0 {
 		t.Fatalf("expected no saved illustration, got %v", current)
 	}
-	plan := requestJSON(t, handler, http.MethodPost, path+"/plan", nil, 200)
+	reqPlan := httptest.NewRequest(http.MethodPost, path+"/plan", nil)
+	reqPlan.Header.Set(apiContractVersionHeader, apiContractVersion)
+	planResponse := &illustrationDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	handler.ServeHTTP(planResponse, reqPlan)
+	var plan map[string]any
+	if err := json.Unmarshal(planResponse.Body.Bytes(), &plan); err != nil || planResponse.Code != http.StatusOK {
+		t.Fatalf("plan failed: status %d, decode error %v", planResponse.Code, err)
+	}
+	if remaining := time.Until(planResponse.writeDeadline); remaining <= illustrationPlanTimeout || remaining > streamingWriteDeadline {
+		t.Fatalf("write deadline should cover the plan timeout: %v", remaining)
+	}
 	characters := plan["characters"].([]any)
 	characters[0].(map[string]any)["appearance"] = "紺の外套"
 	testPrompt := plan["prompt"]

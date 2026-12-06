@@ -12,6 +12,8 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 )
 
+const illustrationPlanTimeout = 90 * time.Second
+
 func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, novel string, parts []string) {
 	episode := trimPathValue(parts[0])
 	if !isDigits(episode) || !memos.ValidNovelID(novel) || s.illustration == nil {
@@ -23,7 +25,8 @@ func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, nove
 		if !methodOnly(w, r, http.MethodPost) {
 			return
 		}
-		ctx, cancel := nonStreamingLLMContext(r.Context())
+		extendStreamingWriteDeadline(w)
+		ctx, cancel := context.WithTimeout(r.Context(), illustrationPlanTimeout)
 		defer cancel()
 		result, err := s.illustration.Prepare(ctx, novel, episode)
 		writeIllustrationResult(w, result, err)

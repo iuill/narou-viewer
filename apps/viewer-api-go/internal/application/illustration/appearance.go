@@ -13,7 +13,10 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
-const appearanceSearchTimeout = 8 * time.Second
+const (
+	appearanceSearchTimeout  = 8 * time.Second
+	minAppearanceModelBudget = 25 * time.Second
+)
 
 type appearancePassage struct {
 	EpisodeNumber int    `json:"episodeNumber"`
@@ -45,7 +48,7 @@ func (s *Service) enrichAppearances(ctx context.Context, novel, episode string, 
 		return
 	}
 	// Keep the first-stage draft usable if the optional follow-up cannot run.
-	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < appearanceSearchTimeout {
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < minAppearanceModelBudget {
 		return
 	}
 	payload, err := json.Marshal(candidates)
@@ -80,7 +83,13 @@ func (s *Service) enrichAppearances(ctx context.Context, novel, episode string, 
 		update.ProfileAppearance = entry.ProfileAppearance
 		update.EvidenceEpisodeNumber = 0
 		if update.Evidence != "" {
-			evidence := slices.IndexFunc(entry.OlderPassages, func(p appearancePassage) bool { return strings.Contains(p.Text, update.Evidence) })
+			quote := normalizeEvidenceText(update.Evidence)
+			if quote == "" {
+				continue
+			}
+			evidence := slices.IndexFunc(entry.OlderPassages, func(p appearancePassage) bool {
+				return strings.Contains(normalizeEvidenceText(p.Text), quote)
+			})
 			if evidence < 0 {
 				continue
 			}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
@@ -167,11 +168,11 @@ func TestPlanAcceptsSceneTypographyDifferencesButNotEmptyOrPriorEvidence(t *test
 }
 
 func TestAppearanceEnrichmentUsesScopedProfileAndOlderBodyWithoutChangingScene(t *testing.T) {
-	for _, mode := range []string{"extract", "profile-only", "invented evidence", "unavailable", "without profile"} {
+	for _, mode := range []string{"extract", "profile-only", "invented evidence", "empty after normalization", "low budget", "unavailable", "without profile"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := t.TempDir()
 			lib := &testLibrary{texts: map[string]string{
-				"4":  "案内人は灰色の髪を結んだ。道中。",
+				"4":  "案内人は灰色の髪《かみ》を結んだ。道中。",
 				"10": "リオは青い外套を着て門に立った。場面10。",
 				"12": "将来リオは白髪になった。",
 			}}
@@ -230,18 +231,28 @@ characters:
 					return ai.ChatResult{}, errors.New("provider unavailable")
 				case "invented evidence":
 					return ai.ChatResult{Answer: `{"characters":[{"name":"リオ","appearance":"架空の描写","evidence":"書かれていない"}]}`}, nil
+				case "empty after normalization":
+					return ai.ChatResult{Answer: `{"characters":[{"name":"リオ","appearance":"架空の描写","evidence":"、 《かみ》！"}]}`}, nil
 				case "profile-only":
 					return ai.ChatResult{Answer: `{"characters":[{"name":"リオ","appearance":"茶色の瞳、青い外套","evidence":""}]}`}, nil
 				}
-				return ai.ChatResult{Answer: `{"scene":"改変","characters":[{"name":"リオ","appearance":"灰色の髪、青い外套","evidence":"灰色の髪を結んだ。","evidenceEpisodeNumber":90}]}`}, nil
+				return ai.ChatResult{Answer: `{"scene":"改変","characters":[{"name":"リオ","appearance":"灰色の髪、青い外套","evidence":"灰色の髪 を結んだ！","evidenceEpisodeNumber":90}]}`}, nil
 			}
-			plan, err := s.Prepare(t.Context(), "novel", "10")
-			if err != nil || calls != 2 || plan.Scene != "門" || plan.Prompt != "門の前に立つ" || slices.Contains(lib.loaded, "12") {
+			ctx := t.Context()
+			wantCalls := 2
+			if mode == "low budget" {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 15*time.Second)
+				defer cancel()
+				wantCalls = 1
+			}
+			plan, err := s.Prepare(ctx, "novel", "10")
+			if err != nil || calls != wantCalls || plan.Scene != "門" || plan.Prompt != "門の前に立つ" || slices.Contains(lib.loaded, "12") {
 				t.Fatalf("unexpected plan: %#v, calls %d, loaded %v, %v", plan, calls, lib.loaded, err)
 			}
 			char := plan.Characters[0]
 			switch mode {
-			case "unavailable", "invented evidence":
+			case "unavailable", "invented evidence", "empty after normalization", "low budget":
 				if char.Appearance != "青い外套" || char.EvidenceEpisodeNumber != 0 || char.ProfileAppearance != "茶色の瞳。" {
 					t.Fatalf("first draft was not preserved: %#v", char)
 				}
@@ -250,7 +261,7 @@ characters:
 					t.Fatalf("profile appearance did not preserve current evidence: %#v", char)
 				}
 			default:
-				if char.Appearance != "灰色の髪、青い外套" || char.EvidenceEpisodeNumber != 1 || char.Evidence != "灰色の髪を結んだ。" {
+				if char.Appearance != "灰色の髪、青い外套" || char.EvidenceEpisodeNumber != 1 || char.Evidence != "灰色の髪 を結んだ！" {
 					t.Fatalf("older episode appearance missing: %#v", char)
 				}
 			}
