@@ -32,8 +32,8 @@ func (r *Runtime) nextRuntimeBatchForFocus(ctx context.Context, config *store.Re
 		identityMergeEvents = identityMergeEventSets[0]
 	}
 	return core.PlanRuntimeBatch(template, chunks, func(batch extractionBatch) (bool, error) {
-		projectedUnresolved := filterGeneratedUnresolvedAtBoundary(unresolvedMentions, extractionBatchBoundary(batch))
-		projectedUnresolved = core.ApplyIdentityMergeEventsToUnresolvedMentions(projectedUnresolved, identityMergeEvents, extractionBatchBoundary(batch))
+		projectedUnresolved := filterGeneratedUnresolvedAtBoundary(unresolvedMentions, extractionBatchBoundary(batch), batch.TOCPositions)
+		projectedUnresolved = core.ApplyIdentityMergeEventsToUnresolvedMentions(projectedUnresolved, identityMergeEvents, extractionBatchBoundary(batch), batch.TOCPositions)
 		return r.batchFitsContextForFocus(ctx, config, novelID, upToEpisodeIndex, knownCharacters, knownTerms, batch, focus, projectedUnresolved)
 	})
 }

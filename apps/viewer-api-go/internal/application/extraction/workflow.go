@@ -3,12 +3,15 @@ package extraction
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -156,7 +159,7 @@ func (w *Workflow) GenerateAndSave(ctx context.Context, novelID string, upToEpis
 			return FinalCounts{}, err
 		}
 		recorder.Episodes = inputs.Episodes
-		if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, []terms.GeneratedTerm{}, firstInputEpisode(inputs)); err != nil {
+		if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, []terms.GeneratedTerm{}, firstInputEpisode(inputs), inputs.TOCPositions); err != nil {
 			return FinalCounts{}, err
 		}
 		if err := w.ports.SaveHeuristicSummary(novelID, upToEpisodeIndex, inputs.Episodes); err != nil {
@@ -197,7 +200,7 @@ func (w *Workflow) GeneratePreview(ctx context.Context, novelID string, upToEpis
 	case "disabled":
 		return Result{}, errors.New("OpenRouter が設定されていないため、人物・用語を抽出できません。")
 	default:
-		inputs, err := w.previewInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, "", nil, preloaded)
+		inputs, err := w.previewInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, "", "", preloaded)
 		if err != nil {
 			return Result{}, err
 		}
@@ -222,29 +225,29 @@ func (w *Workflow) resolveConfig(resolvedOverride *store.ResolvedAIGenerationCon
 }
 
 func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usageRecorder, novelID string, upToEpisodeIndex string, config *store.ResolvedAIGenerationConfig, strategy string, maxChunkChars int, maxBatchChars int, progressSink func(BatchProgress)) (FinalCounts, error) {
+	order, err := w.ports.EpisodeOrder(ctx, novelID)
+	if err != nil {
+		return FinalCounts{}, err
+	}
+	if !order.Contains(upToEpisodeIndex) {
+		return FinalCounts{}, episodeorder.ErrBoundary
+	}
 	seedGenerated, seedIdentityMergeEvents, processedIndex, hasExisting, err := w.ports.LoadGenerationSeed(novelID, upToEpisodeIndex)
 	if err != nil {
 		return FinalCounts{}, err
 	}
-	seedTerms := []terms.GeneratedTerm{}
-	if processedIndex != nil {
-		var termFrontier *string
-		var termStateExists bool
-		seedTerms, termFrontier, termStateExists, err = w.ports.LoadGeneratedTermsAtOrBefore(novelID, *processedIndex)
-		if err != nil {
-			return FinalCounts{}, err
-		}
-		if !termStateExists || termFrontier == nil || compareEpisodeString(*termFrontier, *processedIndex) < 0 {
-			return FinalCounts{}, ErrLegacyExtractionStateIncomplete
-		}
-	}
-	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex)
-	reprocessFromEpisodeIndex, err := w.ports.ReprocessFromEpisode(ctx, novelID, processedIndex, upToEpisodeIndex)
+	plan, err := w.ports.PlanReprocess(ctx, novelID, processedIndex, upToEpisodeIndex, order)
 	if err != nil {
 		return FinalCounts{}, err
 	}
+	seedTerms, err := w.loadSeedTerms(novelID, processedIndex, plan, order)
+	if err != nil {
+		return FinalCounts{}, err
+	}
+	reprocessFromEpisodeIndex := plan.From
+	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex, order)
 	if hasExisting && processedIndex != nil {
-		if reprocessFromEpisodeIndex == "" && episodeProcessedCovers(*processedIndex, upToEpisodeIndex) {
+		if reprocessFromEpisodeIndex == "" && order.Within(upToEpisodeIndex, plan.Through) && plan.RemovedTail == "" {
 			if err := w.ports.MaterializeGeneratedSummary(novelID); err != nil {
 				return FinalCounts{}, err
 			}
@@ -253,26 +256,31 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 		}
 	}
 
-	afterEpisodeIndex := ""
-	if processedIndex != nil && reprocessFromEpisodeIndex == "" {
-		afterEpisodeIndex = *processedIndex
+	if plan.RemovedTail != "" && reprocessFromEpisodeIndex == "" {
+		recorder.Enabled = false
+		return w.trimRemovedTail(ctx, novelID, upToEpisodeIndex, plan.RemovedTail, order, len(seedTerms))
 	}
+
+	afterEpisodeIndex := plan.Through
 	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, afterEpisodeIndex)
 	if err != nil {
 		return FinalCounts{}, err
 	}
+	if order != nil && !slices.Equal(order.Through(upToEpisodeIndex), inputs.TOCPositions.Through(upToEpisodeIndex)) {
+		return FinalCounts{}, episodeorder.ErrChanged
+	}
 	if reprocessFromEpisodeIndex != "" {
 		inputs = filterInputsFrom(inputs, reprocessFromEpisodeIndex)
-		seedGenerated, seedIdentityMergeEvents, _, _, err = w.ports.LoadGeneratedCharactersBeforeEpisode(novelID, reprocessFromEpisodeIndex)
+		seedGenerated, seedIdentityMergeEvents, _, _, err = w.ports.LoadGeneratedCharactersBeforeEpisode(novelID, reprocessFromEpisodeIndex, order)
 		if err != nil {
 			return FinalCounts{}, err
 		}
-		seedTerms, _, _, err = w.ports.LoadGeneratedTermsBeforeEpisode(novelID, reprocessFromEpisodeIndex)
+		seedTerms, _, _, err = w.ports.LoadGeneratedTermsBeforeEpisode(novelID, reprocessFromEpisodeIndex, order)
 		if err != nil {
 			return FinalCounts{}, err
 		}
 	}
-	pendingUnresolved, err := w.ports.LoadPendingUnresolved(novelID, reprocessFromEpisodeIndex)
+	pendingUnresolved, err := w.ports.LoadPendingUnresolved(novelID, reprocessFromEpisodeIndex, order)
 	if err != nil {
 		return FinalCounts{}, err
 	}
@@ -296,13 +304,20 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 		return FinalCounts{}, err
 	}
 	if reprocessFromEpisodeIndex != "" {
-		generated, generationState = core.ReuseGeneratedCharacterIDsFromRegistry(generated, identityRegistry, generationState, upToEpisodeIndex)
+		generated, generationState = core.ReuseGeneratedCharacterIDsFromRegistry(generated, identityRegistry, generationState, upToEpisodeIndex, order)
 	}
 	replaceFromEpisodeIndex := reprocessFromEpisodeIndex
 	if replaceFromEpisodeIndex == "" {
 		replaceFromEpisodeIndex = firstInputEpisode(inputs)
 	}
-	if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, generationState.Terms, replaceFromEpisodeIndex); err != nil {
+	currentOrder, err := w.ports.EpisodeOrder(ctx, novelID)
+	if err != nil {
+		return FinalCounts{}, err
+	}
+	if !slices.Equal(order.Through(upToEpisodeIndex), currentOrder.Through(upToEpisodeIndex)) {
+		return FinalCounts{}, episodeorder.ErrChanged
+	}
+	if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, generationState.Terms, replaceFromEpisodeIndex, order); err != nil {
 		return FinalCounts{}, err
 	}
 	persistenceCharacters := generated
@@ -311,6 +326,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	}
 	err = w.ports.SaveGeneratedSummary(novelID, upToEpisodeIndex, persistenceCharacters, inputs.Episodes, characters.SaveGeneratedSummaryOptions{
 		ReplaceFromEpisodeIndex: reprocessFromEpisodeIndex,
+		TOCPositions:            order,
 		UnresolvedMentions:      generationState.UnresolvedMentions,
 		SetUnresolvedMentions:   true,
 		IssuedCharacterIDs:      generationState.IssuedCharacterIDs,
@@ -325,53 +341,56 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 }
 
 func (w *Workflow) generateOpenRouterPreview(ctx context.Context, recorder *usageRecorder, novelID string, upToEpisodeIndex string, config *store.ResolvedAIGenerationConfig, strategy string, maxChunkChars int, maxBatchChars int, progressSink func(BatchProgress), episodeIndexes []string, preloaded *Inputs) (Result, error) {
+	order, err := w.ports.EpisodeOrder(ctx, novelID)
+	if err != nil {
+		return Result{}, err
+	}
+	if !order.Contains(upToEpisodeIndex) {
+		return Result{}, episodeorder.ErrBoundary
+	}
 	seedGenerated, seedIdentityMergeEvents, processedIndex, hasExisting, err := w.ports.LoadGenerationSeed(novelID, upToEpisodeIndex)
 	if err != nil {
 		return Result{}, err
 	}
-	seedTerms := []terms.GeneratedTerm{}
-	if processedIndex != nil {
-		var termFrontier *string
-		var termStateExists bool
-		seedTerms, termFrontier, termStateExists, err = w.ports.LoadGeneratedTermsAtOrBefore(novelID, *processedIndex)
-		if err != nil {
-			return Result{}, err
-		}
-		if !termStateExists || termFrontier == nil || compareEpisodeString(*termFrontier, *processedIndex) < 0 {
-			return Result{}, ErrLegacyExtractionStateIncomplete
-		}
-	}
-	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex)
-	reprocessFromEpisodeIndex, err := w.ports.ReprocessFromEpisode(ctx, novelID, processedIndex, upToEpisodeIndex)
+	plan, err := w.ports.PlanReprocess(ctx, novelID, processedIndex, upToEpisodeIndex, order)
 	if err != nil {
 		return Result{}, err
 	}
+	seedTerms, err := w.loadSeedTerms(novelID, processedIndex, plan, order)
+	if err != nil {
+		return Result{}, err
+	}
+	reprocessFromEpisodeIndex := plan.From
+	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex, order)
 	if hasExisting && processedIndex != nil {
-		if reprocessFromEpisodeIndex == "" && episodeProcessedCovers(*processedIndex, upToEpisodeIndex) {
+		if reprocessFromEpisodeIndex == "" && order.Within(upToEpisodeIndex, plan.Through) {
 			if err := w.ports.MaterializeGeneratedSummary(novelID); err != nil {
 				return Result{}, err
 			}
 			recorder.Enabled = false
 			summary, err := w.ports.LoadRequiredPreview(novelID, upToEpisodeIndex, episodeIndexes)
-			return workflowResult(summary, terms.ProjectTerms(seedTerms, upToEpisodeIndex), "openrouter", strategy, config, w.ports.NovelTitle(ctx, novelID)), err
+			return workflowResult(summary, terms.ProjectTerms(seedTerms, upToEpisodeIndex, order), "openrouter", strategy, config, w.ports.NovelTitle(ctx, novelID)), err
 		}
 	}
 
-	inputs, err := w.previewInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, reprocessFromEpisodeIndex, processedIndex, preloaded)
+	inputs, err := w.previewInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, reprocessFromEpisodeIndex, plan.Through, preloaded)
 	if err != nil {
 		return Result{}, err
 	}
+	if order != nil && !slices.Equal(order.Through(upToEpisodeIndex), inputs.TOCPositions.Through(upToEpisodeIndex)) {
+		return Result{}, episodeorder.ErrChanged
+	}
 	if reprocessFromEpisodeIndex != "" {
-		seedGenerated, seedIdentityMergeEvents, _, _, err = w.ports.LoadGeneratedCharactersBeforeEpisode(novelID, reprocessFromEpisodeIndex)
+		seedGenerated, seedIdentityMergeEvents, _, _, err = w.ports.LoadGeneratedCharactersBeforeEpisode(novelID, reprocessFromEpisodeIndex, order)
 		if err != nil {
 			return Result{}, err
 		}
-		seedTerms, _, _, err = w.ports.LoadGeneratedTermsBeforeEpisode(novelID, reprocessFromEpisodeIndex)
+		seedTerms, _, _, err = w.ports.LoadGeneratedTermsBeforeEpisode(novelID, reprocessFromEpisodeIndex, order)
 		if err != nil {
 			return Result{}, err
 		}
 	}
-	pendingUnresolved, err := w.ports.LoadPendingUnresolved(novelID, reprocessFromEpisodeIndex)
+	pendingUnresolved, err := w.ports.LoadPendingUnresolved(novelID, reprocessFromEpisodeIndex, order)
 	if err != nil {
 		return Result{}, err
 	}
@@ -394,10 +413,11 @@ func (w *Workflow) generateOpenRouterPreview(ctx context.Context, recorder *usag
 		return Result{}, err
 	}
 	if reprocessFromEpisodeIndex != "" {
-		generated, generationState = core.ReuseGeneratedCharacterIDsFromRegistry(generated, identityRegistry, generationState, upToEpisodeIndex)
+		generated, generationState = core.ReuseGeneratedCharacterIDsFromRegistry(generated, identityRegistry, generationState, upToEpisodeIndex, order)
 	}
 	summary, err := w.ports.BuildGeneratedPreview(novelID, upToEpisodeIndex, generated, inputs.Episodes, episodeIndexes, characters.SaveGeneratedSummaryOptions{
 		ReplaceFromEpisodeIndex: reprocessFromEpisodeIndex,
+		TOCPositions:            order,
 		UnresolvedMentions:      generationState.UnresolvedMentions,
 		SetUnresolvedMentions:   true,
 		IssuedCharacterIDs:      generationState.IssuedCharacterIDs,
@@ -405,25 +425,72 @@ func (w *Workflow) generateOpenRouterPreview(ctx context.Context, recorder *usag
 		IdentityMergeEvents:     generationState.IdentityMergeEvents,
 		NextCharacterOrdinal:    generationState.NextOrdinal,
 	})
-	return workflowResult(summary, terms.ProjectTerms(generationState.Terms, upToEpisodeIndex), "openrouter", strategy, config, w.ports.NovelTitle(ctx, novelID)), err
+	return workflowResult(summary, terms.ProjectTerms(generationState.Terms, upToEpisodeIndex, order), "openrouter", strategy, config, w.ports.NovelTitle(ctx, novelID)), err
 }
 
-func (w *Workflow) previewInputs(ctx context.Context, novelID string, upToEpisodeIndex string, maxChunkChars int, maxBatchChars int, reprocessFromEpisodeIndex string, processedIndex *string, preloaded *Inputs) (Inputs, error) {
+func (w *Workflow) loadSeedTerms(novelID string, processed *string, plan ReprocessPlan, order episodeorder.Order) ([]terms.GeneratedTerm, error) {
+	if processed == nil {
+		return nil, nil
+	}
+	if plan.Through == "" && plan.From != "" {
+		return nil, nil // No old character or term history will seed this run.
+	}
+	// A removed or reordered old frontier is not a valid position in the current
+	// TOC. Only use the old order to check coverage of the unchanged prefix.
+	coverageOrder := order
+	if plan.SavedOrder != nil && plan.SavedOrder.Contains(plan.Through) && (plan.Through != *processed || !order.Contains(*processed)) {
+		coverageOrder = plan.SavedOrder
+	}
+	seed, frontier, exists, err := w.ports.LoadGeneratedTermsAtOrBefore(novelID, plan.Through, coverageOrder)
+	// Term writes precede character writes, so a previous attempt may already
+	// have written a frontier that exists only in the new TOC.
+	if err == nil && exists && frontier != nil && !coverageOrder.Contains(*frontier) {
+		coverageOrder = order
+		seed, frontier, exists, err = w.ports.LoadGeneratedTermsAtOrBefore(novelID, plan.Through, coverageOrder)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !exists || frontier == nil || !coverageOrder.Within(plan.Through, *frontier) {
+		return nil, ErrLegacyExtractionStateIncomplete
+	}
+	return seed, nil
+}
+
+func (w *Workflow) trimRemovedTail(ctx context.Context, novelID, boundary, removed string, order episodeorder.Order, termCount int) (FinalCounts, error) {
+	cutoffOrder := maps.Clone(order)
+	cutoffOrder[removed] = len(order) + 1
+	seed, events, _, _, err := w.ports.LoadGeneratedCharactersBeforeEpisode(novelID, removed, cutoffOrder)
+	if err != nil {
+		return FinalCounts{}, err
+	}
+	currentOrder, err := w.ports.EpisodeOrder(ctx, novelID)
+	if err != nil {
+		return FinalCounts{}, err
+	}
+	if !maps.Equal(order, currentOrder) {
+		return FinalCounts{}, episodeorder.ErrChanged
+	}
+	if err := w.ports.SaveGeneratedTerms(novelID, boundary, nil, removed, cutoffOrder); err != nil {
+		return FinalCounts{}, err
+	}
+	err = w.ports.TrimGeneratedTail(novelID, boundary, removed, cutoffOrder)
+	if err == nil {
+		_ = w.ports.DeleteCheckpoint(novelID, boundary)
+	}
+	projected := core.ApplyIdentityMergeEvents(seed, events, boundary, order)
+	return FinalCounts{CharacterCount: len(projected), TermCount: termCount}, err
+}
+
+func (w *Workflow) previewInputs(ctx context.Context, novelID string, upToEpisodeIndex string, maxChunkChars int, maxBatchChars int, reprocessFromEpisodeIndex string, retainedThrough string, preloaded *Inputs) (Inputs, error) {
 	if preloaded != nil {
 		inputs := *preloaded
 		if reprocessFromEpisodeIndex != "" {
 			return filterInputsFrom(inputs, reprocessFromEpisodeIndex), nil
 		}
-		if processedIndex != nil {
-			return filterInputsAfter(inputs, *processedIndex), nil
-		}
-		return inputs, nil
+		return filterInputsAfter(inputs, retainedThrough), nil
 	}
-	afterEpisodeIndex := ""
-	if processedIndex != nil && reprocessFromEpisodeIndex == "" {
-		afterEpisodeIndex = *processedIndex
-	}
-	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, afterEpisodeIndex)
+	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, retainedThrough)
 	if err != nil {
 		return Inputs{}, err
 	}
@@ -681,14 +748,14 @@ func filterInputsAfter(inputs Inputs, processedEpisodeIndex string) Inputs {
 	}
 	filteredEpisodes := make([]characters.HeuristicEpisode, 0, len(inputs.Episodes))
 	for _, episode := range inputs.Episodes {
-		if compareEpisodeString(episode.EpisodeIndex, processedEpisodeIndex) > 0 {
+		if inputs.TOCPositions.Before(processedEpisodeIndex, episode.EpisodeIndex) {
 			filteredEpisodes = append(filteredEpisodes, episode)
 		}
 	}
 	chunks := []core.Chunk{}
 	for _, batch := range inputs.Batches {
 		for _, chunk := range batch.Chunks {
-			if compareEpisodeString(chunk.EpisodeIndex, processedEpisodeIndex) > 0 {
+			if inputs.TOCPositions.Before(processedEpisodeIndex, chunk.EpisodeIndex) {
 				chunks = append(chunks, chunk)
 			}
 		}
@@ -703,14 +770,14 @@ func filterInputsFrom(inputs Inputs, fromEpisodeIndex string) Inputs {
 	}
 	filteredEpisodes := make([]characters.HeuristicEpisode, 0, len(inputs.Episodes))
 	for _, episode := range inputs.Episodes {
-		if compareEpisodeString(episode.EpisodeIndex, fromEpisodeIndex) >= 0 {
+		if inputs.TOCPositions.Within(fromEpisodeIndex, episode.EpisodeIndex) {
 			filteredEpisodes = append(filteredEpisodes, episode)
 		}
 	}
 	chunks := []core.Chunk{}
 	for _, batch := range inputs.Batches {
 		for _, chunk := range batch.Chunks {
-			if compareEpisodeString(chunk.EpisodeIndex, fromEpisodeIndex) >= 0 {
+			if inputs.TOCPositions.Within(fromEpisodeIndex, chunk.EpisodeIndex) {
 				chunks = append(chunks, chunk)
 			}
 		}

@@ -5,6 +5,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -38,7 +39,7 @@ type BatchProgress struct {
 type Inputs struct {
 	Episodes     []characters.HeuristicEpisode
 	Batches      []core.Batch
-	TOCPositions map[string]int
+	TOCPositions episodeorder.Order
 }
 
 // WithBatches replaces the batches while preserving the work's shared TOC positions.
@@ -119,6 +120,14 @@ type Generator interface {
 	GeneratePreview(ctx context.Context, novelID string, upToEpisodeIndex string, resolvedOverride *store.ResolvedAIGenerationConfig, strategy string, progressSink func(BatchProgress), episodeIndexes []string, preloaded *Inputs) (Result, error)
 }
 
+// ReprocessPlan separates the trusted prefix from the part to replace.
+type ReprocessPlan struct {
+	From        string
+	Through     string
+	RemovedTail string
+	SavedOrder  episodeorder.Order
+}
+
 type WorkflowPorts interface {
 	LockTarget(novelID string, upToEpisodeIndex string) func()
 	GetAIGenerationSettings() (ai.SettingsResponse, error)
@@ -127,13 +136,14 @@ type WorkflowPorts interface {
 	RecordUsage(run ai.UsageRun) error
 	Limits() (int, int)
 	LoadInputs(ctx context.Context, novelID string, upToEpisodeIndex string, maxChunkChars int, maxBatchChars int, afterEpisodeIndex string) (Inputs, error)
+	EpisodeOrder(ctx context.Context, novelID string) (episodeorder.Order, error)
 	LoadGenerationSeed(novelID string, upToEpisodeIndex string) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error)
-	LoadGeneratedCharactersBeforeEpisode(novelID string, episodeIndex string) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error)
-	LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string) ([]terms.GeneratedTerm, *string, bool, error)
-	LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string) ([]terms.GeneratedTerm, *string, bool, error)
-	ReprocessFromEpisode(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string) (string, error)
+	LoadGeneratedCharactersBeforeEpisode(novelID string, episodeIndex string, order episodeorder.Order) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error)
+	LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error)
+	LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error)
+	PlanReprocess(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string, order episodeorder.Order) (ReprocessPlan, error)
 	MaterializeGeneratedSummary(novelID string) error
-	LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string) ([]characters.GeneratedUnresolvedMention, error)
+	LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, order episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error)
 	RebatchInputs(ctx context.Context, inputs Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int) Inputs
 	LoadIDAllocator(novelID string, seed []characters.GeneratedCharacter) (*characters.GeneratedCharacterIDAllocator, error)
 	PlanRuntimeBatch(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, template core.Batch, chunks []core.Chunk, unresolvedMentions []characters.GeneratedUnresolvedMention, identityMergeEvents []characters.GeneratedIdentityMergeEvent) (core.Batch, []core.Chunk, error)
@@ -144,8 +154,9 @@ type WorkflowPorts interface {
 	QuarantineCheckpoint(novelID string, upToEpisodeIndex string, reason string, cause error) error
 	SaveCheckpoint(novelID string, upToEpisodeIndex string, checkpoint checkpointstore.Checkpoint) error
 	DeleteCheckpoint(novelID string, upToEpisodeIndex string) error
+	TrimGeneratedTail(novelID, boundary, cutoff string, order episodeorder.Order) error
 	SaveGeneratedSummary(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, options characters.SaveGeneratedSummaryOptions) error
-	SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string) error
+	SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string, order episodeorder.Order) error
 	BuildGeneratedPreview(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, episodeIndexes []string, options characters.SaveGeneratedSummaryOptions) (characters.SummaryResponse, error)
 	SaveHeuristicSummary(novelID string, upToEpisodeIndex string, episodes []characters.HeuristicEpisode) error
 	BuildHeuristicPreview(novelID string, upToEpisodeIndex string, episodes []characters.HeuristicEpisode, episodeIndexes []string) (characters.SummaryResponse, error)

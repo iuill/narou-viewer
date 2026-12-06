@@ -89,7 +89,7 @@ func (s *Service) prepare(ctx context.Context, novelID string, input Request) (s
 		return scope{}, ErrBoundary
 	}
 	episodes := toc.Episodes[:boundary]
-	snapshot, err := s.assistant.WorldMapTerms(novelID, episodes)
+	snapshot, err := s.assistant.WorldMapTerms(novelID, toc.Episodes, episodes[len(episodes)-1].EpisodeIndex)
 	if err != nil {
 		return scope{}, err
 	}

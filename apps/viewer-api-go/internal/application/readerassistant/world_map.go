@@ -7,6 +7,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
@@ -14,22 +15,18 @@ import (
 const WorldMapToolLimit = 20
 
 // WorldMapTerms applies the same committed character frontier as Reader AI,
-// then filters all term history by membership in the allowed TOC prefix.
-func (s *Service) WorldMapTerms(novelID string, episodes []library.TocEpisodeSummary) (terms.TermsResponse, error) {
-	if len(episodes) == 0 {
+// then projects term history against the requested TOC boundary.
+func (s *Service) WorldMapTerms(novelID string, toc []library.TocEpisodeSummary, boundary string) (terms.TermsResponse, error) {
+	indexes := episodeIndexesFromToc(toc)
+	order := episodeorder.FromIDs(indexes)
+	if !order.Contains(boundary) {
 		return terms.TermsResponse{}, errors.New("対象の話がありません。")
 	}
-	indexes := episodeIndexesFromToc(episodes)
-	boundary := indexes[len(indexes)-1]
 	summary, _, err := characters.LoadSummaryForEpisodes(s.stateDir, novelID, boundary, indexes)
 	if err != nil {
 		return terms.TermsResponse{}, err
 	}
-	allowed := make(map[string]bool, len(indexes))
-	for _, index := range indexes {
-		allowed[index] = true
-	}
-	response, err := terms.BuildScopedResponse(s.stateDir, novelID, boundary, stringValue(summary.ProcessedUpToEpisodeIndex), allowed)
+	response, err := terms.BuildResponse(s.stateDir, novelID, boundary, stringValue(summary.ProcessedUpToEpisodeIndex), order)
 	response.Terms = slices.DeleteFunc(response.Terms, func(term terms.Term) bool {
 		return term.Category != terms.CategoryPlace && term.Category != terms.CategoryOrganization && term.Category != terms.CategoryRace
 	})

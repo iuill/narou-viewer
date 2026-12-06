@@ -16,6 +16,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -1521,7 +1522,7 @@ func (s *Service) termSnapshotResult(novelID string, currentEpisodeIndex string,
 	if characterSummary.ProcessedUpToEpisodeIndex != nil {
 		committedFrontier = *characterSummary.ProcessedUpToEpisodeIndex
 	}
-	response, err := terms.BuildResponse(s.stateDir, novelID, currentEpisodeIndex, committedFrontier)
+	response, err := terms.BuildResponse(s.stateDir, novelID, currentEpisodeIndex, committedFrontier, episodeorder.FromIDs(episodeIndexes))
 	if err != nil {
 		return termSnapshotNotGenerated("用語一覧を読み込めませんでした。具体的な用語を search_full_text で検索してください。")
 	}

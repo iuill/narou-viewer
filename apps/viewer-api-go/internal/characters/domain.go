@@ -1,5 +1,7 @@
 package characters
 
+import "narou-viewer/apps/viewer-api-go/internal/episodeorder"
+
 type profilesDocument struct {
 	SchemaVersion             int                  `yaml:"schema_version"`
 	NovelID                   string               `yaml:"novel_id"`
@@ -155,6 +157,7 @@ type GeneratedEpisodeDigest struct {
 }
 
 type SaveGeneratedSummaryOptions struct {
+	TOCPositions            episodeorder.Order
 	ReplaceFromEpisodeIndex string
 	UnresolvedMentions      []GeneratedUnresolvedMention
 	SetUnresolvedMentions   bool

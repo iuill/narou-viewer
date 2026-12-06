@@ -3,12 +3,13 @@ package terms
 import (
 	"cmp"
 	"errors"
-	"math/big"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
@@ -37,7 +38,7 @@ func EnsureStateDirs(stateDir string) error {
 	return os.MkdirAll(filepath.Join(stateDir, "term_profiles"), 0o755)
 }
 
-func SaveGeneratedTerms(stateDir string, novelID string, processedUpToEpisodeIndex string, incoming []GeneratedTerm, replaceFromEpisodeIndex *string) error {
+func SaveGeneratedTerms(stateDir string, novelID string, processedUpToEpisodeIndex string, incoming []GeneratedTerm, replaceFromEpisodeIndex *string, order episodeorder.Order) error {
 	return novelstate.WithLock(novelID, func() error {
 		existing, _, ok, err := loadGeneratedTermsUnlocked(stateDir, novelID)
 		if err != nil {
@@ -47,7 +48,7 @@ func SaveGeneratedTerms(stateDir string, novelID string, processedUpToEpisodeInd
 			existing = []GeneratedTerm{}
 		}
 		if replaceFromEpisodeIndex != nil {
-			existing = ReplaceFromEpisodeIndex(existing, *replaceFromEpisodeIndex)
+			existing = ReplaceFromEpisodeIndex(existing, *replaceFromEpisodeIndex, order)
 		}
 		merged := ApplyTermDelta(existing, incoming)
 		doc := document{
@@ -97,27 +98,27 @@ func loadGeneratedTermsUnlocked(stateDir string, novelID string) ([]GeneratedTer
 	return ApplyTermDelta(nil, doc.Terms), &processed, true, nil
 }
 
-func LoadGeneratedTermsAtOrBefore(stateDir string, novelID string, committedFrontier string) ([]GeneratedTerm, *string, bool, error) {
+func LoadGeneratedTermsAtOrBefore(stateDir string, novelID string, committedFrontier string, order episodeorder.Order) ([]GeneratedTerm, *string, bool, error) {
 	generated, processed, ok, err := LoadGeneratedTerms(stateDir, novelID)
 	if err != nil || !ok {
 		return generated, processed, ok, err
 	}
-	visibilityCap := minEpisode(strings.TrimSpace(committedFrontier), valueOrEmpty(processed))
-	projected := truncateAfter(generated, visibilityCap)
+	visibilityCap := minEpisode(strings.TrimSpace(committedFrontier), valueOrEmpty(processed), order)
+	projected := filterGeneratedTerms(generated, func(index string) bool { return order.Within(index, visibilityCap) })
 	return projected, stringPointer(visibilityCap), true, nil
 }
 
-func LoadGeneratedTermsBeforeEpisode(stateDir string, novelID string, episodeIndex string) ([]GeneratedTerm, *string, bool, error) {
+func LoadGeneratedTermsBeforeEpisode(stateDir string, novelID string, episodeIndex string, order episodeorder.Order) ([]GeneratedTerm, *string, bool, error) {
 	generated, processed, ok, err := LoadGeneratedTerms(stateDir, novelID)
 	if err != nil || !ok {
 		return generated, processed, ok, err
 	}
 	result := make([]GeneratedTerm, 0, len(generated))
 	for _, term := range generated {
-		term.ReadingHistory = filterTextVersions(term.ReadingHistory, func(index string) bool { return compareEpisode(index, episodeIndex) < 0 })
-		term.CategoryHistory = filterCategoryVersions(term.CategoryHistory, func(index string) bool { return compareEpisode(index, episodeIndex) < 0 })
-		term.DescriptionHistory = filterHistoryVersions(term.DescriptionHistory, func(index string) bool { return compareEpisode(index, episodeIndex) < 0 })
-		term.DescriptionFacts = filterHistoryVersions(term.DescriptionFacts, func(index string) bool { return compareEpisode(index, episodeIndex) < 0 })
+		term.ReadingHistory = filterTextVersions(term.ReadingHistory, func(index string) bool { return order.Before(index, episodeIndex) })
+		term.CategoryHistory = filterCategoryVersions(term.CategoryHistory, func(index string) bool { return order.Before(index, episodeIndex) })
+		term.DescriptionHistory = filterHistoryVersions(term.DescriptionHistory, func(index string) bool { return order.Before(index, episodeIndex) })
+		term.DescriptionFacts = filterHistoryVersions(term.DescriptionFacts, func(index string) bool { return order.Before(index, episodeIndex) })
 		if len(term.DescriptionHistory) > 0 || len(term.DescriptionFacts) > 0 {
 			result = append(result, term)
 		}
@@ -235,13 +236,13 @@ func mergeDescriptionSnapshot(previous string, current string) string {
 	}
 }
 
-func ReplaceFromEpisodeIndex(generated []GeneratedTerm, fromEpisodeIndex string) []GeneratedTerm {
+func ReplaceFromEpisodeIndex(generated []GeneratedTerm, fromEpisodeIndex string, order episodeorder.Order) []GeneratedTerm {
 	result := make([]GeneratedTerm, 0, len(generated))
 	for _, term := range generated {
-		term.ReadingHistory = filterTextVersions(term.ReadingHistory, func(index string) bool { return compareEpisode(index, fromEpisodeIndex) < 0 })
-		term.CategoryHistory = filterCategoryVersions(term.CategoryHistory, func(index string) bool { return compareEpisode(index, fromEpisodeIndex) < 0 })
-		term.DescriptionHistory = filterHistoryVersions(term.DescriptionHistory, func(index string) bool { return compareEpisode(index, fromEpisodeIndex) < 0 })
-		term.DescriptionFacts = filterHistoryVersions(term.DescriptionFacts, func(index string) bool { return compareEpisode(index, fromEpisodeIndex) < 0 })
+		term.ReadingHistory = filterTextVersions(term.ReadingHistory, func(index string) bool { return order.Before(index, fromEpisodeIndex) })
+		term.CategoryHistory = filterCategoryVersions(term.CategoryHistory, func(index string) bool { return order.Before(index, fromEpisodeIndex) })
+		term.DescriptionHistory = filterHistoryVersions(term.DescriptionHistory, func(index string) bool { return order.Before(index, fromEpisodeIndex) })
+		term.DescriptionFacts = filterHistoryVersions(term.DescriptionFacts, func(index string) bool { return order.Before(index, fromEpisodeIndex) })
 		if len(term.DescriptionHistory) > 0 || len(term.DescriptionFacts) > 0 {
 			result = append(result, term)
 		}
@@ -249,25 +250,38 @@ func ReplaceFromEpisodeIndex(generated []GeneratedTerm, fromEpisodeIndex string)
 	return result
 }
 
-func ProjectTerms(generated []GeneratedTerm, boundary string) []Term {
+func ProjectTerms(generated []GeneratedTerm, boundary string, order episodeorder.Order) []Term {
 	type projectedTerm struct {
 		term       Term
 		firstIndex string
 	}
 	projected := make([]projectedTerm, 0, len(generated))
 	for _, generatedTerm := range generated {
-		descriptions := filterHistoryVersions(generatedTerm.DescriptionHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		facts := filterHistoryVersions(generatedTerm.DescriptionFacts, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
+		descriptions := filterHistoryVersions(generatedTerm.DescriptionHistory, func(index string) bool { return order.Within(index, boundary) })
+		facts := filterHistoryVersions(generatedTerm.DescriptionFacts, func(index string) bool { return order.Within(index, boundary) })
 		if len(descriptions) == 0 && len(facts) == 0 {
 			continue
 		}
-		readings := filterTextVersions(generatedTerm.ReadingHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		categories := filterCategoryVersions(generatedTerm.CategoryHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		term := projectTerm(generatedTerm.Term, descriptions, facts, readings, categories, compareEpisode)
-		projected = append(projected, projectedTerm{term: term, firstIndex: firstDescriptionEpisode(generatedTerm)})
+		readings := filterTextVersions(generatedTerm.ReadingHistory, func(index string) bool { return order.Within(index, boundary) })
+		categories := filterCategoryVersions(generatedTerm.CategoryHistory, func(index string) bool { return order.Within(index, boundary) })
+		var term Term
+		first := firstDescriptionEpisode(generatedTerm)
+		if order == nil {
+			term = projectTerm(generatedTerm.Term, descriptions, facts, readings, categories, compareEpisode)
+		} else {
+			term = ProjectTermByEpisodePosition(GeneratedTerm{Term: generatedTerm.Term, DescriptionHistory: descriptions, DescriptionFacts: facts, ReadingHistory: readings, CategoryHistory: categories}, order)
+			for _, versions := range [][]HistoryVersion{descriptions, facts} {
+				for _, version := range versions {
+					if !order.Contains(first) || order.Before(version.EpisodeIndex, first) {
+						first = version.EpisodeIndex
+					}
+				}
+			}
+		}
+		projected = append(projected, projectedTerm{term: term, firstIndex: first})
 	}
 	sort.SliceStable(projected, func(i, j int) bool {
-		if compared := compareEpisode(projected[i].firstIndex, projected[j].firstIndex); compared != 0 {
+		if compared := order.Compare(projected[i].firstIndex, projected[j].firstIndex); compared != 0 {
 			return compared < 0
 		}
 		return projected[i].term.Term < projected[j].term.Term
@@ -325,16 +339,16 @@ func projectTerm(name string, descriptions, facts []HistoryVersion, readings []T
 	return term
 }
 
-func BuildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string) (TermsResponse, error) {
-	return buildResponse(stateDir, novelID, requestedBoundary, committedFrontier, nil)
+func BuildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string, order episodeorder.Order) (TermsResponse, error) {
+	return buildResponse(stateDir, novelID, requestedBoundary, committedFrontier, nil, order)
 }
 
 // BuildScopedResponse also excludes history outside the supplied TOC prefix.
-func BuildScopedResponse(stateDir, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool) (TermsResponse, error) {
-	return buildResponse(stateDir, novelID, requestedBoundary, committedFrontier, allowed)
+func BuildScopedResponse(stateDir, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order) (TermsResponse, error) {
+	return buildResponse(stateDir, novelID, requestedBoundary, committedFrontier, allowed, order)
 }
 
-func buildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string, allowed map[string]bool) (TermsResponse, error) {
+func buildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string, allowed map[string]bool, order episodeorder.Order) (TermsResponse, error) {
 	generated, termFrontier, ok, err := LoadGeneratedTerms(stateDir, novelID)
 	if err != nil {
 		return TermsResponse{}, err
@@ -343,14 +357,43 @@ func buildResponse(stateDir string, novelID string, requestedBoundary string, co
 	if !ok || termFrontier == nil || strings.TrimSpace(committedFrontier) == "" {
 		return response, nil
 	}
-	effectiveFrontier := minEpisode(*termFrontier, committedFrontier)
+	if !order.Contains(committedFrontier) || !order.Contains(requestedBoundary) {
+		return response, nil
+	}
+	effectiveFrontier := committedFrontier
+	if order.Contains(*termFrontier) {
+		effectiveFrontier = minEpisode(*termFrontier, committedFrontier, order)
+	} else {
+		// A deleted term frontier can still cover the verified character prefix.
+		// Only trust it when the saved digests prove that relationship.
+		digests, err := characters.LoadGeneratedEpisodeDigests(stateDir, novelID)
+		if err != nil {
+			return TermsResponse{}, err
+		}
+		effectiveFrontier = ""
+		covered := false
+		for _, digest := range digests {
+			if digest.EpisodeIndex == committedFrontier {
+				covered = true
+			}
+			if digest.EpisodeIndex == *termFrontier {
+				if covered {
+					effectiveFrontier = committedFrontier
+				}
+				break
+			}
+		}
+		if effectiveFrontier == "" {
+			return response, nil
+		}
+	}
 	response.ProcessedUpToEpisodeIndex = stringPointer(effectiveFrontier)
-	visibilityCap := minEpisode(requestedBoundary, effectiveFrontier)
+	visibilityCap := minEpisode(requestedBoundary, effectiveFrontier, order)
 	if allowed != nil {
 		generated = filterGeneratedTerms(generated, func(index string) bool { return allowed[index] })
 	}
-	response.Terms = ProjectTerms(generated, visibilityCap)
-	if compareEpisode(effectiveFrontier, requestedBoundary) >= 0 {
+	response.Terms = ProjectTerms(generated, visibilityCap, order)
+	if order.Within(requestedBoundary, effectiveFrontier) {
 		response.Status = "ready"
 	} else {
 		response.Status = "partial"
@@ -490,22 +533,15 @@ func filterHistoryVersions(versions []HistoryVersion, keep func(string) bool) []
 	return result
 }
 
-func compareEpisode(left string, right string) int {
-	left = strings.TrimSpace(left)
-	right = strings.TrimSpace(right)
-	leftNumber, leftOK := new(big.Int).SetString(left, 10)
-	rightNumber, rightOK := new(big.Int).SetString(right, 10)
-	if leftOK && rightOK {
-		return leftNumber.Cmp(rightNumber)
-	}
-	return strings.Compare(left, right)
+func compareEpisode(left, right string) int {
+	return episodeorder.Numeric(strings.TrimSpace(left), strings.TrimSpace(right))
 }
 
-func minEpisode(left string, right string) string {
+func minEpisode(left string, right string, order episodeorder.Order) string {
 	if strings.TrimSpace(left) == "" {
 		return strings.TrimSpace(right)
 	}
-	if strings.TrimSpace(right) == "" || compareEpisode(left, right) <= 0 {
+	if strings.TrimSpace(right) == "" || order.Compare(left, right) <= 0 {
 		return strings.TrimSpace(left)
 	}
 	return strings.TrimSpace(right)

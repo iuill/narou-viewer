@@ -4,7 +4,7 @@
 
 ## 境界と表示
 
-- `episodeIndex` をネタバレ境界とし、人物・用語とも指定話以下の履歴だけを表示する。
+- 話 ID（`episodeIndex`）は識別子として照合する。抽出、処理済み範囲、人物・用語の表示境界は目次（掲載順）を使い、指定話と保存済み境界のうち目次上で先の位置へは進まない。
 - 本文画面では「現在話を含む」を既定で無効にし、直前話を生成・表示境界とする。有効にした場合だけ現在表示中の話を境界へ含める。第1話では、有効にするまで生成を実行できない。
 - `GET /api/library/novels/{novelId}/characters` は人物一覧、`GET .../terms` は用語一覧を返す。
 - 両 API は character profile の committed frontier を共有する。term profile が先行しても、人物保存済み話より未来の用語は公開しない。
@@ -27,15 +27,16 @@
 - character event / profile の `identity_merge_events` も旧ビルドでは無視される。旧ビルドで保存し直すと時系列identity情報を失うため、同じくロールバック前にstateを退避する。
 - snapshotを持たない用語は、表示境界以下の事実をすべて連結して説明を構築する。長編で説明が長くなる場合の表示要約・折りたたみはfollow-upとする。
 - serial は従来どおり直前までの用語 snapshot を次バッチへ渡し、LLM response 自体に自己完結型 snapshot を返させる。
-- AI provider に送る既存用語候補は最大16件です。バッチ本文に登場する用語を優先し、同じ優先度では目次上の最新履歴が後ろの用語を先に選びます。説明や読み・分類も目次順で組み立て、目次にない履歴は候補の評価と説明から除きます。目次の位置情報がない場合に限り、既存の用語履歴を話 ID の数値順で評価します。この目次順の適用は AI provider に渡す用語候補に限り、抽出範囲や用語一覧の表示境界は従来どおり話 ID の数値順です。
+- AI provider に送る既存用語候補は最大16件です。バッチ本文に登場する用語を優先し、同じ優先度では目次上の最新履歴が後ろの用語を先に選びます。説明や読み・分類も目次順で組み立て、目次にない履歴は候補の評価と説明から除きます。目次の位置情報がない場合に限り、既存の用語履歴を話 ID の数値順で評価します。
 - response の `terms` は必須で、欠落または `null` は job failure とする。
 - 人物・用語の履歴や名前事前発見の話数が不正、または現在の runtime batch 外の場合は、項目を黙って捨てず job failure とする。structured output を保証しない provider でも、誤った話数を保存してネタバレ境界を壊さないことを優先する。
 - provider が応答した JSON のdecode、正規化、話数境界検証に失敗した場合や、空応答・`finish_reason` による切断の場合は、同じpromptで1回だけ再生成する。再生成後も契約不正ならjobを失敗させ、両attemptのtoken usageを記録する。通信・rate limit等のretryはprovider共通層で別に扱う。
 - OpenRouter の通信・rate limit・client timeout は provider 共通層で最大3attemptまで再試行する。既定client timeoutは1attemptあたり120秒で、環境変数による上書きを含めると最悪所要時間は概ね3attempt分と待機時間になる。親jobのcancel / deadlineは再試行しない。
 - HTTP 200受信後のresponse body読み取り失敗も、親jobが継続中なら一時的なtransport failureとして再試行する。provider側では生成・課金が完了している可能性があり、失敗attemptのusageをresponseから取得できない場合はusage履歴と実支出が一致しない。この重複課金リスクより、長時間jobを一時切断から完走・再開可能にすることを優先する。
+- 生成した範囲の話 ID は既存の `episode_etags` に目次順で保持する。処理済み範囲に挿入・削除・並べ替えがあった場合も、保存時と現在の目次が先頭から一致している範囲の人物・用語は表示する。再抽出時は、目次順か本文の識別値が最初に変わった話から、指定された話までを再処理する。末尾の削除だけなら、最後に残った話を対象にすることで、残った話を AI provider に再送せずに削除分の結果だけを取り除く。処理済み境界より後ろの追加は妨げない。並びの記録がない旧データは、保存済み境界までが話 ID の昇順の場合に限り従来の形式として扱う。
 - 保存順は term profile、character events/profile の順。character frontier を commit marker とし、両方の保存後だけ checkpoint を削除する。
 - 成功した並列batchのcheckpoint保存に失敗した場合は、課金済みdeltaをメモリ上だけで続行せずjobを停止する。checkpointへ永続化されていないbatchを完了扱いにして再開保証を壊すことを避け、再実行時の重複requestがあり得る状態を明示的なfailureとして残す。
-- retry / reprocess は置換境界以降の人物・用語履歴を削除してから再適用する。term だけ先行した partial write も character frontier で隠し、retry で収束させる。
+- retry / reprocess は置換境界以降の人物・用語履歴を目次順で削除してから再適用する。 term だけ先行した partial write も character frontier で隠し、retry で収束させる。
 - 旧 character-only state は増分生成しない。`DELETE .../extraction` でクリアして再生成する必要がある。
 
 保存先:
@@ -62,6 +63,7 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 - serialはbatch完了checkpointから再開する。`parallel_identity` は成功した runtime batch の正規化済み delta を直ちにcheckpointへ保存し、同じgeneration fingerprintでの再開時は保存済みbatchをproviderへ再送せず、batch index順に決定的にreduceする。未commitの並列結果は人物event/profile、term historyへ公開せず、従来どおりcharacter frontier commit後だけ公開する。`discovery_parallel_correction` は現時点では生成単位で再実行する。
 - `parallel_identity` は1 batchが再試行上限または恒久errorで失敗しても共有contextをcancelせず、他batchを継続して成功分をcheckpointへ保存する。認証・課金・model設定など複数batchに共通する恒久errorでも残りのbatchが走り切る場合があるが、再開costを抑えるfail-nonfastを優先する。親jobのcancel / deadlineは全体を停止する。
 - jobの人物・用語件数は、completedなら「反映済」、checkpoint再開対象のserial / `parallel_identity` がfailed / paused / interruptedなら「再開用保存済」、実行中なら「一時集計」と表示する。checkpoint再開対象外のstrategyやcanceled / incompatibleは「未反映」とし、canonical stateへの反映と混同しない。
+- 話 ID の数値順と掲載順が一致しない場合、チェックポイントの fingerprint に対象範囲の目次順を含める。並びが異なるチェックポイントは再利用せず、その実行ではproviderへ再送しない。
 - providerへ送信済みでusageを取得できたrequestは中断時もusage runへ記録する。送信前にcontext cancellationで開始されなかったrequestは記録しない。
 
 ## API

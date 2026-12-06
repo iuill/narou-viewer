@@ -1269,7 +1269,7 @@ func (s *Server) loadExtractionGenerationSeed(novelID string, upToEpisodeIndex s
 	if err != nil {
 		return nil, processed, ok, err
 	}
-	return extraction.ApplyIdentityMergeEvents(seed, events, upToEpisodeIndex), processed, ok, nil
+	return extraction.ApplyIdentityMergeEvents(seed, events, upToEpisodeIndex, nil), processed, ok, nil
 }
 
 func extractionProcessedCovers(processedEpisodeIndex string, requestedEpisodeIndex string) bool {
@@ -1279,10 +1279,6 @@ func extractionProcessedCovers(processedEpisodeIndex string, requestedEpisodeInd
 		return false
 	}
 	return compareEpisodeString(processedEpisodeIndex, requestedEpisodeIndex) >= 0
-}
-
-func (s *Server) extractionReprocessFromEpisode(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string) (string, error) {
-	return s.extractionRuntime().ReprocessFromEpisode(ctx, novelID, processedEpisodeIndex, requestedUpToEpisodeIndex)
 }
 
 func earliestGeneratedEpisodeDigest(digests []characters.GeneratedEpisodeDigest, processedEpisodeIndex string) string {

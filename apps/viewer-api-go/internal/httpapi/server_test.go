@@ -23,6 +23,7 @@ import (
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/application/fetchercommands"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
@@ -577,10 +578,15 @@ episode_etags:
     content_etag: "`+toc.Episodes[0].ContentEtag+`"
 characters: []
 `)
+	runtime := server.extractionRuntime()
+	order, err := runtime.EpisodeOrder(t.Context(), novelID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	processed := "1"
-	reprocessFrom, err := server.extractionReprocessFromEpisode(context.Background(), novelID, &processed, processed)
-	if err != nil || reprocessFrom != "" {
-		t.Fatalf("matching content etag should not trigger reprocess: reprocessFrom=%q err=%v", reprocessFrom, err)
+	plan, err := runtime.PlanReprocess(context.Background(), novelID, &processed, processed, order)
+	if err != nil || plan.From != "" {
+		t.Fatalf("matching content etag should not trigger reprocess: reprocessFrom=%q err=%v", plan.From, err)
 	}
 	writeHTTPFixtureFile(t, filepath.Join(eventsDir, novelID+".yaml"), `
 schema_version: 1
@@ -592,9 +598,9 @@ episode_etags:
     content_etag: "stale-etag"
 characters: []
 `)
-	reprocessFrom, err = server.extractionReprocessFromEpisode(context.Background(), novelID, &processed, processed)
-	if err != nil || reprocessFrom != "1" {
-		t.Fatalf("stale content etag should trigger reprocess: reprocessFrom=%q err=%v", reprocessFrom, err)
+	plan, err = runtime.PlanReprocess(context.Background(), novelID, &processed, processed, order)
+	if err != nil || plan.From != "1" {
+		t.Fatalf("stale content etag should trigger reprocess: reprocessFrom=%q err=%v", plan.From, err)
 	}
 	writeHTTPFixtureFile(t, filepath.Join(eventsDir, novelID+".yaml"), `
 schema_version: 1
@@ -603,9 +609,9 @@ processed_up_to_episode_index: "1"
 next_character_ordinal: 1
 characters: []
 `)
-	reprocessFrom, err = server.extractionReprocessFromEpisode(context.Background(), novelID, &processed, processed)
-	if err != nil || reprocessFrom != "1" {
-		t.Fatalf("missing legacy etags should trigger bootstrap reprocess: reprocessFrom=%q err=%v", reprocessFrom, err)
+	plan, err = runtime.PlanReprocess(context.Background(), novelID, &processed, processed, order)
+	if err != nil || plan.From != "1" {
+		t.Fatalf("missing legacy etags should trigger bootstrap reprocess: reprocessFrom=%q err=%v", plan.From, err)
 	}
 	processed = "2"
 	writeHTTPFixtureFile(t, filepath.Join(eventsDir, novelID+".yaml"), `
@@ -620,13 +626,13 @@ episode_etags:
     content_etag: "deleted-etag"
 characters: []
 `)
-	reprocessFrom, err = server.extractionReprocessFromEpisode(context.Background(), novelID, &processed, "1")
-	if err != nil || reprocessFrom != "" {
-		t.Fatalf("changes after requested episode should not trigger reprocess: reprocessFrom=%q err=%v", reprocessFrom, err)
+	plan, err = runtime.PlanReprocess(context.Background(), novelID, &processed, "1", order)
+	if err != nil || plan.From != "" || plan.Through != "1" || plan.RemovedTail != "2" {
+		t.Fatalf("a deleted tail should retain the matching prefix: plan=%+v err=%v", plan, err)
 	}
-	reprocessFrom, err = server.extractionReprocessFromEpisode(context.Background(), novelID, &processed, processed)
-	if err != nil || reprocessFrom != "2" {
-		t.Fatalf("deleted processed episode should trigger reprocess from the deleted episode: reprocessFrom=%q err=%v", reprocessFrom, err)
+	_, err = runtime.PlanReprocess(context.Background(), novelID, &processed, processed, order)
+	if !errors.Is(err, episodeorder.ErrBoundary) {
+		t.Fatalf("cannot request a deleted episode: err=%v", err)
 	}
 }
 
@@ -2667,7 +2673,7 @@ func TestTermsEndpointUsesCharacterCommitFrontierAndDistinguishesEmptyState(t *t
 	if legacy["status"] != "not_generated" || legacy["processedUpToEpisodeIndex"] != nil || len(legacy["terms"].([]any)) != 0 {
 		t.Fatalf("character-only state should expose an actionable not_generated terms response: %+v", legacy)
 	}
-	if err := terms.SaveGeneratedTerms(server.stateDir(), novelID, "1", []terms.GeneratedTerm{}, nil); err != nil {
+	if err := terms.SaveGeneratedTerms(server.stateDir(), novelID, "1", []terms.GeneratedTerm{}, nil, nil); err != nil {
 		t.Fatalf("save empty generated terms: %v", err)
 	}
 	empty := requestJSON(t, handler, http.MethodGet, path, nil, http.StatusOK)
@@ -2678,7 +2684,7 @@ func TestTermsEndpointUsesCharacterCommitFrontierAndDistinguishesEmptyState(t *t
 		Term:               "聖剣",
 		CategoryHistory:    []terms.CategoryVersion{{Category: terms.CategoryItem, EpisodeIndex: "1"}},
 		DescriptionHistory: []terms.HistoryVersion{{Text: "王家に伝わる剣。", EpisodeIndex: "1"}},
-	}}, nil); err != nil {
+	}}, nil, nil); err != nil {
 		t.Fatalf("save generated term: %v", err)
 	}
 	ready := requestJSON(t, handler, http.MethodGet, path, nil, http.StatusOK)
@@ -2716,7 +2722,7 @@ func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
 	if err := terms.SaveGeneratedTerms(server.stateDir(), novelID, episodeIndex, []terms.GeneratedTerm{{
 		Term:               "聖剣",
 		DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: episodeIndex, Text: "王家に伝わる剣。"}},
-	}}, nil); err != nil {
+	}}, nil, nil); err != nil {
 		t.Fatalf("save generated terms: %v", err)
 	}
 	if err := extractdomain.SaveJob(server.stateDir(), novelID, extractdomain.Job{
@@ -4859,7 +4865,7 @@ func TestExtractionGenerationSeedFiltersAlreadyProcessedEpisodes(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("save existing generated summary: %v", err)
 	}
-	if err := terms.SaveGeneratedTerms(server.stateDir(), "novel-1", "2", []terms.GeneratedTerm{}, nil); err != nil {
+	if err := terms.SaveGeneratedTerms(server.stateDir(), "novel-1", "2", []terms.GeneratedTerm{}, nil, nil); err != nil {
 		t.Fatalf("save existing generated terms: %v", err)
 	}
 	seed, processed, ok, err := server.loadExtractionGenerationSeed("novel-1", "4")
@@ -4904,7 +4910,20 @@ func TestExtractionPreviewReusesCoveredGeneratedSummaryWithoutOpenRouter(t *test
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := t.TempDir()
+	dataDir := newHTTPAPITestData(t)
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO episodes
+		SELECT work_id, '2', '2', source_url, 1, '2', 'Episode 2', chapter, subchapter,
+		       published_at, updated_at, body_path, raw_path, 'hash-2', fetched_at, body_status, last_fetch_error
+		FROM episodes WHERE work_id = 1 AND episode_id = '1'`)
+	closeErr := db.Close()
+	if err != nil || closeErr != nil {
+		t.Fatalf("add second TOC episode: %v, %v", err, closeErr)
+	}
+	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -4927,16 +4946,23 @@ func TestExtractionPreviewReusesCoveredGeneratedSummaryWithoutOpenRouter(t *test
 		t.Fatalf("put AI settings: %v", err)
 	}
 	server := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore).(*Server)
-	if err := characters.SaveGeneratedSummary(server.stateDir(), "novel-1", "2", []characters.GeneratedCharacter{{
+	toc, err := server.library.GetToc(t.Context(), novelID)
+	if err != nil || toc == nil || len(toc.Episodes) != 2 {
+		t.Fatalf("load fixture TOC: %+v, %v", toc, err)
+	}
+	if err := characters.SaveGeneratedSummaryWithEpisodes(server.stateDir(), novelID, "2", []characters.GeneratedCharacter{{
 		CharacterID:                 "char_existing",
 		CanonicalName:               "アリス",
 		CanonicalEpisodeIndex:       "1",
 		FirstAppearanceEpisodeIndex: "1",
 		SummaryHistory:              []characters.GeneratedHistoryVersion{{EpisodeIndex: "1", Text: "既存生成済み。"}},
-	}}); err != nil {
+	}}, []characters.HeuristicEpisode{
+		{EpisodeIndex: "1", ContentEtag: toc.Episodes[0].ContentEtag},
+		{EpisodeIndex: "2", ContentEtag: toc.Episodes[1].ContentEtag},
+	}); err != nil {
 		t.Fatalf("save existing generated summary: %v", err)
 	}
-	if err := terms.SaveGeneratedTerms(server.stateDir(), "novel-1", "2", []terms.GeneratedTerm{}, nil); err != nil {
+	if err := terms.SaveGeneratedTerms(server.stateDir(), novelID, "2", []terms.GeneratedTerm{}, nil, nil); err != nil {
 		t.Fatalf("save existing generated terms: %v", err)
 	}
 	preloaded := extractionInputs{
@@ -4948,7 +4974,7 @@ func TestExtractionPreviewReusesCoveredGeneratedSummaryWithoutOpenRouter(t *test
 			Chunks:         []extractionChunk{{EpisodeIndex: "1", Title: "一話", Text: "アリスがいた。"}},
 		}},
 	}
-	summary, err := server.generateExtractionPreview(context.Background(), "novel-1", "1", nil, nil, []string{"1"}, &preloaded)
+	summary, err := server.generateExtractionPreview(context.Background(), novelID, "1", nil, nil, []string{"1", "2"}, &preloaded)
 	if err != nil {
 		t.Fatalf("covered preview should load existing summary: %v", err)
 	}

@@ -20,6 +20,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
@@ -530,7 +531,12 @@ func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID str
 	}
 
 	committedFrontier := ""
-	characterSummary, _, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, s.episodeIndexes(r.Context(), novelID))
+	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
+	if episodeIndexes == nil {
+		writeError(w, http.StatusBadGateway, "Library data could not be read.")
+		return
+	}
+	characterSummary, _, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
 		return
@@ -538,7 +544,7 @@ func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID str
 	if characterSummary.ProcessedUpToEpisodeIndex != nil {
 		committedFrontier = *characterSummary.ProcessedUpToEpisodeIndex
 	}
-	response, err := terms.BuildResponse(s.stateDir(), novelID, upToEpisodeIndex, committedFrontier)
+	response, err := terms.BuildResponse(s.stateDir(), novelID, upToEpisodeIndex, committedFrontier, episodeorder.FromIDs(episodeIndexes))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Term profiles could not be read.")
 		return
@@ -565,7 +571,12 @@ func (s *Server) handleExtraction(w http.ResponseWriter, r *http.Request, novelI
 		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
 		return
 	}
-	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, s.episodeIndexes(r.Context(), novelID)); err != nil {
+	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
+	if episodeIndexes == nil {
+		writeError(w, http.StatusBadGateway, "Library data could not be read.")
+		return
+	}
+	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); err != nil {
 		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
 		return
 	} else if ok {
@@ -749,9 +760,10 @@ func (s *Server) extractionHeuristicEpisodes(ctx context.Context, novelID string
 	if err != nil || toc == nil {
 		return []characters.HeuristicEpisode{}
 	}
+	order := episodeorder.FromIDs(episodeIndexesFromToc(toc.Episodes))
 	episodes := []characters.HeuristicEpisode{}
 	for _, episodeSummary := range toc.Episodes {
-		if compareEpisodeString(episodeSummary.EpisodeIndex, upToEpisodeIndex) > 0 {
+		if !order.Within(episodeSummary.EpisodeIndex, upToEpisodeIndex) {
 			break
 		}
 		episode, err := s.library.GetEpisode(ctx, novelID, episodeSummary.EpisodeIndex)

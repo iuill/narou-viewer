@@ -213,6 +213,8 @@ path は `data/` からの相対 path を表す。
 
 `VA-NOVEL-SETTINGS`をschema v5対応前のbuildへロールバックする場合、旧buildはv5を読み込めないため、そのまま再保存して移行することはできない。サービスを停止してから対象buildが対応するv3またはv4のbackupを復元する。作品別読書設定を失ってよい場合は`state/novel_reader_settings.yaml`を退避または削除し、旧buildに対応schemaで再作成させてもよい。v4へ手動で戻す場合は`schema_version`を4へ変更し、v5で追加した`custom_replacements`を全作品から削除する。v3へ戻す場合はさらに`tilde_normalization`と`consecutive_period_normalization`も削除する。いずれも取得済み原文には影響しない。
 
+人物・用語抽出では、`VA-CHAR-EVENTS` の既存の `episode_etags` を目次順に保存し、処理済み範囲の先頭から保存済み境界までを照合する。表示・追加抽出では両方の目次が先頭から一致する範囲だけを使い、変更された範囲は再抽出時に置き換える。末尾が削除されただけなら、再抽出時に不要な履歴を削除し、残りは再送しない。目次順が話 ID の数値順と異なる抽出では、`VA-EXTRACTION-CHECKPOINT` の generation fingerprint に対象範囲の順序を含める。互換性と復旧手順は [人物・用語抽出機能](extraction.md) を参照。
+
 ## 4. schema 別の重要事項
 
 ### 4.1 reader state、bookmarks、preferences

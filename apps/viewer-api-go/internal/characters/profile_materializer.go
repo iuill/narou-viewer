@@ -34,7 +34,7 @@ func generatedCharactersToProfiles(novelID string, processedUpToEpisodeIndex str
 		if profile.FullName != nil {
 			profile.FullNameHistory = normalizeTextVersions(append(profile.FullNameHistory, *profile.FullName))
 		}
-		profile.FullName = latestTextVersion(profile.FullNameHistory)
+		profile.FullName = latestTextVersion(profile.FullNameHistory, nil)
 		if item.Gender != nil && strings.TrimSpace(*item.Gender) != "" {
 			index := firstNonEmpty(item.GenderEpisodeIndex, processedUpToEpisodeIndex)
 			profile.Gender = &textVersion{Text: strings.TrimSpace(*item.Gender), EpisodeIndex: index}
@@ -43,7 +43,7 @@ func generatedCharactersToProfiles(novelID string, processedUpToEpisodeIndex str
 		if profile.Gender != nil {
 			profile.GenderHistory = normalizeTextVersions(append(profile.GenderHistory, *profile.Gender))
 		}
-		profile.Gender = latestTextVersion(profile.GenderHistory)
+		profile.Gender = latestTextVersion(profile.GenderHistory, nil)
 		if len(item.Aliases) > 0 {
 			profile.Aliases = []textVersion{}
 			seenAliases := map[string]bool{}
@@ -165,9 +165,9 @@ func generatedCharactersToEventRecordsWithExisting(profiles []characterProfile, 
 			CharacterID:                 profile.CharacterID,
 			CanonicalName:               profile.CanonicalName,
 			PreferredNames:              normalizeTextVersions(preferredNames),
-			FullName:                    latestTextVersion(fullNameHistory),
+			FullName:                    latestTextVersion(fullNameHistory, nil),
 			FullNameHistory:             fullNameHistory,
-			Gender:                      latestTextVersion(genderHistory),
+			Gender:                      latestTextVersion(genderHistory, nil),
 			GenderHistory:               genderHistory,
 			FirstAppearanceEpisodeIndex: profile.FirstAppearanceEpisodeIndex,
 			Aliases:                     normalizeTextVersions(aliases),
@@ -195,9 +195,9 @@ func eventRecordsToProfiles(records []characterEventRecord) []characterProfile {
 			CharacterID:                 strings.TrimSpace(record.CharacterID),
 			CanonicalName:               textVersion{Text: strings.TrimSpace(record.CanonicalName.Text), EpisodeIndex: strings.TrimSpace(record.CanonicalName.EpisodeIndex)},
 			PreferredNames:              normalizeTextVersions(record.PreferredNames),
-			FullName:                    latestTextVersion(fullNameHistory),
+			FullName:                    latestTextVersion(fullNameHistory, nil),
 			FullNameHistory:             fullNameHistory,
-			Gender:                      latestTextVersion(genderHistory),
+			Gender:                      latestTextVersion(genderHistory, nil),
 			GenderHistory:               genderHistory,
 			FirstAppearanceEpisodeIndex: strings.TrimSpace(record.FirstAppearanceEpisodeIndex),
 			Aliases:                     normalizeTextVersions(record.Aliases),

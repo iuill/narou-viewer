@@ -107,8 +107,12 @@ func (s *Service) enrichAppearances(ctx context.Context, novel, episode string, 
 func (s *Service) findAppearancePassages(ctx context.Context, novel, episode string, scope []library.TocEpisodeSummary, olderCount int, subjects []Character) []appearanceCandidate {
 	ctx, cancel := context.WithTimeout(ctx, appearanceSearchTimeout)
 	defer cancel()
-	indexes := make([]string, 0, len(scope))
-	for _, item := range scope {
+	tocEpisodes := scope
+	if toc, err := s.library.GetToc(ctx, novel); err == nil && toc != nil {
+		tocEpisodes = toc.Episodes
+	}
+	indexes := make([]string, 0, len(tocEpisodes))
+	for _, item := range tocEpisodes {
 		indexes = append(indexes, item.EpisodeIndex)
 	}
 	summary, _, _ := characters.LoadSummaryForEpisodes(s.dir, novel, episode, indexes)

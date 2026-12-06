@@ -13,6 +13,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
@@ -34,7 +35,7 @@ func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Con
 	if err != nil {
 		return nil, core.GenerationState{}, nil, err
 	}
-	fingerprintInputs := CheckpointGenerationInputs(seed, seedTerms, batches, initialUnresolved, allocator)
+	fingerprintInputs := includeCheckpointTOCPrefix(CheckpointGenerationInputs(seed, seedTerms, batches, initialUnresolved, allocator), batches, upToEpisodeIndex)
 	fingerprintInputs["strategy"] = GenerationStrategyParallelIdentity
 	fingerprint := CheckpointFingerprint(config, fingerprintInputs)
 	checkpoint, err := r.loadCheckpointForGeneration(novelID, upToEpisodeIndex, fingerprint)
@@ -83,7 +84,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 	if err != nil {
 		return nil, core.GenerationState{}, nil, err
 	}
-	checkpointFingerprint := CheckpointFingerprint(config, CheckpointGenerationInputs(seed, seedTerms, batches, initialUnresolved, allocator))
+	checkpointFingerprint := CheckpointFingerprint(config, includeCheckpointTOCPrefix(CheckpointGenerationInputs(seed, seedTerms, batches, initialUnresolved, allocator), batches, upToEpisodeIndex))
 	checkpoint, err := r.loadCheckpointForGeneration(novelID, upToEpisodeIndex, checkpointFingerprint)
 	if err != nil {
 		return nil, core.GenerationState{}, nil, err
@@ -95,12 +96,12 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 	hasCheckpointSnapshot := CheckpointHasSnapshot(checkpoint)
 	rawGenerated := append([]characters.GeneratedCharacter{}, seed...)
 	identityMergeEvents := core.NormalizeGeneratedIdentityMergeEvents(seedIdentityMergeEvents)
-	generated := core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex)
+	generated := core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex, batchTOCOrder(batches))
 	generatedTerms := append([]terms.GeneratedTerm{}, seedTerms...)
 	if hasCheckpointSnapshot {
 		rawGenerated = append([]characters.GeneratedCharacter{}, checkpoint.Characters...)
 		identityMergeEvents = append([]characters.GeneratedIdentityMergeEvent{}, checkpoint.IdentityMergeEvents...)
-		generated = core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex)
+		generated = core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex, batchTOCOrder(batches))
 		generatedTerms = append([]terms.GeneratedTerm{}, checkpoint.Terms...)
 	}
 	if hasCheckpointSnapshot {
@@ -127,7 +128,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 			if progressSink != nil {
 				progressSink(BatchProgress{Phase: "start", Batch: runtimeBatch})
 			}
-			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch))
+			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
 			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
 			if result.Usage.Kind != "" {
 				usageRequests = append(usageRequests, result.Usage)
@@ -136,11 +137,11 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
 			var changed int
-			rawGenerated, changed = core.ApplyDeltaWithoutMergeProposals(novelID, rawGenerated, result.Delta, allocator)
+			rawGenerated, changed = core.ApplyDeltaWithoutMergeProposals(novelID, rawGenerated, result.Delta, allocator, runtimeBatch.TOCPositions)
 			identityMergeEvents = core.NormalizeGeneratedIdentityMergeEvents(append(identityMergeEvents, core.IdentityMergeEventsFromProposals(result.Delta.MergeProposals, runtimeBatchBoundary(runtimeBatch), rawGenerated)...))
-			generated = core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex)
+			generated = core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex, batchTOCOrder(batches))
 			generatedTerms = core.FilterAndMergeTermDeltas(generatedTerms, result.Delta.Terms, generated)
-			pendingUnresolved = core.FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(core.MergeGeneratedUnresolvedMentions(pendingUnresolved, result.Delta.UnresolvedMentions), identityMergeEvents, upToEpisodeIndex, generated)
+			pendingUnresolved = core.FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(core.MergeGeneratedUnresolvedMentions(pendingUnresolved, result.Delta.UnresolvedMentions), identityMergeEvents, upToEpisodeIndex, generated, batchTOCOrder(batches))
 			remainingChunks = nextRemaining
 			batchGeneratedCharacters += changed
 			batchGeneratedTerms += len(result.Delta.Terms)
@@ -184,7 +185,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 func (r generationRunner) GeneratePreview(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
 	rawGenerated := append([]characters.GeneratedCharacter{}, seed...)
 	identityMergeEvents := core.NormalizeGeneratedIdentityMergeEvents(seedIdentityMergeEvents)
-	generated := core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex)
+	generated := core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex, batchTOCOrder(batches))
 	generatedTerms := append([]terms.GeneratedTerm{}, seedTerms...)
 	allocator, err := r.ports.LoadIDAllocator(novelID, generated)
 	if err != nil {
@@ -205,7 +206,7 @@ func (r generationRunner) GeneratePreview(ctx context.Context, config *store.Res
 			if progressSink != nil {
 				progressSink(BatchProgress{Phase: "start", Batch: runtimeBatch})
 			}
-			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch))
+			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
 			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
 			if result.Usage.Kind != "" {
 				usageRequests = append(usageRequests, result.Usage)
@@ -214,11 +215,11 @@ func (r generationRunner) GeneratePreview(ctx context.Context, config *store.Res
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
 			var changed int
-			rawGenerated, changed = core.ApplyDeltaWithoutMergeProposals(novelID, rawGenerated, result.Delta, allocator)
+			rawGenerated, changed = core.ApplyDeltaWithoutMergeProposals(novelID, rawGenerated, result.Delta, allocator, runtimeBatch.TOCPositions)
 			identityMergeEvents = core.NormalizeGeneratedIdentityMergeEvents(append(identityMergeEvents, core.IdentityMergeEventsFromProposals(result.Delta.MergeProposals, runtimeBatchBoundary(runtimeBatch), rawGenerated)...))
-			generated = core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex)
+			generated = core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex, batchTOCOrder(batches))
 			generatedTerms = core.FilterAndMergeTermDeltas(generatedTerms, result.Delta.Terms, generated)
-			pendingUnresolved = core.FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(core.MergeGeneratedUnresolvedMentions(pendingUnresolved, result.Delta.UnresolvedMentions), identityMergeEvents, upToEpisodeIndex, generated)
+			pendingUnresolved = core.FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(core.MergeGeneratedUnresolvedMentions(pendingUnresolved, result.Delta.UnresolvedMentions), identityMergeEvents, upToEpisodeIndex, generated, batchTOCOrder(batches))
 			remainingChunks = nextRemaining
 			batchGeneratedCharacters += changed
 			batchGeneratedTerms += len(result.Delta.Terms)
@@ -301,15 +302,29 @@ func NormalizeCheckpoint(checkpoint checkpointstore.Checkpoint) checkpointstore.
 	return checkpoint
 }
 
+func batchTOCOrder(batches []core.Batch) episodeorder.Order {
+	if len(batches) > 0 {
+		return batches[0].TOCPositions
+	}
+	return nil
+}
+
+func includeCheckpointTOCPrefix(input map[string]any, batches []core.Batch, boundary string) map[string]any {
+	if order := batchTOCOrder(batches); !order.IsNumericThrough(boundary) {
+		input["tocPrefix"] = order.Through(boundary)
+	}
+	return input
+}
+
 func runtimeBatchBoundary(batch core.Batch) string {
 	boundary := ""
 	for _, episodeIndex := range batch.EpisodeIndexes {
-		if boundary == "" || compareEpisodeString(episodeIndex, boundary) > 0 {
+		if boundary == "" || batch.TOCPositions.Before(boundary, episodeIndex) {
 			boundary = episodeIndex
 		}
 	}
 	for _, chunk := range batch.Chunks {
-		if boundary == "" || compareEpisodeString(chunk.EpisodeIndex, boundary) > 0 {
+		if boundary == "" || batch.TOCPositions.Before(boundary, chunk.EpisodeIndex) {
 			boundary = chunk.EpisodeIndex
 		}
 	}

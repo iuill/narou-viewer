@@ -19,6 +19,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -514,7 +515,7 @@ func TestParallelIdentityExtractsCharactersAndTermsInOnePass(t *testing.T) {
 	if requestIndex != 2 || len(usage) != 2 {
 		t.Fatalf("requests=%d usage=%+v", requestIndex, usage)
 	}
-	projected := terms.ProjectTerms(state.Terms, "2")
+	projected := terms.ProjectTerms(state.Terms, "2", nil)
 	if len(state.Terms) != 1 || len(state.Terms[0].DescriptionFacts) != 2 || len(state.Terms[0].DescriptionHistory) != 0 || len(projected) != 1 || projected[0].Description != "王都直属の騎士団。 辺境の村へ派遣された。" {
 		t.Fatalf("parallel term facts must stay compact and project cumulatively: state=%+v projected=%+v", state.Terms, projected)
 	}
@@ -597,10 +598,10 @@ func TestParallelIdentityResolverMergeIsEffectiveAtGenerationBoundary(t *testing
 	if len(generated) != 1 || len(persistence) != 2 || len(events) != 1 || events[0].EffectiveEpisodeIndex != "20" {
 		t.Fatalf("resolver identity state = generated:%+v persistence:%+v events:%+v", generated, persistence, events)
 	}
-	if before := core.ApplyIdentityMergeEvents(persistence, events, "2"); len(before) != 2 {
+	if before := core.ApplyIdentityMergeEvents(persistence, events, "2", nil); len(before) != 2 {
 		t.Fatalf("resolver identity merged before effective episode: %+v", before)
 	}
-	if after := core.ApplyIdentityMergeEvents(persistence, events, "20"); len(after) != 1 {
+	if after := core.ApplyIdentityMergeEvents(persistence, events, "20", nil); len(after) != 1 {
 		t.Fatalf("resolver identity did not merge at effective episode: %+v", after)
 	}
 }
@@ -769,7 +770,7 @@ func TestParallelIdentityCandidateHelpers(t *testing.T) {
 	if len(candidates) != 1 || candidates[0].LocalID != "b2-c1" || candidates[0].Character.CharacterID != "" {
 		t.Fatalf("candidates = %+v", candidates)
 	}
-	cards := parallelIdentityCandidateCards(candidates)
+	cards := parallelIdentityCandidateCards(candidates, nil)
 	if len(cards) != 1 || cards[0]["localId"] != "b2-c1" || cards[0]["batchIndex"] != 2 || cards[0]["fullName"] != fullName || cards[0]["gender"] != gender {
 		t.Fatalf("cards = %+v", cards)
 	}
@@ -851,7 +852,7 @@ func TestParallelIdentityBuildGeneratedStateKeepsRawSeedBehindExistingMergeEvent
 		{CharacterID: "char_alice", CanonicalName: "アリス", CanonicalEpisodeIndex: "2", FirstAppearanceEpisodeIndex: "2", Aliases: []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "2"}}},
 	}
 	events := []characters.GeneratedIdentityMergeEvent{{SourceCharacterID: "char_black_knight", TargetCharacterID: "char_alice", EffectiveEpisodeIndex: "20"}}
-	visibleSeed := core.ApplyIdentityMergeEvents(rawSeed, events, "21")
+	visibleSeed := core.ApplyIdentityMergeEvents(rawSeed, events, "21", nil)
 	generated, persistence, persistedEvents := buildParallelIdentityGeneratedState(
 		seedParallelIdentityCandidates(visibleSeed),
 		nil,
@@ -882,15 +883,15 @@ func TestParallelCorrectionPersistsAliasPromotedToCanonicalName(t *testing.T) {
 	current := append([]characters.GeneratedCharacter{}, raw...)
 	current[0].CanonicalName = "アリス"
 	current[0].CanonicalEpisodeIndex = "20"
-	persisted := applyParallelIdentityCurrentProjectionToPersistence(raw, raw, current, nil, "20")
-	if len(persisted) != 1 || persisted[0].CanonicalName != "アリス" || persisted[0].CanonicalEpisodeIndex != "20" || generatedCharacterNameEpisodeIndex(persisted[0], "アリス") != "20" {
+	persisted := applyParallelIdentityCurrentProjectionToPersistence(raw, raw, current, nil, "20", nil)
+	if len(persisted) != 1 || persisted[0].CanonicalName != "アリス" || persisted[0].CanonicalEpisodeIndex != "20" || generatedCharacterNameEpisodeIndex(persisted[0], "アリス", nil) != "20" {
 		t.Fatalf("promoted alias was not persisted as canonical: %+v", persisted)
 	}
-	atOne := projectGeneratedCharactersAtBoundary(persisted, "1")
+	atOne := projectGeneratedCharactersAtBoundary(persisted, "1", nil)
 	if len(atOne) != 1 || atOne[0].CanonicalName != "謎の少女" {
 		t.Fatalf("future canonical promotion leaked into episode 1: %+v", atOne)
 	}
-	atTwenty := projectGeneratedCharactersAtBoundary(persisted, "20")
+	atTwenty := projectGeneratedCharactersAtBoundary(persisted, "20", nil)
 	if len(atTwenty) != 1 || atTwenty[0].CanonicalName != "アリス" {
 		t.Fatalf("canonical promotion was not reproducible at episode 20: %+v", atTwenty)
 	}
@@ -902,8 +903,8 @@ func TestParallelCorrectionPersistsAliasPromotedToCanonicalName(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("reload promoted canonical: ok=%v err=%v", ok, err)
 	}
-	reloadedAtOne := projectGeneratedCharactersAtBoundary(reloaded, "1")
-	reloadedAtTwenty := projectGeneratedCharactersAtBoundary(reloaded, "20")
+	reloadedAtOne := projectGeneratedCharactersAtBoundary(reloaded, "1", nil)
+	reloadedAtTwenty := projectGeneratedCharactersAtBoundary(reloaded, "20", nil)
 	if len(reloadedAtOne) != 1 || reloadedAtOne[0].CanonicalName != "謎の少女" || len(reloadedAtTwenty) != 1 || reloadedAtTwenty[0].CanonicalName != "アリス" {
 		t.Fatalf("canonical promotion changed across save/load: at1=%+v at20=%+v", reloadedAtOne, reloadedAtTwenty)
 	}
@@ -915,7 +916,7 @@ func TestParallelIdentityUpdateDoesNotWriteVisibleMergedHistoryIntoRawSeed(t *te
 		{CharacterID: "char_alice", CanonicalName: "アリス", CanonicalEpisodeIndex: "2", FirstAppearanceEpisodeIndex: "2", Aliases: []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "2"}}},
 	}
 	events := []characters.GeneratedIdentityMergeEvent{{SourceCharacterID: "char_black_knight", TargetCharacterID: "char_alice", EffectiveEpisodeIndex: "20"}}
-	visibleSeed := core.ApplyIdentityMergeEvents(rawSeed, events, "21")
+	visibleSeed := core.ApplyIdentityMergeEvents(rawSeed, events, "21", nil)
 	updateCandidates := parallelIdentityCandidatesFromDeltaWithKnown("novel-1", 0, extractionBatch{BatchIndex: 1}, extractionDelta{
 		CharacterUpdates: []characters.GeneratedCharacter{{CharacterID: "char_alice", SummaryHistory: []characters.GeneratedHistoryVersion{{EpisodeIndex: "21", Text: "王都へ戻った。"}}}},
 	}, visibleSeed)
@@ -940,7 +941,7 @@ func TestParallelIdentityUpdateDoesNotWriteVisibleMergedHistoryIntoRawSeed(t *te
 func TestResolveParallelIdentityClustersSingleCandidateAvoidsOpenRouter(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
 	candidate := parallelIdentityCandidate{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "ソロ"}}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", []parallelIdentityCandidate{candidate})
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", []parallelIdentityCandidate{candidate}, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -954,7 +955,7 @@ func TestResolveParallelIdentityClustersSingleCandidateAvoidsOpenRouter(t *testi
 
 func TestResolveParallelIdentityClustersEmptyAndMissingOpenRouterConfig(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", nil)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", nil, nil)
 	if err != nil {
 		t.Fatalf("empty candidates returned error: %v", err)
 	}
@@ -966,7 +967,7 @@ func TestResolveParallelIdentityClustersEmptyAndMissingOpenRouterConfig(t *testi
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス姫"}},
 	}
-	clusters, usage, err = runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "2", candidates)
+	clusters, usage, err = runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "2", candidates, nil)
 	if err == nil || !strings.Contains(err.Error(), "OpenRouter API key and modelId are required") {
 		t.Fatalf("err = %v", err)
 	}
@@ -982,7 +983,7 @@ func TestParallelIdentityReduceGuardsRejectLargeOneShotPayloads(t *testing.T) {
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "ボブ"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil)
 	if err != nil {
 		t.Fatalf("resolve should fall back to name-grouped singletons: %v", err)
 	}
@@ -993,13 +994,13 @@ func TestParallelIdentityReduceGuardsRejectLargeOneShotPayloads(t *testing.T) {
 		{CharacterID: "char_a", CanonicalName: "アリス"},
 		{CharacterID: "char_b", CanonicalName: "ボブ"},
 	}
-	if _, _, err := runtime.correctParallelIdentityCharactersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", generated); err == nil || !strings.Contains(err.Error(), "too large") {
+	if _, _, err := runtime.correctParallelIdentityCharactersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", generated, nil); err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatalf("correction guard err = %v", err)
 	}
 
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_ITEMS", "100")
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_TOKENS", "1")
-	if _, _, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates); err == nil || !strings.Contains(err.Error(), "estimated prompt tokens") {
+	if _, _, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil); err == nil || !strings.Contains(err.Error(), "estimated prompt tokens") {
 		t.Fatalf("resolve token guard err = %v", err)
 	}
 }
@@ -1016,7 +1017,7 @@ func TestResolveParallelIdentityClustersFallsBackToNameGroups(t *testing.T) {
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", Aliases: []characters.GeneratedTextVersion{{Text: "姫様"}}}},
 		{LocalID: "b3-c1", Character: characters.GeneratedCharacter{CanonicalName: "ボブ"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -1040,7 +1041,7 @@ func TestResolveParallelIdentityClustersRetriesInvalidJSON(t *testing.T) {
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "ボブ"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates)
+	clusters, usage, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil)
 	if err != nil || len(clusters) != 2 {
 		t.Fatalf("identity resolution should recover from invalid JSON: clusters=%+v err=%v", clusters, err)
 	}
@@ -1063,7 +1064,7 @@ func TestResolveParallelIdentityClustersRetriesOutOfRangeConfidence(t *testing.T
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 	}
 
-	clusters, usage, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates)
+	clusters, usage, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil)
 	if err != nil || len(clusters) != 1 || clusters[0].Confidence != 0.95 {
 		t.Fatalf("out-of-range confidence should be rejected and recovered by retry: clusters=%+v err=%v", clusters, err)
 	}
@@ -1088,7 +1089,7 @@ func TestResolveParallelIdentityClustersFallbackKeepsSeedIdentityAcrossSplitName
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "2", FirstAppearanceEpisodeIndex: "2"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "3", FirstAppearanceEpisodeIndex: "3"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -1128,7 +1129,7 @@ func TestResolveParallelIdentityClustersFallbackIgnoresHallucinatedLocalIDsBefor
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "2", FirstAppearanceEpisodeIndex: "2"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "3", FirstAppearanceEpisodeIndex: "3"}},
 	}
-	clusters, _, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates)
+	clusters, _, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -1269,7 +1270,7 @@ func TestCorrectParallelIdentityCharactersKeepsOversizedCharacterUncorrected(t *
 		{CharacterID: "char_a", CanonicalName: "アリス", CanonicalEpisodeIndex: "1"},
 		{CharacterID: "char_b", CanonicalName: "ボブ", CanonicalEpisodeIndex: "2"},
 	}
-	corrected, usage, err := runtime.correctParallelIdentityCharacters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", generated)
+	corrected, usage, err := runtime.correctParallelIdentityCharacters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", generated, nil)
 	if err != nil {
 		t.Fatalf("oversized characters should pass through uncorrected: %v", err)
 	}
@@ -1296,7 +1297,7 @@ func TestCorrectParallelIdentityCharactersFallsBackToChunks(t *testing.T) {
 		{CharacterID: "char_a", CanonicalName: "アリス", CanonicalEpisodeIndex: "1"},
 		{CharacterID: "char_b", CanonicalName: "ボブ", CanonicalEpisodeIndex: "2"},
 	}
-	corrected, usage, err := runtime.correctParallelIdentityCharacters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "2", generated)
+	corrected, usage, err := runtime.correctParallelIdentityCharacters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "2", generated, nil)
 	if err != nil {
 		t.Fatalf("correctParallelIdentityCharacters returned error: %v", err)
 	}
@@ -1399,7 +1400,7 @@ func TestCorrectParallelIdentityCharactersUsesOpenRouter(t *testing.T) {
 		CanonicalEpisodeIndex:       "1",
 		FirstAppearanceEpisodeIndex: "1",
 	}}
-	corrected, usage, err := runtime.correctParallelIdentityCharacters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "1", generated)
+	corrected, usage, err := runtime.correctParallelIdentityCharacters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "1", generated, nil)
 	if err != nil {
 		t.Fatalf("correctParallelIdentityCharacters returned error: %v", err)
 	}
@@ -1415,7 +1416,7 @@ func TestIdentityAndCorrectionReturnUsageOnInvalidJSON(t *testing.T) {
 		t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 		runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
 		candidates := []parallelIdentityCandidate{{LocalID: "a", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}}, {LocalID: "b", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}}}
-		_, usage, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates)
+		_, usage, err := runtime.resolveParallelIdentityClustersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil)
 		if err == nil || usage.TotalTokens == 0 {
 			t.Fatalf("identity usage lost: usage=%+v err=%v", usage, err)
 		}
@@ -1425,7 +1426,7 @@ func TestIdentityAndCorrectionReturnUsageOnInvalidJSON(t *testing.T) {
 		defer openrouter.Close()
 		t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 		runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-		_, usage, err := runtime.correctParallelIdentityCharactersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", []characters.GeneratedCharacter{{CharacterID: "char_a", CanonicalName: "アリス"}})
+		_, usage, err := runtime.correctParallelIdentityCharactersOneShot(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", []characters.GeneratedCharacter{{CharacterID: "char_a", CanonicalName: "アリス"}}, nil)
 		if err == nil || usage.TotalTokens == 0 {
 			t.Fatalf("correction usage lost: usage=%+v err=%v", usage, err)
 		}
@@ -1445,10 +1446,10 @@ func TestParallelIdentityRepresentativeIDPrefersEarliestAppearanceThenID(t *test
 		{CharacterID: "char_c", CanonicalEpisodeIndex: "1"},
 		{CharacterID: "char_a", FirstAppearanceEpisodeIndex: "1"},
 	}
-	if got := parallelIdentityGeneratedRepresentativeID(values, []string{"char_b", "char_c", "char_a"}); got != "char_a" {
+	if got := parallelIdentityGeneratedRepresentativeID(values, []string{"char_b", "char_c", "char_a"}, nil); got != "char_a" {
 		t.Fatalf("representative = %q", got)
 	}
-	if got := parallelIdentityGeneratedRepresentativeID(nil, nil); got != "" {
+	if got := parallelIdentityGeneratedRepresentativeID(nil, nil, nil); got != "" {
 		t.Fatalf("representative without IDs = %q", got)
 	}
 }
@@ -1567,11 +1568,11 @@ func TestApplyParallelIdentityCorrections(t *testing.T) {
 	}, {
 		CharacterID: "char_b",
 		Keep:        &remove,
-	}}, "3")
+	}}, "3", nil)
 	if len(corrected) != 1 || corrected[0].CanonicalName != "アリス姫" || corrected[0].CanonicalEpisodeIndex != "3" || len(corrected[0].Aliases) != 2 || len(corrected[0].SummaryHistory) != 0 {
 		t.Fatalf("corrected = %+v", corrected)
 	}
-	cards := correctionCharacterCards(corrected)
+	cards := correctionCharacterCards(corrected, nil)
 	if len(cards) != 1 || cards[0]["characterId"] != "char_a" || cards[0]["canonicalName"] != "アリス姫" {
 		t.Fatalf("cards = %+v", cards)
 	}
@@ -1598,11 +1599,11 @@ func TestApplyParallelIdentityCorrectionsPreservesNameTimeline(t *testing.T) {
 		CanonicalName: "アリス",
 		Aliases:       []string{"謎の少女", "アリス", "姫"},
 		Reason:        "第20話の情報から代表名を補正",
-	}}, "20")
+	}}, "20", nil)
 	if len(corrected) != 1 || corrected[0].CanonicalEpisodeIndex != "20" || len(corrected[0].SummaryHistory) != 1 {
 		t.Fatalf("correction rewrote timeline or persisted reason: %+v", corrected)
 	}
-	projected := projectGeneratedCharactersAtBoundary(corrected, "1")
+	projected := projectGeneratedCharactersAtBoundary(corrected, "1", nil)
 	if len(projected) != 1 || projected[0].CanonicalName != "謎の少女" {
 		t.Fatalf("episode 1 canonical name leaked: %+v", projected)
 	}
@@ -1621,5 +1622,28 @@ func TestGeneratedTextVersionTextsDeduplicatesAndLimits(t *testing.T) {
 	texts := generatedTextVersionTexts(values)
 	if len(texts) != 12 || texts[0] != "A" {
 		t.Fatalf("texts = %+v", texts)
+	}
+}
+
+func TestParallelIdentityCorrectionUsesTOCForNamesAndLatestFacts(t *testing.T) {
+	order := episodeorder.FromIDs([]string{"90", "10"})
+	values := []characters.GeneratedCharacter{
+		{
+			CharacterID: "char_first", FirstAppearanceEpisodeIndex: "90",
+			CanonicalName: "旅人", CanonicalEpisodeIndex: "90",
+			Aliases:        []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "10"}, {Text: "案内人", EpisodeIndex: "90"}},
+			SummaryHistory: []characters.GeneratedHistoryVersion{{Text: "導入", EpisodeIndex: "90"}, {Text: "続き", EpisodeIndex: "10"}},
+		},
+		{CharacterID: "char_second", FirstAppearanceEpisodeIndex: "10"},
+	}
+	corrected := applyParallelIdentityCorrections(values, []parallelIdentityCorrection{{CharacterID: "char_first", CanonicalName: "案内人"}}, "10", order)
+	if corrected[0].CanonicalEpisodeIndex != "90" {
+		t.Fatalf("corrected name was assigned to the wrong episode: %+v", corrected[0])
+	}
+	if got := correctionCharacterCards(corrected, order)[0]["summary"]; got != "続き" {
+		t.Fatalf("correction card used stale summary: %q", got)
+	}
+	if got := parallelIdentityGeneratedRepresentativeID(values, []string{"char_second", "char_first"}, order); got != "char_first" {
+		t.Fatalf("expected first appearance by TOC position, got %q", got)
 	}
 }

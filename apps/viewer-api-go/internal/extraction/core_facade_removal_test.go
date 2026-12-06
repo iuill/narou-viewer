@@ -100,10 +100,10 @@ func TestExtractionMergeHelpers(t *testing.T) {
 	if ExactCandidateKey("アリス", frequency) || !ExactCandidateKey("ボブ", frequency) {
 		t.Fatalf("frequency = %+v", frequency)
 	}
-	if LatestGeneratedHistoryText(values[1].SummaryHistory) == "" || SummarizeGeneratedHistory(values[1].SummaryHistory) == "" {
+	if LatestGeneratedHistoryText(values[1].SummaryHistory, nil) == "" || SummarizeGeneratedHistory(values[1].SummaryHistory) == "" {
 		t.Fatalf("history helpers returned empty")
 	}
-	mergedByID := MergeGeneratedCharactersByID(values)
+	mergedByID := MergeGeneratedCharactersByID(values, nil)
 	if len(mergedByID) != 2 {
 		t.Fatalf("mergedByID = %+v", mergedByID)
 	}
@@ -118,7 +118,7 @@ func TestExtractionMergeHelpers(t *testing.T) {
 	allocator := characters.NewGeneratedCharacterIDAllocator("novel-1", nil)
 	generated, changed := ApplyDelta("novel-1", nil, Delta{
 		NewCharacters: []characters.GeneratedCharacter{{CanonicalName: "キャロル", CanonicalEpisodeIndex: "4"}},
-	}, allocator)
+	}, allocator, nil)
 	if changed == 0 || len(generated) != 1 || generated[0].CharacterID == "" {
 		t.Fatalf("generated=%+v changed=%d", generated, changed)
 	}
@@ -126,11 +126,11 @@ func TestExtractionMergeHelpers(t *testing.T) {
 		SourceCharacterID: generated[0].CharacterID,
 		TargetCharacterID: generated[0].CharacterID,
 		Confidence:        MergeAutoApplyConfidence,
-	}}, changed, allocator)
+	}}, changed, allocator, nil)
 	if len(generated) != 1 || changed == 0 {
 		t.Fatalf("generated=%+v changed=%d", generated, changed)
 	}
-	if got := MergeRepresentativeID(values, map[string]int{"char_1": 1, "char_2": 0}, []string{"char_2", "char_1"}); got != "char_1" {
+	if got := MergeRepresentativeID(values, map[string]int{"char_1": 1, "char_2": 0}, []string{"char_2", "char_1"}, nil); got != "char_1" {
 		t.Fatalf("representative = %q", got)
 	}
 	unresolved := MergeGeneratedUnresolvedMentions([]characters.GeneratedUnresolvedMention{{Mention: "黒衣の男", EpisodeIndex: "1"}}, []UnresolvedMention{{Mention: "少女", EpisodeIndex: "2"}})
@@ -147,7 +147,7 @@ func TestExtractionMergeHelpers(t *testing.T) {
 	if got := GeneratedIdentityKeys(values[1]); len(got) == 0 {
 		t.Fatalf("identity keys = %+v", got)
 	}
-	merged := MergeGeneratedCharacter(values[1], values[2])
+	merged := MergeGeneratedCharacter(values[1], values[2], nil)
 	if len(merged.SummaryHistory) != 2 {
 		t.Fatalf("merged character = %+v", merged)
 	}
