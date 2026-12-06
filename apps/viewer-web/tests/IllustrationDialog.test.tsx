@@ -1,0 +1,127 @@
+import { JSDOM } from "jsdom";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { IllustrationDialog } from "../src/features/illustration/IllustrationDialog";
+import { episodeIllustrationChangedEvent } from "../src/features/memos/illustrationEvents";
+
+const plan = {
+  scene: "合成の門",
+  prompt: "静かな門を描く",
+  characters: [
+    { name: "旅人", appearance: "青い外套", evidence: "旅人は青い外套を着た。" },
+    { name: "門番", appearance: "" }
+  ]
+};
+
+let root: Root | undefined;
+let dom: JSDOM | undefined;
+
+async function render(savedImageUrl: string | null = null) {
+  const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
+  dom = browser;
+  vi.stubGlobal("window", browser.window);
+  vi.stubGlobal("document", browser.window.document);
+  vi.stubGlobal("Event", browser.window.Event);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  Object.assign(browser.window.HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() });
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const onClose = vi.fn();
+  const container = browser.window.document.getElementById("root");
+  if (!container) throw new Error("Missing test container");
+  root = createRoot(container);
+  await act(async () => root?.render(
+    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} savedImageUrl={savedImageUrl} />
+  ));
+  return {
+    container,
+    fetch,
+    onClose,
+    async cancel() {
+      const event = new browser.window.Event("cancel", { cancelable: true });
+      await act(async () => container.querySelector("dialog")?.dispatchEvent(event));
+      expect(event.defaultPrevented).toBe(true);
+    }
+  };
+}
+
+function button(container: HTMLElement, name: string) {
+  const target = [...container.querySelectorAll("button")].find(
+    (candidate) => (candidate.getAttribute("aria-label") ?? candidate.textContent) === name
+  );
+  if (!target) throw new Error(`Missing button: ${name}`);
+  return target;
+}
+
+async function click(container: HTMLElement, name: string) {
+  await act(async () => button(container, name).click());
+}
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  dom?.window.close();
+  root = undefined;
+  dom = undefined;
+  vi.unstubAllGlobals();
+});
+
+describe("AI挿絵の確認", () => {
+  it("保存済みの画像を再表示するだけでは生成せず、閉じられる", async () => {
+    const { container, fetch, onClose } = await render("/saved.png");
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/saved.png");
+    expect(container.textContent).toContain("作品メモに保存済みです");
+    expect(fetch).not.toHaveBeenCalled();
+    await click(container, "AI挿絵を閉じる");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("挿絵案と画像を別々に依頼し、生成の失敗後も確認済みの案を使える", async () => {
+    const { container, fetch } = await render();
+    const changed = vi.fn();
+    window.addEventListener(episodeIllustrationChangedEvent, changed);
+    expect(fetch).not.toHaveBeenCalled();
+
+    fetch.mockRejectedValueOnce(new Error("テキスト生成に失敗しました"));
+    await click(container, "挿絵案を作る");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("テキスト生成に失敗しました");
+
+    fetch.mockResolvedValueOnce(Response.json(plan));
+    await click(container, "挿絵案を作る");
+    expect(container.textContent).toContain(plan.characters[0].evidence);
+    expect(container.textContent).toContain("容姿の根拠を確認できませんでした");
+    expect(fetch).toHaveBeenLastCalledWith("/api/library/novels/fixture/episodes/3/illustration/plan", expect.objectContaining({ method: "POST" }));
+
+    fetch.mockRejectedValueOnce("timeout");
+    await click(container, "画像を生成して保存");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("処理に失敗しました。");
+    expect(changed).not.toHaveBeenCalled();
+
+    fetch.mockResolvedValueOnce(Response.json({ assetId: "fixture.png" }));
+    await click(container, "画像を生成して保存");
+    const [url, request] = fetch.mock.lastCall ?? [];
+    expect(url).toBe("/api/library/novels/fixture/episodes/3/illustration");
+    expect(JSON.parse(request.body)).toEqual({
+      ...plan,
+      characters: [{ name: "旅人", appearance: "青い外套" }, { name: "門番", appearance: "" }]
+    });
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/library/novels/fixture/memo-assets/fixture.png");
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("作品メモに保存し");
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("生成案の取得中に重送や閉じる操作を受けず、応答後に閉じられる", async () => {
+    const { container, fetch, onClose, cancel } = await render();
+    const response = Promise.withResolvers<Response>();
+    fetch.mockReturnValueOnce(response.promise);
+    await click(container, "挿絵案を作る");
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("挿絵案を作成中…");
+    expect(button(container, "挿絵案を作る").disabled).toBe(true);
+    await cancel();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => response.resolve(Response.json(plan)));
+    await cancel();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
