@@ -2214,7 +2214,7 @@ label.memo-editor {
 }
 
 .illustration-thumbnails img {
-  width: 4.5rem;
-  height: 3.25rem;
+  width: 3rem;
+  height: 4rem;
   object-fit: contain;
 }
