@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
 )
@@ -14,6 +15,7 @@ func LoadSummary(stateDir string, novelID string, upToEpisodeIndex string) (Summ
 }
 
 func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex string, episodeIndexes []string) (SummaryResponse, bool, error) {
+	order := episodeorder.FromIDs(episodeIndexes)
 	path := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
 	var doc profilesDocument
 	ok, _, err := readCharacterProfilesIfExists(path, &doc)
@@ -33,7 +35,7 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 			return SummaryResponse{}, false, err
 		}
 	}
-	if shouldMaterializeGeneratedSummary(stateDir, novelID, upToEpisodeIndex, ok, doc) {
+	if shouldMaterializeGeneratedSummary(stateDir, novelID, upToEpisodeIndex, ok, doc, order) {
 		materialized, err := MaterializeGeneratedSummary(stateDir, novelID)
 		if err != nil {
 			return SummaryResponse{}, false, err
@@ -51,9 +53,18 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 	processed := doc.ProcessedUpToEpisodeIndex
 	status := "ready"
 	visibilityBoundary := upToEpisodeIndex
-	if processed == nil {
+	if processed != nil && order != nil {
+		valid, err := CommittedTOCMatches(stateDir, novelID, *processed, order)
+		if err != nil {
+			return SummaryResponse{}, false, err
+		}
+		if !valid {
+			processed = nil
+		}
+	}
+	if processed == nil || !order.Contains(upToEpisodeIndex) {
 		status = "not_generated"
-	} else if compareEpisodeIndex(*processed, upToEpisodeIndex) < 0 {
+	} else if order.Before(*processed, upToEpisodeIndex) {
 		status = "partial"
 		visibilityBoundary = *processed
 	}
@@ -61,19 +72,22 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 	if status == "ready" || status == "partial" {
 		profiles := doc.Characters
 		if len(doc.IdentityMergeEvents) > 0 {
-			records := mergeIdentityCharacterEventRecordsAtBoundary(profilesToEventRecords(doc.Characters), doc.IdentityMergeEvents, visibilityBoundary)
+			records := mergeIdentityCharacterEventRecordsAtBoundary(profilesToEventRecords(doc.Characters), doc.IdentityMergeEvents, visibilityBoundary, order)
 			profiles = eventRecordsToProfiles(records)
 		}
 		visibleProfiles := []characterProfile{}
 		for _, profile := range profiles {
-			if !episodeWithin(profile.FirstAppearanceEpisodeIndex, visibilityBoundary) {
+			if !order.Within(profile.FirstAppearanceEpisodeIndex, visibilityBoundary) {
 				continue
 			}
 			visibleProfiles = append(visibleProfiles, profile)
 		}
 		importanceByCharacterID := buildImportanceClassifications(visibleProfiles, episodeIndexes, visibilityBoundary)
 		for _, profile := range visibleProfiles {
-			characters = append(characters, profile.toCharacter(visibilityBoundary, importanceByCharacterID[profile.CharacterID]))
+			character := profile.toCharacter(visibilityBoundary, importanceByCharacterID[profile.CharacterID], order)
+			if character.CanonicalName != "" {
+				characters = append(characters, character)
+			}
 		}
 		sort.SliceStable(characters, func(i, j int) bool {
 			leftOrder := importanceOrder(characters[i].Importance)
@@ -81,7 +95,7 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 			if leftOrder != rightOrder {
 				return leftOrder < rightOrder
 			}
-			episodeDiff := compareEpisodeIndex(characters[i].FirstAppearanceEpisodeIndex, characters[j].FirstAppearanceEpisodeIndex)
+			episodeDiff := order.Compare(characters[i].FirstAppearanceEpisodeIndex, characters[j].FirstAppearanceEpisodeIndex)
 			if episodeDiff != 0 {
 				return episodeDiff < 0
 			}
@@ -97,18 +111,18 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 	}, true, nil
 }
 
-func shouldMaterializeGeneratedSummary(stateDir string, novelID string, upToEpisodeIndex string, profileExists bool, profile profilesDocument) bool {
+func shouldMaterializeGeneratedSummary(stateDir string, novelID string, upToEpisodeIndex string, profileExists bool, profile profilesDocument, order episodeorder.Order) bool {
 	if !profileExists || profile.ProcessedUpToEpisodeIndex == nil {
 		return true
 	}
-	if compareEpisodeIndex(*profile.ProcessedUpToEpisodeIndex, upToEpisodeIndex) >= 0 {
+	if order.Within(upToEpisodeIndex, *profile.ProcessedUpToEpisodeIndex) {
 		return false
 	}
 	events, ok, err := loadCharacterEventsDocument(stateDir, novelID)
 	if err != nil || !ok || events.ProcessedUpToEpisodeIndex == nil {
 		return false
 	}
-	return compareEpisodeIndex(*events.ProcessedUpToEpisodeIndex, *profile.ProcessedUpToEpisodeIndex) >= 0
+	return order.Within(*profile.ProcessedUpToEpisodeIndex, *events.ProcessedUpToEpisodeIndex)
 }
 
 func SaveHeuristicSummary(stateDir string, novelID string, processedUpToEpisodeIndex string, episodes []HeuristicEpisode) error {
@@ -148,10 +162,10 @@ func SaveGeneratedSummaryWithOptions(stateDir string, novelID string, processedU
 		}
 		replaceFromEpisodeIndex := strings.TrimSpace(options.ReplaceFromEpisodeIndex)
 		if replaceFromEpisodeIndex != "" {
-			eventsDoc.Characters = truncateCharacterEventRecordsBeforeEpisode(eventsDoc.Characters, replaceFromEpisodeIndex)
-			eventsDoc.IdentityMergeEvents = truncateIdentityMergeEventsBeforeEpisode(eventsDoc.IdentityMergeEvents, replaceFromEpisodeIndex)
-			eventsDoc.UnresolvedMentions = truncateUnresolvedMentionsBeforeEpisode(eventsDoc.UnresolvedMentions, replaceFromEpisodeIndex)
-			eventsDoc.EpisodeEtags = truncateEpisodeEtagsBeforeEpisode(eventsDoc.EpisodeEtags, replaceFromEpisodeIndex)
+			eventsDoc.Characters = truncateCharacterEventRecordsBeforeEpisode(eventsDoc.Characters, replaceFromEpisodeIndex, options.TOCPositions)
+			eventsDoc.IdentityMergeEvents = truncateIdentityMergeEventsBeforeEpisode(eventsDoc.IdentityMergeEvents, replaceFromEpisodeIndex, options.TOCPositions)
+			eventsDoc.UnresolvedMentions = truncateUnresolvedMentionsBeforeEpisode(eventsDoc.UnresolvedMentions, replaceFromEpisodeIndex, options.TOCPositions)
+			eventsDoc.EpisodeEtags = truncateEpisodeEtagsBeforeEpisode(eventsDoc.EpisodeEtags, replaceFromEpisodeIndex, options.TOCPositions)
 		}
 		applyGeneratedCharacterIDState(&eventsDoc, novelID, options)
 		eventsDoc.Characters = mergeRetiredCharacterEventRecords(eventsDoc.Characters, eventsDoc.RetiredCharacterIDs)
@@ -163,7 +177,7 @@ func SaveGeneratedSummaryWithOptions(stateDir string, novelID string, processedU
 		if options.SetUnresolvedMentions {
 			eventsDoc.UnresolvedMentions = unresolvedMentionsToEventRecords(options.UnresolvedMentions)
 		}
-		eventsDoc.EpisodeEtags = mergeEpisodeEtags(eventsDoc.EpisodeEtags, episodes)
+		eventsDoc.EpisodeEtags = mergeEpisodeEtags(eventsDoc.EpisodeEtags, episodes, options.TOCPositions)
 		materializedProfiles := eventRecordsToProfiles(eventsDoc.Characters)
 		doc := profilesDocument{
 			SchemaVersion:             characterProfilesSchemaVersion,
@@ -264,7 +278,7 @@ func LoadGeneratedCharactersBeforeEpisode(stateDir string, novelID string, fromE
 	return eventRecordsToGeneratedCharacters(truncated), processed, true, nil
 }
 
-func LoadGeneratedCharacterStateBeforeEpisode(stateDir string, novelID string, fromEpisodeIndex string) ([]GeneratedCharacter, []GeneratedIdentityMergeEvent, *string, bool, error) {
+func LoadGeneratedCharacterStateBeforeEpisode(stateDir string, novelID string, fromEpisodeIndex string, orders ...episodeorder.Order) ([]GeneratedCharacter, []GeneratedIdentityMergeEvent, *string, bool, error) {
 	fromEpisodeIndex = strings.TrimSpace(fromEpisodeIndex)
 	if fromEpisodeIndex == "" {
 		return LoadGeneratedCharacterState(stateDir, novelID)
@@ -278,9 +292,9 @@ func LoadGeneratedCharacterStateBeforeEpisode(stateDir string, novelID string, f
 			return nil, nil, nil, false, nil
 		}
 	}
-	truncated := truncateCharacterEventRecordsBeforeEpisode(doc.Characters, fromEpisodeIndex)
-	processed := previousProcessedEpisodeIndex(doc.ProcessedUpToEpisodeIndex, fromEpisodeIndex)
-	events := truncateIdentityMergeEventsBeforeEpisode(doc.IdentityMergeEvents, fromEpisodeIndex)
+	truncated := truncateCharacterEventRecordsBeforeEpisode(doc.Characters, fromEpisodeIndex, orders...)
+	processed := previousProcessedEpisodeIndex(doc.ProcessedUpToEpisodeIndex, fromEpisodeIndex, orders...)
+	events := truncateIdentityMergeEventsBeforeEpisode(doc.IdentityMergeEvents, fromEpisodeIndex, orders...)
 	return eventRecordsToGeneratedCharacters(truncated), generatedIdentityMergeEvents(events), processed, true, nil
 }
 

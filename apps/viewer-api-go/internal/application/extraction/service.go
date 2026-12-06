@@ -6,6 +6,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -153,7 +154,7 @@ func (s *Service) resolveSummary(ctx context.Context, novelID string, upToEpisod
 			return characters.SummaryResponse{}, nil, err
 		}
 		if ok && loaded.Status == "ready" && !options.ProfileResolution {
-			projected, err := s.loadProjectedTerms(novelID, upToEpisodeIndex, loaded.ProcessedUpToEpisodeIndex)
+			projected, err := s.loadProjectedTerms(novelID, upToEpisodeIndex, loaded.ProcessedUpToEpisodeIndex, episodeIndexes)
 			return loaded, projected, err
 		}
 		if s.generator == nil {
@@ -170,7 +171,7 @@ func (s *Service) resolveSummary(ctx context.Context, novelID string, upToEpisod
 		return characters.SummaryResponse{}, nil, err
 	}
 	if ok && loaded.Status == "ready" && !options.ProfileResolution {
-		projected, err := s.loadProjectedTerms(novelID, upToEpisodeIndex, loaded.ProcessedUpToEpisodeIndex)
+		projected, err := s.loadProjectedTerms(novelID, upToEpisodeIndex, loaded.ProcessedUpToEpisodeIndex, episodeIndexes)
 		return loaded, projected, err
 	}
 	if s.generator != nil {
@@ -183,17 +184,17 @@ func (s *Service) resolveSummary(ctx context.Context, novelID string, upToEpisod
 		return characters.SummaryResponse{}, nil, err
 	}
 	if ok {
-		projected, err := s.loadProjectedTerms(novelID, upToEpisodeIndex, loaded.ProcessedUpToEpisodeIndex)
+		projected, err := s.loadProjectedTerms(novelID, upToEpisodeIndex, loaded.ProcessedUpToEpisodeIndex, episodeIndexes)
 		return loaded, projected, err
 	}
 	return emptyReadySummary(novelID, upToEpisodeIndex), []terms.Term{}, nil
 }
 
-func (s *Service) loadProjectedTerms(novelID string, upToEpisodeIndex string, committedFrontier *string) ([]terms.Term, error) {
+func (s *Service) loadProjectedTerms(novelID string, upToEpisodeIndex string, committedFrontier *string, episodeIndexes []string) ([]terms.Term, error) {
 	if s == nil || committedFrontier == nil {
 		return []terms.Term{}, nil
 	}
-	response, err := terms.BuildResponse(s.stateDir, novelID, upToEpisodeIndex, *committedFrontier)
+	response, err := terms.BuildResponse(s.stateDir, novelID, upToEpisodeIndex, *committedFrontier, episodeorder.FromIDs(episodeIndexes))
 	if err != nil {
 		return nil, err
 	}

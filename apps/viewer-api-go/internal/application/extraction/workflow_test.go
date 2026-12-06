@@ -10,6 +10,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/ai/snapshotcontracttest"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -104,18 +105,18 @@ func (p *workflowFakePorts) LoadGenerationSeed(string, string) ([]characters.Gen
 	return p.seed, p.seedEvents, p.processedIndex, p.hasExisting, nil
 }
 
-func (p *workflowFakePorts) LoadGeneratedCharactersBeforeEpisode(string, string) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
+func (p *workflowFakePorts) LoadGeneratedCharactersBeforeEpisode(string, string, ...episodeorder.Order) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
 	if p.seedBeforeSet {
 		return p.seedBefore, nil, nil, true, nil
 	}
 	return p.seed, p.seedEvents, p.processedIndex, p.hasExisting, nil
 }
 
-func (p *workflowFakePorts) LoadGeneratedTermsAtOrBefore(string, string) ([]terms.GeneratedTerm, *string, bool, error) {
+func (p *workflowFakePorts) LoadGeneratedTermsAtOrBefore(string, string, ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
 	return p.seedTerms, p.processedIndex, p.hasExisting || p.processedIndex != nil, nil
 }
 
-func (p *workflowFakePorts) LoadGeneratedTermsBeforeEpisode(string, string) ([]terms.GeneratedTerm, *string, bool, error) {
+func (p *workflowFakePorts) LoadGeneratedTermsBeforeEpisode(string, string, ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
 	return p.seedTerms, p.processedIndex, p.hasExisting || p.processedIndex != nil, nil
 }
 
@@ -128,7 +129,7 @@ func (p *workflowFakePorts) MaterializeGeneratedSummary(string) error {
 	return nil
 }
 
-func (p *workflowFakePorts) LoadPendingUnresolved(string, string) ([]characters.GeneratedUnresolvedMention, error) {
+func (p *workflowFakePorts) LoadPendingUnresolved(string, string, ...episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
 	return nil, nil
 }
 
@@ -257,7 +258,7 @@ func (p *workflowFakePorts) SaveGeneratedSummary(_ string, _ string, generated [
 	return p.saveGeneratedErr
 }
 
-func (p *workflowFakePorts) SaveGeneratedTerms(_ string, _ string, generated []terms.GeneratedTerm, _ string) error {
+func (p *workflowFakePorts) SaveGeneratedTerms(_ string, _ string, generated []terms.GeneratedTerm, _ string, _ ...episodeorder.Order) error {
 	p.saveTerms = true
 	p.seedTerms = append([]terms.GeneratedTerm{}, generated...)
 	return p.saveTermsErr
@@ -795,4 +796,8 @@ func TestWorkflowCharacterSaveFailureKeepsCheckpointAfterTermsSave(t *testing.T)
 	if !ports.saveTerms || !ports.saveGenerated || ports.removedCheckpoint {
 		t.Fatalf("character failure must occur after terms save and retain checkpoint: %+v", ports)
 	}
+}
+
+func (*workflowFakePorts) EpisodeOrder(context.Context, string) (episodeorder.Order, error) {
+	return nil, nil
 }

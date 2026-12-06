@@ -15,6 +15,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
@@ -231,11 +232,15 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 	afterEpisodeIndex = strings.TrimSpace(afterEpisodeIndex)
 	episodes := []characters.HeuristicEpisode{}
 	chunks := []extractionChunk{}
+	positions := tocEpisodeOrder(toc.Episodes)
+	if !positions.Contains(upToEpisodeIndex) || (afterEpisodeIndex != "" && !positions.Contains(afterEpisodeIndex)) {
+		return appextraction.Inputs{}, episodeorder.ErrBoundary
+	}
 	for _, episodeSummary := range toc.Episodes {
-		if compareEpisodeString(episodeSummary.EpisodeIndex, upToEpisodeIndex) > 0 {
+		if !positions.Within(episodeSummary.EpisodeIndex, upToEpisodeIndex) {
 			break
 		}
-		if afterEpisodeIndex != "" && compareEpisodeString(episodeSummary.EpisodeIndex, afterEpisodeIndex) <= 0 {
+		if afterEpisodeIndex != "" && positions.Within(episodeSummary.EpisodeIndex, afterEpisodeIndex) {
 			continue
 		}
 		episode, err := r.library.GetEpisode(ctx, novelID, episodeSummary.EpisodeIndex)
@@ -261,13 +266,30 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 		})
 		chunks = append(chunks, createExtractionChunksFromText(input, text, maxChunkChars)...)
 	}
-	// Rank against the whole TOC, including previously processed episodes that are absent from these batches.
-	positions := make(map[string]int, len(toc.Episodes))
-	for index, episode := range toc.Episodes {
-		positions[episode.EpisodeIndex] = index + 1
-	}
 	inputs := appextraction.Inputs{Episodes: episodes, TOCPositions: positions}
 	return inputs.WithBatches(createExtractionBatches(chunks, maxBatchChars)), nil
+}
+
+func tocEpisodeOrder(episodes []library.TocEpisodeSummary) episodeorder.Order {
+	ids := make([]string, 0, len(episodes))
+	for _, episode := range episodes {
+		ids = append(ids, episode.EpisodeIndex)
+	}
+	return episodeorder.FromIDs(ids)
+}
+
+func (r *Runtime) EpisodeOrder(ctx context.Context, novelID string) (episodeorder.Order, error) {
+	if r == nil || r.library == nil {
+		return nil, nil
+	}
+	toc, err := r.library.GetToc(ctx, novelID)
+	if err != nil {
+		return nil, err
+	}
+	if toc == nil {
+		return nil, episodeorder.ErrBoundary
+	}
+	return tocEpisodeOrder(toc.Episodes), nil
 }
 
 func (r *Runtime) LoadGenerationSeed(novelID string, upToEpisodeIndex string) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
@@ -278,25 +300,42 @@ func (r *Runtime) LoadGenerationSeed(novelID string, upToEpisodeIndex string) ([
 	return existing, events, processed, true, nil
 }
 
-func (r *Runtime) LoadGeneratedCharactersBeforeEpisode(novelID string, episodeIndex string) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
-	return characters.LoadGeneratedCharacterStateBeforeEpisode(r.stateDir, novelID, episodeIndex)
+func (r *Runtime) LoadGeneratedCharactersBeforeEpisode(novelID string, episodeIndex string, orders ...episodeorder.Order) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
+	return characters.LoadGeneratedCharacterStateBeforeEpisode(r.stateDir, novelID, episodeIndex, orders...)
 }
 
-func (r *Runtime) LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string) ([]terms.GeneratedTerm, *string, bool, error) {
-	return terms.LoadGeneratedTermsAtOrBefore(r.stateDir, novelID, committedFrontier)
+func (r *Runtime) LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string, orders ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
+	return terms.LoadGeneratedTermsAtOrBefore(r.stateDir, novelID, committedFrontier, orders...)
 }
 
-func (r *Runtime) LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string) ([]terms.GeneratedTerm, *string, bool, error) {
-	return terms.LoadGeneratedTermsBeforeEpisode(r.stateDir, novelID, episodeIndex)
+func (r *Runtime) LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string, orders ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
+	return terms.LoadGeneratedTermsBeforeEpisode(r.stateDir, novelID, episodeIndex, orders...)
 }
 
 func (r *Runtime) ReprocessFromEpisode(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string) (string, error) {
 	if r == nil || r.library == nil || processedEpisodeIndex == nil || strings.TrimSpace(*processedEpisodeIndex) == "" {
 		return "", nil
 	}
-	scanUpToEpisodeIndex := strings.TrimSpace(*processedEpisodeIndex)
-	requestedUpToEpisodeIndex = strings.TrimSpace(requestedUpToEpisodeIndex)
-	if requestedUpToEpisodeIndex != "" && compareEpisodeString(requestedUpToEpisodeIndex, scanUpToEpisodeIndex) < 0 {
+	toc, err := r.library.GetToc(ctx, novelID)
+	if err != nil {
+		return "", err
+	}
+	if toc == nil {
+		return "", episodeorder.ErrBoundary
+	}
+	order := tocEpisodeOrder(toc.Episodes)
+	matches, err := characters.CommittedTOCMatches(r.stateDir, novelID, *processedEpisodeIndex, order)
+	if err != nil {
+		return "", err
+	}
+	if !matches {
+		return "", episodeorder.ErrChanged
+	}
+	if !order.Contains(requestedUpToEpisodeIndex) {
+		return "", episodeorder.ErrBoundary
+	}
+	scanUpToEpisodeIndex := *processedEpisodeIndex
+	if order.Before(requestedUpToEpisodeIndex, scanUpToEpisodeIndex) {
 		scanUpToEpisodeIndex = requestedUpToEpisodeIndex
 	}
 	digests, err := characters.LoadGeneratedEpisodeDigests(r.stateDir, novelID)
@@ -309,38 +348,13 @@ func (r *Runtime) ReprocessFromEpisode(ctx context.Context, novelID string, proc
 			etagByEpisode[digest.EpisodeIndex] = digest.ContentEtag
 		}
 	}
-	toc, err := r.library.GetToc(ctx, novelID)
-	if err != nil || toc == nil {
-		return "", err
-	}
-	currentEpisodeIndexes := []string{}
-	currentEtags := map[string]string{}
 	for _, episode := range toc.Episodes {
-		if compareEpisodeString(episode.EpisodeIndex, scanUpToEpisodeIndex) > 0 {
+		if !order.Within(episode.EpisodeIndex, scanUpToEpisodeIndex) {
 			break
 		}
-		currentEpisodeIndexes = append(currentEpisodeIndexes, episode.EpisodeIndex)
-		currentEtags[episode.EpisodeIndex] = strings.TrimSpace(episode.ContentEtag)
-	}
-	if len(currentEpisodeIndexes) == 0 {
-		return earliestGeneratedEpisodeDigest(digests, scanUpToEpisodeIndex), nil
-	}
-	if len(etagByEpisode) == 0 {
-		return currentEpisodeIndexes[0], nil
-	}
-	currentSeen := map[string]bool{}
-	for _, episodeIndex := range currentEpisodeIndexes {
-		currentSeen[episodeIndex] = true
-		savedEtag := strings.TrimSpace(etagByEpisode[episodeIndex])
-		currentEtag := currentEtags[episodeIndex]
-		if savedEtag == "" || currentEtag == "" || savedEtag != currentEtag {
-			return episodeIndex, nil
-		}
-	}
-	for _, digest := range digests {
-		episodeIndex := strings.TrimSpace(digest.EpisodeIndex)
-		if episodeIndex != "" && compareEpisodeString(episodeIndex, scanUpToEpisodeIndex) <= 0 && !currentSeen[episodeIndex] {
-			return episodeIndex, nil
+		savedEtag := etagByEpisode[episode.EpisodeIndex]
+		if current := strings.TrimSpace(episode.ContentEtag); savedEtag == "" || savedEtag != current {
+			return episode.EpisodeIndex, nil
 		}
 	}
 	return "", nil
@@ -357,7 +371,7 @@ func (r *Runtime) MaterializeGeneratedSummary(novelID string) error {
 	return err
 }
 
-func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string) ([]characters.GeneratedUnresolvedMention, error) {
+func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, orders ...episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
 	pending, err := characters.LoadGeneratedUnresolvedMentions(r.stateDir, novelID)
 	if err != nil {
 		return nil, err
@@ -365,7 +379,7 @@ func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeInde
 	if strings.TrimSpace(reprocessFromEpisodeIndex) == "" {
 		return pending, nil
 	}
-	return filterGeneratedUnresolvedMentionsBeforeEpisode(pending, reprocessFromEpisodeIndex), nil
+	return filterGeneratedUnresolvedMentionsBeforeEpisode(pending, reprocessFromEpisodeIndex, orders...), nil
 }
 
 func (r *Runtime) RebatchInputs(ctx context.Context, inputs appextraction.Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int) appextraction.Inputs {
@@ -401,12 +415,12 @@ func (r *Runtime) GenerateBatch(ctx context.Context, config *store.ResolvedAIGen
 	return appextraction.BatchResult{Delta: result.Delta, Usage: result.Usage}, err
 }
 
-func (r *Runtime) SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string) error {
+func (r *Runtime) SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string, orders ...episodeorder.Order) error {
 	var replaceFrom *string
 	if strings.TrimSpace(replaceFromEpisodeIndex) != "" {
 		replaceFrom = &replaceFromEpisodeIndex
 	}
-	return terms.SaveGeneratedTerms(r.stateDir, novelID, upToEpisodeIndex, generated, replaceFrom)
+	return terms.SaveGeneratedTerms(r.stateDir, novelID, upToEpisodeIndex, generated, replaceFrom, orders...)
 }
 
 func (r *Runtime) LoadCheckpoint(novelID string, upToEpisodeIndex string) (checkpointstore.Checkpoint, error) {
@@ -579,14 +593,14 @@ func loadRequiredExtractionPreview(stateDir string, novelID string, upToEpisodeI
 	return summary, nil
 }
 
-func filterGeneratedUnresolvedMentionsBeforeEpisode(values []characters.GeneratedUnresolvedMention, fromEpisodeIndex string) []characters.GeneratedUnresolvedMention {
+func filterGeneratedUnresolvedMentionsBeforeEpisode(values []characters.GeneratedUnresolvedMention, fromEpisodeIndex string, orders ...episodeorder.Order) []characters.GeneratedUnresolvedMention {
 	fromEpisodeIndex = strings.TrimSpace(fromEpisodeIndex)
 	if fromEpisodeIndex == "" {
 		return append([]characters.GeneratedUnresolvedMention{}, values...)
 	}
 	result := make([]characters.GeneratedUnresolvedMention, 0, len(values))
 	for _, value := range values {
-		if strings.TrimSpace(value.EpisodeIndex) != "" && compareEpisodeString(value.EpisodeIndex, fromEpisodeIndex) < 0 {
+		if strings.TrimSpace(value.EpisodeIndex) != "" && episodeorder.First(orders).Before(value.EpisodeIndex, fromEpisodeIndex) {
 			result = append(result, value)
 		}
 	}

@@ -2,6 +2,7 @@ package characters
 
 import (
 	"math"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"regexp"
 	"sort"
 	"strings"
@@ -150,7 +151,7 @@ func buildImportanceSnapshot(profile characterProfile, upToEpisodeIndex string, 
 	mentions := []episodeMentionDoc{}
 	if profile.ImportanceMetrics != nil {
 		for _, mention := range profile.ImportanceMetrics.EpisodeMentions {
-			if compareEpisodeByOrder(mention.EpisodeIndex, upToEpisodeIndex, episodePositionMap) <= 0 {
+			if episodeorder.Order(episodePositionMap).Within(mention.EpisodeIndex, upToEpisodeIndex) {
 				mentions = append(mentions, mention)
 			}
 		}
@@ -159,17 +160,14 @@ func buildImportanceSnapshot(profile characterProfile, upToEpisodeIndex string, 
 		mentions = append(mentions, episodeMentionDoc{EpisodeIndex: profile.FirstAppearanceEpisodeIndex, Count: 1})
 	}
 	mentionCount := 0
+	lastMentionPosition := firstAppearancePosition
 	for _, mention := range mentions {
 		mentionCount += mention.Count
-	}
-	lastMentionEpisodeIndex := mentions[len(mentions)-1].EpisodeIndex
-	lastMentionPosition := episodePosition(lastMentionEpisodeIndex, episodePositionMap)
-	if lastMentionPosition <= 0 {
-		lastMentionPosition = firstAppearancePosition
+		lastMentionPosition = max(lastMentionPosition, episodePosition(mention.EpisodeIndex, episodePositionMap))
 	}
 	summaryVersionCount := 0
 	for _, entry := range profile.SummaryHistory {
-		if compareEpisodeByOrder(entry.EpisodeIndex, upToEpisodeIndex, episodePositionMap) <= 0 {
+		if episodeorder.Order(episodePositionMap).Within(entry.EpisodeIndex, upToEpisodeIndex) {
 			summaryVersionCount++
 		}
 	}

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"math/big"
 	"os"
 	"regexp"
 	"sort"
@@ -16,6 +15,7 @@ import (
 	"strings"
 
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
@@ -50,7 +50,7 @@ type Batch struct {
 	EpisodeIndexes []string
 	Chunks         []Chunk
 	// TOCPositions holds the work's 1-based episode positions, shared read-only by all its batches.
-	TOCPositions map[string]int `json:"-"`
+	TOCPositions episodeorder.Order `json:"-"`
 }
 
 type BatchBudget struct {
@@ -829,7 +829,7 @@ func CandidateCards(values []characters.GeneratedCharacter, batch Batch) []map[s
 				score += 10000 + len([]rune(normalized))*20
 			}
 		}
-		score += latestGeneratedCharacterEpisode(value)
+		score += latestGeneratedCharacterEpisode(value, batch.TOCPositions)
 		scoredValues = append(scoredValues, scored{value: value, score: score, exactMatch: exactMatch, matchedNames: matchedNames})
 	}
 	sort.SliceStable(scoredValues, func(i, j int) bool {
@@ -844,7 +844,7 @@ func CandidateCards(values []characters.GeneratedCharacter, batch Batch) []map[s
 		if !scoredValue.exactMatch {
 			continue
 		}
-		cards = append(cards, candidateCard(scoredValue.value, scoredValue.matchedNames...))
+		cards = append(cards, candidateCardWithOrder(scoredValue.value, batch.TOCPositions, scoredValue.matchedNames...))
 		recencySlots--
 	}
 	if recencySlots < 0 {
@@ -857,7 +857,7 @@ func CandidateCards(values []characters.GeneratedCharacter, batch Batch) []map[s
 		if scoredValue.exactMatch {
 			continue
 		}
-		cards = append(cards, candidateCard(scoredValue.value, scoredValue.matchedNames...))
+		cards = append(cards, candidateCardWithOrder(scoredValue.value, batch.TOCPositions, scoredValue.matchedNames...))
 		recencySlots--
 	}
 	return cards
@@ -892,6 +892,10 @@ func batchTextForCandidateSearch(batch Batch) string {
 }
 
 func candidateCard(value characters.GeneratedCharacter, preferredAliases ...string) map[string]any {
+	return candidateCardWithOrder(value, nil, preferredAliases...)
+}
+
+func candidateCardWithOrder(value characters.GeneratedCharacter, order episodeorder.Order, preferredAliases ...string) map[string]any {
 	aliases := []string{}
 	seenAliases := map[string]bool{}
 	for _, alias := range preferredAliases {
@@ -917,31 +921,34 @@ func candidateCard(value characters.GeneratedCharacter, preferredAliases ...stri
 		"displayName":          value.CanonicalName,
 		"aliases":              aliases,
 		"firstAppearance":      FirstNonEmptyString(value.FirstAppearanceEpisodeIndex, value.CanonicalEpisodeIndex),
-		"identitySummary":      LatestGeneratedHistoryText(value.SummaryHistory),
-		"recentAppearanceFact": LatestGeneratedHistoryText(value.AppearanceHistory),
-		"recentPersonality":    LatestGeneratedHistoryText(value.PersonalityHistory),
+		"identitySummary":      LatestGeneratedHistoryText(value.SummaryHistory, order),
+		"recentAppearanceFact": LatestGeneratedHistoryText(value.AppearanceHistory, order),
+		"recentPersonality":    LatestGeneratedHistoryText(value.PersonalityHistory, order),
 	}
 }
 
-func LatestGeneratedHistoryText(values []characters.GeneratedHistoryVersion) string {
+func LatestGeneratedHistoryText(values []characters.GeneratedHistoryVersion, orders ...episodeorder.Order) string {
 	if len(values) == 0 {
 		return ""
 	}
 	copied := append([]characters.GeneratedHistoryVersion{}, values...)
 	sort.SliceStable(copied, func(i, j int) bool {
-		return CompareEpisodeString(copied[i].EpisodeIndex, copied[j].EpisodeIndex) > 0
+		return episodeorder.First(orders).Compare(copied[i].EpisodeIndex, copied[j].EpisodeIndex) > 0
 	})
 	return copied[0].Text
 }
 
-func latestGeneratedCharacterEpisode(value characters.GeneratedCharacter) int {
+func latestGeneratedCharacterEpisode(value characters.GeneratedCharacter, orders ...episodeorder.Order) int {
 	latest := FirstNonEmptyString(value.FirstAppearanceEpisodeIndex, value.CanonicalEpisodeIndex)
 	for _, list := range [][]characters.GeneratedHistoryVersion{value.AppearanceHistory, value.PersonalityHistory, value.SummaryHistory} {
 		for _, history := range list {
-			if CompareEpisodeString(history.EpisodeIndex, latest) > 0 {
+			if episodeorder.First(orders).Compare(history.EpisodeIndex, latest) > 0 {
 				latest = history.EpisodeIndex
 			}
 		}
+	}
+	if order := episodeorder.First(orders); order != nil {
+		return order[latest]
 	}
 	number, _ := strconv.Atoi(latest)
 	return number
@@ -1556,7 +1563,7 @@ func NormalizeGeneratedHistoryVersions(values []characters.GeneratedHistoryVersi
 	return result
 }
 
-func MergeGeneratedCharacters(existing []characters.GeneratedCharacter, incoming []characters.GeneratedCharacter) []characters.GeneratedCharacter {
+func MergeGeneratedCharacters(existing []characters.GeneratedCharacter, incoming []characters.GeneratedCharacter, orders ...episodeorder.Order) []characters.GeneratedCharacter {
 	merged := append([]characters.GeneratedCharacter{}, existing...)
 	for _, next := range incoming {
 		next.Aliases = FilterGeneratedCharacterAliases(next)
@@ -1572,9 +1579,9 @@ func MergeGeneratedCharacters(existing []characters.GeneratedCharacter, incoming
 		}
 		combined := merged[matched[0]]
 		for _, index := range matched[1:] {
-			combined = MergeGeneratedCharacter(combined, merged[index])
+			combined = MergeGeneratedCharacter(combined, merged[index], orders...)
 		}
-		combined = MergeGeneratedCharacter(combined, next)
+		combined = MergeGeneratedCharacter(combined, next, orders...)
 		for index := len(matched) - 1; index >= 0; index-- {
 			remove := matched[index]
 			merged = append(merged[:remove], merged[remove+1:]...)
@@ -1585,7 +1592,7 @@ func MergeGeneratedCharacters(existing []characters.GeneratedCharacter, incoming
 	return merged
 }
 
-func ReuseGeneratedCharacterIDsFromRegistry(generated []characters.GeneratedCharacter, registry []characters.GeneratedCharacter, state GenerationState, upToEpisodeIndex string) ([]characters.GeneratedCharacter, GenerationState) {
+func ReuseGeneratedCharacterIDsFromRegistry(generated []characters.GeneratedCharacter, registry []characters.GeneratedCharacter, state GenerationState, upToEpisodeIndex string, orders ...episodeorder.Order) ([]characters.GeneratedCharacter, GenerationState) {
 	if len(generated) == 0 || len(registry) == 0 {
 		return generated, state
 	}
@@ -1597,7 +1604,7 @@ func ReuseGeneratedCharacterIDsFromRegistry(generated []characters.GeneratedChar
 			continue
 		}
 		firstAppearance := FirstNonEmptyString(item.FirstAppearanceEpisodeIndex, item.CanonicalEpisodeIndex)
-		if strings.TrimSpace(upToEpisodeIndex) != "" && firstAppearance != "" && CompareEpisodeString(firstAppearance, upToEpisodeIndex) > 0 {
+		if strings.TrimSpace(upToEpisodeIndex) != "" && firstAppearance != "" && episodeorder.First(orders).Compare(firstAppearance, upToEpisodeIndex) > 0 {
 			continue
 		}
 		for _, key := range generatedMergeIdentityKeys(item) {
@@ -1747,14 +1754,14 @@ func NormalizeGeneratedRetiredCharacterIDs(values []characters.GeneratedRetiredC
 	return result
 }
 
-func ApplyDelta(novelID string, existing []characters.GeneratedCharacter, delta Delta, allocator *characters.GeneratedCharacterIDAllocator) ([]characters.GeneratedCharacter, int) {
+func ApplyDelta(novelID string, existing []characters.GeneratedCharacter, delta Delta, allocator *characters.GeneratedCharacterIDAllocator, orders ...episodeorder.Order) ([]characters.GeneratedCharacter, int) {
 	generated := append([]characters.GeneratedCharacter{}, existing...)
 	changed := 0
 	if len(delta.NewCharacters) > 0 {
-		next := assignGeneratedCharactersForDelta(novelID, generated, MergeGeneratedCharacters(nil, delta.NewCharacters), allocator)
+		next := assignGeneratedCharactersForDelta(novelID, generated, MergeGeneratedCharacters(nil, delta.NewCharacters, orders...), allocator)
 		for _, item := range next {
 			before := len(generated)
-			generated = MergeGeneratedCharacters(generated, []characters.GeneratedCharacter{item})
+			generated = MergeGeneratedCharacters(generated, []characters.GeneratedCharacter{item}, orders...)
 			if len(generated) != before || strings.TrimSpace(item.CharacterID) != "" {
 				changed++
 			}
@@ -1768,7 +1775,7 @@ func ApplyDelta(novelID string, existing []characters.GeneratedCharacter, delta 
 		if index < 0 {
 			continue
 		}
-		generated[index] = MergeGeneratedCharacter(generated[index], update)
+		generated[index] = MergeGeneratedCharacter(generated[index], update, orders...)
 		changed++
 	}
 	generated, changed = ApplyMergeProposals(generated, delta.MergeProposals, changed, allocator)
@@ -1776,9 +1783,9 @@ func ApplyDelta(novelID string, existing []characters.GeneratedCharacter, delta 
 	return generated, changed
 }
 
-func ApplyDeltaWithoutMergeProposals(novelID string, existing []characters.GeneratedCharacter, delta Delta, allocator *characters.GeneratedCharacterIDAllocator) ([]characters.GeneratedCharacter, int) {
+func ApplyDeltaWithoutMergeProposals(novelID string, existing []characters.GeneratedCharacter, delta Delta, allocator *characters.GeneratedCharacterIDAllocator, orders ...episodeorder.Order) ([]characters.GeneratedCharacter, int) {
 	delta.MergeProposals = nil
-	return ApplyDelta(novelID, existing, delta, allocator)
+	return ApplyDelta(novelID, existing, delta, allocator, orders...)
 }
 
 func IdentityMergeEventsFromProposals(proposals []MergeProposal, effectiveEpisodeIndex string, generated []characters.GeneratedCharacter) []characters.GeneratedIdentityMergeEvent {
@@ -1805,10 +1812,20 @@ func NormalizeGeneratedIdentityMergeEvents(values []characters.GeneratedIdentity
 	return characters.NormalizeGeneratedIdentityMergeEvents(values)
 }
 
-func ApplyIdentityMergeEvents(generated []characters.GeneratedCharacter, events []characters.GeneratedIdentityMergeEvent, boundary string) []characters.GeneratedCharacter {
+func orderIdentityEvents(events []characters.GeneratedIdentityMergeEvent, order episodeorder.Order) []characters.GeneratedIdentityMergeEvent {
+	events = NormalizeGeneratedIdentityMergeEvents(events)
+	if order != nil {
+		sort.SliceStable(events, func(i, j int) bool {
+			return order.Before(events[i].EffectiveEpisodeIndex, events[j].EffectiveEpisodeIndex)
+		})
+	}
+	return events
+}
+
+func ApplyIdentityMergeEvents(generated []characters.GeneratedCharacter, events []characters.GeneratedIdentityMergeEvent, boundary string, orders ...episodeorder.Order) []characters.GeneratedCharacter {
 	mergedInto := map[string]string{}
-	for _, event := range NormalizeGeneratedIdentityMergeEvents(events) {
-		if CompareEpisodeString(event.EffectiveEpisodeIndex, boundary) > 0 {
+	for _, event := range orderIdentityEvents(events, episodeorder.First(orders)) {
+		if !episodeorder.First(orders).Within(event.EffectiveEpisodeIndex, boundary) {
 			continue
 		}
 		mergedInto[event.SourceCharacterID] = event.TargetCharacterID
@@ -1844,7 +1861,7 @@ func ApplyIdentityMergeEvents(generated []characters.GeneratedCharacter, events 
 		if !sourceOK || !targetOK || sourceID == targetID {
 			continue
 		}
-		merged := MergeGeneratedCharacter(target, source)
+		merged := MergeGeneratedCharacter(target, source, orders...)
 		merged.CharacterID = targetID
 		byID[targetID] = merged
 		delete(byID, sourceID)
@@ -1859,10 +1876,10 @@ func ApplyIdentityMergeEvents(generated []characters.GeneratedCharacter, events 
 	return result
 }
 
-func ApplyIdentityMergeEventsToUnresolvedMentions(values []characters.GeneratedUnresolvedMention, events []characters.GeneratedIdentityMergeEvent, boundary string) []characters.GeneratedUnresolvedMention {
+func ApplyIdentityMergeEventsToUnresolvedMentions(values []characters.GeneratedUnresolvedMention, events []characters.GeneratedIdentityMergeEvent, boundary string, orders ...episodeorder.Order) []characters.GeneratedUnresolvedMention {
 	mergedInto := map[string]string{}
-	for _, event := range NormalizeGeneratedIdentityMergeEvents(events) {
-		if CompareEpisodeString(event.EffectiveEpisodeIndex, boundary) <= 0 {
+	for _, event := range orderIdentityEvents(events, episodeorder.First(orders)) {
+		if episodeorder.First(orders).Within(event.EffectiveEpisodeIndex, boundary) {
 			mergedInto[event.SourceCharacterID] = event.TargetCharacterID
 		}
 	}
@@ -1886,10 +1903,10 @@ func ApplyIdentityMergeEventsToUnresolvedMentions(values []characters.GeneratedU
 	return result
 }
 
-func FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(values []characters.GeneratedUnresolvedMention, events []characters.GeneratedIdentityMergeEvent, boundary string, generated []characters.GeneratedCharacter) []characters.GeneratedUnresolvedMention {
+func FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(values []characters.GeneratedUnresolvedMention, events []characters.GeneratedIdentityMergeEvent, boundary string, generated []characters.GeneratedCharacter, orders ...episodeorder.Order) []characters.GeneratedUnresolvedMention {
 	result := make([]characters.GeneratedUnresolvedMention, 0, len(values))
 	for _, value := range values {
-		projected := ApplyIdentityMergeEventsToUnresolvedMentions([]characters.GeneratedUnresolvedMention{value}, events, boundary)
+		projected := ApplyIdentityMergeEventsToUnresolvedMentions([]characters.GeneratedUnresolvedMention{value}, events, boundary, orders...)
 		if len(FilterResolvedGeneratedUnresolvedMentions(projected, generated)) > 0 {
 			result = append(result, value)
 		}
@@ -2290,13 +2307,13 @@ func isGenericCharacterAlias(value string) bool {
 	}
 }
 
-func MergeGeneratedCharacter(left characters.GeneratedCharacter, right characters.GeneratedCharacter) characters.GeneratedCharacter {
+func MergeGeneratedCharacter(left characters.GeneratedCharacter, right characters.GeneratedCharacter, orders ...episodeorder.Order) characters.GeneratedCharacter {
 	result := left
 	if strings.TrimSpace(result.CharacterID) == "" {
 		result.CharacterID = strings.TrimSpace(right.CharacterID)
 	}
 	result.NameHistory = MergeGeneratedTextVersionLists(result.NameHistory, right.NameHistory)
-	if strings.TrimSpace(right.FirstAppearanceEpisodeIndex) != "" && (CompareEpisodeString(right.FirstAppearanceEpisodeIndex, result.FirstAppearanceEpisodeIndex) < 0 || result.FirstAppearanceEpisodeIndex == "") {
+	if strings.TrimSpace(right.FirstAppearanceEpisodeIndex) != "" && (episodeorder.First(orders).Compare(right.FirstAppearanceEpisodeIndex, result.FirstAppearanceEpisodeIndex) < 0 || result.FirstAppearanceEpisodeIndex == "") {
 		result.FirstAppearanceEpisodeIndex = right.FirstAppearanceEpisodeIndex
 	}
 	if strings.TrimSpace(result.CanonicalName) != "" && strings.TrimSpace(result.CanonicalEpisodeIndex) != "" {
@@ -2305,7 +2322,7 @@ func MergeGeneratedCharacter(left characters.GeneratedCharacter, right character
 	if strings.TrimSpace(right.CanonicalName) != "" && strings.TrimSpace(right.CanonicalEpisodeIndex) != "" {
 		result.NameHistory = MergeGeneratedTextVersionLists(result.NameHistory, []characters.GeneratedTextVersion{{Text: right.CanonicalName, EpisodeIndex: right.CanonicalEpisodeIndex}})
 	}
-	if strings.TrimSpace(right.CanonicalName) != "" && (CompareEpisodeString(right.CanonicalEpisodeIndex, result.CanonicalEpisodeIndex) >= 0 || result.CanonicalEpisodeIndex == "") {
+	if strings.TrimSpace(right.CanonicalName) != "" && (episodeorder.First(orders).Compare(right.CanonicalEpisodeIndex, result.CanonicalEpisodeIndex) >= 0 || result.CanonicalEpisodeIndex == "") {
 		if strings.TrimSpace(result.CanonicalName) != "" && result.CanonicalName != right.CanonicalName {
 			result.Aliases = MergeGeneratedTextVersionLists(result.Aliases, []characters.GeneratedTextVersion{{Text: result.CanonicalName, EpisodeIndex: result.CanonicalEpisodeIndex}})
 		}
@@ -2313,9 +2330,9 @@ func MergeGeneratedCharacter(left characters.GeneratedCharacter, right character
 		result.CanonicalEpisodeIndex = right.CanonicalEpisodeIndex
 	}
 	result.FullNameHistory = MergeGeneratedTextVersionLists(result.FullNameHistory, GeneratedTextVersionFromPtr(result.FullName, result.FullNameEpisodeIndex), right.FullNameHistory, GeneratedTextVersionFromPtr(right.FullName, right.FullNameEpisodeIndex))
-	result.FullName, result.FullNameEpisodeIndex = LatestGeneratedTextVersionValue(result.FullName, result.FullNameEpisodeIndex, result.FullNameHistory)
+	result.FullName, result.FullNameEpisodeIndex = LatestGeneratedTextVersionValue(result.FullName, result.FullNameEpisodeIndex, result.FullNameHistory, orders...)
 	result.GenderHistory = MergeGeneratedTextVersionLists(result.GenderHistory, GeneratedTextVersionFromPtr(result.Gender, result.GenderEpisodeIndex), right.GenderHistory, GeneratedTextVersionFromPtr(right.Gender, right.GenderEpisodeIndex))
-	result.Gender, result.GenderEpisodeIndex = LatestGeneratedTextVersionValue(result.Gender, result.GenderEpisodeIndex, result.GenderHistory)
+	result.Gender, result.GenderEpisodeIndex = LatestGeneratedTextVersionValue(result.Gender, result.GenderEpisodeIndex, result.GenderHistory, orders...)
 	result.Aliases = MergeGeneratedTextVersionLists(result.Aliases, right.Aliases)
 	if strings.TrimSpace(result.CanonicalName) != "" && strings.TrimSpace(result.CanonicalEpisodeIndex) != "" {
 		result.Aliases = MergeGeneratedTextVersionLists(result.Aliases, []characters.GeneratedTextVersion{{Text: result.CanonicalName, EpisodeIndex: result.CanonicalEpisodeIndex}})
@@ -2334,7 +2351,7 @@ func GeneratedTextVersionFromPtr(text *string, episodeIndex string) []characters
 	return []characters.GeneratedTextVersion{{Text: strings.TrimSpace(*text), EpisodeIndex: strings.TrimSpace(episodeIndex)}}
 }
 
-func LatestGeneratedTextVersionValue(current *string, currentEpisodeIndex string, history []characters.GeneratedTextVersion) (*string, string) {
+func LatestGeneratedTextVersionValue(current *string, currentEpisodeIndex string, history []characters.GeneratedTextVersion, orders ...episodeorder.Order) (*string, string) {
 	latestText := ""
 	latestEpisodeIndex := ""
 	if current != nil && strings.TrimSpace(*current) != "" && strings.TrimSpace(currentEpisodeIndex) != "" {
@@ -2347,7 +2364,7 @@ func LatestGeneratedTextVersionValue(current *string, currentEpisodeIndex string
 		if text == "" || episodeIndex == "" {
 			continue
 		}
-		if latestEpisodeIndex == "" || CompareEpisodeString(episodeIndex, latestEpisodeIndex) >= 0 {
+		if latestEpisodeIndex == "" || episodeorder.First(orders).Compare(episodeIndex, latestEpisodeIndex) >= 0 {
 			latestText = text
 			latestEpisodeIndex = episodeIndex
 		}
@@ -2418,11 +2435,5 @@ func EstimateTokenCount(value string) int {
 }
 
 func CompareEpisodeString(left string, right string) int {
-	var leftNumber, rightNumber big.Int
-	if _, leftOK := leftNumber.SetString(left, 10); leftOK {
-		if _, rightOK := rightNumber.SetString(right, 10); rightOK {
-			return leftNumber.Cmp(&rightNumber)
-		}
-	}
-	return strings.Compare(left, right)
+	return episodeorder.Numeric(left, right)
 }

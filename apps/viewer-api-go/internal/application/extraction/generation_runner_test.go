@@ -8,6 +8,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -404,4 +405,57 @@ func TestWorkflowNilRunnerEntryPointsReturnEmptyResults(t *testing.T) {
 
 func testString(value string) *string {
 	return &value
+}
+
+func TestReorderedCheckpointResumesAndRejectsChangedTOC(t *testing.T) {
+	const first, middle, last = "9223372036854775808", "10", "2"
+	for _, strategy := range []string{GenerationStrategySerial, GenerationStrategyParallelIdentity} {
+		t.Run(strategy, func(t *testing.T) {
+			batches := runnerBatches(first, middle, last)
+			order := episodeorder.FromIDs([]string{first, middle, last})
+			for i := range batches {
+				batches[i].TOCPositions = order
+			}
+			config := &store.ResolvedAIGenerationConfig{ProfileID: "fixture", ModelID: "fixture-model"}
+			generationErr := errors.New("interrupted after first batch")
+			ports := &workflowFakePorts{generateErr: generationErr, generateErrAfter: 1}
+			runner := generationRunner{ports: ports}
+			run := func(batches []core.Batch) error {
+				if strategy == GenerationStrategyParallelIdentity {
+					_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(t.Context(), config, "fixture", last, nil, nil, nil, batches, nil, nil)
+					return err
+				}
+				_, _, _, err := runner.GenerateWithCheckpoint(t.Context(), config, "fixture", last, nil, nil, nil, batches, nil, nil)
+				return err
+			}
+			if err := run(batches); !errors.Is(err, generationErr) {
+				t.Fatalf("expected interrupted generation, got %v", err)
+			}
+			saved := ports.checkpoint
+			ports.generateErr = nil
+			ports.generateCalls = 0
+			ports.parallelBatchCalls = nil
+			if err := run(batches); err != nil {
+				t.Fatalf("resume: %v", err)
+			}
+			if strategy == GenerationStrategyParallelIdentity {
+				if !reflect.DeepEqual(ports.parallelBatchCalls, []int{2, 3}) {
+					t.Fatalf("parallel replayed saved batches: %v", ports.parallelBatchCalls)
+				}
+			} else if ports.generateCalls != 2 {
+				t.Fatalf("serial replayed saved batches: %d calls", ports.generateCalls)
+			}
+			ports.checkpoint = saved
+			ports.generateCalls = 0
+			ports.parallelBatchCalls = nil
+			newOrder := episodeorder.FromIDs([]string{middle, first, last})
+			for i := range batches {
+				batches[i].TOCPositions = newOrder
+			}
+			if err := run(batches); !checkpointstore.IsIncompatible(err) || !ports.checkpointQuarantined ||
+				ports.generateCalls != 0 || len(ports.parallelBatchCalls) != 0 {
+				t.Fatalf("changed TOC reused a checkpoint or called the provider: %v", err)
+			}
+		})
+	}
 }
