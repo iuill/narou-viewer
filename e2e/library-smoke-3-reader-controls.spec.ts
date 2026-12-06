@@ -26,6 +26,87 @@ import {
 
 setupLibrarySmokeSuite(test);
 
+test("中央タップメニューと端末ごとの下部ボタン設定を使える", async ({ page, request }, testInfo) => {
+  testInfo.setTimeout(45_000);
+  const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+  const useTouch = testInfo.project.use.hasTouch === true;
+  const controls = page.locator(".reader-bottom-controls");
+  const openMenu = controls.getByRole("button", { name: "真ん中タップメニューを開く" });
+  const menu = page.getByRole("dialog", { name: "真ん中タップメニュー", exact: true });
+
+  await page.goto(`/?novelId=${novelId}&episode=2`);
+  const viewport = page.locator(".reader-page-viewport");
+  await expect(viewport).toBeVisible();
+  await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
+  await expect(openMenu).toBeVisible();
+  const fabLabels = async () => controls.locator(":scope > button").evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute("aria-label"))
+  );
+  expect(await fabLabels()).toEqual(useTouch
+    ? ["真ん中タップメニューを開く", "一覧へ戻る", "前の話へ戻る", "次の話へ進む", "読書AI"]
+    : ["真ん中タップメニューを開く", "一覧へ戻る", "前の話へ戻る", "前のページへ戻る", "次のページへ進む", "次の話へ進む", "読書AI"]
+  );
+
+  const bounds = await viewport.boundingBox();
+  if (!bounds) {
+    throw new Error("reader viewport not found");
+  }
+  const tapCenter = () => useTouch
+    ? page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    : page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+
+  await tapCenter();
+  await expect(menu.getByText(readerControlsNarouTitle)).toBeVisible();
+  await expect(menu.getByText(/1 \/ \d+ ページ/)).toBeVisible();
+  await tapCenter();
+  await expect(menu).toHaveCount(0);
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(1);
+
+  const clickMenuButton = () => useTouch ? openMenu.tap() : openMenu.click();
+  await clickMenuButton();
+  await expect(menu).toBeVisible();
+  if (useTouch) {
+    await page.touchscreen.tap(bounds.x + 4, bounds.y + bounds.height / 2);
+  } else {
+    await page.mouse.click(bounds.x + 4, bounds.y + bounds.height / 2);
+  }
+  await expect(menu).toHaveCount(0);
+
+  await clickMenuButton();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(openMenu).toBeFocused();
+
+  await clickReaderActionButton(page, "読書設定");
+  const settings = page.getByRole("dialog", { name: "読書設定", exact: true });
+  const bottomButtons = settings.getByRole("region", { name: "下部ボタン" });
+  await bottomButtons.getByRole("switch", { name: "読書AI" }).click();
+  await bottomButtons.getByRole("switch", { name: "目次・検索" }).click();
+  await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();
+  await expect(controls.getByRole("button", { name: "読書AI", exact: true })).toHaveCount(0);
+  await expect(openMenu).toBeVisible();
+  await page.reload();
+  await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();
+  await expect(controls.getByRole("button", { name: "読書AI", exact: true })).toHaveCount(0);
+
+  await clickMenuButton();
+  await expect(menu.getByRole("button", { name: "読書AI", exact: true })).toBeVisible();
+  await menu.getByRole("button", { name: "目次・検索", exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByLabel("本文画面の目次")).toBeVisible();
+
+  if (useTouch) {
+    await clickReaderActionButton(page, "読書設定");
+    for (const label of ["人物・用語", "作品メモ", "読み上げ", "情報"]) {
+      await bottomButtons.getByRole("switch", { name: label, exact: true }).click();
+    }
+    await expect(openMenu).toBeVisible();
+    await controls.getByRole("button", { name: "その他の操作" }).tap();
+    await expect(controls.getByRole("menuitem", { name: "情報", exact: true })).toBeVisible();
+  }
+});
+
 test("本文の選択から用語の説明を確認し、読書AIの下書きに追記できる", async ({ page, request }) => {
   const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
   const selectedText = "合成前書きです。";
@@ -159,6 +240,7 @@ test("本文ページでページ移動と各アイコンの機能が動作す�
   await expect(page.getByRole("combobox", { name: "フォント" })).toHaveValue("mincho");
   await expect(page.getByRole("combobox", { name: "テーマ" })).toHaveValue("classic");
 
+  await readerSettingsPanel.getByRole("switch", { name: "情報", exact: true }).click();
   await clickReaderActionButton(page, "情報");
   await expect(page.locator(".reader-settings-panel")).toHaveCount(0);
   await expect(page.locator(".reader-info-panel")).toBeVisible();
@@ -261,6 +343,7 @@ test("PCでは拡大画像をドラッグして見切れた部分を表示でき
   await expect(inlineImage).toBeVisible();
   await inlineImage.click();
   await expect(page.locator(".reader-image-viewer")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "真ん中タップメニュー", exact: true })).toHaveCount(0);
 
   await page.locator(".reader-image-viewer-zoom-control input").evaluate((input) => {
     const element = input as HTMLInputElement;

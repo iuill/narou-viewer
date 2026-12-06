@@ -1,3 +1,4 @@
+import { READER_BOTTOM_BUTTON_IDS, READER_BOTTOM_BUTTONS, type ReaderBottomButton } from "./features/reader/bottomButtons";
 import { useEffect, useRef, useState } from "react";
 import type { NovelReaderReplacementRule } from "./features/reader/types";
 import type { ReaderFontFamily, ReaderTheme, ReadingMode } from "./readerPreferences";
@@ -5,6 +6,8 @@ import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 import type { ReaderAIProofreadState } from "./hooks/useReaderAIProofread";
 
 type Props = {
+  bottomButtons: readonly ReaderBottomButton[];
+  onBottomButtonChange: (id: ReaderBottomButton, enabled: boolean) => void;
   readingMode: ReadingMode;
   readerFontSizePx: number;
   readerLetterSpacingEm: number;
@@ -123,6 +126,8 @@ function ReaderSettingsSwitch({
 }
 
 export function ReaderSettingsPanel({
+  bottomButtons,
+  onBottomButtonChange,
   readingMode,
   readerFontSizePx,
   readerLetterSpacingEm,
@@ -525,6 +530,22 @@ export function ReaderSettingsPanel({
               </button>
             )}
           </div>
+        </section>
+        <section aria-labelledby="reader-bottom-buttons-heading" className="reader-panel-card reader-panel-card--compact reader-settings-section">
+          <p className="reader-panel-section-label" id="reader-bottom-buttons-heading">下部ボタン</p>
+          <p className="reader-panel-section-description">
+            この端末だけに保存します。真ん中タップメニューは常に表示され、入りきらないボタンは「…」に入ります。
+          </p>
+          {READER_BOTTOM_BUTTON_IDS.map((id) => (
+            <ReaderSettingsSwitch
+              checked={bottomButtons.includes(id)}
+              checkedLabel="表示"
+              key={id}
+              label={READER_BOTTOM_BUTTONS[id]}
+              onChange={(enabled) => onBottomButtonChange(id, enabled)}
+              uncheckedLabel="非表示"
+            />
+          ))}
         </section>
         <section className="reader-panel-card reader-panel-card--compact reader-settings-section">
           <p className="reader-panel-section-label">デバッグ</p>

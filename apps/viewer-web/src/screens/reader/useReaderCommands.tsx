@@ -9,9 +9,11 @@ import {
   useEffect,
   useRef
 } from "react";
+import type { ReaderBottomButton } from "../../features/reader/bottomButtons";
 import {
   getReaderTouchGestureStart,
   hasActiveTextSelection,
+  isReaderTouchTap,
   READER_EDGE_TAP_MAX_DURATION_MS,
   type ReaderPageMoveDirections,
   type ReaderTouchGesture,
@@ -26,11 +28,17 @@ import { useReaderControlActions } from "./useReaderControlActions";
 
 type ScreenMode = "library" | "reader";
 
+function isReaderMenuTapTarget(target: EventTarget): boolean {
+  return target instanceof Element && !target.closest("ruby, img, a, button, [data-reader-panel-interactive]");
+}
+
 function isTocEpisodeFetched(episode: TocEpisode | null | undefined): episode is TocEpisode {
   return Boolean(episode && (!episode.bodyStatus || episode.bodyStatus === "complete"));
 }
 
 type UseReaderCommandsOptions = {
+  bottomButtons: readonly ReaderBottomButton[];
+  isReaderCenterMenuOpen: boolean;
   canMoveForwardReaderPage: boolean;
   canOpenNextEpisode: boolean;
   canOpenPreviousEpisode: boolean;
@@ -71,11 +79,9 @@ type UseReaderCommandsOptions = {
   nextEpisode: TocEpisode | null;
   nextEpisodeConfirmPrimaryButtonRef: RefObject<HTMLButtonElement | null>;
   nextEpisodeConfirmReturnFocusRef: RefObject<HTMLElement | null>;
-  nextPageActionLabel: string;
   pageMoveDirections: ReaderPageMoveDirections;
   pendingNextEpisodeConfirmation: TocEpisode | null;
   previousEpisode: TocEpisode | null;
-  previousPageActionLabel: string;
   readerCommands: ReaderSessionCommands;
   readerControlViewportWidth: number;
   readerForwardPageDirection: -1 | 1;
@@ -90,12 +96,13 @@ type UseReaderCommandsOptions = {
   setReaderSpeechPreferRubyText: Dispatch<SetStateAction<boolean>>;
   setReaderSpeechRate: Dispatch<SetStateAction<number>>;
   setReaderSpeechVoiceUri: Dispatch<SetStateAction<string | null>>;
-  shouldShowReaderSpeechControls: boolean;
   stopReaderSpeech: (options?: { notice?: string | null }) => Promise<void>;
   toggleReaderPanel: (panel: Exclude<ReaderPanelView, "characters">) => void;
 };
 
 export function useReaderCommands({
+  bottomButtons,
+  isReaderCenterMenuOpen,
   canMoveForwardReaderPage,
   canOpenNextEpisode,
   canOpenPreviousEpisode,
@@ -136,11 +143,9 @@ export function useReaderCommands({
   nextEpisode,
   nextEpisodeConfirmPrimaryButtonRef,
   nextEpisodeConfirmReturnFocusRef,
-  nextPageActionLabel,
   pageMoveDirections,
   pendingNextEpisodeConfirmation,
   previousEpisode,
-  previousPageActionLabel,
   readerCommands,
   readerControlViewportWidth,
   readerForwardPageDirection,
@@ -155,7 +160,6 @@ export function useReaderCommands({
   setReaderSpeechPreferRubyText,
   setReaderSpeechRate,
   setReaderSpeechVoiceUri,
-  shouldShowReaderSpeechControls,
   stopReaderSpeech,
   toggleReaderPanel
 }: UseReaderCommandsOptions) {
@@ -311,32 +315,27 @@ export function useReaderCommands({
     []
   );
 
-  const handleEdgeNavigation = useCallback(
-    (target: HTMLDivElement, clientX: number) => {
-      if (hasReaderViewportTextSelection(target)) {
+  const handleViewportClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (event.defaultPrevented || hasReaderViewportTextSelection(event.currentTarget)) {
         return;
       }
 
-      const rect = target.getBoundingClientRect();
+      const rect = event.currentTarget.getBoundingClientRect();
       const direction = resolveReaderEdgeNavigationDirection({
         viewportLeft: rect.left,
         viewportWidth: rect.width,
-        clientX,
+        clientX: event.clientX,
         pageMoveDirections: edgeTapPageMoveDirections
       });
 
       if (direction !== null) {
         handlePageMove(direction);
+      } else if (event.detail > 0 && canUseReaderPageActions && isReaderMenuTapTarget(event.target)) {
+        toggleReaderPanel("center-menu");
       }
     },
-    [edgeTapPageMoveDirections, handlePageMove, hasReaderViewportTextSelection]
-  );
-
-  const handleViewportClick = useCallback(
-    (event: ReactMouseEvent<HTMLDivElement>) => {
-      handleEdgeNavigation(event.currentTarget, event.clientX);
-    },
-    [handleEdgeNavigation]
+    [canUseReaderPageActions, edgeTapPageMoveDirections, handlePageMove, hasReaderViewportTextSelection, toggleReaderPanel]
   );
 
   const cancelPendingReaderTouchNavigation = useCallback(() => {
@@ -396,8 +395,8 @@ export function useReaderCommands({
       firstTouch: event.touches[0],
       touchCount: event.touches.length
     });
-    readerTouchTextSelectionGestureRef.current = false;
-  }, [cancelPendingReaderTouchNavigation]);
+    readerTouchTextSelectionGestureRef.current = hasReaderViewportTextSelection(event.currentTarget);
+  }, [cancelPendingReaderTouchNavigation, hasReaderViewportTextSelection]);
 
   const handleViewportTouchEnd = useCallback(
     (event: ReactTouchEvent<HTMLDivElement>) => {
@@ -423,6 +422,7 @@ export function useReaderCommands({
         clientY: changedTouch.clientY
       };
       const touchEndTimeMs = Date.now();
+      const canOpenMenuFromTarget = !event.defaultPrevented && isReaderMenuTapTarget(event.target);
 
       cancelPendingReaderTouchNavigation();
       pendingReaderTouchSelectionCandidateRef.current =
@@ -449,16 +449,23 @@ export function useReaderCommands({
 
         if (direction !== null) {
           handlePageMove(direction);
+        } else if (
+          canUseReaderPageActions && !isTextSelectionGesture && canOpenMenuFromTarget &&
+          isReaderTouchTap(touchGesture, endTouch, touchEndTimeMs)
+        ) {
+          toggleReaderPanel("center-menu");
         }
       });
       pendingReaderTouchNavigationRef.current = pendingId;
     },
     [
+      canUseReaderPageActions,
       cancelPendingReaderTouchNavigation,
       edgeTapPageMoveDirections,
       handlePageMove,
       hasReaderViewportTextSelection,
-      pageMoveDirections
+      pageMoveDirections,
+      toggleReaderPanel
     ]
   );
 
@@ -514,7 +521,9 @@ export function useReaderCommands({
     stopReaderSpeech
   ]);
 
-  const { readerOverflowActions, readerVisibleActions } = useReaderControlActions({
+  const { readerCenterMenuActions, readerOverflowActions, readerVisibleActions } = useReaderControlActions({
+    bottomButtons,
+    isReaderCenterMenuOpen,
     canUseReaderPageActions,
     canOpenNextEpisode,
     canOpenPreviousEpisode,
@@ -548,14 +557,11 @@ export function useReaderCommands({
     isReaderSpeechPlaying,
     isReaderTocOpen,
     isTouchDevice,
-    nextPageActionLabel,
-    pageMoveDirections,
-    previousPageActionLabel,
+    readerForwardPageDirection,
     readerControlViewportWidth,
     readerPageIndicatorWidth,
     setIsReaderOverflowOpen,
-    shouldShowReaderSpeechControls,
-    toggleReaderPanel
+      toggleReaderPanel
   });
 
   return {
@@ -569,6 +575,7 @@ export function useReaderCommands({
     handleViewportTouchCancel,
     handleViewportTouchEnd,
     handleViewportTouchStart,
+    readerCenterMenuActions,
     readerOverflowActions,
     readerVisibleActions
   };

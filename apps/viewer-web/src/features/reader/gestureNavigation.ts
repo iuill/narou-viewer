@@ -109,6 +109,15 @@ export function resolveReaderEdgeNavigationDirection(input: {
   return null;
 }
 
+export function isReaderTouchTap(
+  gesture: ReaderTouchGesture,
+  endTouch: { clientX: number; clientY: number },
+  nowMs: number
+): boolean {
+  return nowMs - gesture.startTimeMs < READER_EDGE_TAP_MAX_DURATION_MS &&
+    Math.hypot(endTouch.clientX - gesture.startClientX, endTouch.clientY - gesture.startClientY) <= 12;
+}
+
 export function resolveReaderTouchNavigationDirection(input: {
   touchGesture: ReaderTouchGesture | null;
   endTouch: { clientX: number; clientY: number } | null | undefined;

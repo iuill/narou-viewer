@@ -17,6 +17,7 @@ import { ListPaginationControls } from "../../ListPaginationControls";
 import { ReaderAiAssistantPanel, type ReaderAiAssistantState } from "../../ReaderAiAssistantPanel";
 import { ReaderBookmarkPanel } from "../../ReaderBookmarkPanel";
 import { ReaderBottomControls, type ReaderControlAction } from "../../ReaderBottomControls";
+import { ReaderCenterMenu } from "../../ReaderCenterMenu";
 import { ReaderCharacterSummaryPanel } from "../../ReaderCharacterSummaryPanel";
 import { ReaderTermListPanel } from "../../ReaderTermListPanel";
 import { ReaderExperimentalFontPanel } from "../../ReaderExperimentalFontPanel";
@@ -54,6 +55,7 @@ import type {
   TocEpisode,
   TocResponse
 } from "./types";
+import type { ReaderBottomButton } from "./bottomButtons";
 import { ReaderNovelSearch } from "./ReaderNovelSearch";
 import type { ReaderSessionCommands as ReaderSelectionCommands } from "./useReaderSessionCommands";
 import type { ReaderSessionCommands as ReaderStateCommands } from "./useReaderSession";
@@ -63,6 +65,7 @@ type ReaderExperimentalFontLoadStatus = "idle" | "loading" | "ready" | "error";
 export type ReaderScreenState = {
   activeReaderSettings: NovelReaderSettingsResponse | null;
   bookmarks: Bookmark[];
+  bottomButtons: readonly ReaderBottomButton[];
   canApplyReaderSyncConflict: boolean;
   characterSummaryActiveJobs: ExtractionJobSummary[];
   characterSummaryCanClear: boolean;
@@ -101,6 +104,7 @@ export type ReaderScreenState = {
   isReaderIllustrationOpen: boolean;
   isReaderMemoOpen: boolean;
   isReaderBookmarksOpen: boolean;
+  isReaderCenterMenuOpen: boolean;
   isReaderCorrectionUnavailable: boolean;
   readerAIProofreadState: ReaderAIProofreadState;
   hasReaderAIProofread: boolean;
@@ -140,6 +144,7 @@ export type ReaderScreenState = {
   readerLetterSpacingEm: number;
   readerLoadingEpisodeTitle: string;
   readerNotice: string | null;
+  readerCenterMenuActions: ReaderControlAction[];
   readerOverflowActions: ReaderControlAction[];
   readerSpeechActiveChunkIndex: number | null;
   readerSpeechChunks: ReaderSpeechChunk[];
@@ -183,6 +188,7 @@ export type ReaderScreenCommands = {
   handleClearCharacterSummary: () => void | Promise<void>;
   handleControlCharacterSummaryJob: (jobId: string, action: "pause" | "resume" | "cancel") => void | Promise<void>;
   handleConfirmNextEpisode: () => void;
+  handleBottomButtonChange: (id: ReaderBottomButton, enabled: boolean) => void;
   handleCreateBookmark: () => Promise<void>;
   handleDeleteBookmark: (bookmarkId: string) => Promise<void>;
   handleGenerateCharacterSummary: () => void | Promise<void>;
@@ -275,6 +281,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
   const {
     activeReaderSettings,
     bookmarks,
+    bottomButtons,
     canApplyReaderSyncConflict,
     characterSummaryActiveJobs,
     characterSummaryCanClear,
@@ -305,6 +312,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     handleClearCharacterSummary,
     handleControlCharacterSummaryJob,
     handleConfirmNextEpisode,
+    handleBottomButtonChange,
     handleCreateBookmark,
     handleDeleteBookmark,
     handleGenerateCharacterSummary,
@@ -349,6 +357,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isReaderIllustrationOpen,
     isReaderMemoOpen,
     isReaderBookmarksOpen,
+    isReaderCenterMenuOpen,
     isReaderCorrectionUnavailable,
     readerAIProofreadState,
     hasReaderAIProofread,
@@ -393,6 +402,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     readerLetterSpacingEm,
     readerLoadingEpisodeTitle,
     readerNotice,
+    readerCenterMenuActions,
     readerOverflowActions,
     readerOverflowRef,
     readerPageIndicatorRef,
@@ -506,6 +516,21 @@ export function ReaderScreen(props: ReaderScreenProps) {
           overflowRef={readerOverflowRef}
           visibleActions={readerVisibleActions}
         />
+        {isReaderCenterMenuOpen ? (
+          <ReaderCenterMenu
+            actions={readerCenterMenuActions}
+            episodeReferenceLabel={readerInfoEpisodeReferenceLabel}
+            episodeTitle={readerInfoEpisodeTitle}
+            novelTitle={sourceNovelTitle}
+            onClose={() => {
+              closeReaderPanel();
+              readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus();
+            }}
+            pageLabel={readerInfoPageLabel}
+            panelRef={readerPanelRef}
+            sourceUrl={readerInfoSourceUrl}
+          />
+        ) : null}
         {isReaderTocOpen ? (
           <ReaderFloatingPanel
             ariaLabel="本文画面の目次"
@@ -642,6 +667,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
         {isReaderSettingsOpen ? (
           <section ref={readerPanelRef}>
             <ReaderSettingsPanel
+              bottomButtons={bottomButtons}
+              onBottomButtonChange={handleBottomButtonChange}
               onClose={closeReaderPanel}
               onDebugPageOverflowChange={setDebugPageOverflow}
               onHalfwidthAlnumPunctuationNormalizationChange={(enabled) =>

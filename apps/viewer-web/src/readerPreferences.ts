@@ -1,3 +1,4 @@
+import { normalizeReaderBottomButtons, type ReaderBottomButton } from "./features/reader/bottomButtons";
 import {
   DEFAULT_READER_EXPERIMENTAL_FONT_ID,
   isReaderExperimentalFontId,
@@ -16,6 +17,7 @@ export type ReaderServerPreferences = {
 };
 
 export type ReaderLocalPreferences = {
+  bottomButtons: ReaderBottomButton[] | null;
   fontSizePx: number;
   letterSpacingEm: number;
   reverseTapPageNavigation: boolean;
@@ -36,6 +38,7 @@ export const DEFAULT_READER_SERVER_PREFERENCES: ReaderServerPreferences = {
 };
 
 export const DEFAULT_READER_LOCAL_PREFERENCES: ReaderLocalPreferences = {
+  bottomButtons: null,
   fontSizePx: 20,
   letterSpacingEm: 0.08,
   reverseTapPageNavigation: false,
@@ -145,6 +148,7 @@ export function loadReaderLocalPreferences(storage: Pick<Storage, "getItem"> | n
     }
 
     return {
+      bottomButtons: normalizeReaderBottomButtons(parsed.bottomButtons),
       fontSizePx: normalizeReaderFontSizePx(parsed.fontSizePx) ?? DEFAULT_READER_LOCAL_PREFERENCES.fontSizePx,
       letterSpacingEm:
         normalizeReaderLetterSpacingEm(parsed.letterSpacingEm) ?? DEFAULT_READER_LOCAL_PREFERENCES.letterSpacingEm,
@@ -184,6 +188,7 @@ export function saveReaderLocalPreferences(
   }
 
   const normalizedPreferences: ReaderLocalPreferences = {
+    bottomButtons: normalizeReaderBottomButtons(preferences.bottomButtons),
     fontSizePx: normalizeReaderFontSizePx(preferences.fontSizePx) ?? DEFAULT_READER_LOCAL_PREFERENCES.fontSizePx,
     letterSpacingEm:
       normalizeReaderLetterSpacingEm(preferences.letterSpacingEm) ?? DEFAULT_READER_LOCAL_PREFERENCES.letterSpacingEm,

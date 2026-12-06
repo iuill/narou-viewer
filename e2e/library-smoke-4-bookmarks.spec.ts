@@ -45,10 +45,9 @@ test("栞を作成すると一覧に反映され、栞位置へ移動できる",
     await goToNextReaderPage(page, useTouch);
     await expect.poll(async () => (await readPageIndicator(page)).current).toBe(2);
 
-    await clickReaderActionButton(page, useTouch ? "栞" : "栞を追加");
-    if (useTouch) {
-      await page.getByRole("button", { name: "この位置に栞を追加" }).click();
-    }
+    await clickReaderActionButton(page, "栞");
+    await page.getByRole("button", { name: "この位置に栞を追加" }).click();
+    await expect(page.locator(".bookmark-item").first()).toContainText(`#${bookmarkEpisodeIndex}`);
     await expect(page.locator(".reader-notice")).toContainText(`#${bookmarkEpisodeIndex}`);
 
     await expect.poll(async () => (await listBookmarks(request, novelId)).length).toBe(1);

@@ -20,7 +20,8 @@ import {
 } from "../src/features/reader/episodeLabels";
 import {
   getReaderSwipeDirection,
-  isReaderEdgeClick
+  isReaderEdgeClick,
+  isReaderTouchTap
 } from "../src/features/reader/gestureNavigation";
 import {
   calculateImageViewerWidth,
@@ -82,6 +83,13 @@ describe("frontend utility modules", () => {
 
   it("normalizes HTML fragments in story text", () => {
     expect(normalizeStoryText("<br/> 第一行 &amp; 第二行<br><br> <p>第三行&#x21;</p>")).toBe("第一行 & 第二行\n第三行!");
+  });
+
+  it("recognizes short taps without treating a scroll or long press as a tap", () => {
+    const gesture = { startClientX: 100, startClientY: 100, startTimeMs: 1000 };
+    expect(isReaderTouchTap(gesture, { clientX: 104, clientY: 97 }, 1100)).toBe(true);
+    expect(isReaderTouchTap(gesture, { clientX: 100, clientY: 124 }, 1100)).toBe(false);
+    expect(isReaderTouchTap(gesture, { clientX: 100, clientY: 100 }, 1500)).toBe(false);
   });
 
   it("detects horizontal swipe direction for reader page moves", () => {

@@ -597,17 +597,28 @@ async function clickVisibleReaderButton(button: Locator, label: string) {
 export async function clickReaderActionButton(page: Page, label: string) {
   await waitForReaderInteractive(page);
 
-  const visibleButton = page.getByRole("button", { name: label, exact: true });
+  const controls = page.locator(".reader-bottom-controls");
+  const visibleButton = controls.getByRole("button", { name: label, exact: true });
   if (await visibleButton.count()) {
     await visibleButton.first().click();
     return;
   }
 
-  const overflowButton = page.getByRole("button", { name: "その他の操作" });
-  await clickVisibleReaderButton(overflowButton, "reader overflow button");
-  const overflowAction = page.locator(".reader-overflow-panel").getByRole("menuitem", { name: label, exact: true });
-  await expect(overflowAction).toBeVisible();
-  await overflowAction.click();
+  const overflowButton = controls.getByRole("button", { name: "その他の操作" });
+  if (await overflowButton.count()) {
+    await clickVisibleReaderButton(overflowButton, "reader overflow button");
+    const overflowAction = controls.getByRole("menuitem", { name: label, exact: true });
+    if (await overflowAction.count()) {
+      await overflowAction.click();
+      return;
+    }
+  }
+
+  const menu = page.getByRole("dialog", { name: "真ん中タップメニュー", exact: true });
+  if (!(await menu.count())) {
+    await controls.getByRole("button", { name: "真ん中タップメニューを開く", exact: true }).click();
+  }
+  await menu.getByRole("button", { name: label, exact: true }).click();
 }
 
 export async function clickReaderBackToLibrary(page: Page) {

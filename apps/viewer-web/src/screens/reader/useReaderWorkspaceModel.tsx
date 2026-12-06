@@ -1,3 +1,4 @@
+import { resolveReaderBottomButtons, type ReaderBottomButton } from "../../features/reader/bottomButtons";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClientUpdateRequiredEventDetail } from "../../api/contract";
 import type { NovelSummary } from "../../features/library/types";
@@ -123,6 +124,8 @@ export function useReaderWorkspaceModel({
   const appliedReaderStateAutoSaveGuardRef = useRef<AppliedReaderStateAutoSaveGuard | null>(null);
   const isNextEpisodeConfirmationOpen = pendingNextEpisodeConfirmation !== null;
   const {
+    bottomButtons,
+    setBottomButtons,
     debugPageOverflow,
     handleResetReaderPreferences,
     handleRetryReaderExperimentalFontLoad,
@@ -263,6 +266,14 @@ export function useReaderWorkspaceModel({
   });
   const isWebKitEngine = useMemo(() => detectWebKitEngine(), []);
   const isTouchDevice = useTouchDevice();
+  const selectedBottomButtons = resolveReaderBottomButtons(bottomButtons, isTouchDevice);
+  const isReaderCenterMenuOpen = activeReaderPanel === "center-menu";
+  function handleBottomButtonChange(id: ReaderBottomButton, enabled: boolean) {
+    setBottomButtons((current) => {
+      const buttons = resolveReaderBottomButtons(current, isTouchDevice);
+      return enabled ? [...buttons, id] : buttons.filter((button) => button !== id);
+    });
+  }
   const {
     clearVerticalPageVisibility,
     getCurrentPageIndexFromViewport,
@@ -319,11 +330,9 @@ export function useReaderWorkspaceModel({
     hasUnlistedEpisodes,
     imageViewerWidth,
     nextEpisode,
-    nextPageActionLabel,
     pageMoveDirections,
     preferFriendlyEpisodeLabels,
     previousEpisode,
-    previousPageActionLabel,
     readerForwardPageDirection,
     readerInfoEpisodeReferenceLabel,
     readerInfoEpisodeTitle,
@@ -386,7 +395,6 @@ export function useReaderWorkspaceModel({
     setReaderSpeechPreferRubyText,
     setReaderSpeechRate,
     setReaderSpeechVoiceUri,
-    shouldShowReaderSpeechControls,
     stopReaderSpeech
   } = useReaderSpeech({
     currentPageIndex,
@@ -616,9 +624,12 @@ export function useReaderWorkspaceModel({
     handleViewportTouchCancel,
     handleViewportTouchEnd,
     handleViewportTouchStart,
+    readerCenterMenuActions,
     readerOverflowActions,
     readerVisibleActions
   } = useReaderCommands({
+    bottomButtons: selectedBottomButtons,
+    isReaderCenterMenuOpen,
     canMoveForwardReaderPage,
     canOpenNextEpisode,
     canOpenPreviousEpisode,
@@ -659,11 +670,9 @@ export function useReaderWorkspaceModel({
     nextEpisode,
     nextEpisodeConfirmPrimaryButtonRef,
     nextEpisodeConfirmReturnFocusRef,
-    nextPageActionLabel,
     pageMoveDirections,
     pendingNextEpisodeConfirmation,
     previousEpisode,
-    previousPageActionLabel,
     readerCommands,
     readerControlViewportWidth,
     readerForwardPageDirection,
@@ -678,13 +687,15 @@ export function useReaderWorkspaceModel({
     setReaderSpeechPreferRubyText,
     setReaderSpeechRate,
     setReaderSpeechVoiceUri,
-    shouldShowReaderSpeechControls,
     stopReaderSpeech,
     toggleReaderPanel
   });
 
   const displayedPageNumber = currentPageIndex + 1;
   const model: ReaderScreenModel = useReaderScreenModel({
+    bottomButtons: selectedBottomButtons,
+    handleBottomButtonChange,
+    isReaderCenterMenuOpen,
     activeReaderSettings,
     bookmarks,
     canApplyReaderSyncConflict,
@@ -764,6 +775,7 @@ export function useReaderWorkspaceModel({
     readerLetterSpacingEm,
     readerLoadingEpisodeTitle,
     readerNotice,
+    readerCenterMenuActions,
     readerOverflowActions,
     readerSpeechActiveChunkIndex,
     readerSpeechChunks,

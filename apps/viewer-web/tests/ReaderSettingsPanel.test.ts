@@ -10,6 +10,8 @@ type PanelProps = ComponentProps<typeof ReaderSettingsPanel>;
 function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
   return {
     onClose: vi.fn(),
+    bottomButtons: [],
+    onBottomButtonChange: vi.fn(),
     onDebugPageOverflowChange: vi.fn(),
     onReaderFontFamilyChange: vi.fn(),
     onReaderFontSizeChange: vi.fn(),
@@ -252,6 +254,25 @@ describe("ReaderSettingsPanel", () => {
     expect((container.querySelector('button[aria-label="文字間隔を狭くする"]') as HTMLButtonElement).disabled).toBe(true);
     expect((container.querySelector('button[aria-label="文字サイズを大きくする"]') as HTMLButtonElement).disabled).toBe(false);
     expect((container.querySelector('button[aria-label="文字間隔を広くする"]') as HTMLButtonElement).disabled).toBe(false);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it("下部ボタンを個別に切り替えられ、中央メニューは設定対象に含めない", async () => {
+    const props = createProps({ bottomButtons: ["home"] });
+    const { container, root } = await renderPanel(props);
+    expect(getSwitchByLabel(container, "一覧へ戻る").checked).toBe(true);
+    expect(getSwitchByLabel(container, "目次・検索").checked).toBe(false);
+    expect(() => getSwitchByLabel(container, "真ん中タップメニュー")).toThrow();
+
+    await act(async () => {
+      getSwitchByLabel(container, "目次・検索").click();
+      getSwitchByLabel(container, "一覧へ戻る").click();
+    });
+    expect(props.onBottomButtonChange).toHaveBeenNthCalledWith(1, "toc", true);
+    expect(props.onBottomButtonChange).toHaveBeenNthCalledWith(2, "home", false);
 
     await act(async () => {
       root.unmount();

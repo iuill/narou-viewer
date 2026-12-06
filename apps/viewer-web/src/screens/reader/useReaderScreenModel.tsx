@@ -9,6 +9,7 @@ type UseReaderScreenModelOptions = ReaderScreenState & ReaderScreenCommands & Re
 
 export function useReaderScreenModel({
   activeReaderSettings,
+  bottomButtons,
   bookmarks,
   canApplyReaderSyncConflict,
   characterSummaryActiveJobs,
@@ -48,6 +49,7 @@ export function useReaderScreenModel({
   isReaderIllustrationOpen,
   isReaderMemoOpen,
   isReaderBookmarksOpen,
+  isReaderCenterMenuOpen,
   isReaderCorrectionUnavailable,
   readerAIProofreadState,
   hasReaderAIProofread,
@@ -87,6 +89,7 @@ export function useReaderScreenModel({
   readerLetterSpacingEm,
   readerLoadingEpisodeTitle,
   readerNotice,
+  readerCenterMenuActions,
   readerOverflowActions,
   readerSpeechActiveChunkIndex,
   readerSpeechChunks,
@@ -127,6 +130,7 @@ export function useReaderScreenModel({
   handleClearCharacterSummary,
   handleControlCharacterSummaryJob,
   handleConfirmNextEpisode,
+  handleBottomButtonChange,
   handleCreateBookmark,
   handleDeleteBookmark,
   handleGenerateCharacterSummary,
@@ -195,6 +199,7 @@ export function useReaderScreenModel({
   return {
     state: {
       activeReaderSettings,
+      bottomButtons,
       bookmarks,
       canApplyReaderSyncConflict,
       characterSummaryActiveJobs,
@@ -234,6 +239,7 @@ export function useReaderScreenModel({
       isReaderIllustrationOpen,
       isReaderMemoOpen,
       isReaderBookmarksOpen,
+      isReaderCenterMenuOpen,
       isReaderCorrectionUnavailable,
       readerAIProofreadState,
       hasReaderAIProofread,
@@ -273,6 +279,7 @@ export function useReaderScreenModel({
       readerLetterSpacingEm,
       readerLoadingEpisodeTitle,
       readerNotice,
+      readerCenterMenuActions,
       readerOverflowActions,
       readerSpeechActiveChunkIndex,
       readerSpeechChunks,
@@ -315,6 +322,7 @@ export function useReaderScreenModel({
       handleClearCharacterSummary,
       handleControlCharacterSummaryJob,
       handleConfirmNextEpisode,
+      handleBottomButtonChange,
       handleCreateBookmark,
       handleDeleteBookmark,
       handleGenerateCharacterSummary,

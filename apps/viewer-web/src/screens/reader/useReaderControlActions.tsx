@@ -1,7 +1,7 @@
 import { type Dispatch, type SetStateAction, useEffect } from "react";
 import type { ReaderControlAction } from "../../ReaderBottomControls";
+import { READER_BOTTOM_BUTTON_IDS, type ReaderBottomButton } from "../../features/reader/bottomButtons";
 import { getReaderControlCapacity } from "../../features/reader/controlsLayout";
-import type { ReaderPageMoveDirections } from "../../features/reader/gestureNavigation";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { ReaderPanelView } from "../../hooks/useReaderPanels";
 
@@ -12,6 +12,8 @@ const READER_CONTROL_TABLET_MAX_WIDTH_PX = 1100;
 const READER_CONTROL_TABLET_BUTTON_SIZE_PX = 52;
 
 type UseReaderControlActionsOptions = {
+  bottomButtons: readonly ReaderBottomButton[];
+  isReaderCenterMenuOpen: boolean;
   canOpenNextEpisode: boolean;
   canOpenPreviousEpisode: boolean;
   canUseNextPageButton: boolean;
@@ -45,17 +47,16 @@ type UseReaderControlActionsOptions = {
   isReaderSpeechPlaying: boolean;
   isReaderTocOpen: boolean;
   isTouchDevice: boolean;
-  nextPageActionLabel: string;
-  pageMoveDirections: ReaderPageMoveDirections;
-  previousPageActionLabel: string;
+  readerForwardPageDirection: -1 | 1;
   readerControlViewportWidth: number;
   readerPageIndicatorWidth: number;
   setIsReaderOverflowOpen: Dispatch<SetStateAction<boolean>>;
-  shouldShowReaderSpeechControls: boolean;
   toggleReaderPanel: (panel: Exclude<ReaderPanelView, "characters">) => void;
 };
 
 export function useReaderControlActions({
+  bottomButtons,
+  isReaderCenterMenuOpen,
   canOpenNextEpisode,
   canOpenPreviousEpisode,
   canUseNextPageButton,
@@ -89,13 +90,10 @@ export function useReaderControlActions({
   isReaderSpeechPlaying,
   isReaderTocOpen,
   isTouchDevice,
-  nextPageActionLabel,
-  pageMoveDirections,
-  previousPageActionLabel,
+  readerForwardPageDirection,
   readerControlViewportWidth,
   readerPageIndicatorWidth,
   setIsReaderOverflowOpen,
-  shouldShowReaderSpeechControls,
   toggleReaderPanel
 }: UseReaderControlActionsOptions) {
   const isReaderControlCompactViewport = useMediaQuery(`(max-width: ${READER_CONTROL_COMPACT_BREAKPOINT_PX}px)`);
@@ -105,9 +103,8 @@ export function useReaderControlActions({
   const readerControlButtonSizePx = isReaderControlTabletViewport ? READER_CONTROL_TABLET_BUTTON_SIZE_PX : undefined;
   const shouldReserveReaderIndicatorWidth = isReaderControlCompactViewport || isReaderControlTabletViewport;
 
-  const readerControlActions: ReaderControlAction[] = [
-    {
-      id: "home",
+  const actions: Record<ReaderBottomButton, Omit<ReaderControlAction, "id">> = {
+    "home": {
       label: "一覧へ戻る",
       title: "一覧へ戻る",
       className: "reader-home-button",
@@ -122,8 +119,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "episode-next",
+    "episode-next": {
       label: "次の話へ進む",
       title: "次の話へ進む",
       className: "reader-episode-next-button",
@@ -138,40 +134,37 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "page-previous",
-      label: previousPageActionLabel,
-      title: previousPageActionLabel,
+    "page-previous": {
+      label: "前のページへ戻る",
+      title: "前のページへ戻る",
       className: "reader-page-previous-button",
       disabled: !canUsePreviousPageButton,
       onClick: () => {
         setIsReaderOverflowOpen(false);
-        handlePageMove(pageMoveDirections.previous);
+        handlePageMove(readerForwardPageDirection === 1 ? -1 : 1);
       },
       icon: (
         <svg aria-hidden="true" className="reader-page-previous-icon" viewBox="0 0 24 24">
-          <path d="M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3Z" />
+          <path transform={readerForwardPageDirection === -1 ? "translate(24 0) scale(-1 1)" : undefined} d="M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3Z" />
         </svg>
       )
     },
-    {
-      id: "page-next",
-      label: nextPageActionLabel,
-      title: nextPageActionLabel,
+    "page-next": {
+      label: "次のページへ進む",
+      title: "次のページへ進む",
       className: "reader-page-next-button",
       disabled: !canUseNextPageButton,
       onClick: () => {
         setIsReaderOverflowOpen(false);
-        handlePageMove(pageMoveDirections.next);
+        handlePageMove(readerForwardPageDirection);
       },
       icon: (
         <svg aria-hidden="true" className="reader-page-next-icon" viewBox="0 0 24 24">
-          <path d="m9.3 5.3-1.4 1.4 5.3 5.3-5.3 5.3 1.4 1.4L16 12Z" />
+          <path transform={readerForwardPageDirection === -1 ? "translate(24 0) scale(-1 1)" : undefined} d="m9.3 5.3-1.4 1.4 5.3 5.3-5.3 5.3 1.4 1.4L16 12Z" />
         </svg>
       )
     },
-    {
-      id: "episode-previous",
+    "episode-previous": {
       label: "前の話へ戻る",
       title: "前の話へ戻る",
       className: "reader-episode-previous-button",
@@ -186,8 +179,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "toc",
+    "toc": {
       label: "目次・検索",
       title: "目次・検索",
       className: "reader-toc-button",
@@ -199,8 +191,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "bookmark",
+    "bookmark": {
       label: isTouchDevice ? "栞" : "栞を追加",
       title: isTouchDevice ? "栞一覧と追加" : "栞を追加",
       className: "reader-bookmark-button",
@@ -221,8 +212,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "settings",
+    "settings": {
       label: "読書設定",
       title: "読書設定",
       className: "reader-settings-button",
@@ -234,8 +224,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "reader-ai",
+    "reader-ai": {
       label: "読書AI",
       title: isReaderAiAssistantUnavailableMessage ?? "読書AI",
       className: "reader-ai-button",
@@ -253,8 +242,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "characters",
+    "characters": {
       label: "人物・用語一覧",
       title: "人物・用語一覧",
       className: "reader-characters-button",
@@ -290,8 +278,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "memo",
+    "memo": {
       label: "作品メモ",
       title: "作品メモ",
       className: "reader-memo-button",
@@ -302,8 +289,7 @@ export function useReaderControlActions({
         <path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
     },
-    {
-      id: "illustration",
+    "illustration": {
       label: "AI挿絵",
       title: "AI挿絵",
       className: "reader-illustration-button",
@@ -318,8 +304,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "info",
+    "info": {
       label: "情報",
       title: "情報",
       className: "reader-info-button",
@@ -331,8 +316,7 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    {
-      id: "fullscreen",
+    "fullscreen": {
       label: isReaderFullscreen ? "フルスクリーン解除" : "フルスクリーン表示",
       title: isReaderFullscreen ? "フルスクリーン解除" : "フルスクリーン表示",
       className: "reader-fullscreen-button",
@@ -350,27 +334,21 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    ...(shouldShowReaderSpeechControls
-      ? [
-          {
-            id: "speech",
-            label: "読み上げ",
-            title: "読み上げ",
-            className: `reader-speech-button${isReaderSpeechOpen || isReaderSpeechPlaying || isReaderSpeechPaused ? " is-active" : ""}`,
-            ariaExpanded: isReaderSpeechOpen,
-            onClick: () => {
-              toggleReaderPanel("speech");
-            },
-            icon: (
-              <svg aria-hidden="true" className="reader-speech-icon" viewBox="0 0 24 24">
-                <path d="M5.5 9A1.5 1.5 0 0 1 7 7.5h2.34l4.43-3.54A1 1 0 0 1 15.4 4.7v14.6a1 1 0 0 1-1.63.78L9.34 16.5H7A1.5 1.5 0 0 1 5.5 15Zm10.9-1.43a1 1 0 0 1 1.4-.15 6.32 6.32 0 0 1 0 9.16 1 1 0 1 1-1.26-1.55 4.32 4.32 0 0 0 0-6.06 1 1 0 0 1-.14-1.4Zm2.95-2.92a1 1 0 0 1 1.39-.11 10.17 10.17 0 0 1 0 14.92 1 1 0 0 1-1.28-1.54 8.17 8.17 0 0 0 0-11.84 1 1 0 0 1-.11-1.43Z" />
-              </svg>
-            )
-          }
-        ]
-      : []),
-    {
-      id: "experimental-font",
+    speech: {
+      label: "読み上げ",
+      title: "読み上げ",
+      className: `reader-speech-button${isReaderSpeechOpen || isReaderSpeechPlaying || isReaderSpeechPaused ? " is-active" : ""}`,
+      ariaExpanded: isReaderSpeechOpen,
+      onClick: () => {
+        toggleReaderPanel("speech");
+      },
+      icon: (
+        <svg aria-hidden="true" className="reader-speech-icon" viewBox="0 0 24 24">
+          <path d="M5.5 9A1.5 1.5 0 0 1 7 7.5h2.34l4.43-3.54A1 1 0 0 1 15.4 4.7v14.6a1 1 0 0 1-1.63.78L9.34 16.5H7A1.5 1.5 0 0 1 5.5 15Zm10.9-1.43a1 1 0 0 1 1.4-.15 6.32 6.32 0 0 1 0 9.16 1 1 0 1 1-1.26-1.55 4.32 4.32 0 0 0 0-6.06 1 1 0 0 1-.14-1.4Zm2.95-2.92a1 1 0 0 1 1.39-.11 10.17 10.17 0 0 1 0 14.92 1 1 0 0 1-1.28-1.54 8.17 8.17 0 0 0 0-11.84 1 1 0 0 1-.11-1.43Z" />
+        </svg>
+      )
+    },
+    "experimental-font": {
       label: "実験フォント",
       title: "実験フォント",
       className: "reader-experimental-font-button",
@@ -382,7 +360,47 @@ export function useReaderControlActions({
         </svg>
       )
     }
+  };
+  const readerControlActions: ReaderControlAction[] = [
+    {
+      id: "center-menu",
+      label: "真ん中タップメニューを開く",
+      title: "真ん中タップメニュー",
+      className: "reader-center-menu-button",
+      ariaExpanded: isReaderCenterMenuOpen,
+      disabled: isReaderModalOpen,
+      onClick: () => toggleReaderPanel("center-menu"),
+      icon: (
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h16v2H4z" />
+        </svg>
+      )
+    },
+    ...READER_BOTTOM_BUTTON_IDS.filter((id) => bottomButtons.includes(id)).map((id) => ({ ...actions[id], id }))
   ];
+  const readerCenterMenuActions = READER_BOTTOM_BUTTON_IDS.map((id): ReaderControlAction => {
+    const action = { ...actions[id], id };
+    if (id === "bookmark") {
+      return {
+        ...action,
+        label: "栞",
+        title: "栞一覧と追加",
+        ariaExpanded: isReaderBookmarksOpen,
+        disabled: !episode,
+        onClick: () => toggleReaderPanel("bookmarks")
+      };
+    }
+    if (id === "home" || id === "episode-previous" || id === "episode-next" || id === "fullscreen") {
+      return {
+        ...action,
+        onClick: () => {
+          closeReaderPanel();
+          action.onClick();
+        }
+      };
+    }
+    return action;
+  });
   const readerControlCapacity = Math.max(
     1,
     Math.min(
@@ -410,6 +428,7 @@ export function useReaderControlActions({
   }, [readerOverflowActions.length, setIsReaderOverflowOpen]);
 
   return {
+    readerCenterMenuActions,
     readerOverflowActions,
     readerVisibleActions
   };

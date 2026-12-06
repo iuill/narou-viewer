@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
 import type { ScreenMode } from "./useReaderState";
 
 export type ReaderPanelView =
+  | "center-menu"
   | "toc"
   | "bookmarks"
   | "speech"
@@ -111,6 +112,9 @@ export function useReaderPanels({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && activeReaderPanel !== "memo" && activeReaderPanel !== "illustration") {
         setActiveReaderPanel(null);
+        if (activeReaderPanel === "center-menu") {
+          readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus();
+        }
       }
     }
 
