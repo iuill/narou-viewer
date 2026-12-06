@@ -60,9 +60,10 @@ func TestIllustrationTwoStagesAndMemoLifecycle(t *testing.T) {
 		return ai.ChatResult{Answer: `{"scene":"門","sceneEvidence":"場面10","prompt":"門の前に立つ","characters":[{"name":"旅人","appearance":"青い外套","evidence":"青い外套を着た。"},{"name":"門番","appearance":"赤髪","evidence":"作り話"}]}`}, nil
 	}
 	imageCalls := 0
-	s.image = func(_ context.Context, config ai.OpenRouterConfig, prompt string) (ai.GeneratedImage, error) {
+	s.image = func(_ context.Context, config ai.OpenRouterConfig, prompt, aspectRatio string) (ai.GeneratedImage, error) {
 		imageCalls++
-		if config.ModelID != "image-model" || !strings.Contains(prompt, "日本のライトノベルの挿絵") || !strings.Contains(prompt, "紺の外套") ||
+		if config.ModelID != "image-model" || aspectRatio != "3:4" || !strings.Contains(prompt, "縦長") ||
+			!strings.Contains(prompt, "日本のライトノベルの挿絵") || !strings.Contains(prompt, "紺の外套") ||
 			strings.Contains(prompt, "青い外套") || strings.Contains(prompt, "赤髪") {
 			t.Fatalf("wrong image input: %q", prompt)
 		}

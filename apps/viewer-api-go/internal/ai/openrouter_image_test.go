@@ -44,13 +44,13 @@ func TestGenerateOpenRouterImageRejectsNonInlineOrUnsafeOutputs(t *testing.T) {
 			}))
 			defer provider.Close()
 			t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-			got, err := GenerateOpenRouterImage(t.Context(), OpenRouterConfig{APIKey: "test", ModelID: "fixture/image"}, "合成の地図")
+			got, err := GenerateOpenRouterImage(t.Context(), OpenRouterConfig{APIKey: "test", ModelID: "fixture/image"}, "合成の地図", "")
 			if (err != nil) != (tt.wantMIME == "") || got.MIME != tt.wantMIME {
 				t.Fatalf("MIME = %q, error = %v", got.MIME, err)
 			}
 		})
 	}
-	if _, err := GenerateOpenRouterImage(t.Context(), OpenRouterConfig{}, ""); err == nil {
+	if _, err := GenerateOpenRouterImage(t.Context(), OpenRouterConfig{}, "", ""); err == nil {
 		t.Fatal("missing configuration was accepted")
 	}
 }
