@@ -48,15 +48,7 @@ func ReadGuarded(path string, contract schemaguard.Contract, target any) (schema
 	if err != nil {
 		return schemaguard.Result{}, err
 	}
-	contract = contract.WithPath(path)
-	result, err := schemaguard.CheckYAML(raw, contract)
-	if err != nil {
-		return result, err
-	}
-	if err := yaml.Unmarshal(raw, target); err != nil {
-		return schemaguard.Malformed(contract, err)
-	}
-	return result, nil
+	return schemaguard.DecodeYAML(raw, contract.WithPath(path), target)
 }
 
 func WriteAtomic(path string, value any) error {

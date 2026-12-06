@@ -66,13 +66,21 @@ func loadCharacterEventsDocument(stateDir string, novelID string) (characterEven
 	ok, _, err := readCharacterProfilesIfExists(profilePath, &profiles)
 	if err != nil {
 		if quarantined, quarantineErr := quarantineCharacterProfile(profilePath, err); quarantined || quarantineErr != nil {
-			return characterEventsDocument{SchemaVersion: characterEventsSchemaVersion, NovelID: novelID, NextCharacterOrdinal: 1}, false, quarantineErr
+			return emptyCharacterEventsDocument(novelID), false, quarantineErr
 		}
 	}
 	if err != nil || !ok {
-		return characterEventsDocument{SchemaVersion: characterEventsSchemaVersion, NovelID: novelID, NextCharacterOrdinal: 1}, false, err
+		return emptyCharacterEventsDocument(novelID), false, err
 	}
 	return migrateLegacyProfilesToEvents(novelID, profiles), false, nil
+}
+
+func emptyCharacterEventsDocument(novelID string) characterEventsDocument {
+	return characterEventsDocument{characterEventsHeader: characterEventsHeader{
+		SchemaVersion:        characterEventsSchemaVersion,
+		NovelID:              novelID,
+		NextCharacterOrdinal: 1,
+	}}
 }
 
 func PreflightPruneNovelState(stateDir string, novelID string) error {
