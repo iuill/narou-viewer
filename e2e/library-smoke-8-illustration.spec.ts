@@ -10,45 +10,53 @@ import {
 setupLibrarySmokeSuite(test);
 test.use({ serviceWorkers: "block" });
 
-test("AI挿絵の容姿を確認して保存し、作品メモから削除する", async ({ page, request }) => {
-  const assetId = `${"a".repeat(64)}.png`;
-  const memoId = "memo_fixture_illustration";
-  const title = "第2話のAI挿絵";
-  let saved = false;
+test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚ずつ削除できる", async ({ page, request }) => {
+  const scenes = [
+    { assetId: `${"a".repeat(64)}.png`, memoId: "memo_fixture_first", scene: "門で待つ旅人" },
+    { assetId: `${"b".repeat(64)}.png`, memoId: "memo_fixture_second", scene: "夜の橋" }
+  ];
+  let saved: typeof scenes = [];
   let imageRequests = 0;
   let planRequests = 0;
   await page.route("**/episodes/2/illustration/plan", (route) => {
-    planRequests++;
+    const index = planRequests++;
     return route.fulfill({
-      json: { scene: "門で待つ旅人", prompt: "静かな門", characters: [{ name: "旅人", appearance: "青い外套", evidence: "青い外套を着た。", evidenceEpisodeNumber: 1, profileAppearance: "黒髪" }] }
+      json: {
+        scene: scenes[index].scene, prompt: index === 0 ? "静かな門" : "橋の遠景",
+        characters: index === 0 ? [{ name: "旅人", appearance: "青い外套", evidence: "青い外套を着た。", evidenceEpisodeNumber: 1, profileAppearance: "黒髪" }] : []
+      }
     });
   });
   await page.route("**/episodes/2/illustration", async (route) => {
     if (route.request().method() === "POST") {
-      imageRequests++;
+      const index = imageRequests++;
+      const scene = scenes[index];
       expect(route.request().postDataJSON()).toMatchObject({
-        stylePreset: "watercolor",
-        characters: [{ name: "旅人", appearance: "紺の外套" }]
+        scene: scene.scene, stylePreset: index === 0 ? "watercolor" : "light_novel",
+        characters: index === 0 ? [{ name: "旅人", appearance: "紺の外套" }] : []
       });
-      saved = true;
+      saved = [...saved, scene];
+      await route.fulfill({ json: scene });
+    } else {
+      await route.fulfill({ json: { illustrations: saved, assetId: saved[0]?.assetId } });
     }
-    await route.fulfill({ json: saved ? { assetId } : {} });
   });
-  await page.route(`**/memo-assets/${assetId}`, (route) => route.fulfill({
+  await page.route("**/memo-assets/*.png", (route) => route.fulfill({
     contentType: "image/png",
     body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2T8AAAAASUVORK5CYII=", "base64")
   }));
   await page.route("**/memos", (route) => route.fulfill({ json: {
-    memos: saved ? [{
-      id: memoId, title, body: `![AI挿絵](memo-asset:${assetId})`, updatedAt: "2025-01-01T00:00:00Z",
+    memos: saved.map(({ memoId, scene, assetId }) => ({
+      id: memoId, title: `第2話のAI挿絵 — ${scene}`, body: `![AI挿絵](memo-asset:${assetId})`, updatedAt: "2025-01-01T00:00:00Z",
       version: 1, source: { kind: "episode_illustration", episodeIndex: 2 }
-    }] : [],
-    memoCount: saved ? 1 : 0,
-    assetCount: saved ? 1 : 0
+    })),
+    memoCount: saved.length,
+    assetCount: saved.length
   } }));
-  await page.route(`**/memos/${memoId}`, (route) => {
+  await page.route("**/memos/memo_fixture_*", (route) => {
     expect(route.request().method()).toBe("DELETE");
-    saved = false;
+    const deleted = new URL(route.request().url()).pathname.split("/").at(-1);
+    saved = saved.filter((item) => item.memoId !== deleted);
     return route.fulfill({ status: 204 });
   });
 
@@ -60,33 +68,50 @@ test("AI挿絵の容姿を確認して保存し、作品メモから削除する
   expect(current).toBeLessThan(total);
   await clickReaderActionButton(page, "AI挿絵");
   const dialog = page.getByRole("dialog", { name: "AI挿絵" });
+  const preview = dialog.getByRole("img", { name: "この話のAI挿絵" });
+  const generate = dialog.getByRole("button", { name: "画像を生成して保存" });
   await expect(dialog).toBeVisible();
   expect(planRequests).toBe(0);
   await dialog.getByRole("button", { name: "挿絵案を作る" }).click();
   await expect(dialog.getByText("本文の描写（第1話・参考）「青い外套を着た。」")).toBeVisible();
   await expect(dialog.getByText("人物一覧の容姿（参考）「黒髪」")).toBeVisible();
-  await expect(dialog.getByRole("combobox", { name: "画風", exact: true })).toHaveValue("light_novel");
-  await dialog.getByRole("combobox", { name: "画風", exact: true }).selectOption("watercolor");
+  const style = dialog.getByRole("combobox", { name: "画風", exact: true });
+  await expect(style).toHaveValue("light_novel");
+  await style.selectOption("watercolor");
   expect(planRequests).toBe(1);
   expect(imageRequests).toBe(0);
   await dialog.getByLabel("旅人の容姿（AIの案・編集可）").fill("紺の外套");
-  await dialog.getByRole("button", { name: "画像を生成して保存" }).click();
-  await expect(dialog.getByRole("img", { name: "この話のAI挿絵" })).toBeVisible();
-  await dialog.getByRole("button", { name: "AI挿絵を閉じる" }).click();
-  const inlineImage = page.locator(".reader-title + .reader-episode-illustration img");
-  await expect(inlineImage).toHaveAttribute("src", new RegExp(assetId));
-  await clickReaderActionButton(page, "AI挿絵");
-  await expect(dialog.getByRole("img", { name: "この話のAI挿絵" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "挿絵案を作る" })).toHaveCount(0);
+  await generate.click();
+  await expect(preview).toHaveAttribute("src", new RegExp(scenes[0].assetId));
+
+  await dialog.getByRole("button", { name: "別の場面を描く" }).click();
+  await expect(dialog.getByText(scenes[1].scene, { exact: true })).toBeVisible();
+  await expect(style).toHaveValue("watercolor");
+  await style.selectOption("light_novel");
+  await generate.click();
+  await expect(preview).toHaveAttribute("src", new RegExp(scenes[1].assetId));
+  await dialog.getByRole("button", { name: scenes[0].scene, exact: true }).click();
+  await expect(preview).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+
+  const inlineImages = page.locator(".reader-episode-illustration img");
+  await expect(inlineImages).toHaveCount(2);
+  await expect(inlineImages.nth(0)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
+  await expect(inlineImages.nth(1)).toHaveAttribute("src", new RegExp(scenes[1].assetId));
   await clickReaderActionButton(page, "作品メモ");
   const memo = page.getByRole("dialog", { name: "作品メモ" });
-  await memo.getByRole("button", { name: title, exact: true }).click();
-  await expect(memo.getByRole("img", { name: "AI挿絵" })).toBeVisible();
-  page.once("dialog", (confirmation) => confirmation.accept());
-  await memo.getByRole("button", { name: "削除", exact: true }).click();
-  await expect(inlineImage).toHaveCount(0);
-  expect(planRequests).toBe(1);
-  expect(imageRequests).toBe(1);
+  const remove = async (scene: string) => {
+    await memo.getByRole("button", { name: `第2話のAI挿絵 — ${scene}`, exact: true }).click();
+    await expect(memo.getByRole("img", { name: "AI挿絵" })).toBeVisible();
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await memo.getByRole("button", { name: "削除", exact: true }).click();
+  };
+  await remove(scenes[0].scene);
+  await expect(inlineImages).toHaveCount(1);
+  await expect(inlineImages.first()).toHaveAttribute("src", new RegExp(scenes[1].assetId));
+  await remove(scenes[1].scene);
+  await expect(inlineImages).toHaveCount(0);
+  expect(planRequests).toBe(2);
+  expect(imageRequests).toBe(2);
 });

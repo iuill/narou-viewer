@@ -94,7 +94,7 @@ func TestIllustrationTwoStagesAndMemoLifecycle(t *testing.T) {
 		items[0].Source.Kind != "episode_illustration" || *items[0].Source.EpisodeIndex != 10 {
 		t.Fatalf("unexpected memos: %#v", items)
 	}
-	if current, err := s.Current(ctx, "novel", "10"); err != nil || current != saved {
+	if current, err := s.Current(ctx, "novel", "10"); err != nil || len(current.Illustrations) != 1 || current.Illustrations[0] != saved {
 		t.Fatalf("current: %#v, %v", current, err)
 	}
 	if current, err := s.Current(ctx, "novel", "12"); err != nil || current.AssetID != "" {

@@ -32,7 +32,7 @@ describe("readerDocument", () => {
     );
   });
 
-  it("places the AI illustration after the title without shifting saved text positions", () => {
+  it("places all AI illustrations after the title without shifting saved text positions", () => {
     const readerDocument: ReaderDocument = {
       version: 1,
       blocks: [
@@ -40,9 +40,10 @@ describe("readerDocument", () => {
         { type: "paragraph", section: "body", inlines: [{ type: "text", text: "旅人が立っていた。" }] }
       ]
     };
-    const html = renderReaderDocumentHtml(readerDocument, { illustrationUrl: "/api/example.png" });
+    const html = renderReaderDocumentHtml(readerDocument, { illustrationUrls: ["/api/example.png", "/api/second.png"] });
     expect(html).toContain('</h1><p class="reader-episode-illustration">');
-    expect(html.replace(/<p class="reader-episode-illustration">.*?<\/p>/, "")).toBe(
+    expect(html.indexOf("/api/example.png")).toBeLessThan(html.indexOf("/api/second.png"));
+    expect(html.replace(/<p class="reader-episode-illustration">.*?<\/p>/g, "")).toBe(
       renderReaderDocumentHtml(readerDocument)
     );
   });

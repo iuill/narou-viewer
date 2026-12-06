@@ -30,7 +30,7 @@ type UseReaderEffectsOptions = ReturnType<typeof useReaderPagingHelpers> & {
   debugPageOverflow: boolean;
   episode: EpisodeResponse | null;
   hasStableReaderEpisode: boolean;
-  illustrationUrl: string | null;
+  illustrationUrls: string[];
   isEpisodeLayoutReady: boolean;
   isEpisodeLoading: boolean;
   isReaderFullscreen: boolean;
@@ -79,7 +79,7 @@ export function useReaderEffects({
   getCurrentReaderViewportPosition,
   getPagingMetrics,
   hasStableReaderEpisode,
-  illustrationUrl,
+  illustrationUrls,
   isEpisodeLayoutReady,
   isEpisodeLoading,
   isReaderFullscreen,
@@ -296,7 +296,7 @@ export function useReaderEffects({
   }, [
     screenMode,
     episode,
-    illustrationUrl,
+    illustrationUrls,
     readingMode,
     readerArticleFontFamilyCss,
     readerArticleFontWeight,
@@ -653,7 +653,7 @@ export function useReaderEffects({
         image.classList.remove("reader-inline-image");
       }
     };
-  }, [episode, illustrationUrl, openImageViewer, screenMode]);
+  }, [episode, illustrationUrls, openImageViewer, screenMode]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: page anchor capture is gated by mutable refs and layout timing signals.
   useEffect(() => {

@@ -2,6 +2,7 @@ import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Illustration } from "../src/features/illustration/api";
 import { IllustrationDialog } from "../src/features/illustration/IllustrationDialog";
 import { episodeIllustrationChangedEvent } from "../src/features/memos/illustrationEvents";
 
@@ -17,7 +18,7 @@ const plan = {
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render(savedImageUrl: string | null = null) {
+async function render(illustrations: Illustration[] = []) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
   vi.stubGlobal("window", browser.window);
@@ -32,7 +33,7 @@ async function render(savedImageUrl: string | null = null) {
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
   await act(async () => root?.render(
-    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} savedImageUrl={savedImageUrl} />
+    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} />
   ));
   return {
     container,
@@ -68,9 +69,9 @@ afterEach(async () => {
 
 describe("AI挿絵の確認", () => {
   it("保存済みの画像を再表示するだけでは生成せず、閉じられる", async () => {
-    const { container, fetch, onClose } = await render("/saved.png");
-    expect(container.querySelector("img")?.getAttribute("src")).toBe("/saved.png");
-    expect(container.textContent).toContain("作品メモに保存済みです");
+    const { container, fetch, onClose } = await render([{ assetId: "saved.png", memoId: "saved", scene: "門" }]);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/library/novels/fixture/memo-assets/saved.png");
+    expect(button(container, "別の場面を描く")).toBeDefined();
     expect(fetch).not.toHaveBeenCalled();
     await click(container, "AI挿絵を閉じる");
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -110,7 +111,7 @@ describe("AI挿絵の確認", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(3);
 
-    fetch.mockResolvedValueOnce(Response.json({ assetId: "fixture.png" }));
+    fetch.mockResolvedValueOnce(Response.json({ assetId: "fixture.png", memoId: "new", scene: "合成の門" }));
     await click(container, "画像を生成して保存");
     const [url, request] = fetch.mock.lastCall ?? [];
     expect(url).toBe("/api/library/novels/fixture/episodes/3/illustration");
@@ -122,6 +123,22 @@ describe("AI挿絵の確認", () => {
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/library/novels/fixture/memo-assets/fixture.png");
     expect(container.querySelector('[role="status"]')?.textContent).toContain("作品メモに保存し");
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("保存した場面を切り替え、別の場面の案を依頼できる", async () => {
+    const { container, fetch } = await render([
+      { assetId: "first.png", memoId: "first", scene: "門" },
+      { assetId: "second.png", memoId: "second", scene: "川" }
+    ]);
+    await click(container, "川");
+    expect(button(container, "川").getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector(".illustration-result img")?.getAttribute("src"))
+      .toBe("/api/library/novels/fixture/memo-assets/second.png");
+    fetch.mockResolvedValueOnce(Response.json(plan));
+    await click(container, "別の場面を描く");
+    expect(container.textContent).toContain("選ばれた場面");
+    await click(container, "保存した場面へ戻る");
+    expect(button(container, "川").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("生成案の取得中に重送や閉じる操作を受けず、応答後に閉じられる", async () => {

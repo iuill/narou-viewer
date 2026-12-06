@@ -4,6 +4,7 @@ type Character = { name: string; appearance: string; evidence?: string; evidence
 
 export type IllustrationPlan = {
   scene: string;
+  sceneKey?: string;
   prompt: string;
   characters: Character[];
 };
@@ -16,14 +17,16 @@ export const illustrationStyles = {
 
 export type IllustrationStyle = keyof typeof illustrationStyles;
 
-type Illustration = { assetId?: string };
+export type Illustration = { assetId: string; memoId: string; scene?: string };
+
+type IllustrationGallery = { assetId?: string; illustrations?: Illustration[] };
 
 function illustrationPath(novelId: string, episodeIndex: string) {
   return `/api/library/novels/${encodeURIComponent(novelId)}/episodes/${encodeURIComponent(episodeIndex)}/illustration`;
 }
 
 export function getIllustration(novelId: string, episodeIndex: string, signal: AbortSignal) {
-  return requestJson<Illustration>(
+  return requestJson<IllustrationGallery>(
     illustrationPath(novelId, episodeIndex),
     { signal },
     "AI挿絵の取得に失敗しました。"
@@ -39,7 +42,7 @@ export function prepareIllustration(novelId: string, episodeIndex: string, signa
 }
 
 export function generateIllustration(novelId: string, episodeIndex: string, plan: IllustrationPlan, stylePreset: IllustrationStyle, signal: AbortSignal) {
-  return requestJson<Required<Illustration>>(
+  return requestJson<Illustration>(
     illustrationPath(novelId, episodeIndex),
     {
       method: "POST",
