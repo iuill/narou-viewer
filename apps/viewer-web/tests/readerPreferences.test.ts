@@ -1,3 +1,4 @@
+import { getReaderBottomButtonOrder, resolveReaderBottomButtons } from "../src/features/reader/bottomButtons";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_READER_LOCAL_PREFERENCES,
@@ -27,6 +28,7 @@ describe("readerPreferences", () => {
     };
 
     expect(loadReaderLocalPreferences(storage)).toEqual({
+      bottomButtons: null,
       fontSizePx: 36,
       letterSpacingEm: 0,
       reverseTapPageNavigation: true,
@@ -63,6 +65,7 @@ describe("readerPreferences", () => {
 
     saveReaderLocalPreferences(
         {
+          bottomButtons: ["info", "home", "info"],
           fontSizePx: 13.4,
           letterSpacingEm: 0.236,
           reverseTapPageNavigation: true,
@@ -80,6 +83,7 @@ describe("readerPreferences", () => {
 
     expect(savedKey).toBe("narou-viewer.reader-local-preferences.v1");
     expect(JSON.parse(savedValue)).toEqual({
+      bottomButtons: ["home", "info"],
       fontSizePx: 14,
       letterSpacingEm: 0.24,
       reverseTapPageNavigation: true,
@@ -104,6 +108,7 @@ describe("readerPreferences", () => {
     expect(() =>
       saveReaderLocalPreferences(
         {
+          bottomButtons: null,
           fontSizePx: 20,
           letterSpacingEm: 0.08,
           reverseTapPageNavigation: false,
@@ -119,6 +124,29 @@ describe("readerPreferences", () => {
         storage
       )
     ).not.toThrow();
+  });
+
+  it("uses device defaults only when no bottom button selection was saved", () => {
+    const load = (bottomButtons: unknown) =>
+      loadReaderLocalPreferences({ getItem: () => JSON.stringify({ bottomButtons }) }).bottomButtons;
+
+    expect(resolveReaderBottomButtons(load(undefined), true)).toEqual([
+      "home", "episode-previous", "episode-next", "reader-ai"
+    ]);
+    expect(resolveReaderBottomButtons(load("invalid"), false)).toEqual([
+      "home", "episode-previous", "page-previous", "page-next", "episode-next", "reader-ai"
+    ]);
+    expect(resolveReaderBottomButtons(load([]), true)).toEqual([]);
+    expect(resolveReaderBottomButtons(load(["info", "home", "center-menu", "unknown", "home", 8]), false))
+      .toEqual(["home", "info"]);
+  });
+
+  it("places next on the reading side and mirrors the navigation order in vertical mode", () => {
+    const horizontal = getReaderBottomButtonOrder("horizontal");
+    const vertical = getReaderBottomButtonOrder("vertical");
+    expect(horizontal.slice(0, 5)).toEqual(["home", "episode-previous", "page-previous", "page-next", "episode-next"]);
+    expect(vertical.slice(0, 5)).toEqual(["home", "episode-next", "page-next", "page-previous", "episode-previous"]);
+    expect(vertical.slice(5)).toEqual(horizontal.slice(5));
   });
 
   it("creates stable keys for server reader preferences", () => {

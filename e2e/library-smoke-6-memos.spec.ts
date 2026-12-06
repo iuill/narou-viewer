@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   clickReaderActionButton,
+  goToNextReaderPage,
   gotoLibrary,
   illustratedNarouTitle,
   openEpisodeByIndex,
@@ -49,14 +50,15 @@ test.describe("作品メモの背景操作", () => {
         await confirmation.dismiss();
         return confirmation.message();
       }),
-      clickBackdrop()
+      memoDialog.getByRole("button", { name: "読書メニュー" }).click()
     ]);
     expect(message).toBe("未保存の変更を破棄しますか？");
     await expect(title).toHaveValue("未保存の作品メモ");
 
     page.once("dialog", (confirmation) => confirmation.accept());
-    await clickBackdrop();
+    await memoDialog.getByRole("button", { name: "読書メニュー" }).click();
     await expect(memoDialog).toBeHidden();
+    await expect(page.getByRole("dialog", { name: "読書メニュー", exact: true })).toBeVisible();
   });
 });
 
@@ -135,7 +137,7 @@ test("本文の画像を新しい作品メモに取り込み、同じメモに�
   await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
   const inlineImage = page.locator(".reader-prose-paged img").first();
   if (!(await inlineImage.isVisible())) {
-    await page.getByRole("button", { name: "次のページへ進む" }).click();
+    await goToNextReaderPage(page, testInfo.project.use.hasTouch === true);
   }
   await inlineImage.click();
 

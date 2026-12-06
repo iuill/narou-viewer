@@ -341,7 +341,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 
 ### 7.5 読書AIチャット
 
-1. `viewer-web`: 本文画面の FAB「読書AI」からパネルを開く
+1. `viewer-web`: 本文画面の読書メニュー、または下部ボタンの「読書AI」からパネルを開く
 2. `viewer-web` -> `viewer-api`: `POST /api/library/novels/{novelId}/reader-assistant/chat/stream`。追質問ではクライアント側に保持している直近会話履歴も送る
 3. `viewer-web`: 「現在話を含む」が有効なら現在話、無効なら直前話をリクエスト境界として送る。人物・用語抽出も同じ既定境界を使う。`viewer-api` は受け取った話を目次に照合し、ネタバレ境界として固定する
 4. `viewer-api`: `internal/application/readerassistant` が `state/ai_generation_settings.yaml` の LLM 設定を読み、internal AI module の OpenRouter chat/tool calling 経路を使って agent loop を実行する。`httpapi` は request validation、NDJSON write、error mapping に留める

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { ReaderPanelWorkspaceContext } from "../reader/readerPanelWorkspace";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { memoAssetUrl } from "../memos/api";
 import { notifyEpisodeIllustrationChanged } from "../memos/illustrationEvents";
@@ -15,6 +16,7 @@ export function IllustrationDialog({
   onClose: () => void;
   illustrations: Illustration[];
 }) {
+  const inReaderWorkspace = useContext(ReaderPanelWorkspaceContext) !== null;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pending = useRef<AbortController | null>(null);
   const [plan, setPlan] = useState<IllustrationPlan | null>(null);
@@ -73,12 +75,12 @@ export function IllustrationDialog({
   return (
     <dialog
       aria-label="AI挿絵"
-      className="memo-dialog illustration-dialog"
+      className={`memo-dialog illustration-dialog${inReaderWorkspace ? " reader-panel-native" : ""}`}
       data-reader-panel-interactive
       onCancel={(event) => { event.preventDefault(); close(); }}
       ref={dialogRef}
     >
-      <ReaderFloatingPanel className="reader-overlay-panel--memo" onClose={busy ? undefined : close} role="region" title="AI挿絵">
+      <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !pending.current} onClose={busy ? undefined : close} role="region" title="AI挿絵">
         {error && (!preview || plan) ? <p role="alert">{error}</p> : null}
         {busy ? (
           <p className="reader-panel-progress" role="status">

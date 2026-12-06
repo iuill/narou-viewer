@@ -104,8 +104,6 @@ export function useReaderDerivedState({
     () => getReaderEdgeTapPageMoveDirections(pageMoveDirections, reverseTapPageNavigation),
     [pageMoveDirections, reverseTapPageNavigation]
   );
-  const previousPageActionLabel = readingMode === "vertical" ? "次のページへ進む" : "前のページへ戻る";
-  const nextPageActionLabel = readingMode === "vertical" ? "前のページへ戻る" : "次のページへ進む";
   const currentTocEpisodeIndex = useMemo(() => {
     if (!toc || selectedEpisodeIndex === null) {
       return -1;
@@ -125,8 +123,6 @@ export function useReaderDerivedState({
   const canOpenPreviousEpisode = isTocEpisodeFetched(previousEpisode);
   const canOpenNextEpisode = isTocEpisodeFetched(nextEpisode);
   const readerForwardPageDirection = readingMode === "vertical" ? pageMoveDirections.previous : pageMoveDirections.next;
-  const canMoveToPreviousReaderPage = canMoveReaderPage(currentPageIndex, totalPages, pageMoveDirections.previous);
-  const canMoveToNextReaderPage = canMoveReaderPage(currentPageIndex, totalPages, pageMoveDirections.next);
   const canMoveForwardReaderPage = canMoveReaderPage(currentPageIndex, totalPages, readerForwardPageDirection);
   const hasStableReaderEpisode =
     screenMode === "reader" &&
@@ -136,13 +132,10 @@ export function useReaderDerivedState({
     !isEpisodeLoading &&
     isEpisodeLayoutReady;
   const canUseReaderPageActions = hasStableReaderEpisode && !isReaderModalOpen;
-  const canUseForwardPageAction = canUseReaderPageActions;
-  const canUsePreviousPageButton =
-    canUseReaderPageActions &&
-    (pageMoveDirections.previous === readerForwardPageDirection ? canUseForwardPageAction : canMoveToPreviousReaderPage);
-  const canUseNextPageButton =
-    canUseReaderPageActions &&
-    (pageMoveDirections.next === readerForwardPageDirection ? canUseForwardPageAction : canMoveToNextReaderPage);
+  const canUseNextPageButton = canUseReaderPageActions;
+  const canUsePreviousPageButton = canUseReaderPageActions && canMoveReaderPage(
+    currentPageIndex, totalPages, readerForwardPageDirection === 1 ? -1 : 1
+  );
   const selectedTocPage = useMemo(
     () => (toc ? resolveTocPageForEpisode(toc.episodes, selectedEpisodeIndex) : 1),
     [selectedEpisodeIndex, toc]
@@ -232,11 +225,9 @@ export function useReaderDerivedState({
     hasUnlistedEpisodes,
     imageViewerWidth,
     nextEpisode,
-    nextPageActionLabel,
     pageMoveDirections,
     preferFriendlyEpisodeLabels,
     previousEpisode,
-    previousPageActionLabel,
     readerForwardPageDirection,
     readerInfoEpisodeReferenceLabel,
     readerInfoEpisodeTitle,

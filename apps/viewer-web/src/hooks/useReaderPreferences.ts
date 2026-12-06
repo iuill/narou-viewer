@@ -15,6 +15,7 @@ import {
   type ReaderExperimentalFontId,
   type ReaderExperimentalFontWeight,
   type ReaderFontFamily,
+  type ReaderLocalPreferences,
   type ReaderServerPreferences,
   type ReaderTheme,
   type ReadingMode
@@ -29,6 +30,8 @@ type UseReaderPreferencesOptions = {
 };
 
 type UseReaderPreferencesResult = {
+  bottomButtons: ReaderLocalPreferences["bottomButtons"];
+  setBottomButtons: Dispatch<SetStateAction<ReaderLocalPreferences["bottomButtons"]>>;
   debugPageOverflow: boolean;
   handleResetReaderPreferences: () => void;
   handleRetryReaderExperimentalFontLoad: () => void;
@@ -61,6 +64,7 @@ export function useReaderPreferences({
   setError,
   setReaderNotice
 }: UseReaderPreferencesOptions): UseReaderPreferencesResult {
+  const [bottomButtons, setBottomButtons] = useState(initialLocalPreferences.bottomButtons);
   const [readingMode, setReadingMode] = useState<ReadingMode>(DEFAULT_READER_SERVER_PREFERENCES.readingMode);
   const [readerFontSizePx, setReaderFontSizePx] = useState(initialLocalPreferences.fontSizePx);
   const [readerLetterSpacingEm, setReaderLetterSpacingEm] = useState(initialLocalPreferences.letterSpacingEm);
@@ -134,6 +138,7 @@ export function useReaderPreferences({
     const currentPreferences = loadReaderLocalPreferences();
     saveReaderLocalPreferences({
       ...currentPreferences,
+      bottomButtons,
       fontSizePx: readerFontSizePx,
       letterSpacingEm: readerLetterSpacingEm,
       reverseTapPageNavigation,
@@ -142,6 +147,7 @@ export function useReaderPreferences({
       experimentalFontWeight: readerExperimentalFontWeight
     });
   }, [
+    bottomButtons,
     debugPageOverflow,
     readerExperimentalFontId,
     readerExperimentalFontWeight,
@@ -282,6 +288,7 @@ export function useReaderPreferences({
   }, [isReaderPreferencesLoaded, readingMode, readerFontFamily, readerTheme, setError]);
 
   const handleResetReaderPreferences = useCallback(() => {
+    setBottomButtons(DEFAULT_READER_LOCAL_PREFERENCES.bottomButtons);
     setReadingMode(DEFAULT_READER_SERVER_PREFERENCES.readingMode);
     setReaderFontFamily(DEFAULT_READER_SERVER_PREFERENCES.fontFamily);
     setReaderTheme(DEFAULT_READER_SERVER_PREFERENCES.theme);
@@ -303,6 +310,8 @@ export function useReaderPreferences({
   }, [readerExperimentalFontId]);
 
   return {
+    bottomButtons,
+    setBottomButtons,
     debugPageOverflow,
     handleResetReaderPreferences,
     handleRetryReaderExperimentalFontLoad,

@@ -45,11 +45,13 @@ test("栞を作成すると一覧に反映され、栞位置へ移動できる",
     await goToNextReaderPage(page, useTouch);
     await expect.poll(async () => (await readPageIndicator(page)).current).toBe(2);
 
-    await clickReaderActionButton(page, useTouch ? "栞" : "栞を追加");
-    if (useTouch) {
-      await page.getByRole("button", { name: "この位置に栞を追加" }).click();
-    }
-    await expect(page.locator(".reader-notice")).toContainText(`#${bookmarkEpisodeIndex}`);
+    await clickReaderActionButton(page, "読書メニューを開く");
+    const menu = page.getByRole("dialog", { name: "読書メニュー", exact: true });
+    await menu.getByRole("button", { name: "ここに栞を追加" }).click();
+    await expect(menu.getByText(/に栞を保存しました/)).toContainText(`#${bookmarkEpisodeIndex}`);
+    await expect(page.getByLabel("本文画面の栞")).toHaveCount(0);
+    await menu.getByRole("button", { name: "栞一覧", exact: true }).click();
+    await expect(page.locator(".bookmark-item").first()).toContainText(`#${bookmarkEpisodeIndex}`);
 
     await expect.poll(async () => (await listBookmarks(request, novelId)).length).toBe(1);
     const bookmarks = await listBookmarks(request, novelId);
@@ -72,14 +74,14 @@ test("栞を作成すると一覧に反映され、栞位置へ移動できる",
       await novelCard.getByRole("button").first().click();
       await expect(page.getByRole("button", { name: "一覧へ戻る" })).toBeVisible();
 
-      await clickReaderActionButton(page, "栞");
+      await clickReaderActionButton(page, "栞一覧");
       await expect(page.locator(".bookmark-item").first()).toContainText(`#${bookmarkEpisodeIndex}`);
       await page.locator(".bookmark-item").first().getByRole("button", { name: "開く" }).click();
       await expect.poll(() => new URL(page.url()).searchParams.get("episode")).toBe(bookmarkEpisodeIndex);
       await expect.poll(() => new URL(page.url()).searchParams.get("pos")).toBe(String(savedBookmark.position));
       await expect(page.locator(".reader-page-viewport")).toBeVisible();
 
-      await clickReaderActionButton(page, "栞");
+      await clickReaderActionButton(page, "栞一覧");
       await expect(page.locator(".bookmark-item")).toHaveCount(1);
       await page.locator(".bookmark-item").first().getByRole("button", { name: "削除" }).click();
       await expect(page.locator(".bookmark-item")).toHaveCount(0);

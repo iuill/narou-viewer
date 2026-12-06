@@ -9,6 +9,7 @@ export type ReaderTouchGesture = {
 export type ReaderPageMoveDirections = { previous: -1 | 1; next: -1 | 1 };
 
 export const READER_EDGE_TAP_MAX_DURATION_MS = 500;
+const READER_TOUCH_TAP_MAX_DISTANCE_PX = 12;
 
 export function getReaderEdgeZoneWidth(viewportWidth: number): number {
   return Math.min(viewportWidth * 0.16, 120);
@@ -107,6 +108,15 @@ export function resolveReaderEdgeNavigationDirection(input: {
   }
 
   return null;
+}
+
+export function isReaderTouchTap(
+  gesture: ReaderTouchGesture,
+  endTouch: { clientX: number; clientY: number },
+  nowMs: number
+): boolean {
+  return nowMs - gesture.startTimeMs < READER_EDGE_TAP_MAX_DURATION_MS &&
+    Math.hypot(endTouch.clientX - gesture.startClientX, endTouch.clientY - gesture.startClientY) <= READER_TOUCH_TAP_MAX_DISTANCE_PX;
 }
 
 export function resolveReaderTouchNavigationDirection(input: {

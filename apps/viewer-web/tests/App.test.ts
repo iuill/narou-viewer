@@ -666,17 +666,22 @@ async function click(element: Element, dom: JSDOM, init?: MouseEventInit): Promi
   });
 }
 
-async function openReaderSpeech(container: HTMLElement, dom: JSDOM): Promise<void> {
-  const directSelector = 'button[aria-label="読み上げ"]';
-  const overflowSelector = 'button[aria-label="その他の操作"]';
-  await waitFor(() => Boolean(container.querySelector(`${directSelector}, ${overflowSelector}`)));
-  const direct = container.querySelector(directSelector);
-  if (direct) {
-    await click(direct, dom);
-  } else {
-    await click(getButtonByLabel(container, "その他の操作"), dom);
-    await click(getButtonByText(container, "読み上げ"), dom);
+async function clickReaderMenuAction(container: HTMLElement, label: string, dom: JSDOM): Promise<void> {
+  const selector = ".reader-overlay-panel--center-menu";
+  if (!container.querySelector(selector)) {
+    await waitFor(() => Boolean(container.querySelector(".reader-center-menu-button")));
+    await click(getButtonByLabel(container, "読書メニューを開く"), dom);
   }
+  const menu = container.querySelector<HTMLElement>(selector);
+  if (!menu) {
+    throw new Error("reader center menu not found");
+  }
+
+  await click(menu.querySelector(`button[aria-label="${label}"]`) ?? getButtonByText(menu, label), dom);
+}
+
+async function openReaderSpeech(container: HTMLElement, dom: JSDOM): Promise<void> {
+  await clickReaderMenuAction(container, "読み上げ", dom);
 }
 
 async function keyDown(target: Window, key: string): Promise<void> {
@@ -2208,7 +2213,7 @@ describe("App", () => {
     expect(dom.window.location.search).toContain("episode=2");
     expect(dom.window.location.search).toContain("pos=7");
 
-    await click(container.querySelector('button[aria-label="栞"]') as Element, dom);
+    await clickReaderMenuAction(container, "栞一覧", dom);
     await waitFor(() => container.textContent?.includes("この位置に栞を追加") === true);
     expect(container.textContent).toContain("しおり");
     await click(container.querySelector('button[aria-label="栞を閉じる"]') as Element, dom);
@@ -2647,32 +2652,28 @@ describe("App", () => {
       button.getAttribute("aria-label")
     );
     expect(visibleReaderActionLabels).toEqual([
+      "読書メニューを開く",
       "一覧へ戻る",
       "次の話へ進む",
       "次のページへ進む",
       "前のページへ戻る",
       "前の話へ戻る",
-      "目次・検索",
-      "栞を追加",
-      "読書設定",
-      "読書AI",
-      "人物・用語一覧",
-      "作品メモ",
-      "AI挿絵",
-      "情報",
-      "フルスクリーン表示",
-      "実験フォント"
+      "読書AI"
     ]);
     const nextEpisodeButton = container.querySelector('button[aria-label="次の話へ進む"]');
     expect(nextEpisodeButton).toBeInstanceOf(dom.window.HTMLButtonElement);
     expect((nextEpisodeButton as HTMLButtonElement).disabled).toBe(true);
 
-    await click(container.querySelector('button[aria-label="読書設定"]') as Element, dom);
+    await click(getButtonByLabel(container, "読書メニューを開く"), dom);
+    expect(Array.from(container.querySelectorAll(".reader-center-menu-navigation button"), (button) => button.textContent))
+      .toEqual(["一覧へ戻る", "次の話", "前の話"]);
+    await clickReaderMenuAction(container, "読書設定", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
     expect(container.querySelector(".reader-info-panel")).toBeNull();
     expect(container.querySelector(".reader-toc-panel")).toBeNull();
 
-    await click(container.querySelector('button[aria-label="情報"]') as Element, dom);
+    await click(getReaderSettingsSwitch(container, "情報"), dom);
+    await click(getButtonByLabel(container, "情報"), dom);
     await waitFor(() => Boolean(container.querySelector(".reader-info-panel")));
     expect(container.querySelector(".reader-settings-panel")).toBeNull();
     expect(container.querySelector(".reader-toc-panel")).toBeNull();
@@ -2680,7 +2681,7 @@ describe("App", () => {
     expect(container.querySelector(".reader-info-panel")?.textContent).toContain("ページ");
     expect(container.querySelector(".reader-info-panel")?.textContent).toContain("https://example.com/n1/1/");
 
-    await click(container.querySelector('button[aria-label="目次・検索"]') as Element, dom);
+    await clickReaderMenuAction(container, "目次・検索", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-toc-panel")));
     expect(container.querySelector(".reader-settings-panel")).toBeNull();
     expect(container.querySelector(".reader-info-panel")).toBeNull();
@@ -2694,7 +2695,7 @@ describe("App", () => {
     await pointerDown(dom.window.document.body, dom);
     await waitFor(() => container.querySelector(".reader-toc-panel") === null);
 
-    await click(container.querySelector('button[aria-label="目次・検索"]') as Element, dom);
+    await clickReaderMenuAction(container, "目次・検索", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-toc-panel")));
 
     const image = container.querySelector(".reader-prose-paged img");
@@ -2760,7 +2761,7 @@ describe("App", () => {
     const scrollIntoView = vi.spyOn(dom.window.HTMLElement.prototype, "scrollIntoView");
     scrollIntoView.mockClear();
 
-    await click(getButtonByLabel(container, "目次・検索"), dom);
+    await clickReaderMenuAction(container, "目次・検索", dom);
     await waitFor(() => container.querySelector(".reader-toc-panel .list-pagination-summary")?.textContent?.includes("51-75 / 75 件") === true);
     const currentTocButton = container.querySelector(
       '.reader-toc-panel button[data-reader-panel-item="toc-episode"][data-episode-index="75"]'
@@ -2779,7 +2780,7 @@ describe("App", () => {
     await click(getButtonByLabel(container, "目次を閉じる"), dom);
     await waitFor(() => container.querySelector(".reader-toc-panel") === null);
 
-    await click(getButtonByLabel(container, "目次・検索"), dom);
+    await clickReaderMenuAction(container, "目次・検索", dom);
     await waitFor(() => container.querySelector(".reader-toc-panel .list-pagination-summary")?.textContent?.includes("51-75 / 75 件") === true);
     const reopenedCurrentTocButton = container.querySelector(
       '.reader-toc-panel button[data-reader-panel-item="toc-episode"][data-episode-index="75"]'
@@ -2812,7 +2813,7 @@ describe("App", () => {
     });
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("第1話") === true);
-    await click(getButtonByLabel(container, "読書設定"), dom);
+    await clickReaderMenuAction(container, "読書設定", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
 
     await click(getReaderSettingsSwitch(container, "引用符を〝〟へ置換"), dom);
@@ -3015,7 +3016,7 @@ describe("App", () => {
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("小説A 第1話") === true);
     if (!container.querySelector(".reader-settings-panel")) {
-      await click(getButtonByLabel(container, "読書設定"), dom);
+      await clickReaderMenuAction(container, "読書設定", dom);
     }
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
 
@@ -3046,7 +3047,7 @@ describe("App", () => {
     });
 
     if (!container.querySelector(".reader-settings-panel")) {
-      await click(getButtonByLabel(container, "読書設定"), dom);
+      await clickReaderMenuAction(container, "読書設定", dom);
     }
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
 
@@ -3245,7 +3246,7 @@ describe("App", () => {
     });
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("小説A 第1話") === true);
-    await click(getButtonByLabel(container, "読書設定"), dom);
+    await clickReaderMenuAction(container, "読書設定", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
 
     await click(getReaderSettingsSwitch(container, "引用符を〝〟へ置換"), dom);
@@ -3298,7 +3299,7 @@ describe("App", () => {
       url: "http://localhost/?novelId=n1&episode=1"
     });
 
-    await waitFor(() => getButtonByLabel(container, "次のページへ進む").disabled === false);
+    await waitFor(() => Boolean(container.querySelector(".reader-page-indicator")) && !container.querySelector(".reader-loading-overlay"));
 
     const viewport = container.querySelector(".reader-page-viewport");
     if (!(viewport instanceof dom.window.HTMLElement)) {
@@ -3385,6 +3386,11 @@ describe("App", () => {
     });
 
     await waitFor(() => getButtonByLabel(container, "次のページへ進む").disabled === false);
+    await click(getButtonByLabel(container, "読書メニューを開く"), dom);
+    expect(Array.from(container.querySelectorAll(".reader-center-menu-navigation button"), (button) => button.textContent))
+      .toEqual(["一覧へ戻る", "前の話", "次の話"]);
+    await click(getButtonByLabel(container, "読書メニューを閉じる"), dom);
+
 
     await click(getButtonByLabel(container, "次のページへ進む"), dom);
     await click(getButtonByLabel(container, "次のページへ進む"), dom);
@@ -3527,7 +3533,7 @@ describe("App", () => {
     dom.window.confirm = confirm;
 
     await waitFor(() => getButtonByLabel(container, "次のページへ進む").disabled === false);
-    await click(getButtonByLabel(container, "読書設定"), dom);
+    await clickReaderMenuAction(container, "読書設定", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
 
     const fontSizeSlider = container.querySelector('.reader-settings-panel input[type="range"]');
@@ -6158,10 +6164,12 @@ describe("App", () => {
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("第2話") === true);
 
-    await click(container.querySelector('button[aria-label="栞を追加"]') as Element, dom);
+    await clickReaderMenuAction(container, "読書設定", dom);
+    await click(getReaderSettingsSwitch(container, "栞"), dom);
+    await click(getButtonByLabel(container, "栞を追加"), dom);
     await waitFor(() => container.textContent?.includes("栞を保存しました。") === true);
 
-    await click(container.querySelector('button[aria-label="人物・用語一覧"]') as Element, dom);
+    await clickReaderMenuAction(container, "人物・用語", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-character-panel")));
     expect(container.textContent).toContain("キャラクターは抽出されませんでした。必要なら対象話数を変えて再生成できます。");
 
@@ -6408,7 +6416,7 @@ describe("App", () => {
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("第3話") === true);
 
-    await click(container.querySelector('button[aria-label="人物・用語一覧"]') as Element, dom);
+    await clickReaderMenuAction(container, "人物・用語", dom);
     await waitFor(() => container.textContent?.includes("主人公") === true);
     expect(container.textContent).toContain(
       "第1話時点までの生成済み人物一覧を表示しています。第2話時点まではまだ生成されていません。"

@@ -14,6 +14,7 @@ import {
   illustratedNarouTitle,
   inspectImageViewerStage,
   inspectReaderImageBlankArea,
+  kakuyomuTitle,
   openEpisodeByIndex,
   openNovelByTitle,
   putReadingState,
@@ -25,6 +26,148 @@ import {
 } from "./library-smoke.helpers";
 
 setupLibrarySmokeSuite(test);
+
+test("読書メニューと端末ごとの下部ボタン設定を使える", async ({ page, request }, testInfo) => {
+  testInfo.setTimeout(45_000);
+  const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+  const useTouch = testInfo.project.use.hasTouch === true;
+  const controls = page.locator(".reader-bottom-controls");
+  const openMenu = controls.getByRole("button", { name: "読書メニューを開く" });
+  const menu = page.getByRole("dialog", { name: "読書メニュー", exact: true });
+  await page.route("**/api/reader/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), readingMode: "vertical" } });
+  });
+
+  await page.goto(`/?novelId=${novelId}&episode=2`);
+  const viewport = page.locator(".reader-page-viewport");
+  await expect(viewport).toBeVisible();
+  await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
+  await expect(openMenu).toBeVisible();
+  const fabLabels = async () => controls.locator(":scope > button").evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute("aria-label"))
+  );
+  await expect.poll(fabLabels).toEqual(useTouch
+    ? ["読書メニューを開く", "一覧へ戻る", "次の話へ進む", "前の話へ戻る", "読書AI"]
+    : ["読書メニューを開く", "一覧へ戻る", "次の話へ進む", "次のページへ進む", "前のページへ戻る", "前の話へ戻る", "読書AI"]
+  );
+
+  const bounds = await viewport.boundingBox();
+  if (!bounds) {
+    throw new Error("reader viewport not found");
+  }
+  const tapCenter = () => useTouch
+    ? page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    : page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+
+  await tapCenter();
+  await expect(menu.getByText(readerControlsNarouTitle)).toBeVisible();
+  await expect(menu.getByText(/小説家になろう.*作者 テスト作者/)).toBeVisible();
+  await expect(menu.getByText("全2話中 2話目", { exact: true })).toBeVisible();
+  await expect(menu.getByRole("region", { name: "移動" }).getByRole("button")).toHaveText(["一覧へ戻る", "次の話", "前の話"]);
+  await expect(menu.getByText(/1 \/ \d+ ページ/)).toBeVisible();
+  await tapCenter();
+  await expect(menu).toHaveCount(0);
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(1);
+
+  const clickMenuButton = () => useTouch ? openMenu.tap() : openMenu.click();
+  await clickMenuButton();
+  await expect(menu).toBeVisible();
+  if (useTouch) {
+    await page.touchscreen.tap(bounds.x + 4, bounds.y + bounds.height / 2);
+  } else {
+    await page.mouse.click(bounds.x + 4, bounds.y + bounds.height / 2);
+  }
+  await expect(menu).toHaveCount(0);
+
+  await clickMenuButton();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(openMenu).toBeFocused();
+
+  await clickReaderActionButton(page, "読書設定");
+  const settings = page.getByRole("dialog", { name: "読書設定", exact: true });
+  const bottomButtons = settings.getByRole("region", { name: "下部ボタン" });
+  await bottomButtons.getByRole("switch", { name: "読書AI" }).click();
+  await bottomButtons.getByRole("switch", { name: "目次・検索" }).click();
+  await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();
+  await expect(controls.getByRole("button", { name: "読書AI", exact: true })).toHaveCount(0);
+  await expect(openMenu).toBeVisible();
+  await page.reload();
+  await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();
+  await expect(controls.getByRole("button", { name: "読書AI", exact: true })).toHaveCount(0);
+
+  await clickMenuButton();
+  await expect(menu.getByRole("button", { name: "読書AI", exact: true })).toBeVisible();
+  const anchor = (panel: typeof menu) => panel.evaluate((element) => {
+    const { left, top, width } = element.getBoundingClientRect();
+    return { center: left + width / 2, top, width };
+  });
+  const workspaceAnchor = await anchor(menu);
+  const anchorTolerance = 2;
+  const expectSameAnchor = async (panel: typeof menu) => {
+    const actual = await anchor(panel);
+    for (const key of ["center", "top", "width"] as const) {
+      expect(Math.abs(actual[key] - workspaceAnchor[key])).toBeLessThanOrEqual(anchorTolerance);
+    }
+  };
+  expect(Math.abs(workspaceAnchor.center - (bounds.x + bounds.width / 2))).toBeLessThanOrEqual(anchorTolerance);
+  expect(workspaceAnchor.top).toBeLessThan(bounds.y + bounds.height / 4);
+  await menu.getByRole("button", { name: "目次・検索", exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  const toc = page.getByLabel("本文画面の目次");
+  await expect(toc).toBeVisible();
+  await expectSameAnchor(toc);
+  await toc.getByRole("button", { name: "読書メニュー" }).click();
+  await expect(menu).toBeVisible();
+  await expect(toc).toHaveCount(0);
+  await expectSameAnchor(menu);
+
+  await menu.getByRole("button", { name: "栞一覧", exact: true }).click();
+  const bookmarks = page.getByLabel("本文画面の栞");
+  await expect(bookmarks).toBeVisible();
+  await expectSameAnchor(bookmarks);
+  await page.keyboard.press("Escape");
+  await expect(bookmarks).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+
+  await controls.getByRole("button", { name: "目次・検索", exact: true }).click();
+  await expect(toc).toBeVisible();
+  await expectSameAnchor(toc);
+
+  if (useTouch) {
+    await clickReaderActionButton(page, "読書設定");
+    for (const label of ["人物・用語", "作品メモ", "読み上げ", "情報"]) {
+      await bottomButtons.getByRole("switch", { name: label, exact: true }).click();
+    }
+    await expect(openMenu).toBeVisible();
+    await controls.getByRole("button", { name: "その他の操作" }).tap();
+    await expect(controls.getByRole("menuitem", { name: "情報", exact: true })).toBeVisible();
+  }
+});
+
+test("読書メニューはカクヨムの話IDではなく目次順で進捗を表示する", async ({ page, request }) => {
+  const novelId = await findNovelIdByTitle(request, kakuyomuTitle);
+  const response = await request.get(`/api/library/novels/${encodeURIComponent(novelId)}/toc`);
+  expect(response.ok()).toBe(true);
+  const toc = await response.json() as { totalEpisodes: number; episodes: { episodeIndex: string }[] };
+  const episodeIndex = toc.episodes[1]?.episodeIndex;
+  if (!episodeIndex) {
+    throw new Error("カクヨム fixture に2話目がありません");
+  }
+  expect(episodeIndex).toMatch(/^0+2$/);
+
+  await page.goto(`/?${new URLSearchParams({ novelId, episode: episodeIndex })}`);
+  await clickReaderActionButton(page, "読書メニューを開く");
+  const menu = page.getByRole("dialog", { name: "読書メニュー", exact: true });
+  await expect(menu.getByText(/カクヨム.*作者 テスト作者/)).toBeVisible();
+  await expect(menu.getByText(`全${toc.totalEpisodes}話中 2話目`, { exact: true })).toBeVisible();
+  await expect(menu).not.toContainText(episodeIndex);
+  await menu.getByRole("button", { name: "作品情報", exact: true }).click();
+  const info = page.getByRole("dialog", { name: "情報", exact: true });
+  await expect(info.getByText(/最終更新/)).toBeVisible();
+});
 
 test("本文の選択から用語の説明を確認し、読書AIの下書きに追記できる", async ({ page, request }) => {
   const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
@@ -65,6 +208,10 @@ test("本文の選択から用語の説明を確認し、読書AIの下書きに
       selection?.addRange(range);
     });
     await expect(selectionPanel.getByText(description)).toBeVisible();
+    await expect(selectionPanel).not.toHaveClass(/reader-panel-docked/);
+    await expect(selectionPanel.getByRole("button", { name: "読書メニュー" })).toHaveCount(0);
+    await expect(page.locator(".reader-panel-workspace-backdrop")).toHaveCount(0);
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selectedText);
     await selectionPanel.getByRole("button", { name: "読書AIに聞く" }).click();
   }
 
@@ -159,6 +306,7 @@ test("本文ページでページ移動と各アイコンの機能が動作す�
   await expect(page.getByRole("combobox", { name: "フォント" })).toHaveValue("mincho");
   await expect(page.getByRole("combobox", { name: "テーマ" })).toHaveValue("classic");
 
+  await readerSettingsPanel.getByRole("switch", { name: "情報", exact: true }).click();
   await clickReaderActionButton(page, "情報");
   await expect(page.locator(".reader-settings-panel")).toHaveCount(0);
   await expect(page.locator(".reader-info-panel")).toBeVisible();
@@ -261,6 +409,7 @@ test("PCでは拡大画像をドラッグして見切れた部分を表示でき
   await expect(inlineImage).toBeVisible();
   await inlineImage.click();
   await expect(page.locator(".reader-image-viewer")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "読書メニュー", exact: true })).toHaveCount(0);
 
   await page.locator(".reader-image-viewer-zoom-control input").evaluate((input) => {
     const element = input as HTMLInputElement;

@@ -81,6 +81,7 @@ function applyReaderAiAssistantAvailability(
     state: {
       ...reader.state,
       readerAiAssistantUnavailableMessage: availability.unavailableMessage,
+      readerCenterMenuActions: updateReaderAiAction(reader.state.readerCenterMenuActions),
       readerOverflowActions: updateReaderAiAction(reader.state.readerOverflowActions),
       readerVisibleActions: updateReaderAiAction(reader.state.readerVisibleActions)
     }

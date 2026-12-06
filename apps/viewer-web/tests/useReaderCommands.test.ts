@@ -80,6 +80,8 @@ function renderHookHarness(
     const returnFocusRef = useRef<HTMLElement | null>(null);
     const primaryRef = useRef<HTMLButtonElement | null>({ focus: vi.fn() } as unknown as HTMLButtonElement);
     const options: HookOptions = {
+      bottomButtons: [],
+      isReaderCenterMenuOpen: false,
       canMoveForwardReaderPage: true,
       canOpenNextEpisode: true,
       canOpenPreviousEpisode: true,
@@ -117,11 +119,9 @@ function renderHookHarness(
       nextEpisode: createEpisode("2"),
       nextEpisodeConfirmPrimaryButtonRef: primaryRef,
       nextEpisodeConfirmReturnFocusRef: returnFocusRef,
-      nextPageActionLabel: "次ページ",
       pageMoveDirections: { next: 1, previous: -1 },
       pendingNextEpisodeConfirmation: pending,
       previousEpisode: createEpisode("0"),
-      previousPageActionLabel: "前ページ",
       readerCommands: {
         clearSelection: vi.fn(),
         openEpisode: vi.fn(() => true),
@@ -131,6 +131,7 @@ function renderHookHarness(
       },
       readerControlViewportWidth: 800,
       readerForwardPageDirection: 1,
+      readingMode: "horizontal",
       readerPageIndicatorWidth: 80,
       readerViewportRef: viewportRef,
       screenMode: "reader",
@@ -149,7 +150,6 @@ function renderHookHarness(
       setReaderSpeechPreferRubyText: vi.fn(),
       setReaderSpeechRate: vi.fn(),
       setReaderSpeechVoiceUri: vi.fn(),
-      shouldShowReaderSpeechControls: true,
       stopReaderSpeech: vi.fn(),
       toggleReaderPanel: vi.fn()
     };
@@ -235,6 +235,41 @@ describe("useReaderCommands", () => {
     });
     expect(movePage).toHaveBeenCalledWith(-1);
 
+    await unmountHookRoot(root);
+  });
+
+  it("does not open the center menu for selection, ruby, illustrations, or links", async () => {
+    installDom();
+    const viewport = document.createElement("div");
+    viewport.innerHTML = '<p>本文<ruby>語<rt>ご</rt></ruby><img alt="挿絵"><a href="#link">リンク</a></p>';
+    document.body.append(viewport);
+    vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue({ left: 0, width: 400 } as DOMRect);
+    const paragraph = viewport.querySelector("p") as HTMLParagraphElement;
+    const toggleReaderPanel = vi.fn();
+    let latest: HookResult | null = null;
+    const root = renderHookHarness({ toggleReaderPanel }, (result) => {
+      latest = result;
+    });
+
+    function click(selector: string) {
+      latest?.handleViewportClick({
+        clientX: 200, currentTarget: viewport, detail: 1, target: viewport.querySelector(selector)
+      } as never);
+    }
+
+    const selection = document.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    selection?.addRange(range);
+    click("p");
+    selection?.removeAllRanges();
+    click("rt");
+    click("img");
+    click("a");
+    expect(toggleReaderPanel).not.toHaveBeenCalled();
+
+    click("p");
+    expect(toggleReaderPanel).toHaveBeenCalledExactlyOnceWith("center-menu");
     await unmountHookRoot(root);
   });
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
 import type { ScreenMode } from "./useReaderState";
 
 export type ReaderPanelView =
+  | "center-menu"
   | "toc"
   | "bookmarks"
   | "speech"
@@ -36,6 +37,11 @@ export function useReaderPanels({
   const closeReaderPanel = useCallback(() => {
     setActiveReaderPanel(null);
     setIsReaderOverflowOpen(false);
+  }, []);
+
+  const showReaderMenu = useCallback(() => {
+    setIsReaderOverflowOpen(false);
+    setActiveReaderPanel("center-menu");
   }, []);
 
   const closeActiveReaderPanel = useCallback(() => {
@@ -111,6 +117,9 @@ export function useReaderPanels({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && activeReaderPanel !== "memo" && activeReaderPanel !== "illustration") {
         setActiveReaderPanel(null);
+        if (activeReaderPanel !== "selection") {
+          readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus({ preventScroll: true });
+        }
       }
     }
 
@@ -156,6 +165,7 @@ export function useReaderPanels({
     openTermsPanel,
     setActiveReaderPanel,
     setIsReaderOverflowOpen,
+    showReaderMenu,
     toggleReaderPanel
   };
 }

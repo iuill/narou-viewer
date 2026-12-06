@@ -1,7 +1,9 @@
 import type { ReactNode, RefObject } from "react";
 
+import type { ReaderBottomButton } from "./features/reader/bottomButtons";
+
 export type ReaderControlAction = {
-  id: string;
+  id: ReaderBottomButton | "center-menu";
   label: string;
   title: string;
   className: string;
