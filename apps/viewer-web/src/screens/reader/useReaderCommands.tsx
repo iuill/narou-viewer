@@ -564,7 +564,7 @@ export function useReaderCommands({
     readerControlViewportWidth,
     readerPageIndicatorWidth,
     setIsReaderOverflowOpen,
-      toggleReaderPanel
+    toggleReaderPanel
   });
 
   return {

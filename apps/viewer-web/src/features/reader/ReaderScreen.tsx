@@ -527,7 +527,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
           overflowRef={readerOverflowRef}
           visibleActions={readerVisibleActions}
         />
-        {isReaderPanelOpen && !isReaderMemoOpen && !isReaderIllustrationOpen ? (
+        {isReaderPanelOpen && !isReaderSelectionOpen && !isReaderMemoOpen && !isReaderIllustrationOpen ? (
           <button
             aria-hidden="true"
             className="reader-panel-workspace-backdrop"
@@ -894,20 +894,22 @@ export function ReaderScreen(props: ReaderScreenProps) {
           />
         ) : null}
         {isReaderSelectionOpen && selectionIsCurrent ? (
-          <ReaderSelectionPanel
-            boundary={selectionBoundary}
-            canAskAi={!readerAiAssistantUnavailableMessage}
-            key={JSON.stringify([selection.episode.novelId, selectionBoundary, selection.text])}
-            novelId={selection.episode.novelId}
-            onAskAi={() => askAiAboutSelection(selection.text)}
-            onClose={() => {
-              window.getSelection()?.removeAllRanges();
-              closeReaderPanel();
-              readerViewportRef.current?.focus({ preventScroll: true });
-            }}
-            panelRef={readerPanelRef}
-            text={selection.text}
-          />
+          <ReaderPanelWorkspaceContext.Provider value={null}>
+            <ReaderSelectionPanel
+              boundary={selectionBoundary}
+              canAskAi={!readerAiAssistantUnavailableMessage}
+              key={JSON.stringify([selection.episode.novelId, selectionBoundary, selection.text])}
+              novelId={selection.episode.novelId}
+              onAskAi={() => askAiAboutSelection(selection.text)}
+              onClose={() => {
+                window.getSelection()?.removeAllRanges();
+                closeReaderPanel();
+                readerViewportRef.current?.focus({ preventScroll: true });
+              }}
+              panelRef={readerPanelRef}
+              text={selection.text}
+            />
+          </ReaderPanelWorkspaceContext.Provider>
         ) : null}
         {isReaderAiAssistantOpen ? (
           <section ref={readerPanelRef}>

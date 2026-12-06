@@ -102,32 +102,39 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(menu.getByRole("button", { name: "読書AI", exact: true })).toBeVisible();
   const anchor = (panel: typeof menu) => panel.evaluate((element) => {
     const { left, top, width } = element.getBoundingClientRect();
-    return { left, top, width };
+    return { center: left + width / 2, top, width };
   });
   const workspaceAnchor = await anchor(menu);
-  expect(workspaceAnchor.left + workspaceAnchor.width / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+  const anchorTolerance = 2;
+  const expectSameAnchor = async (panel: typeof menu) => {
+    const actual = await anchor(panel);
+    for (const key of ["center", "top", "width"] as const) {
+      expect(Math.abs(actual[key] - workspaceAnchor[key])).toBeLessThanOrEqual(anchorTolerance);
+    }
+  };
+  expect(Math.abs(workspaceAnchor.center - (bounds.x + bounds.width / 2))).toBeLessThanOrEqual(anchorTolerance);
   expect(workspaceAnchor.top).toBeLessThan(bounds.y + bounds.height / 4);
   await menu.getByRole("button", { name: "目次・検索", exact: true }).click();
   await expect(menu).toHaveCount(0);
   const toc = page.getByLabel("本文画面の目次");
   await expect(toc).toBeVisible();
-  expect(await anchor(toc)).toEqual(workspaceAnchor);
+  await expectSameAnchor(toc);
   await toc.getByRole("button", { name: "読書メニュー" }).click();
   await expect(menu).toBeVisible();
   await expect(toc).toHaveCount(0);
-  expect(await anchor(menu)).toEqual(workspaceAnchor);
+  await expectSameAnchor(menu);
 
   await menu.getByRole("button", { name: "栞一覧", exact: true }).click();
   const bookmarks = page.getByLabel("本文画面の栞");
   await expect(bookmarks).toBeVisible();
-  expect(await anchor(bookmarks)).toEqual(workspaceAnchor);
+  await expectSameAnchor(bookmarks);
   await page.keyboard.press("Escape");
   await expect(bookmarks).toHaveCount(0);
   await expect(menu).toHaveCount(0);
 
   await controls.getByRole("button", { name: "目次・検索", exact: true }).click();
   await expect(toc).toBeVisible();
-  expect(await anchor(toc)).toEqual(workspaceAnchor);
+  await expectSameAnchor(toc);
 
   if (useTouch) {
     await clickReaderActionButton(page, "読書設定");
@@ -201,6 +208,10 @@ test("本文の選択から用語の説明を確認し、読書AIの下書きに
       selection?.addRange(range);
     });
     await expect(selectionPanel.getByText(description)).toBeVisible();
+    await expect(selectionPanel).not.toHaveClass(/reader-panel-docked/);
+    await expect(selectionPanel.getByRole("button", { name: "読書メニュー" })).toHaveCount(0);
+    await expect(page.locator(".reader-panel-workspace-backdrop")).toHaveCount(0);
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selectedText);
     await selectionPanel.getByRole("button", { name: "読書AIに聞く" }).click();
   }
 

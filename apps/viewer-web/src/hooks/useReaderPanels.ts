@@ -117,7 +117,9 @@ export function useReaderPanels({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && activeReaderPanel !== "memo" && activeReaderPanel !== "illustration") {
         setActiveReaderPanel(null);
-        readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus({ preventScroll: true });
+        if (activeReaderPanel !== "selection") {
+          readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus({ preventScroll: true });
+        }
       }
     }
 
