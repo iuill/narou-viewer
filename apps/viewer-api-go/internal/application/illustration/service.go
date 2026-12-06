@@ -75,7 +75,7 @@ type Service struct {
 	library readerassistant.Library
 	resolve func() (*store.ResolvedAIGenerationConfig, error)
 	chat    func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error)
-	image   func(context.Context, ai.OpenRouterConfig, string) (ai.GeneratedImage, error)
+	image   func(context.Context, ai.OpenRouterConfig, string, string) (ai.GeneratedImage, error)
 	search  func(context.Context, readerassistant.Context, string, int, int, int) map[string]any
 	dir     string
 	usageDB string
@@ -374,6 +374,8 @@ func (p Plan) valid() bool {
 	return true
 }
 
+const illustrationAspectRatio = "3:4"
+
 var illustrationStyles = map[string]string{
 	"light_novel": "日本のライトノベルの挿絵。すっきりした線画、繊細で淡い彩色。人物の表情と背景を丁寧に描く。",
 	"monochrome":  "日本の小説のモノクロ挿絵。黒インクの線画と濃淡で描き、着色はしない。",
@@ -390,6 +392,7 @@ func imagePrompt(plan Plan, style string) string {
 		}
 	}
 	fmt.Fprintf(&text, "\n画風: %s この指定は描画表現にだけ適用し、舞台、時代、建築、服装、人物の容姿は場面と人物の指定に従う。", style)
+	fmt.Fprintf(&text, "\n縦長の画面（幅:高さ = %s）に合わせて構図を整える。", illustrationAspectRatio)
 	return text.String()
 }
 
@@ -422,7 +425,7 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 		return Image{}, err
 	}
 	start := time.Now()
-	image, err := s.image(ctx, ai.OpenRouterConfig{APIKey: config.APIKey, ModelID: config.ImageModel}, imagePrompt(plan, style))
+	image, err := s.image(ctx, ai.OpenRouterConfig{APIKey: config.APIKey, ModelID: config.ImageModel}, imagePrompt(plan, style), illustrationAspectRatio)
 	s.usage(novel, episode, config.ImageModel, "episode_illustration_image", start, image.Usage, err == nil)
 	if err != nil {
 		return Image{}, ErrImage

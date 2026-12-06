@@ -69,7 +69,7 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	}
 
 	var picture bytes.Buffer
-	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 3, 4))); err != nil {
 		t.Fatal(err)
 	}
 	clientCtx, disconnect := context.WithCancel(t.Context())
@@ -99,6 +99,9 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 			prompt, _ := input["prompt"].(string)
 			if input["model"] != "mock/image" || input["n"] != float64(1) || strings.Contains(prompt, "本文です。") {
 				t.Error("image generation did not use the expected model, count or data boundary")
+			}
+			if input["aspect_ratio"] != "3:4" {
+				t.Errorf("aspect_ratio = %v, want 3:4", input["aspect_ratio"])
 			}
 			if strings.Contains(prompt, "失敗する構図") {
 				w.WriteHeader(http.StatusBadGateway)

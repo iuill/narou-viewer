@@ -145,7 +145,7 @@ func (s *Service) runImages(ctx context.Context, doc Session, batch imageBatch) 
 			return
 		}
 		started := time.Now()
-		image, err := ai.GenerateOpenRouterImage(ctx, batch.model, doc.Prompts[batch.version-1].Text)
+		image, err := ai.GenerateOpenRouterImage(ctx, batch.model, doc.Prompts[batch.version-1].Text, "")
 		if !s.finishImage(doc, candidate, started, image, err) {
 			return
 		}

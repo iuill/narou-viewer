@@ -153,12 +153,15 @@ describe("AI挿絵の確認", () => {
     const response = Promise.withResolvers<Response>();
     fetch.mockReturnValueOnce(response.promise);
     await click(container, "挿絵案を作る");
-    expect(container.querySelector('[role="status"]')?.textContent).toBe("挿絵案を作成中…");
+    const status = container.querySelector('[role="status"]');
+    expect(status?.textContent).toBe("挿絵案を作成中…");
+    expect(status?.querySelector(".reader-panel-spinner")?.getAttribute("aria-hidden")).toBe("true");
     expect(button(container, "挿絵案を作る").disabled).toBe(true);
     await cancel();
     expect(onClose).not.toHaveBeenCalled();
     expect(fetch).toHaveBeenCalledTimes(1);
     await act(async () => response.resolve(Response.json(plan)));
+    expect(container.querySelector(".reader-panel-spinner")).toBeNull();
     await cancel();
     expect(onClose).toHaveBeenCalledTimes(1);
   });

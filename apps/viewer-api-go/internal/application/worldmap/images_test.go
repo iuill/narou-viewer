@@ -44,6 +44,9 @@ func TestImageBatchPartialSuccessAndAdoptionSurvivesDeletion(t *testing.T) {
 		if input["prompt"] != "合成の港を描く" || input["model"] != "fixture/images" || input["n"] != float64(1) {
 			t.Error("unexpected image request")
 		}
+		if _, exists := input["aspect_ratio"]; exists {
+			t.Error("map generation should leave the aspect ratio up to the model")
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"data":  []any{map[string]string{"b64_json": base64.StdEncoding.EncodeToString(pngBytes.Bytes()), "media_type": "image/png"}},
 			"usage": map[string]any{"cost": 0.01},

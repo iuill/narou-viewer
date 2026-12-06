@@ -24,7 +24,7 @@ type GeneratedImage struct {
 
 // GenerateOpenRouterImage requests one inline image. Paid requests are never
 // automatically retried, and remote URLs from the provider are never fetched.
-func GenerateOpenRouterImage(ctx context.Context, config OpenRouterConfig, prompt string) (GeneratedImage, error) {
+func GenerateOpenRouterImage(ctx context.Context, config OpenRouterConfig, prompt, aspectRatio string) (GeneratedImage, error) {
 	base, err := openRouterAPIBaseURL()
 	if err != nil {
 		return GeneratedImage{}, err
@@ -34,6 +34,9 @@ func GenerateOpenRouterImage(ctx context.Context, config OpenRouterConfig, promp
 	}
 	payload := map[string]any{
 		"model": config.ModelID, "prompt": prompt, "n": 1, "response_format": "b64_json",
+	}
+	if aspectRatio != "" {
+		payload["aspect_ratio"] = aspectRatio
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

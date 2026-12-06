@@ -80,7 +80,12 @@ export function IllustrationDialog({
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onClose={busy ? undefined : close} role="region" title="AI挿絵">
         {error && (!preview || plan) ? <p role="alert">{error}</p> : null}
-        {busy ? <p role="status">{busy === "plan" ? "挿絵案を作成中…" : "画像を生成中…"}</p> : null}
+        {busy ? (
+          <p className="reader-panel-progress" role="status">
+            <span aria-hidden="true" className="reader-panel-spinner" />
+            {busy === "plan" ? "挿絵案を作成中…" : "画像を生成中…"}
+          </p>
+        ) : null}
         {preview && !plan ? (
           <>
             <div className="reader-panel-card illustration-result">
