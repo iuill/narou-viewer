@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -11,12 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
-func TestEpisodeIllustrationRoutesSaveOneMemoAndRemoveDisplay(t *testing.T) {
+func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testing.T) {
 	dir := newHTTPAPITestData(t)
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
@@ -53,6 +55,8 @@ func TestEpisodeIllustrationRoutesSaveOneMemoAndRemoveDisplay(t *testing.T) {
 	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
+	clientCtx, disconnect := context.WithCancel(t.Context())
+	defer disconnect()
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var input map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
@@ -81,6 +85,13 @@ func TestEpisodeIllustrationRoutesSaveOneMemoAndRemoveDisplay(t *testing.T) {
 			if !strings.Contains(prompt, "紺の外套") || strings.Contains(prompt, "青い外套") {
 				t.Error("image generation did not use the confirmed appearance")
 			}
+			disconnect()
+			select {
+			case <-r.Context().Done():
+				t.Error("browser disconnect canceled the upstream image request")
+				return
+			case <-time.After(50 * time.Millisecond):
+			}
 			writeJSON(w, 200, map[string]any{"data": []any{map[string]string{"b64_json": base64.StdEncoding.EncodeToString(picture.Bytes())}}})
 		default:
 			t.Errorf("unexpected provider route %q", r.URL.Path)
@@ -104,8 +115,23 @@ func TestEpisodeIllustrationRoutesSaveOneMemoAndRemoveDisplay(t *testing.T) {
 	}
 
 	plan["prompt"] = testPrompt
-	result := requestJSON(t, handler, http.MethodPost, path, plan, 200)
-	assetID := result["assetId"].(string)
+	payload, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(payload)).WithContext(clientCtx)
+	req.Header.Set(apiContractVersionHeader, apiContractVersion)
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if clientCtx.Err() != context.Canceled || response.Code != http.StatusOK {
+		t.Fatalf("generation did not finish after disconnect: %v, status %d", clientCtx.Err(), response.Code)
+	}
+	var result struct{ AssetID string }
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.AssetID == "" {
+		t.Fatalf("missing generated asset: %v", err)
+	}
+	assetID := result.AssetID
 	current := requestJSON(t, handler, http.MethodGet, path, nil, 200)
 	if current["assetId"] != assetID {
 		t.Fatalf("incorrect illustration lookup: %v", current)

@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
@@ -236,15 +238,37 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 	return plan, parseErr
 }
 
+var sceneRuby = regexp.MustCompile(`《[^《》\r\n]+》`)
+
+func normalizeSceneEvidence(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.IsPunct(r) {
+			return -1
+		}
+		return r
+	}, sceneRuby.ReplaceAllString(text, ""))
+}
+
 func containsEvidence(evidence string, excerpts []excerpt, currentOnly bool) bool {
 	if evidence == "" || len(evidence) > 600 {
 		return false
+	}
+	// Scene quotes establish the episode boundary, but the model may simplify
+	// typography. Character quotes are displayed verbatim and still match exactly.
+	if currentOnly {
+		evidence = normalizeSceneEvidence(evidence)
+		if evidence == "" {
+			return false
+		}
 	}
 	for _, item := range excerpts {
 		if currentOnly && !item.Current {
 			continue
 		}
 		for _, text := range item.Text {
+			if currentOnly {
+				text = normalizeSceneEvidence(text)
+			}
 			if strings.Contains(text, evidence) {
 				return true
 			}

@@ -122,3 +122,37 @@ func TestPrepareAndGenerateRejectConcurrentCalls(t *testing.T) {
 		t.Fatalf("concurrent image: %v", err)
 	}
 }
+
+func TestPlanAcceptsSceneTypographyDifferencesButNotEmptyOrPriorEvidence(t *testing.T) {
+	excerpts := []excerpt{
+		{Text: []string{"船《ふね》が出た。"}},
+		{Current: true, Text: []string{"旅人は、剣《つるぎ》を抜いた。"}},
+	}
+	for _, test := range []struct {
+		name, evidence string
+		wantValid      bool
+	}{
+		{"plain quote", "旅人は剣を抜いた", true},
+		{"spaces and different ruby", "旅人は 剣《けん》を\n抜いた！", true},
+		{"previous episode", "船が出た", false},
+		{"not present", "剣を置いた", false},
+		{"empty after normalization", " 《つるぎ》、。", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			answer, err := json.Marshal(map[string]any{
+				"scene": "門前の旅人", "prompt": "旅人が門の前に立つ", "sceneEvidence": test.evidence,
+				"characters": []Character{{Name: "旅人", Evidence: "剣を抜いた"}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := parsePlan(string(answer), excerpts)
+			if (err == nil) != test.wantValid {
+				t.Fatalf("parsePlan error = %v, want valid %v", err, test.wantValid)
+			}
+			if test.wantValid && plan.Characters[0].Evidence != "" {
+				t.Fatal("character evidence should still require a verbatim match")
+			}
+		})
+	}
+}

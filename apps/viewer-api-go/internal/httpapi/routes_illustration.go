@@ -44,7 +44,8 @@ func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, nove
 			return
 		}
 		extendStreamingWriteDeadline(w)
-		ctx, cancel := context.WithTimeout(r.Context(), 135*time.Second)
+		// Paid image generation should finish saving even if the browser leaves.
+		ctx, cancel := context.WithTimeout(s.ctx, 135*time.Second)
 		defer cancel()
 		result, err := s.illustration.Generate(ctx, novel, episode, input)
 		writeIllustrationResult(w, result, err)
