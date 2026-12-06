@@ -79,7 +79,7 @@ export function IllustrationDialog({
       ref={dialogRef}
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onClose={busy ? undefined : close} role="region" title="AI挿絵">
-        {error ? <p role="alert">{error}</p> : null}
+        {error && (!preview || plan) ? <p role="alert">{error}</p> : null}
         {busy ? <p role="status">{busy === "plan" ? "挿絵案を作成中…" : "画像を生成中…"}</p> : null}
         {preview && !plan ? (
           <>
@@ -108,12 +108,14 @@ export function IllustrationDialog({
               <>
                 <p>{planNotice}</p>
                 <p>作成済みの場面名も送って、別の場面を探します。テキスト生成にも料金がかかる場合があります。削除は作品メモから行えます。</p>
+                {error ? <p role="alert">{error}</p> : null}
                 <div className="reader-actions">
                   <button onClick={() => void run("plan")} type="button">別の場面を描く</button>
                 </div>
               </>
             )}
-          </>        ) : plan ? (
+          </>
+        ) : plan ? (
           <>
             <div className="reader-panel-card memo-editor">
               <strong>選ばれた場面</strong>

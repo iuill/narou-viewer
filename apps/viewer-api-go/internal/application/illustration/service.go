@@ -29,7 +29,7 @@ import (
 var (
 	ErrUnavailable = errors.New("AI 生成設定でテキストモデルと画像生成モデルを設定してください。")
 	ErrBusy        = errors.New("この作品の挿絵を処理中です。")
-	ErrExists      = errors.New("この場面の挿絵はすでにあります。別の場面を選んでください。")
+	ErrExists      = errors.New("この場面の挿絵はすでにあります。保存した場面の一覧で「別の場面を描く」を押してください。")
 	ErrMemoLimit   = errors.New("作品メモの件数が上限に達しています。")
 	ErrNoText      = errors.New("現在話の本文を取得できませんでした。")
 	ErrStyle       = errors.New("指定された挿絵の画風は選べません。")

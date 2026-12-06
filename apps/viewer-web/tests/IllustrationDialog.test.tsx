@@ -134,8 +134,15 @@ describe("AI挿絵の確認", () => {
     expect(button(container, "川").getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelector(".illustration-result img")?.getAttribute("src"))
       .toBe("/api/library/novels/fixture/memo-assets/second.png");
+    const duplicateMessage = "この場面の挿絵はすでにあります。保存した場面の一覧で「別の場面を描く」を押してください。";
+    fetch.mockResolvedValueOnce(Response.json({ message: duplicateMessage }, { status: 409 }));
+    await click(container, "別の場面を描く");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(duplicateMessage);
+    expect(button(container, "別の場面を描く").disabled).toBe(false);
+
     fetch.mockResolvedValueOnce(Response.json(plan));
     await click(container, "別の場面を描く");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.textContent).toContain("選ばれた場面");
     await click(container, "保存した場面へ戻る");
     expect(button(container, "川").getAttribute("aria-pressed")).toBe("true");
