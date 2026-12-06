@@ -32,7 +32,7 @@ export const ReaderFloatingPanel = forwardRef<HTMLElement, Props>(function Reade
   return (
     <section
       aria-label={ariaLabel ?? title}
-      className={["reader-overlay-panel", className].filter(Boolean).join(" ")}
+      className={["reader-overlay-panel", inWorkspace && "reader-panel-docked", className].filter(Boolean).join(" ")}
       ref={ref}
       role={role}
     >

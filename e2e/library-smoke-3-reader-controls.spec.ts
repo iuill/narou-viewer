@@ -98,10 +98,12 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await clickMenuButton();
   await expect(menu.getByRole("button", { name: "読書AI", exact: true })).toBeVisible();
   const anchor = (panel: typeof menu) => panel.evaluate((element) => {
-    const { left, bottom, width } = element.getBoundingClientRect();
-    return { left, bottom, width };
+    const { left, top, width } = element.getBoundingClientRect();
+    return { left, top, width };
   });
   const workspaceAnchor = await anchor(menu);
+  expect(workspaceAnchor.left + workspaceAnchor.width / 2).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+  expect(workspaceAnchor.top).toBeLessThan(bounds.y + bounds.height / 4);
   await menu.getByRole("button", { name: "目次・検索", exact: true }).click();
   await expect(menu).toHaveCount(0);
   const toc = page.getByLabel("本文画面の目次");

@@ -144,10 +144,11 @@
   --reader-panel-width-medium: 520px;
   --reader-panel-width-wide: 560px;
   position: fixed;
-  left: var(--reader-workspace-edge, 8px);
-  bottom: var(--reader-workspace-bottom, calc(env(safe-area-inset-bottom, 0px) + 62px));
+  left: 8px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
   z-index: 4;
-  width: min(var(--reader-workspace-width, var(--reader-panel-width, var(--reader-panel-width-regular))), calc(100vw - 20px));
+  width: min(var(--reader-panel-width, var(--reader-panel-width-regular)), calc(100vw - 20px));
+  max-height: var(--reader-panel-height-limit, none);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -158,7 +159,7 @@
 .reader-overlay-panel--settings,
 .reader-overlay-panel--selection {
   --reader-panel-width: var(--reader-panel-width-compact);
-  max-height: min(72vh, calc(100dvh - env(safe-area-inset-bottom, 0px) - 84px));
+  --reader-panel-height-limit: min(72vh, calc(100dvh - env(safe-area-inset-bottom, 0px) - 84px));
 }
 
 .reader-selection-panel .reader-panel-card {
@@ -173,17 +174,17 @@
 
 .reader-overlay-panel--speech {
   --reader-panel-width: var(--reader-panel-width-compact);
-  max-height: min(72vh, calc(100dvh - env(safe-area-inset-bottom, 0px) - 84px));
+  --reader-panel-height-limit: min(72vh, calc(100dvh - env(safe-area-inset-bottom, 0px) - 84px));
 }
 
 .reader-overlay-panel--toc {
   --reader-panel-width: var(--reader-panel-width-medium);
-  max-height: min(70vh, 680px);
+  --reader-panel-height-limit: min(70vh, 680px);
 }
 
 .reader-overlay-panel--bookmarks {
   --reader-panel-width: var(--reader-panel-width-regular);
-  max-height: min(70vh, 680px);
+  --reader-panel-height-limit: min(70vh, 680px);
 }
 
 .reader-overlay-panel--info {
@@ -201,15 +202,15 @@
 }
 
 .reader-panel-workspace {
-  --reader-workspace-edge: 8px;
-  --reader-workspace-width: 520px;
-  --reader-workspace-bottom: calc(env(safe-area-inset-bottom, 0px) + 70px);
+  --reader-workspace-inset-inline: max(10px, calc((100% - 520px) / 2));
+  --reader-workspace-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  --reader-workspace-height: calc(100dvh - var(--reader-workspace-top) - env(safe-area-inset-bottom, 0px) - 70px);
 }
 
-@media (max-width: 720px) {
-  .reader-panel-workspace {
-    --reader-workspace-edge: 10px;
-  }
+.reader-overlay-panel.reader-panel-docked {
+  inset: var(--reader-workspace-top) var(--reader-workspace-inset-inline) auto;
+  width: auto;
+  max-height: min(var(--reader-panel-height-limit, 78dvh), var(--reader-workspace-height));
 }
 
 .reader-panel-workspace-backdrop {
@@ -225,7 +226,7 @@
 .reader-overlay-panel--center-menu {
   --reader-panel-width: var(--reader-panel-width-medium);
   /* Leave the center of the text available to close the menu with another tap. */
-  max-height: calc(50dvh - var(--reader-workspace-bottom) - 6px);
+  --reader-panel-height-limit: calc(50dvh - var(--reader-workspace-top) - 8px);
 }
 
 .reader-overlay-panel--center-menu .reader-overlay-panel-header {
@@ -315,12 +316,12 @@
 
 .reader-overlay-panel--character {
   --reader-panel-width: var(--reader-panel-width-wide);
-  max-height: min(78vh, 760px);
+  --reader-panel-height-limit: min(78vh, 760px);
 }
 
 .reader-overlay-panel--ai {
   --reader-panel-width: var(--reader-panel-width-wide);
-  max-height: min(78vh, 760px);
+  --reader-panel-height-limit: min(78vh, 760px);
 }
 
 .reader-overlay-panel-body {
@@ -2322,9 +2323,9 @@ label.memo-editor {
 
 .reader-shell .reader-panel-native {
   position: fixed;
-  inset: auto auto var(--reader-workspace-bottom) var(--reader-workspace-edge);
+  inset: var(--reader-workspace-top) var(--reader-workspace-inset-inline) auto;
   margin: 0;
-  width: min(var(--reader-workspace-width), calc(100vw - 20px));
+  width: auto;
   height: auto;
   max-height: none;
   border: 1px solid var(--reader-surface-border);
@@ -2337,7 +2338,7 @@ label.memo-editor {
 
 .memo-dialog.reader-panel-native .reader-overlay-panel--memo {
   height: auto;
-  max-height: min(78dvh, calc(100dvh - var(--reader-workspace-bottom) - env(safe-area-inset-top, 0px) - 12px));
+  max-height: min(78dvh, var(--reader-workspace-height));
 }
 
 .illustration-dialog .memo-editor textarea {
