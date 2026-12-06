@@ -133,13 +133,11 @@ func SaveHeuristicSummary(stateDir string, novelID string, processedUpToEpisodeI
 		if err := prepareCharacterProfileForWrite(path); err != nil {
 			return err
 		}
-		doc := profilesDocument{
+		return writeCharacterYAMLAtomic(path, profilesHeader{
 			SchemaVersion:             characterProfilesSchemaVersion,
 			NovelID:                   novelID,
 			ProcessedUpToEpisodeIndex: &processedUpToEpisodeIndex,
-			Characters:                buildHeuristicProfiles(novelID, processedUpToEpisodeIndex, episodes),
-		}
-		return writeYAMLAtomic(path, doc)
+		}, buildHeuristicProfiles(novelID, processedUpToEpisodeIndex, episodes))
 	})
 }
 
@@ -206,21 +204,23 @@ func TrimGeneratedTail(stateDir, novelID, boundary, cutoff string, order episode
 }
 
 func writeGeneratedEventsAndProfiles(stateDir, novelID string, eventsDoc characterEventsDocument) error {
-	doc := profilesDocument{
-		SchemaVersion:             characterProfilesSchemaVersion,
-		NovelID:                   novelID,
-		ProcessedUpToEpisodeIndex: eventsDoc.ProcessedUpToEpisodeIndex,
-		IdentityMergeEvents:       append([]identityMergeEvent{}, eventsDoc.IdentityMergeEvents...),
-		Characters:                eventRecordsToProfiles(eventsDoc.Characters),
-	}
 	profilePath := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
 	if err := prepareCharacterProfileForWrite(profilePath); err != nil {
 		return err
 	}
-	if err := writeYAMLAtomic(filepath.Join(stateDir, "character_events", novelID+".yaml"), eventsDoc); err != nil {
+	if err := writeCharacterYAMLAtomic(filepath.Join(stateDir, "character_events", novelID+".yaml"), eventsDoc.characterEventsHeader, eventsDoc.Characters); err != nil {
 		return err
 	}
-	return writeYAMLAtomic(profilePath, doc)
+	return writeProfilesFromEvents(profilePath, novelID, eventsDoc)
+}
+
+func writeProfilesFromEvents(path string, novelID string, doc characterEventsDocument) error {
+	return writeCharacterYAMLAtomic(path, profilesHeader{
+		SchemaVersion:             characterProfilesSchemaVersion,
+		NovelID:                   novelID,
+		ProcessedUpToEpisodeIndex: doc.ProcessedUpToEpisodeIndex,
+		IdentityMergeEvents:       doc.IdentityMergeEvents,
+	}, eventRecordsToProfiles(doc.Characters))
 }
 
 func MaterializeGeneratedSummary(stateDir string, novelID string) (bool, error) {
@@ -234,15 +234,7 @@ func MaterializeGeneratedSummary(stateDir string, novelID string) (bool, error) 
 		if err != nil || !ok || doc.ProcessedUpToEpisodeIndex == nil {
 			return err
 		}
-		profiles := eventRecordsToProfiles(doc.Characters)
-		profileDoc := profilesDocument{
-			SchemaVersion:             characterProfilesSchemaVersion,
-			NovelID:                   novelID,
-			ProcessedUpToEpisodeIndex: doc.ProcessedUpToEpisodeIndex,
-			IdentityMergeEvents:       append([]identityMergeEvent{}, doc.IdentityMergeEvents...),
-			Characters:                profiles,
-		}
-		if err := writeYAMLAtomic(profilePath, profileDoc); err != nil {
+		if err := writeProfilesFromEvents(profilePath, novelID, doc); err != nil {
 			return err
 		}
 		materialized = true

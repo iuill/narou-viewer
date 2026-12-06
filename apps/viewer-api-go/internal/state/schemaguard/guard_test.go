@@ -55,6 +55,30 @@ func TestCheckYAMLMissingRejectsWithoutTreatingZeroAsMissing(t *testing.T) {
 	}
 }
 
+func TestDecodeYAMLChecksSchemaBeforeDecodingTypedState(t *testing.T) {
+	contract := Contract{ID: "TEST-YAML", Current: 3}
+	for _, tc := range []struct {
+		raw    string
+		status Status
+	}{
+		{raw: "schema_version: 3\ncount: 42\n", status: StatusCurrent},
+		{raw: "schema_version: 4\ncount: [invalid]\n", status: StatusFutureUnknown},
+		{raw: "schema_version: 3\ncount: [invalid]\n", status: StatusMalformed},
+		{raw: "schema_version: [invalid]\n", status: StatusMalformed},
+		{raw: "schema_version: [\n", status: StatusMalformed},
+		{raw: "# empty\n", status: StatusUnsupportedLegacy},
+	} {
+		var target struct{ Count int }
+		result, err := DecodeYAML([]byte(tc.raw), contract, &target)
+		if result.Status != tc.status || (err == nil) != (tc.status == StatusCurrent) {
+			t.Fatalf("DecodeYAML(%q) = %s/%v, want %s", tc.raw, result.Status, err, tc.status)
+		}
+		if tc.status == StatusCurrent && target.Count != 42 {
+			t.Fatalf("count = %d, want 42", target.Count)
+		}
+	}
+}
+
 func TestCheckJSONUsesCamelCaseVersionHeader(t *testing.T) {
 	contract := Contract{ID: "TEST-JSON", Current: 4}
 	current, err := CheckJSON([]byte(`{"schemaVersion":4}`), contract)

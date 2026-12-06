@@ -117,6 +117,32 @@ func CheckJSON(document []byte, contract Contract) (Result, error) {
 	return classify(header.SchemaVersion, contract)
 }
 
+// DecodeYAML validates the schema before decoding the typed state, reusing
+// one parsed document so large files do not allocate two YAML trees.
+func DecodeYAML(raw []byte, contract Contract, target any) (Result, error) {
+	var document yaml.Node
+	if err := yaml.Unmarshal(raw, &document); err != nil {
+		return malformedResult(contract, err)
+	}
+	if document.Kind == 0 {
+		return classify(nil, contract)
+	}
+	var header struct {
+		SchemaVersion *int `yaml:"schema_version"`
+	}
+	if err := document.Decode(&header); err != nil {
+		return malformedResult(contract, err)
+	}
+	result, err := classify(header.SchemaVersion, contract)
+	if err != nil {
+		return result, err
+	}
+	if err := document.Decode(target); err != nil {
+		return malformedResult(contract, err)
+	}
+	return result, nil
+}
+
 func classify(observed *int, contract Contract) (Result, error) {
 	result := Result{Contract: contract, Observed: observed}
 	if observed == nil {

@@ -3,23 +3,31 @@ package characters
 import "narou-viewer/apps/viewer-api-go/internal/episodeorder"
 
 type profilesDocument struct {
+	profilesHeader `yaml:",inline"`
+	Characters     []characterProfile `yaml:"characters"`
+}
+
+type profilesHeader struct {
 	SchemaVersion             int                  `yaml:"schema_version"`
 	NovelID                   string               `yaml:"novel_id"`
 	ProcessedUpToEpisodeIndex *string              `yaml:"processed_up_to_episode_index"`
 	IdentityMergeEvents       []identityMergeEvent `yaml:"identity_merge_events,omitempty"`
-	Characters                []characterProfile   `yaml:"characters"`
 }
 
 type characterEventsDocument struct {
-	SchemaVersion             int                    `yaml:"schema_version"`
-	NovelID                   string                 `yaml:"novel_id"`
-	ProcessedUpToEpisodeIndex *string                `yaml:"processed_up_to_episode_index"`
-	NextCharacterOrdinal      int                    `yaml:"next_character_ordinal"`
-	RetiredCharacterIDs       []retiredCharacterID   `yaml:"retired_character_ids,omitempty"`
-	IdentityMergeEvents       []identityMergeEvent   `yaml:"identity_merge_events,omitempty"`
-	UnresolvedMentions        []unresolvedMention    `yaml:"unresolved_mentions,omitempty"`
-	EpisodeEtags              []episodeEtag          `yaml:"episode_etags,omitempty"`
-	Characters                []characterEventRecord `yaml:"characters"`
+	characterEventsHeader `yaml:",inline"`
+	Characters            []characterEventRecord `yaml:"characters"`
+}
+
+type characterEventsHeader struct {
+	SchemaVersion             int                  `yaml:"schema_version"`
+	NovelID                   string               `yaml:"novel_id"`
+	ProcessedUpToEpisodeIndex *string              `yaml:"processed_up_to_episode_index"`
+	NextCharacterOrdinal      int                  `yaml:"next_character_ordinal"`
+	RetiredCharacterIDs       []retiredCharacterID `yaml:"retired_character_ids,omitempty"`
+	IdentityMergeEvents       []identityMergeEvent `yaml:"identity_merge_events,omitempty"`
+	UnresolvedMentions        []unresolvedMention  `yaml:"unresolved_mentions,omitempty"`
+	EpisodeEtags              []episodeEtag        `yaml:"episode_etags,omitempty"`
 }
 
 type retiredCharacterID struct {

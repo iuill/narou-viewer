@@ -1,15 +1,16 @@
 package characters
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/state/filequarantine"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
-	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
 
 	"gopkg.in/yaml.v3"
 )
@@ -34,14 +35,15 @@ func readCharacterProfilesIfExists(path string, target *profilesDocument) (bool,
 }
 
 func readGuardedYAMLIfExists(path string, contract schemaguard.Contract, target any) (bool, schemaguard.Result, error) {
-	result, err := yamlfile.ReadGuarded(path, contract, target)
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, schemaguard.Result{}, nil
 	}
 	if err != nil {
-		return false, result, err
+		return false, schemaguard.Result{}, err
 	}
-	return true, result, nil
+	result, err := schemaguard.DecodeYAML(raw, contract.WithPath(path), target)
+	return err == nil, result, err
 }
 
 func prepareCharacterProfileForWrite(path string) error {
@@ -75,15 +77,45 @@ func removeIfExists(path string) (bool, error) {
 	return true, nil
 }
 
-func writeYAMLAtomic(path string, value any) error {
+// writeCharacterYAMLAtomic keeps the YAML emitter's working set to one
+// character at a time. The record fragments form a single indentationless
+// sequence under characters, in the same document as the header.
+func writeCharacterYAMLAtomic[T any](path string, header any, records []T) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
+	return fsatomic.Write(path, 0o644, func(w io.Writer) error {
+		if err := writeYAMLFragment(w, header); err != nil {
+			return err
+		}
+		if len(records) == 0 {
+			_, err := io.WriteString(w, "characters: []\n")
+			return err
+		}
+		if _, err := io.WriteString(w, "characters:\n"); err != nil {
+			return err
+		}
+		for i := range records {
+			if err := writeYAMLFragment(w, records[i:i+1]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func writeYAMLFragment(w io.Writer, value any) error {
 	raw, err := marshalYAML(value)
 	if err != nil {
 		return err
 	}
-	return fsatomic.WriteFile(path, raw, 0o644)
+	// A trailing keep-chomp block scalar can emit a document end marker.
+	// Remove only that marker, leaving the scalar's trailing line breaks.
+	if bytes.HasSuffix(raw, []byte("\n...\n")) {
+		raw = raw[:len(raw)-len("...\n")]
+	}
+	_, err = w.Write(raw)
+	return err
 }
 
 func marshalYAML(value any) (raw []byte, err error) {
