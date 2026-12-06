@@ -8,6 +8,14 @@ export type IllustrationPlan = {
   characters: Character[];
 };
 
+export const illustrationStyles = {
+  light_novel: "ライトノベル風",
+  monochrome: "モノクロ挿絵風",
+  watercolor: "水彩風"
+} as const;
+
+export type IllustrationStyle = keyof typeof illustrationStyles;
+
 type Illustration = { assetId?: string };
 
 function illustrationPath(novelId: string, episodeIndex: string) {
@@ -30,7 +38,7 @@ export function prepareIllustration(novelId: string, episodeIndex: string, signa
   );
 }
 
-export function generateIllustration(novelId: string, episodeIndex: string, plan: IllustrationPlan, signal: AbortSignal) {
+export function generateIllustration(novelId: string, episodeIndex: string, plan: IllustrationPlan, stylePreset: IllustrationStyle, signal: AbortSignal) {
   return requestJson<Required<Illustration>>(
     illustrationPath(novelId, episodeIndex),
     {
@@ -38,6 +46,7 @@ export function generateIllustration(novelId: string, episodeIndex: string, plan
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ...plan,
+        stylePreset,
         characters: plan.characters.map(({ name, appearance }) => ({ name, appearance }))
       }),
       signal

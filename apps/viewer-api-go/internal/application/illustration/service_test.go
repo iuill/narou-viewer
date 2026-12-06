@@ -62,7 +62,7 @@ func TestIllustrationTwoStagesAndMemoLifecycle(t *testing.T) {
 	imageCalls := 0
 	s.image = func(_ context.Context, config ai.OpenRouterConfig, prompt string) (ai.GeneratedImage, error) {
 		imageCalls++
-		if config.ModelID != "image-model" || !strings.Contains(prompt, "紺の外套") ||
+		if config.ModelID != "image-model" || !strings.Contains(prompt, "日本のライトノベルの挿絵") || !strings.Contains(prompt, "紺の外套") ||
 			strings.Contains(prompt, "青い外套") || strings.Contains(prompt, "赤髪") {
 			t.Fatalf("wrong image input: %q", prompt)
 		}
@@ -77,11 +77,11 @@ func TestIllustrationTwoStagesAndMemoLifecycle(t *testing.T) {
 		t.Fatalf("unexpected draft: %#v, loaded %v", plan, lib.loaded)
 	}
 	plan.Characters[0].Appearance, plan.Characters[1].Appearance = "紺の外套", ""
-	saved, err := s.Generate(ctx, "novel", "10", plan)
+	saved, err := s.Generate(ctx, "novel", "10", ImageRequest{Plan: plan})
 	if err != nil || saved.AssetID == "" || imageCalls != 1 {
 		t.Fatalf("generate: %#v, %v, calls %d", saved, err, imageCalls)
 	}
-	if _, err = s.Generate(ctx, "novel", "10", plan); !errors.Is(err, ErrExists) || imageCalls != 1 {
+	if _, err = s.Generate(ctx, "novel", "10", ImageRequest{Plan: plan}); !errors.Is(err, ErrExists) || imageCalls != 1 {
 		t.Fatalf("duplicate generation: %v, calls %d", err, imageCalls)
 	}
 
@@ -128,7 +128,7 @@ func TestPrepareAndGenerateRejectConcurrentCalls(t *testing.T) {
 	if _, err := s.Prepare(t.Context(), "fixture", "1"); !errors.Is(err, ErrBusy) {
 		t.Fatalf("concurrent plan: %v", err)
 	}
-	if _, err := s.Generate(t.Context(), "fixture", "1", Plan{Scene: "門", Prompt: "石の門"}); !errors.Is(err, ErrBusy) {
+	if _, err := s.Generate(t.Context(), "fixture", "1", ImageRequest{Plan: Plan{Scene: "門", Prompt: "石の門"}}); !errors.Is(err, ErrBusy) {
 		t.Fatalf("concurrent image: %v", err)
 	}
 }

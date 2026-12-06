@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { memoAssetUrl } from "../memos/api";
 import { notifyEpisodeIllustrationChanged } from "../memos/illustrationEvents";
-import { generateIllustration, type IllustrationPlan, prepareIllustration } from "./api";
+import { generateIllustration, type IllustrationPlan, type IllustrationStyle, illustrationStyles, prepareIllustration } from "./api";
 
 export function IllustrationDialog({
   episodeIndex,
@@ -18,6 +18,7 @@ export function IllustrationDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pending = useRef<AbortController | null>(null);
   const [plan, setPlan] = useState<IllustrationPlan | null>(null);
+  const [style, setStyle] = useState<IllustrationStyle>("light_novel");
   const [busy, setBusy] = useState<"plan" | "image" | null>(null);
   const [error, setError] = useState("");
   const [assetId, setAssetId] = useState("");
@@ -42,7 +43,7 @@ export function IllustrationDialog({
         const result = await prepareIllustration(novelId, episodeIndex, controller.signal);
         if (!controller.signal.aborted) setPlan(result);
       } else if (plan) {
-        const { assetId } = await generateIllustration(novelId, episodeIndex, plan, controller.signal);
+        const { assetId } = await generateIllustration(novelId, episodeIndex, plan, style, controller.signal);
         if (!controller.signal.aborted) {
           setAssetId(assetId);
           notifyEpisodeIllustrationChanged();
@@ -83,6 +84,12 @@ export function IllustrationDialog({
             <div className="reader-panel-card memo-editor">
               <strong>選ばれた場面</strong>
               <p>{plan.scene}</p>
+              <label>
+                画風
+                <select disabled={!!busy} onChange={(event) => setStyle(event.target.value as IllustrationStyle)} value={style}>
+                  {Object.entries(illustrationStyles).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                </select>
+              </label>
               <label className="memo-editor">
                 構図・雰囲気
                 <textarea
@@ -113,7 +120,7 @@ export function IllustrationDialog({
                 </label>
               </div>
             ))}
-            <p>容姿を空欄にすると指定しません。構図と容姿の指定を OpenRouter に送り、画像を1枚生成します。料金がかかる場合があります。</p>
+            <p>容姿を空欄にすると指定しません。画風・構図・容姿の指定を OpenRouter に送り、画像を1枚生成します。料金がかかる場合があります。</p>
             <div className="reader-actions">
               <button disabled={!!busy || !plan.prompt.trim()} onClick={() => void run("image")} type="button">画像を生成して保存</button>
             </div>

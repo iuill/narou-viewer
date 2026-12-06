@@ -93,10 +93,22 @@ describe("AI挿絵の確認", () => {
     expect(container.textContent).toContain("容姿の根拠を確認できませんでした");
     expect(fetch).toHaveBeenLastCalledWith("/api/library/novels/fixture/episodes/3/illustration/plan", expect.objectContaining({ method: "POST" }));
 
+    const style = container.querySelector("select");
+    expect(style?.value).toBe("light_novel");
+    expect([...style?.options ?? []].map((option) => option.textContent)).toEqual([
+      "ライトノベル風", "モノクロ挿絵風", "水彩風"
+    ]);
     fetch.mockRejectedValueOnce("timeout");
     await click(container, "画像を生成して保存");
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("処理に失敗しました。");
     expect(changed).not.toHaveBeenCalled();
+    expect(JSON.parse(fetch.mock.lastCall?.[1].body)).toMatchObject({ stylePreset: "light_novel" });
+    if (!style) throw new Error("No style selector");
+    await act(async () => {
+      style.value = "monochrome";
+      style.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(fetch).toHaveBeenCalledTimes(3);
 
     fetch.mockResolvedValueOnce(Response.json({ assetId: "fixture.png" }));
     await click(container, "画像を生成して保存");
@@ -104,6 +116,7 @@ describe("AI挿絵の確認", () => {
     expect(url).toBe("/api/library/novels/fixture/episodes/3/illustration");
     expect(JSON.parse(request.body)).toEqual({
       ...plan,
+      stylePreset: "monochrome",
       characters: [{ name: "旅人", appearance: "青い外套" }, { name: "門番", appearance: "" }]
     });
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/library/novels/fixture/memo-assets/fixture.png");

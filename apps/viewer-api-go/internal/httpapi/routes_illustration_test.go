@@ -92,7 +92,7 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 				w.WriteHeader(http.StatusBadGateway)
 				return
 			}
-			if !strings.Contains(prompt, "紺の外套") || strings.Contains(prompt, "青い外套") {
+			if !strings.Contains(prompt, "紺の外套") || !strings.Contains(prompt, "透明水彩") || !strings.Contains(prompt, "石の門") || strings.Contains(prompt, "青い外套") {
 				t.Error("image generation did not use the confirmed appearance")
 			}
 			disconnect()
@@ -135,6 +135,9 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	}
 
 	plan["prompt"] = testPrompt
+	plan["stylePreset"] = "unsupported"
+	requestJSON(t, handler, http.MethodPost, path, plan, 422)
+	plan["stylePreset"] = "watercolor"
 	payload, err := json.Marshal(plan)
 	if err != nil {
 		t.Fatal(err)

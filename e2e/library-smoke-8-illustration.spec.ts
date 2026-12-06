@@ -27,6 +27,7 @@ test("AI挿絵の容姿を確認して保存し、作品メモから削除する
     if (route.request().method() === "POST") {
       imageRequests++;
       expect(route.request().postDataJSON()).toMatchObject({
+        stylePreset: "watercolor",
         characters: [{ name: "旅人", appearance: "紺の外套" }]
       });
       saved = true;
@@ -64,6 +65,9 @@ test("AI挿絵の容姿を確認して保存し、作品メモから削除する
   await dialog.getByRole("button", { name: "挿絵案を作る" }).click();
   await expect(dialog.getByText("本文の描写（第1話・参考）「青い外套を着た。」")).toBeVisible();
   await expect(dialog.getByText("人物一覧の容姿（参考）「黒髪」")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "画風", exact: true })).toHaveValue("light_novel");
+  await dialog.getByRole("combobox", { name: "画風", exact: true }).selectOption("watercolor");
+  expect(planRequests).toBe(1);
   expect(imageRequests).toBe(0);
   await dialog.getByLabel("旅人の容姿（AIの案・編集可）").fill("紺の外套");
   await dialog.getByRole("button", { name: "画像を生成して保存" }).click();
