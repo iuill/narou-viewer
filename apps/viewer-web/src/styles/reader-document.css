@@ -426,6 +426,11 @@ img.reader-speech-chunk-debug {
   }
 }
 
+/* Keep adjacent images in separate columns for vertical page measurement. */
+.reader-prose p.reader-episode-illustration {
+  margin-block: 0.5rem;
+}
+
 /* Leave room for the title and adjacent columns on the first vertical page. */
 .reader-prose.vertical .reader-episode-illustration img {
   max-block-size: clamp(110px, calc(100vw - 184px), 560px);

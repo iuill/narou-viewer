@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { memoAssetUrl } from "../../features/memos/api";
 import { useEpisodeIllustration } from "../../features/illustration/useEpisodeIllustration";
 import type { NovelSummary } from "../../features/library/types";
 import { paginateItems } from "../../features/library/pagination";
@@ -78,19 +79,23 @@ export function useReaderDerivedState({
   totalPages
 }: UseReaderDerivedStateOptions) {
   const imageViewerWidth = imageViewer ? calculateImageViewerWidth(imageViewer, imageViewerZoomPercent) : null;
-  const illustrationUrl = useEpisodeIllustration(
+  const illustrations = useEpisodeIllustration(
     screenMode === "reader" ? episode?.novelId ?? null : null,
     screenMode === "reader" ? episode?.episodeIndex ?? null : null
+  );
+  const illustrationUrls = useMemo(
+    () => episode ? illustrations.map(({ assetId }) => memoAssetUrl(episode.novelId, assetId)) : [],
+    [episode, illustrations]
   );
   const renderedEpisodeHtml = useMemo(
     () =>
       episode
         ? renderReaderDocumentHtml(episode.readerDocument, {
             enableVisibilityFragments: readingMode === "vertical",
-            illustrationUrl
+            illustrationUrls
           })
         : "",
-    [episode, illustrationUrl, readingMode]
+    [episode, illustrationUrls, readingMode]
   );
   const tocPagination = useMemo(() => paginateItems(toc?.episodes ?? [], tocPage, TOC_PAGE_SIZE), [toc?.episodes, tocPage]);
   const visibleTocEpisodes = tocPagination.items;
@@ -242,7 +247,8 @@ export function useReaderDerivedState({
     readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
     renderedEpisodeHtml,
-    illustrationUrl,
+    illustrations,
+    illustrationUrls,
     savedReadingStateKey,
     selectedTocPage,
     tocPagination,

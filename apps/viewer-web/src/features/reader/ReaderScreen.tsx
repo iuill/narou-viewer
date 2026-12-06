@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
+import type { Illustration } from "../illustration/api";
 import { IllustrationDialog } from "../illustration/IllustrationDialog";
 import { MemoDialog } from "../memos/MemoDialog";
 import type {
@@ -157,7 +158,7 @@ export type ReaderScreenState = {
   readerVisibleActions: ReaderControlAction[];
   readingMode: ReadingMode;
   renderedEpisodeHtml: string;
-  illustrationUrl: string | null;
+  illustrations: Illustration[];
   reverseTapPageNavigation: boolean;
   selectedEpisodeIndex: EpisodeIndex | null;
   selectedNovelId: string | null;
@@ -416,7 +417,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     readerVisibleActions,
     readingMode,
     renderedEpisodeHtml,
-    illustrationUrl,
+    illustrations,
     reverseTapPageNavigation,
     selectedEpisodeIndex,
     selectedNovelId,
@@ -984,7 +985,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             episodeIndex={selectedEpisodeIndex}
             novelId={selectedNovelId}
             onClose={closeActiveReaderPanel}
-            savedImageUrl={illustrationUrl}
+            illustrations={illustrations}
           />
         ) : null}
         {memoImage && memoImage.novelId === selectedNovelId ? (

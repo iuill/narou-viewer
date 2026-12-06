@@ -17,7 +17,7 @@ type PositionCursor = {
 
 type RenderReaderDocumentOptions = {
   enableVisibilityFragments?: boolean;
-  illustrationUrl?: string | null;
+  illustrationUrls?: string[];
 };
 
 const SAFE_URL_SCHEMES = new Set(["http", "https", "mailto"]);
@@ -512,11 +512,13 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
     activeSectionParts = [];
   };
 
-  const illustrationUrl = sanitizeUrl(options.illustrationUrl);
-  // An illustration is local decoration, not part of the canonical reading-position stream.
-  const illustration = illustrationUrl
-    ? `<p class="reader-episode-illustration"><img src="${escapeAttribute(illustrationUrl)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`
-    : "";
+  // Illustrations are local decoration, not part of the canonical reading-position stream.
+  const illustration = options.illustrationUrls?.map((url) => {
+    const src = sanitizeUrl(url);
+    return src
+      ? `<p class="reader-episode-illustration"><img src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`
+      : "";
+  }).join("") ?? "";
   const hasTitle = readerDocument.blocks.some((block) => block.type === "title");
   let pendingIllustration = illustration;
   if (!hasTitle && pendingIllustration) {

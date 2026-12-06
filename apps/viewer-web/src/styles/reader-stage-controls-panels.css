@@ -2099,6 +2099,7 @@ label.memo-editor {
 }
 
 .memo-editor textarea,
+.memo-editor select,
 .memo-editor input:not([type="file"], [type="checkbox"]) {
   box-sizing: border-box;
   width: 100%;
@@ -2164,4 +2165,30 @@ label.memo-editor {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
   gap: 8px;
+}
+
+.illustration-thumbnails {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.illustration-thumbnails button {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  max-width: 9rem;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.illustration-thumbnails button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.illustration-thumbnails img {
+  width: 4.5rem;
+  height: 3.25rem;
+  object-fit: contain;
 }

@@ -12,6 +12,8 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 )
 
+const illustrationPlanTimeout = 90 * time.Second
+
 func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, novel string, parts []string) {
 	episode := trimPathValue(parts[0])
 	if !isDigits(episode) || !memos.ValidNovelID(novel) || s.illustration == nil {
@@ -23,7 +25,8 @@ func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, nove
 		if !methodOnly(w, r, http.MethodPost) {
 			return
 		}
-		ctx, cancel := nonStreamingLLMContext(r.Context())
+		extendStreamingWriteDeadline(w)
+		ctx, cancel := context.WithTimeout(r.Context(), illustrationPlanTimeout)
 		defer cancel()
 		result, err := s.illustration.Prepare(ctx, novel, episode)
 		writeIllustrationResult(w, result, err)
@@ -39,7 +42,7 @@ func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, nove
 		writeIllustrationResult(w, result, err)
 	case http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, 48<<10)
-		input, ok := decodeJSONOrBadRequest[illustration.Plan](w, r)
+		input, ok := decodeJSONOrBadRequest[illustration.ImageRequest](w, r)
 		if !ok {
 			return
 		}
@@ -65,7 +68,7 @@ func writeIllustrationResult(w http.ResponseWriter, result any, err error) {
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, illustration.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
-	case errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText):
+	case errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, illustration.ErrPlan), errors.Is(err, illustration.ErrImage):
 		writeError(w, http.StatusBadGateway, err.Error())

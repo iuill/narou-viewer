@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { memoAssetUrl } from "../memos/api";
 import { episodeIllustrationChangedEvent } from "../memos/illustrationEvents";
-import { getIllustration } from "./api";
+import { getIllustration, type Illustration } from "./api";
+
+const emptyGallery: Illustration[] = [];
 
 export function useEpisodeIllustration(novelId: string | null, episodeIndex: string | null) {
   const key = JSON.stringify([novelId, episodeIndex]);
-  const [result, setResult] = useState<{ key: string; assetId?: string } | null>(null);
+  const [result, setResult] = useState<{ key: string; items: Illustration[] } | null>(null);
   useEffect(() => {
     if (!novelId || !episodeIndex) return;
     let controller = new AbortController();
@@ -14,8 +15,16 @@ export function useEpisodeIllustration(novelId: string | null, episodeIndex: str
       controller = new AbortController();
       const { signal } = controller;
       void getIllustration(novelId, episodeIndex, signal).then(
-        ({ assetId }) => {
-          if (!signal.aborted) setResult({ key, assetId });
+        ({ assetId, illustrations }) => {
+          if (!signal.aborted) {
+            const items = illustrations ?? (assetId ? [{ assetId, memoId: assetId }] : emptyGallery);
+            setResult((current) =>
+              current?.key === key && current.items.length === items.length &&
+              current.items.every((item, i) => item.memoId === items[i].memoId && item.assetId === items[i].assetId && item.scene === items[i].scene)
+                ? current
+                : { key, items }
+            );
+          }
         },
         () => {
           // Illustration lookup must never interrupt normal reading (including offline).
@@ -32,5 +41,5 @@ export function useEpisodeIllustration(novelId: string | null, episodeIndex: str
     };
   }, [episodeIndex, key, novelId]);
 
-  return novelId && result?.key === key && result.assetId ? memoAssetUrl(novelId, result.assetId) : null;
+  return result?.key === key ? result.items : emptyGallery;
 }
