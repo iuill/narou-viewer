@@ -248,6 +248,27 @@
   font-size: 0.88rem;
 }
 
+.reader-center-menu-meta,
+.reader-center-menu-episode {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.reader-center-menu-meta {
+  color: var(--text-soft);
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.reader-center-menu-meta p {
+  font-size: inherit;
+}
+
+.reader-center-menu-meta button {
+  flex: 0 0 auto;
+}
+
 .reader-center-menu-summary .reader-panel-chip-row {
   gap: 5px 8px;
   align-items: center;

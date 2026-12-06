@@ -14,6 +14,7 @@ import {
   illustratedNarouTitle,
   inspectImageViewerStage,
   inspectReaderImageBlankArea,
+  kakuyomuTitle,
   openEpisodeByIndex,
   openNovelByTitle,
   putReadingState,
@@ -61,6 +62,8 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
 
   await tapCenter();
   await expect(menu.getByText(readerControlsNarouTitle)).toBeVisible();
+  await expect(menu.getByText(/小説家になろう.*作者 テスト作者/)).toBeVisible();
+  await expect(menu.getByText("全2話中 2話目", { exact: true })).toBeVisible();
   await expect(menu.getByRole("region", { name: "移動" }).getByRole("button")).toHaveText(["一覧へ戻る", "次の話", "前の話"]);
   await expect(menu.getByText(/1 \/ \d+ ページ/)).toBeVisible();
   await tapCenter();
@@ -135,6 +138,28 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
     await controls.getByRole("button", { name: "その他の操作" }).tap();
     await expect(controls.getByRole("menuitem", { name: "情報", exact: true })).toBeVisible();
   }
+});
+
+test("読書メニューはカクヨムの話IDではなく目次順で進捗を表示する", async ({ page, request }) => {
+  const novelId = await findNovelIdByTitle(request, kakuyomuTitle);
+  const response = await request.get(`/api/library/novels/${encodeURIComponent(novelId)}/toc`);
+  expect(response.ok()).toBe(true);
+  const toc = await response.json() as { totalEpisodes: number; episodes: { episodeIndex: string }[] };
+  const episodeIndex = toc.episodes[1]?.episodeIndex;
+  if (!episodeIndex) {
+    throw new Error("カクヨム fixture に2話目がありません");
+  }
+  expect(episodeIndex).toMatch(/^0+2$/);
+
+  await page.goto(`/?${new URLSearchParams({ novelId, episode: episodeIndex })}`);
+  await clickReaderActionButton(page, "読書メニューを開く");
+  const menu = page.getByRole("dialog", { name: "読書メニュー", exact: true });
+  await expect(menu.getByText(/カクヨム.*作者 テスト作者/)).toBeVisible();
+  await expect(menu.getByText(`全${toc.totalEpisodes}話中 2話目`, { exact: true })).toBeVisible();
+  await expect(menu).not.toContainText(episodeIndex);
+  await menu.getByRole("button", { name: "作品情報", exact: true }).click();
+  const info = page.getByRole("dialog", { name: "情報", exact: true });
+  await expect(info.getByText(/最終更新/)).toBeVisible();
 });
 
 test("本文の選択から用語の説明を確認し、読書AIの下書きに追記できる", async ({ page, request }) => {

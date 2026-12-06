@@ -6,7 +6,10 @@ type Props = {
   actions: ReaderControlAction[];
   bookmarkDisabled: boolean;
   novelTitle: string;
-  episodeReferenceLabel: string;
+  novelSiteName: string | null;
+  novelAuthor: string | null;
+  episodeOrder: number | null;
+  totalEpisodes: number | null;
   episodeTitle: string;
   notice: string | null;
   pageLabel: string;
@@ -17,7 +20,7 @@ type Props = {
 };
 
 export function ReaderCenterMenu({
-  actions, bookmarkDisabled, novelTitle, episodeReferenceLabel, episodeTitle, notice, pageLabel, sourceUrl,
+  actions, bookmarkDisabled, novelTitle, novelSiteName, novelAuthor, episodeOrder, totalEpisodes, episodeTitle, notice, pageLabel, sourceUrl,
   panelRef, onClose, onCreateBookmark
 }: Props) {
   function renderActions(ids: ReaderControlAction["id"][], iconOnly = false) {
@@ -45,6 +48,10 @@ export function ReaderCenterMenu({
     });
   }
 
+  const infoAction = actions.find(({ id }) => id === "info");
+  const episodeProgress = episodeOrder !== null
+    ? (totalEpisodes === null ? `${episodeOrder}話目` : `全${totalEpisodes}話中 ${episodeOrder}話目`)
+    : (totalEpisodes === null ? null : `全${totalEpisodes}話`);
   const navigationIds = actions
     .filter(({ id }) => id === "home" || id === "episode-previous" || id === "episode-next")
     .map(({ id }) => id);
@@ -63,7 +70,18 @@ export function ReaderCenterMenu({
     >
       <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-center-menu-summary">
         <strong>{novelTitle}</strong>
-        <p>{episodeReferenceLabel} {episodeTitle}</p>
+        <div className="reader-center-menu-meta">
+          <p>{novelSiteName ?? "掲載サイト未取得"} <span aria-hidden="true">·</span> {novelAuthor ? `作者 ${novelAuthor}` : "作者未設定"}</p>
+          {infoAction ? (
+            <button className="reader-panel-link reader-panel-link-button" onClick={infoAction.onClick} type="button">
+              作品情報
+            </button>
+          ) : null}
+        </div>
+        <div className="reader-center-menu-episode">
+          <p>{episodeTitle}</p>
+          {episodeProgress ? <span className="reader-panel-chip">{episodeProgress}</span> : null}
+        </div>
         <div className="reader-panel-chip-row">
           <span className="reader-panel-chip">{pageLabel} ページ</span>
           <button

@@ -476,11 +476,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
   const episodeImagePath = imageViewer && episode && episode.novelId === selectedNovelId
     ? localEpisodeImagePath(imageViewer.src, episode.novelId)
     : null;
-  const selectedTocEpisodePosition = toc?.episodes.findIndex(
+  const selectedToc = toc?.novelId === selectedNovelId ? toc : null;
+  const selectedTocEpisodePosition = selectedToc?.episodes.findIndex(
     (tocEpisode) => tocEpisode.episodeIndex === selectedEpisodeIndex
   ) ?? -1;
   const previousEpisodeIndex =
-    selectedTocEpisodePosition > 0 ? toc?.episodes[selectedTocEpisodePosition - 1]?.episodeIndex ?? null : null;
+    selectedTocEpisodePosition > 0 ? selectedToc?.episodes[selectedTocEpisodePosition - 1]?.episodeIndex ?? null : null;
   const selectionIsCurrent = selection !== null && selection.episode === episode &&
     selection.page === displayedPageNumber && hasStableReaderEpisode;
   const selectionBoundary = characterSummaryIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
@@ -539,9 +540,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
         {isReaderCenterMenuOpen ? (
           <ReaderCenterMenu
             actions={readerCenterMenuActions}
-            episodeReferenceLabel={readerInfoEpisodeReferenceLabel}
+            episodeOrder={selectedTocEpisodePosition >= 0 ? selectedTocEpisodePosition + 1 : null}
             episodeTitle={readerInfoEpisodeTitle}
+            novelAuthor={selectedToc?.author.trim() || currentNovel?.author.trim() || null}
+            novelSiteName={selectedToc?.siteName.trim() || currentNovel?.siteName.trim() || null}
             novelTitle={sourceNovelTitle}
+            totalEpisodes={selectedToc?.totalEpisodes ?? currentNovel?.totalEpisodes ?? null}
             bookmarkDisabled={!hasStableReaderEpisode || isBookmarkSaving}
             notice={readerNotice}
             onClose={dismissWorkspace}
