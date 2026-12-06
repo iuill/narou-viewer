@@ -1,12 +1,16 @@
 package extractionruntime
 
 import (
+	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
@@ -157,5 +161,96 @@ func TestRuntimeGeneratedStateHelpers(t *testing.T) {
 	}, "5")
 	if earliest != "2" {
 		t.Fatalf("earliestGeneratedEpisodeDigest = %q", earliest)
+	}
+}
+
+type termCandidateTOCLibrary struct {
+	toc []library.TocEpisodeSummary
+}
+
+func (f termCandidateTOCLibrary) GetToc(context.Context, string) (*library.TocResponse, error) {
+	return &library.TocResponse{Episodes: f.toc}, nil
+}
+
+func (termCandidateTOCLibrary) GetEpisode(_ context.Context, _ string, index string) (*library.EpisodeResponse, error) {
+	return &library.EpisodeResponse{EpisodeIndex: index, HTML: "<p>合成本文。</p>"}, nil
+}
+
+func (termCandidateTOCLibrary) FindWork(string) (library.Work, bool, error) {
+	return library.Work{}, false, nil
+}
+
+func TestKnownTermsKeepTOCOrderThroughBatchAndModelReferences(t *testing.T) {
+	t.Setenv("EXTRACTION_MAX_BATCH_TOKENS", "1000")
+	const first, current = "9223372036854775808", "9223372036854775809"
+	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
+		{EpisodeIndex: first}, {EpisodeIndex: "10"}, {EpisodeIndex: "2"}, {EpisodeIndex: current},
+	}}})
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", current, 1000, 1000, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := &store.ResolvedAIGenerationConfig{}
+	inputs = runtime.RebatchInputs(t.Context(), inputs, config, 1000)
+	if len(inputs.Batches) != 1 || len(inputs.Batches[0].Chunks) != 4 {
+		t.Fatalf("unexpected fixture inputs: %+v", inputs)
+	}
+	batch := core.RuntimeBatch(inputs.Batches[0], inputs.Batches[0].Chunks[3:])
+	known := []terms.GeneratedTerm{
+		{Term: "古い用語", DescriptionFacts: []terms.HistoryVersion{{EpisodeIndex: first, Text: "初期の事実。"}}},
+		{Term: "新しい用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: "10", Text: "過去の説明。"}, {EpisodeIndex: "2", Text: "新しい説明。"}}},
+	}
+	request := prepareExtractionRequest(config, "fixture", current, nil, known, batch, nil)
+	var prompt struct {
+		KnownTerms []struct {
+			Term, LatestDescription, LatestEpisodeIndex string
+		}
+	}
+	if err := json.Unmarshal([]byte(request.Messages[1].Content.(string)), &prompt); err != nil {
+		t.Fatal(err)
+	}
+	if len(prompt.KnownTerms) != 2 || prompt.KnownTerms[0].Term != "新しい用語" || prompt.KnownTerms[0].LatestEpisodeIndex != "2" ||
+		prompt.KnownTerms[0].LatestDescription != "新しい説明。" || prompt.KnownTerms[1].Term != "古い用語" ||
+		request.ModelToActualEpisodeIndex["ep1"] != current {
+		t.Fatalf("unexpected prompt or model reference mapping: %+v, %+v", prompt, request.ModelToActualEpisodeIndex)
+	}
+}
+
+func TestLoadInputsRespectsLargeNumericEpisodeBoundary(t *testing.T) {
+	const earlier, boundary, afterBoundary = "9000000000000000000", "10000000000000000000", "90000000000000000000"
+	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
+		{EpisodeIndex: earlier}, {EpisodeIndex: boundary}, {EpisodeIndex: afterBoundary},
+	}}})
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inputs.Episodes) != 2 || inputs.Episodes[0].EpisodeIndex != earlier || inputs.Episodes[1].EpisodeIndex != boundary {
+		t.Fatalf("expected episodes up to the numeric boundary, got %+v", inputs.Episodes)
+	}
+	remaining, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, earlier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining.Episodes) != 1 || remaining.Episodes[0].EpisodeIndex != boundary {
+		t.Fatalf("incremental extraction did not honor the numeric lower boundary: %+v", remaining.Episodes)
+	}
+}
+
+func TestLoadedTOCPositionsSurviveRebuildingEmptyBatches(t *testing.T) {
+	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
+		{EpisodeIndex: "1"}, {EpisodeIndex: "2"},
+	}}})
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", "2", 1000, 1000, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inputs.Batches) != 0 {
+		t.Fatalf("expected no batches after the last processed episode: %+v", inputs.Batches)
+	}
+	batches := core.CreateBatches([]core.Chunk{{EpisodeIndex: "2", Text: "合成本文。"}}, 1000)
+	rebuilt := inputs.WithBatches(batches)
+	if got := rebuilt.Batches[0].TOCPositions; got["1"] != 1 || got["2"] != 2 {
+		t.Fatalf("lost the TOC after rebuilding batches: %+v", got)
 	}
 }

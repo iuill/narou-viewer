@@ -1044,8 +1044,7 @@ func rebatchExtractionInputs(ctx context.Context, inputs extractionInputs, confi
 	for _, batch := range inputs.Batches {
 		chunks = append(chunks, batch.Chunks...)
 	}
-	inputs.Batches = extraction.CreateBatchesWithBudget(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars))
-	return inputs
+	return inputs.WithBatches(extraction.CreateBatchesWithBudget(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars)))
 }
 
 func buildGeneratedExtractionPreview(stateDir string, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, episodeIndexes []string, options characters.SaveGeneratedSummaryOptions) (characters.SummaryResponse, error) {
@@ -1318,10 +1317,8 @@ func filterExtractionInputsAfter(inputs extractionInputs, processedEpisodeIndex 
 			}
 		}
 	}
-	return extractionInputs{
-		Episodes: filteredEpisodes,
-		Batches:  extraction.CreateBatchesWithBudget(chunks, extractionBatchBudget{}),
-	}
+	inputs.Episodes = filteredEpisodes
+	return inputs.WithBatches(extraction.CreateBatchesWithBudget(chunks, extractionBatchBudget{}))
 }
 
 func filterExtractionInputsFrom(inputs extractionInputs, fromEpisodeIndex string) extractionInputs {
@@ -1342,10 +1339,8 @@ func filterExtractionInputsFrom(inputs extractionInputs, fromEpisodeIndex string
 			}
 		}
 	}
-	return extractionInputs{
-		Episodes: filteredEpisodes,
-		Batches:  extraction.CreateBatchesWithBudget(chunks, extractionBatchBudget{}),
-	}
+	inputs.Episodes = filteredEpisodes
+	return inputs.WithBatches(extraction.CreateBatchesWithBudget(chunks, extractionBatchBudget{}))
 }
 
 func extractionInputTokens(episodes []characters.HeuristicEpisode) int {
@@ -1635,16 +1630,5 @@ func previewChunkCount(preview map[string]any) int {
 }
 
 func compareEpisodeString(left string, right string) int {
-	leftNumber, leftErr := strconv.Atoi(left)
-	rightNumber, rightErr := strconv.Atoi(right)
-	if leftErr == nil && rightErr == nil {
-		if leftNumber < rightNumber {
-			return -1
-		}
-		if leftNumber > rightNumber {
-			return 1
-		}
-		return 0
-	}
-	return strings.Compare(left, right)
+	return extraction.CompareEpisodeString(left, right)
 }

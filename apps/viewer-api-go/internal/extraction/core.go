@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"math/big"
 	"os"
 	"regexp"
 	"sort"
@@ -48,6 +49,8 @@ type Batch struct {
 	BatchCount     int
 	EpisodeIndexes []string
 	Chunks         []Chunk
+	// TOCPositions holds the work's 1-based episode positions, shared read-only by all its batches.
+	TOCPositions map[string]int `json:"-"`
 }
 
 type BatchBudget struct {
@@ -505,12 +508,9 @@ func PlanRuntimeBatches(batch Batch, fits BatchFitFunc) ([]Batch, error) {
 }
 
 func RuntimeBatch(template Batch, chunks []Chunk) Batch {
-	return Batch{
-		BatchIndex:     template.BatchIndex,
-		BatchCount:     template.BatchCount,
-		EpisodeIndexes: UniqueChunkEpisodeIndexes(chunks),
-		Chunks:         append([]Chunk{}, chunks...),
-	}
+	template.EpisodeIndexes = UniqueChunkEpisodeIndexes(chunks)
+	template.Chunks = append([]Chunk{}, chunks...)
+	return template
 }
 
 func SplitOversizedChunkBatch(batch Batch, fits BatchFitFunc) ([]Batch, error) {
@@ -656,25 +656,33 @@ func BuildPromptWithContext(novelID string, upToEpisodeIndex string, knownCharac
 
 func TermCandidateCards(values []terms.GeneratedTerm, batch Batch) []map[string]any {
 	type scoredTerm struct {
-		value terms.GeneratedTerm
-		score int
+		value         terms.GeneratedTerm
+		latestEpisode string
+		position      int
+		mentioned     bool
+	}
+	positions := batch.TOCPositions
+	if positions == nil && len(values) > 0 {
+		positions = termHistoryPositionsByEpisodeID(values)
 	}
 	batchText := batchTextForCandidateSearch(batch)
 	scored := make([]scoredTerm, 0, len(values))
 	for _, value := range values {
 		term := strings.TrimSpace(value.Term)
-		if term == "" || (len(value.DescriptionHistory) == 0 && len(value.DescriptionFacts) == 0) {
+		if term == "" {
 			continue
 		}
-		score := latestTermEpisode(value)
-		if strings.Contains(batchText, term) {
-			score += 1_000_000
+		latest, position := latestTermEpisodeByPosition(value, positions)
+		if latest != "" {
+			scored = append(scored, scoredTerm{value, latest, position, strings.Contains(batchText, term)})
 		}
-		scored = append(scored, scoredTerm{value: value, score: score})
 	}
 	sort.SliceStable(scored, func(i, j int) bool {
-		if scored[i].score != scored[j].score {
-			return scored[i].score > scored[j].score
+		if scored[i].mentioned != scored[j].mentioned {
+			return scored[i].mentioned
+		}
+		if scored[i].position != scored[j].position {
+			return scored[i].position > scored[j].position
 		}
 		return scored[i].value.Term < scored[j].value.Term
 	})
@@ -683,24 +691,16 @@ func TermCandidateCards(values []terms.GeneratedTerm, batch Batch) []map[string]
 	}
 	result := make([]map[string]any, 0, len(scored))
 	for _, candidate := range scored {
-		value := candidate.value
-		projected := terms.ProjectTerms([]terms.GeneratedTerm{value}, latestTermEpisodeIndex(value))
-		if len(projected) == 0 {
-			continue
-		}
+		projected := terms.ProjectTermByEpisodePosition(candidate.value, positions)
 		card := map[string]any{
-			"term":               strings.TrimSpace(value.Term),
-			"category":           projected[0].Category,
-			"latestDescription":  truncateTermCandidateDescription(projected[0].Description),
-			"latestEpisodeIndex": latestTermEpisodeIndex(value),
+			"term":               projected.Term,
+			"category":           projected.Category,
+			"latestDescription":  truncateTermCandidateDescription(projected.Description),
+			"latestEpisodeIndex": candidate.latestEpisode,
+			"reading":            nil,
 		}
-		if len(value.ReadingHistory) > 0 {
-			card["reading"] = value.ReadingHistory[len(value.ReadingHistory)-1].Text
-		} else {
-			card["reading"] = nil
-		}
-		if len(value.CategoryHistory) > 0 {
-			card["category"] = terms.NormalizeCategory(value.CategoryHistory[len(value.CategoryHistory)-1].Category)
+		if projected.Reading != nil {
+			card["reading"] = *projected.Reading
 		}
 		result = append(result, card)
 	}
@@ -717,31 +717,52 @@ func truncateTermCandidateDescription(value string) string {
 	return string(runes[:head]) + " … " + string(runes[len(runes)-tail:])
 }
 
-func latestTermEpisode(value terms.GeneratedTerm) int {
-	latest := 0
-	for _, history := range value.DescriptionHistory {
-		if episode, err := strconv.Atoi(history.EpisodeIndex); err == nil && episode > latest {
-			latest = episode
+// Without a TOC, rank the known histories by numeric ID rather than dropping all candidates.
+func termHistoryPositionsByEpisodeID(values []terms.GeneratedTerm) map[string]int {
+	positions := map[string]int{}
+	add := func(id string) {
+		if isDigitsString(id) {
+			positions[id] = 0
 		}
 	}
-	for _, history := range value.DescriptionFacts {
-		if episode, err := strconv.Atoi(history.EpisodeIndex); err == nil && episode > latest {
-			latest = episode
+	for _, value := range values {
+		for _, histories := range [][]terms.HistoryVersion{value.DescriptionHistory, value.DescriptionFacts} {
+			for _, history := range histories {
+				add(history.EpisodeIndex)
+			}
+		}
+		for _, history := range value.ReadingHistory {
+			add(history.EpisodeIndex)
+		}
+		for _, history := range value.CategoryHistory {
+			add(history.EpisodeIndex)
 		}
 	}
-	return latest
+	indexes := make([]string, 0, len(positions))
+	for index := range positions {
+		indexes = append(indexes, index)
+	}
+	sort.Slice(indexes, func(i, j int) bool { return CompareEpisodeString(indexes[i], indexes[j]) < 0 })
+	rank := 0
+	for i, index := range indexes {
+		if i == 0 || CompareEpisodeString(indexes[i-1], index) != 0 {
+			rank++
+		}
+		positions[index] = rank
+	}
+	return positions
 }
 
-func latestTermEpisodeIndex(value terms.GeneratedTerm) string {
-	latest := ""
+func latestTermEpisodeByPosition(value terms.GeneratedTerm, positions map[string]int) (string, int) {
+	latest, position := "", 0
 	for _, histories := range [][]terms.HistoryVersion{value.DescriptionHistory, value.DescriptionFacts} {
 		for _, history := range histories {
-			if latest == "" || CompareEpisodeString(history.EpisodeIndex, latest) > 0 {
-				latest = history.EpisodeIndex
+			if rank := positions[history.EpisodeIndex]; rank > position {
+				latest, position = history.EpisodeIndex, rank
 			}
 		}
 	}
-	return latest
+	return latest, position
 }
 
 func unresolvedMentionPromptPayload(values []characters.GeneratedUnresolvedMention) []map[string]any {
@@ -2397,16 +2418,11 @@ func EstimateTokenCount(value string) int {
 }
 
 func CompareEpisodeString(left string, right string) int {
-	leftNumber, leftErr := strconv.Atoi(left)
-	rightNumber, rightErr := strconv.Atoi(right)
-	if leftErr == nil && rightErr == nil {
-		if leftNumber < rightNumber {
-			return -1
+	var leftNumber, rightNumber big.Int
+	if _, leftOK := leftNumber.SetString(left, 10); leftOK {
+		if _, rightOK := rightNumber.SetString(right, 10); rightOK {
+			return leftNumber.Cmp(&rightNumber)
 		}
-		if leftNumber > rightNumber {
-			return 1
-		}
-		return 0
 	}
 	return strings.Compare(left, right)
 }

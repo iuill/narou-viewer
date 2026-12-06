@@ -693,10 +693,8 @@ func filterInputsAfter(inputs Inputs, processedEpisodeIndex string) Inputs {
 			}
 		}
 	}
-	return Inputs{
-		Episodes: filteredEpisodes,
-		Batches:  core.CreateBatchesWithBudget(chunks, core.BatchBudget{}),
-	}
+	inputs.Episodes = filteredEpisodes
+	return inputs.WithBatches(core.CreateBatchesWithBudget(chunks, core.BatchBudget{}))
 }
 
 func filterInputsFrom(inputs Inputs, fromEpisodeIndex string) Inputs {
@@ -717,10 +715,8 @@ func filterInputsFrom(inputs Inputs, fromEpisodeIndex string) Inputs {
 			}
 		}
 	}
-	return Inputs{
-		Episodes: filteredEpisodes,
-		Batches:  core.CreateBatchesWithBudget(chunks, core.BatchBudget{}),
-	}
+	inputs.Episodes = filteredEpisodes
+	return inputs.WithBatches(core.CreateBatchesWithBudget(chunks, core.BatchBudget{}))
 }
 
 func episodeProcessedCovers(processedEpisodeIndex string, requestedEpisodeIndex string) bool {
@@ -733,19 +729,5 @@ func episodeProcessedCovers(processedEpisodeIndex string, requestedEpisodeIndex 
 }
 
 func compareEpisodeString(left string, right string) int {
-	left = strings.TrimSpace(left)
-	right = strings.TrimSpace(right)
-	leftValue, leftErr := strconv.Atoi(left)
-	rightValue, rightErr := strconv.Atoi(right)
-	if leftErr == nil && rightErr == nil {
-		switch {
-		case leftValue < rightValue:
-			return -1
-		case leftValue > rightValue:
-			return 1
-		default:
-			return 0
-		}
-	}
-	return strings.Compare(left, right)
+	return core.CompareEpisodeString(strings.TrimSpace(left), strings.TrimSpace(right))
 }

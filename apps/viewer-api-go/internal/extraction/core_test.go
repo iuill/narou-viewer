@@ -622,7 +622,7 @@ func TestTermCandidateCardsBoundLongDescriptions(t *testing.T) {
 	cards := TermCandidateCards([]terms.GeneratedTerm{{
 		Term:             "王都",
 		DescriptionFacts: []terms.HistoryVersion{{EpisodeIndex: "1", Text: long}},
-	}}, Batch{Chunks: []Chunk{{EpisodeIndex: "2", Text: "王都"}}})
+	}}, Batch{Chunks: []Chunk{{EpisodeIndex: "2", Text: "王都"}}, TOCPositions: map[string]int{"1": 1, "2": 2}})
 	if len(cards) != 1 {
 		t.Fatalf("cards = %+v", cards)
 	}
@@ -632,21 +632,95 @@ func TestTermCandidateCardsBoundLongDescriptions(t *testing.T) {
 	}
 }
 
+func TestTermCandidateCardsUseTOCOrderForRankingAndHistories(t *testing.T) {
+	const large, orphan = "9223372036854775808", "99999999999999999999"
+	batch := Batch{TOCPositions: map[string]int{large: 1, "10": 2, "2": 3}}
+	cards := TermCandidateCards([]terms.GeneratedTerm{
+		{Term: "導入の用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: large, Text: "導入の説明。"}}},
+		{Term: "中間の用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: "10", Text: "中間の説明。"}}},
+		{Term: "目次外の用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: orphan, Text: "除外される説明。"}}},
+		{
+			Term: "最新の用語",
+			DescriptionHistory: []terms.HistoryVersion{
+				{EpisodeIndex: "10", Text: "中間話の説明。"},
+				{EpisodeIndex: large, Text: "置き換わった説明。"},
+			},
+			DescriptionFacts: []terms.HistoryVersion{
+				{EpisodeIndex: "2", Text: "最新話の事実。"},
+				{EpisodeIndex: large, Text: "説明より古い事実。"},
+				{EpisodeIndex: orphan, Text: "目次外の事実。"},
+			},
+			ReadingHistory: []terms.TextVersion{
+				{EpisodeIndex: "2", Text: "さいしん"}, {EpisodeIndex: large, Text: "きゅう"},
+			},
+			CategoryHistory: []terms.CategoryVersion{
+				{EpisodeIndex: "2", Category: terms.CategoryItem}, {EpisodeIndex: orphan, Category: terms.CategoryOther},
+			},
+		},
+	}, batch)
+	if len(cards) != 3 || cards[0]["term"] != "最新の用語" || cards[0]["latestEpisodeIndex"] != "2" ||
+		cards[1]["latestEpisodeIndex"] != "10" || cards[2]["latestEpisodeIndex"] != large {
+		t.Fatalf("unexpected TOC ranking: %+v", cards)
+	}
+	if got := cards[0]; got["latestDescription"] != "中間話の説明。 最新話の事実。" ||
+		got["reading"] != "さいしん" || got["category"] != terms.CategoryItem {
+		t.Fatalf("candidate did not project its histories in TOC order: %+v", got)
+	}
+}
+
+func TestTermCandidateCardsFallbackWithoutTOC(t *testing.T) {
+	const earlier, later = "9000000000000000000", "10000000000000000000"
+	values := []terms.GeneratedTerm{
+		{Term: "本文の用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: "2", Text: "本文の用語の説明。"}}},
+		{Term: "古い用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: earlier, Text: "古い用語の説明。"}}},
+		{Term: "新しい用語",
+			DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: earlier, Text: "既知の説明。"}},
+			DescriptionFacts:   []terms.HistoryVersion{{EpisodeIndex: later, Text: "追加の事実。"}},
+		},
+	}
+	batch := Batch{Chunks: []Chunk{{Text: "本文の用語が登場する。"}}}
+	cards := TermCandidateCards(values, batch)
+	if len(cards) != 3 || cards[0]["term"] != "本文の用語" || cards[1]["term"] != "新しい用語" ||
+		cards[1]["latestEpisodeIndex"] != later || cards[1]["latestDescription"] != "既知の説明。 追加の事実。" ||
+		cards[2]["latestEpisodeIndex"] != earlier {
+		t.Fatalf("unexpected fallback ranking: %+v", cards)
+	}
+	batch.TOCPositions = map[string]int{}
+	if cards := TermCandidateCards(values, batch); len(cards) != 0 {
+		t.Fatalf("an explicitly empty TOC should not be treated as missing: %+v", cards)
+	}
+}
+
+func TestCompareEpisodeStringAcrossIntegerLimit(t *testing.T) {
+	const small, large, larger = "9000000000000000000", "10000000000000000000", "100000000000000000000"
+	if CompareEpisodeString(small, large) >= 0 || CompareEpisodeString(large, small) <= 0 ||
+		CompareEpisodeString(large, larger) >= 0 || CompareEpisodeString(large, "0"+large) != 0 {
+		t.Fatal("episode IDs must be compared numerically without a machine integer limit")
+	}
+}
+
 func TestExtractionRubyTermCandidatesAndCharacterNameFiltering(t *testing.T) {
 	if got := RenderExtractionInlineTokens([]library.ReaderInline{{Type: "ruby", Text: "聖剣", Ruby: "せいけん"}}); got != "聖剣《せいけん》" {
 		t.Fatalf("ruby prompt rendering = %q", got)
 	}
 
 	known := make([]terms.GeneratedTerm, 0, 20)
+	positions := map[string]int{}
 	for index := 1; index <= 20; index++ {
+		episode := strconv.Itoa(index)
+		if index == 20 {
+			// This unmatched term would beat the old fixed boost for matches.
+			episode = "2000001"
+		}
+		positions[episode] = index
 		known = append(known, terms.GeneratedTerm{
 			Term:               "用語" + strconv.Itoa(index),
-			CategoryHistory:    []terms.CategoryVersion{{Category: terms.CategoryItem, EpisodeIndex: strconv.Itoa(index)}},
-			DescriptionHistory: []terms.HistoryVersion{{Text: "説明", EpisodeIndex: strconv.Itoa(index)}},
+			CategoryHistory:    []terms.CategoryVersion{{Category: terms.CategoryItem, EpisodeIndex: episode}},
+			DescriptionHistory: []terms.HistoryVersion{{Text: "説明", EpisodeIndex: episode}},
 		})
 	}
-	cards := TermCandidateCards(known, Batch{Chunks: []Chunk{{Text: "用語1が登場する。"}}})
-	if len(cards) != 16 || cards[0]["term"] != "用語1" {
+	cards := TermCandidateCards(known, Batch{Chunks: []Chunk{{Text: "用語1が登場する。"}}, TOCPositions: positions})
+	if len(cards) != 16 || cards[0]["term"] != "用語1" || cards[1]["term"] != "用語20" {
 		t.Fatalf("known term cards should prioritize exact text matches and cap at 16: %+v", cards)
 	}
 
