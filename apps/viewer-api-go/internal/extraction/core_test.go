@@ -668,6 +668,37 @@ func TestTermCandidateCardsUseTOCOrderForRankingAndHistories(t *testing.T) {
 	}
 }
 
+func TestTermCandidateCardsFallbackWithoutTOC(t *testing.T) {
+	const earlier, later = "9000000000000000000", "10000000000000000000"
+	values := []terms.GeneratedTerm{
+		{Term: "本文の用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: "2", Text: "本文の用語の説明。"}}},
+		{Term: "古い用語", DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: earlier, Text: "古い用語の説明。"}}},
+		{Term: "新しい用語",
+			DescriptionHistory: []terms.HistoryVersion{{EpisodeIndex: earlier, Text: "既知の説明。"}},
+			DescriptionFacts:   []terms.HistoryVersion{{EpisodeIndex: later, Text: "追加の事実。"}},
+		},
+	}
+	batch := Batch{Chunks: []Chunk{{Text: "本文の用語が登場する。"}}}
+	cards := TermCandidateCards(values, batch)
+	if len(cards) != 3 || cards[0]["term"] != "本文の用語" || cards[1]["term"] != "新しい用語" ||
+		cards[1]["latestEpisodeIndex"] != later || cards[1]["latestDescription"] != "既知の説明。 追加の事実。" ||
+		cards[2]["latestEpisodeIndex"] != earlier {
+		t.Fatalf("unexpected fallback ranking: %+v", cards)
+	}
+	batch.TOCPositions = map[string]int{}
+	if cards := TermCandidateCards(values, batch); len(cards) != 0 {
+		t.Fatalf("an explicitly empty TOC should not be treated as missing: %+v", cards)
+	}
+}
+
+func TestCompareEpisodeStringAcrossIntegerLimit(t *testing.T) {
+	const small, large, larger = "9000000000000000000", "10000000000000000000", "100000000000000000000"
+	if CompareEpisodeString(small, large) >= 0 || CompareEpisodeString(large, small) <= 0 ||
+		CompareEpisodeString(large, larger) >= 0 || CompareEpisodeString(large, "0"+large) != 0 {
+		t.Fatal("episode IDs must be compared numerically without a machine integer limit")
+	}
+}
+
 func TestExtractionRubyTermCandidatesAndCharacterNameFiltering(t *testing.T) {
 	if got := RenderExtractionInlineTokens([]library.ReaderInline{{Type: "ruby", Text: "聖剣", Ruby: "せいけん"}}); got != "聖剣《せいけん》" {
 		t.Fatalf("ruby prompt rendering = %q", got)

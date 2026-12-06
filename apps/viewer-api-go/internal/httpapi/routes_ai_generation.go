@@ -1630,16 +1630,5 @@ func previewChunkCount(preview map[string]any) int {
 }
 
 func compareEpisodeString(left string, right string) int {
-	leftNumber, leftErr := strconv.Atoi(left)
-	rightNumber, rightErr := strconv.Atoi(right)
-	if leftErr == nil && rightErr == nil {
-		if leftNumber < rightNumber {
-			return -1
-		}
-		if leftNumber > rightNumber {
-			return 1
-		}
-		return 0
-	}
-	return strings.Compare(left, right)
+	return extraction.CompareEpisodeString(left, right)
 }

@@ -36,17 +36,15 @@ type BatchProgress struct {
 }
 
 type Inputs struct {
-	Episodes []characters.HeuristicEpisode
-	Batches  []core.Batch
+	Episodes     []characters.HeuristicEpisode
+	Batches      []core.Batch
+	TOCPositions map[string]int
 }
 
 // WithBatches replaces the batches while preserving the work's shared TOC positions.
 func (inputs Inputs) WithBatches(batches []core.Batch) Inputs {
-	if len(inputs.Batches) > 0 {
-		positions := inputs.Batches[0].TOCPositions
-		for index := range batches {
-			batches[index].TOCPositions = positions
-		}
+	for index := range batches {
+		batches[index].TOCPositions = inputs.TOCPositions
 	}
 	inputs.Batches = batches
 	return inputs

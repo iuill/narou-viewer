@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -267,11 +266,8 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 	for index, episode := range toc.Episodes {
 		positions[episode.EpisodeIndex] = index + 1
 	}
-	batches := createExtractionBatches(chunks, maxBatchChars)
-	for index := range batches {
-		batches[index].TOCPositions = positions
-	}
-	return appextraction.Inputs{Episodes: episodes, Batches: batches}, nil
+	inputs := appextraction.Inputs{Episodes: episodes, TOCPositions: positions}
+	return inputs.WithBatches(createExtractionBatches(chunks, maxBatchChars)), nil
 }
 
 func (r *Runtime) LoadGenerationSeed(novelID string, upToEpisodeIndex string) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
@@ -624,16 +620,5 @@ func extractionStateFromAllocator(unresolved []characters.GeneratedUnresolvedMen
 }
 
 func compareEpisodeString(left string, right string) int {
-	leftNumber, leftErr := strconv.Atoi(left)
-	rightNumber, rightErr := strconv.Atoi(right)
-	if leftErr == nil && rightErr == nil {
-		if leftNumber < rightNumber {
-			return -1
-		}
-		if leftNumber > rightNumber {
-			return 1
-		}
-		return 0
-	}
-	return strings.Compare(left, right)
+	return core.CompareEpisodeString(left, right)
 }

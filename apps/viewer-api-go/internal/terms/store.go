@@ -279,19 +279,19 @@ func ProjectTerms(generated []GeneratedTerm, boundary string) []Term {
 	return result
 }
 
-// ProjectTermInTOC projects the histories of an extraction candidate in TOC order.
-func ProjectTermInTOC(value GeneratedTerm, positions map[string]int) Term {
+// ProjectTermByEpisodePosition projects candidate histories in the supplied order.
+func ProjectTermByEpisodePosition(value GeneratedTerm, positions map[string]int) Term {
 	describeEpisode := func(version HistoryVersion) string { return version.EpisodeIndex }
-	descriptions := orderTOCVersions(value.DescriptionHistory, positions, describeEpisode)
-	facts := orderTOCVersions(value.DescriptionFacts, positions, describeEpisode)
-	readings := orderTOCVersions(value.ReadingHistory, positions, func(version TextVersion) string { return version.EpisodeIndex })
-	categories := orderTOCVersions(value.CategoryHistory, positions, func(version CategoryVersion) string { return version.EpisodeIndex })
+	descriptions := orderVersionsByEpisodePosition(value.DescriptionHistory, positions, describeEpisode)
+	facts := orderVersionsByEpisodePosition(value.DescriptionFacts, positions, describeEpisode)
+	readings := orderVersionsByEpisodePosition(value.ReadingHistory, positions, func(version TextVersion) string { return version.EpisodeIndex })
+	categories := orderVersionsByEpisodePosition(value.CategoryHistory, positions, func(version CategoryVersion) string { return version.EpisodeIndex })
 	return projectTerm(value.Term, descriptions, facts, readings, categories, func(left, right string) int {
 		return cmp.Compare(positions[left], positions[right])
 	})
 }
 
-func orderTOCVersions[T any](values []T, positions map[string]int, episode func(T) string) []T {
+func orderVersionsByEpisodePosition[T any](values []T, positions map[string]int, episode func(T) string) []T {
 	var ordered []T
 	for _, value := range values {
 		if positions[episode(value)] > 0 {

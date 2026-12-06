@@ -215,3 +215,42 @@ func TestKnownTermsKeepTOCOrderThroughBatchAndModelReferences(t *testing.T) {
 		t.Fatalf("unexpected prompt or model reference mapping: %+v, %+v", prompt, request.ModelToActualEpisodeIndex)
 	}
 }
+
+func TestLoadInputsRespectsLargeNumericEpisodeBoundary(t *testing.T) {
+	const earlier, boundary, afterBoundary = "9000000000000000000", "10000000000000000000", "90000000000000000000"
+	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
+		{EpisodeIndex: earlier}, {EpisodeIndex: boundary}, {EpisodeIndex: afterBoundary},
+	}}})
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inputs.Episodes) != 2 || inputs.Episodes[0].EpisodeIndex != earlier || inputs.Episodes[1].EpisodeIndex != boundary {
+		t.Fatalf("expected episodes up to the numeric boundary, got %+v", inputs.Episodes)
+	}
+	remaining, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, earlier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining.Episodes) != 1 || remaining.Episodes[0].EpisodeIndex != boundary {
+		t.Fatalf("incremental extraction did not honor the numeric lower boundary: %+v", remaining.Episodes)
+	}
+}
+
+func TestLoadedTOCPositionsSurviveRebuildingEmptyBatches(t *testing.T) {
+	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
+		{EpisodeIndex: "1"}, {EpisodeIndex: "2"},
+	}}})
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", "2", 1000, 1000, "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inputs.Batches) != 0 {
+		t.Fatalf("expected no batches after the last processed episode: %+v", inputs.Batches)
+	}
+	batches := core.CreateBatches([]core.Chunk{{EpisodeIndex: "2", Text: "合成本文。"}}, 1000)
+	rebuilt := inputs.WithBatches(batches)
+	if got := rebuilt.Batches[0].TOCPositions; got["1"] != 1 || got["2"] != 2 {
+		t.Fatalf("lost the TOC after rebuilding batches: %+v", got)
+	}
+}
