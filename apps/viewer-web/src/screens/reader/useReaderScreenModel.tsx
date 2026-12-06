@@ -50,6 +50,7 @@ export function useReaderScreenModel({
   isReaderMemoOpen,
   isReaderBookmarksOpen,
   isReaderCenterMenuOpen,
+  isReaderPanelOpen,
   isReaderCorrectionUnavailable,
   readerAIProofreadState,
   hasReaderAIProofread,
@@ -185,6 +186,7 @@ export function useReaderScreenModel({
   setReadingMode,
   setReverseTapPageNavigation,
   setTocPage,
+  showReaderMenu,
   stopReaderSpeech,
   imageViewerStageRef,
   nextEpisodeConfirmPrimaryButtonRef,
@@ -240,6 +242,7 @@ export function useReaderScreenModel({
       isReaderMemoOpen,
       isReaderBookmarksOpen,
       isReaderCenterMenuOpen,
+      isReaderPanelOpen,
       isReaderCorrectionUnavailable,
       readerAIProofreadState,
       hasReaderAIProofread,
@@ -377,6 +380,7 @@ export function useReaderScreenModel({
       setReadingMode,
       setReverseTapPageNavigation,
       setTocPage,
+      showReaderMenu,
       stopReaderSpeech
     },
     refs: {

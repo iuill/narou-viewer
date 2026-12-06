@@ -2213,7 +2213,7 @@ describe("App", () => {
     expect(dom.window.location.search).toContain("episode=2");
     expect(dom.window.location.search).toContain("pos=7");
 
-    await clickReaderMenuAction(container, "栞", dom);
+    await clickReaderMenuAction(container, "栞一覧", dom);
     await waitFor(() => container.textContent?.includes("この位置に栞を追加") === true);
     expect(container.textContent).toContain("しおり");
     await click(container.querySelector('button[aria-label="栞を閉じる"]') as Element, dom);
@@ -6169,7 +6169,7 @@ describe("App", () => {
     await click(getButtonByLabel(container, "栞を追加"), dom);
     await waitFor(() => container.textContent?.includes("栞を保存しました。") === true);
 
-    await clickReaderMenuAction(container, "人物・用語一覧", dom);
+    await clickReaderMenuAction(container, "人物・用語", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-character-panel")));
     expect(container.textContent).toContain("キャラクターは抽出されませんでした。必要なら対象話数を変えて再生成できます。");
 
@@ -6416,7 +6416,7 @@ describe("App", () => {
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("第3話") === true);
 
-    await clickReaderMenuAction(container, "人物・用語一覧", dom);
+    await clickReaderMenuAction(container, "人物・用語", dom);
     await waitFor(() => container.textContent?.includes("主人公") === true);
     expect(container.textContent).toContain(
       "第1話時点までの生成済み人物一覧を表示しています。第2話時点まではまだ生成されていません。"

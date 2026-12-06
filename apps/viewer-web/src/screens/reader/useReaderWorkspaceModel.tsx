@@ -246,6 +246,7 @@ export function useReaderWorkspaceModel({
     openReaderSelectionPanel,
     openTermsPanel,
     setIsReaderOverflowOpen,
+    showReaderMenu,
     toggleReaderPanel
   } = useReaderPanels({
     closeImageViewer,
@@ -697,6 +698,8 @@ export function useReaderWorkspaceModel({
     bottomButtons: selectedBottomButtons,
     handleBottomButtonChange,
     isReaderCenterMenuOpen,
+    isReaderPanelOpen: activeReaderPanel !== null,
+    showReaderMenu,
     activeReaderSettings,
     bookmarks,
     canApplyReaderSyncConflict,

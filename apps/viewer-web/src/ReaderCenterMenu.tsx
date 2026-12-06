@@ -1,25 +1,25 @@
-import { useEffect, type RefObject } from "react";
+import type { RefObject } from "react";
 import type { ReaderControlAction } from "./ReaderBottomControls";
 import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 
 type Props = {
   actions: ReaderControlAction[];
+  bookmarkDisabled: boolean;
   novelTitle: string;
   episodeReferenceLabel: string;
   episodeTitle: string;
+  notice: string | null;
   pageLabel: string;
   sourceUrl: string | null;
   panelRef: RefObject<HTMLElement | null>;
   onClose: () => void;
+  onCreateBookmark: () => void;
 };
 
 export function ReaderCenterMenu({
-  actions, novelTitle, episodeReferenceLabel, episodeTitle, pageLabel, sourceUrl, panelRef, onClose
+  actions, bookmarkDisabled, novelTitle, episodeReferenceLabel, episodeTitle, notice, pageLabel, sourceUrl,
+  panelRef, onClose, onCreateBookmark
 }: Props) {
-  useEffect(() => {
-    panelRef.current?.querySelector<HTMLButtonElement>(".reader-panel-close")?.focus({ preventScroll: true });
-  }, [panelRef]);
-
   function renderActions(ids: ReaderControlAction["id"][], iconOnly = false) {
     return ids.map((id) => {
       const action = actions.find((candidate) => candidate.id === id);
@@ -39,7 +39,7 @@ export function ReaderCenterMenu({
           type="button"
         >
           <span className="reader-overflow-item-icon">{action.icon}</span>
-          {iconOnly ? null : <span>{id === "episode-previous" ? "前の話" : id === "episode-next" ? "次の話" : action.label}</span>}
+          {iconOnly ? null : <span>{action.label}</span>}
         </button>
       );
     });
@@ -50,41 +50,40 @@ export function ReaderCenterMenu({
     .map(({ id }) => id);
 
   return (
-    <>
-      <button
-        aria-hidden="true"
-        className="reader-center-menu-backdrop"
-        data-reader-panel-interactive
-        onClick={onClose}
-        tabIndex={-1}
-        type="button"
-      />
-      <ReaderFloatingPanel
-        className="reader-overlay-panel--center-menu"
-        onClose={onClose}
-        ref={panelRef}
-        title="読書メニュー"
-      >
-        <div className="reader-center-menu-top">
-          <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-center-menu-summary">
-            <strong>{novelTitle}</strong>
-            <p>{episodeReferenceLabel} {episodeTitle}</p>
-            <div className="reader-panel-chip-row">
-              <span className="reader-panel-chip">{pageLabel} ページ</span>
-              {sourceUrl ? <a className="reader-panel-link" href={sourceUrl} rel="noreferrer" target="_blank">元の作品</a> : null}
-            </div>
-          </section>
-          <section aria-label="表示設定" className="reader-center-menu-tools">
-            {renderActions(["settings", "experimental-font", "fullscreen"], true)}
-          </section>
+    <ReaderFloatingPanel
+      className="reader-overlay-panel--center-menu"
+      headerActions={
+        <section aria-label="表示設定" className="reader-center-menu-tools">
+          {renderActions(["settings", "experimental-font", "fullscreen"], true)}
+        </section>
+      }
+      onClose={onClose}
+      ref={panelRef}
+      title="読書メニュー"
+    >
+      <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-center-menu-summary">
+        <strong>{novelTitle}</strong>
+        <p>{episodeReferenceLabel} {episodeTitle}</p>
+        <div className="reader-panel-chip-row">
+          <span className="reader-panel-chip">{pageLabel} ページ</span>
+          <button
+            className="reader-panel-link reader-panel-link-button reader-center-menu-bookmark"
+            disabled={bookmarkDisabled}
+            onClick={onCreateBookmark}
+            type="button"
+          >
+            ここに栞を追加
+          </button>
+          {sourceUrl ? <a className="reader-panel-link" href={sourceUrl} rel="noreferrer" target="_blank">元の作品</a> : null}
         </div>
-        <section aria-label="読書ツール" className="reader-center-menu-actions">
-          {renderActions(["toc", "bookmark", "characters", "memo", "reader-ai", "illustration", "speech"])}
-        </section>
-        <section aria-label="移動" className="reader-center-menu-navigation">
-          {renderActions(navigationIds)}
-        </section>
-      </ReaderFloatingPanel>
-    </>
+        <div aria-live="polite" className="reader-center-menu-notice">{notice}</div>
+      </section>
+      <section aria-label="移動" className="reader-center-menu-navigation">
+        {renderActions(navigationIds)}
+      </section>
+      <section aria-label="読書ツール" className="reader-center-menu-actions">
+        {renderActions(["toc", "bookmark", "characters", "memo", "reader-ai", "illustration", "speech"])}
+      </section>
+    </ReaderFloatingPanel>
   );
 }

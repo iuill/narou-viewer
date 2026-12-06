@@ -388,12 +388,18 @@ export function useReaderControlActions({
     if (id === "bookmark") {
       return {
         ...action,
-        label: "栞",
+        label: "栞一覧",
         title: "栞一覧と追加",
         ariaExpanded: isReaderBookmarksOpen,
         disabled: !episode,
         onClick: () => toggleReaderPanel("bookmarks")
       };
+    }
+    if (id === "characters") {
+      action.label = "人物・用語";
+    }
+    if (id === "episode-previous" || id === "episode-next") {
+      action.label = id === "episode-previous" ? "前の話" : "次の話";
     }
     if (id === "home" || id === "episode-previous" || id === "episode-next" || id === "fullscreen") {
       return {

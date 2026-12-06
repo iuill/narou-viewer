@@ -1,5 +1,6 @@
 import { notifyEpisodeIllustrationChanged } from "./illustrationEvents";
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ReaderPanelWorkspaceContext } from "../reader/readerPanelWorkspace";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { ReaderImageViewer } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
@@ -29,6 +30,7 @@ export function MemoDialog({
   episodeImage?: EpisodeMemoImage;
   worldMap?: { episodeIndex: string; onOpenTerms: () => void };
 }) {
+  const inReaderWorkspace = useContext(ReaderPanelWorkspaceContext) !== null;
   const [isWorldMapOpen, setIsWorldMapOpen] = useState(false);
   const [worldMapDirty, setWorldMapDirty] = useState(false);
   const [pendingEpisodeImage, setPendingEpisodeImage] = useState(episodeImage);
@@ -226,7 +228,7 @@ export function MemoDialog({
   return (
     <dialog
       aria-label="作品メモ"
-      className="memo-dialog"
+      className={inReaderWorkspace ? "memo-dialog reader-panel-native" : "memo-dialog"}
       data-reader-panel-interactive
       onPointerDown={(event) => { pressedBackdrop.current = isBackdropEvent(event); }}
       onClick={(event) => {
@@ -243,7 +245,7 @@ export function MemoDialog({
       onCancel={(event) => { event.preventDefault(); close(); }}
       ref={dialog}
     >
-      <ReaderFloatingPanel className="reader-overlay-panel--memo" onClose={close} role="region" title="作品メモ">
+      <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !viewer.imageViewer && mayLeave()} onClose={close} role="region" title="作品メモ">
         {isWorldMapOpen && worldMap ? (
           <WorldMapPanel
             novelId={novelId}

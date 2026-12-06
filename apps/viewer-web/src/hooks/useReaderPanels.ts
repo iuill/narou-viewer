@@ -39,6 +39,11 @@ export function useReaderPanels({
     setIsReaderOverflowOpen(false);
   }, []);
 
+  const showReaderMenu = useCallback(() => {
+    setIsReaderOverflowOpen(false);
+    setActiveReaderPanel("center-menu");
+  }, []);
+
   const closeActiveReaderPanel = useCallback(() => {
     setActiveReaderPanel(null);
   }, []);
@@ -112,9 +117,7 @@ export function useReaderPanels({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && activeReaderPanel !== "memo" && activeReaderPanel !== "illustration") {
         setActiveReaderPanel(null);
-        if (activeReaderPanel === "center-menu") {
-          readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus();
-        }
+        readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus({ preventScroll: true });
       }
     }
 
@@ -160,6 +163,7 @@ export function useReaderPanels({
     openTermsPanel,
     setActiveReaderPanel,
     setIsReaderOverflowOpen,
+    showReaderMenu,
     toggleReaderPanel
   };
 }

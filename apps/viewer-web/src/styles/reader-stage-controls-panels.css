@@ -144,10 +144,10 @@
   --reader-panel-width-medium: 520px;
   --reader-panel-width-wide: 560px;
   position: fixed;
-  left: 8px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+  left: var(--reader-workspace-edge, 8px);
+  bottom: var(--reader-workspace-bottom, calc(env(safe-area-inset-bottom, 0px) + 62px));
   z-index: 4;
-  width: min(var(--reader-panel-width, var(--reader-panel-width-regular)), calc(100vw - 20px));
+  width: min(var(--reader-workspace-width, var(--reader-panel-width, var(--reader-panel-width-regular))), calc(100vw - 20px));
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -200,7 +200,19 @@
   fill: currentColor;
 }
 
-.reader-center-menu-backdrop {
+.reader-panel-workspace {
+  --reader-workspace-edge: 8px;
+  --reader-workspace-width: 520px;
+  --reader-workspace-bottom: calc(env(safe-area-inset-bottom, 0px) + 70px);
+}
+
+@media (max-width: 720px) {
+  .reader-panel-workspace {
+    --reader-workspace-edge: 10px;
+  }
+}
+
+.reader-panel-workspace-backdrop {
   position: fixed;
   inset: 0;
   z-index: 3;
@@ -210,14 +222,10 @@
   background: transparent;
 }
 
-.reader-overlay-panel.reader-overlay-panel--center-menu {
+.reader-overlay-panel--center-menu {
   --reader-panel-width: var(--reader-panel-width-medium);
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
-  bottom: auto;
-  left: 50%;
-  transform: translateX(-50%);
-  /* Keep the middle of the reading area available to tap again. */
-  max-height: calc(50dvh - env(safe-area-inset-top, 0px) - 20px);
+  /* Leave the center of the text available to close the menu with another tap. */
+  max-height: calc(50dvh - var(--reader-workspace-bottom) - 6px);
 }
 
 .reader-overlay-panel--center-menu .reader-overlay-panel-header {
@@ -228,21 +236,43 @@
   gap: 8px;
 }
 
-.reader-center-menu-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 6px;
-}
-
-.reader-center-menu-summary {
-  --reader-panel-card-padding: 8px;
-  gap: 3px;
+.reader-panel-card.reader-center-menu-summary {
+  --reader-panel-card-padding: 7px 9px;
+  gap: 2px;
   overflow-wrap: anywhere;
 }
 
 .reader-center-menu-summary p {
   margin: 0;
+  font-size: 0.88rem;
+}
+
+.reader-center-menu-summary .reader-panel-chip-row {
+  gap: 5px 8px;
+  align-items: center;
+  font-size: 0.82rem;
+}
+
+.reader-center-menu-notice:not(:empty) {
+  color: var(--text-soft);
+  font-size: 0.82rem;
+}
+
+.reader-center-menu-summary .reader-center-menu-bookmark {
+  min-height: 26px;
+  padding-inline: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--reader-surface-border));
+  background: var(--accent-soft);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.reader-center-menu-summary .reader-center-menu-bookmark:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--reader-panel-surface));
+}
+
+.reader-center-menu-bookmark:disabled {
+  opacity: 0.55;
 }
 
 .reader-center-menu-tools,
@@ -258,11 +288,11 @@
 }
 
 .reader-center-menu-actions {
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr));
 }
 
 .reader-overlay-panel--center-menu .reader-overflow-item {
-  min-height: 38px;
+  min-height: 32px;
   gap: 5px;
   padding: 4px 6px;
   border: 1px solid var(--reader-surface-border);
@@ -548,6 +578,24 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+.reader-panel-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.reader-panel-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.reader-panel-back {
+  font-size: 0.82rem;
 }
 
 .reader-panel-header strong,
@@ -2270,6 +2318,26 @@ label.memo-editor {
   .memo-editor textarea {
     min-height: 36dvh;
   }
+}
+
+.reader-shell .reader-panel-native {
+  position: fixed;
+  inset: auto auto var(--reader-workspace-bottom) var(--reader-workspace-edge);
+  margin: 0;
+  width: min(var(--reader-workspace-width), calc(100vw - 20px));
+  height: auto;
+  max-height: none;
+  border: 1px solid var(--reader-surface-border);
+  box-shadow: var(--reader-surface-shadow);
+}
+
+.reader-panel-native::backdrop {
+  background: transparent;
+}
+
+.memo-dialog.reader-panel-native .reader-overlay-panel--memo {
+  height: auto;
+  max-height: min(78dvh, calc(100dvh - var(--reader-workspace-bottom) - env(safe-area-inset-top, 0px) - 12px));
 }
 
 .illustration-dialog .memo-editor textarea {
