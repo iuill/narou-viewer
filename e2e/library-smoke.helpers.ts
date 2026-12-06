@@ -614,9 +614,9 @@ export async function clickReaderActionButton(page: Page, label: string) {
     }
   }
 
-  const menu = page.getByRole("dialog", { name: "真ん中タップメニュー", exact: true });
+  const menu = page.getByRole("dialog", { name: "読書メニュー", exact: true });
   if (!(await menu.count())) {
-    await controls.getByRole("button", { name: "真ん中タップメニューを開く", exact: true }).click();
+    await controls.getByRole("button", { name: "読書メニューを開く", exact: true }).click();
   }
   await menu.getByRole("button", { name: label, exact: true }).click();
 }

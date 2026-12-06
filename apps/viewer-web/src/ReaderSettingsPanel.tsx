@@ -534,7 +534,7 @@ export function ReaderSettingsPanel({
         <section aria-labelledby="reader-bottom-buttons-heading" className="reader-panel-card reader-panel-card--compact reader-settings-section">
           <p className="reader-panel-section-label" id="reader-bottom-buttons-heading">下部ボタン</p>
           <p className="reader-panel-section-description">
-            この端末だけに保存します。真ん中タップメニューは常に表示され、入りきらないボタンは「…」に入ります。
+            この端末だけに保存します。読書メニューは常に表示され、入りきらないボタンは「…」に入ります。
           </p>
           {READER_BOTTOM_BUTTON_IDS.map((id) => (
             <ReaderSettingsSwitch

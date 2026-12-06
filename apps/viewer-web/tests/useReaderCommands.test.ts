@@ -131,6 +131,7 @@ function renderHookHarness(
       },
       readerControlViewportWidth: 800,
       readerForwardPageDirection: 1,
+      readingMode: "horizontal",
       readerPageIndicatorWidth: 80,
       readerViewportRef: viewportRef,
       screenMode: "reader",

@@ -1,3 +1,5 @@
+import type { ReadingMode } from "./types";
+
 export const READER_BOTTOM_BUTTONS = {
   home: "一覧へ戻る",
   "episode-previous": "前の話",
@@ -24,6 +26,17 @@ const TOUCH_DEFAULTS: readonly ReaderBottomButton[] = ["home", "episode-previous
 const DESKTOP_DEFAULTS: readonly ReaderBottomButton[] = [
   "home", "episode-previous", "page-previous", "page-next", "episode-next", "reader-ai"
 ];
+
+const NAVIGATION_BUTTONS: readonly ReaderBottomButton[] = [
+  "episode-previous", "page-previous", "page-next", "episode-next"
+];
+const OTHER_BUTTONS = READER_BOTTOM_BUTTON_IDS.filter((id) => id !== "home" && !NAVIGATION_BUTTONS.includes(id));
+const HORIZONTAL_BUTTON_ORDER = ["home", ...NAVIGATION_BUTTONS, ...OTHER_BUTTONS] as const;
+const VERTICAL_BUTTON_ORDER = ["home", ...[...NAVIGATION_BUTTONS].reverse(), ...OTHER_BUTTONS] as const;
+
+export function getReaderBottomButtonOrder(readingMode: ReadingMode): readonly ReaderBottomButton[] {
+  return readingMode === "vertical" ? VERTICAL_BUTTON_ORDER : HORIZONTAL_BUTTON_ORDER;
+}
 
 export function resolveReaderBottomButtons(
   buttons: ReaderBottomButton[] | null,

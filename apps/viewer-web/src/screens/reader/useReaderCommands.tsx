@@ -20,7 +20,7 @@ import {
   resolveReaderEdgeNavigationDirection,
   resolveReaderTouchNavigationDirection
 } from "../../features/reader/gestureNavigation";
-import type { Bookmark, TocEpisode } from "../../features/reader/types";
+import type { Bookmark, ReadingMode, TocEpisode } from "../../features/reader/types";
 import type { ReaderSessionCommands } from "../../features/reader/useReaderSessionCommands";
 import type { ReaderPanelView } from "../../hooks/useReaderPanels";
 import { DEFAULT_READER_LOCAL_PREFERENCES } from "../../readerPreferences";
@@ -85,6 +85,7 @@ type UseReaderCommandsOptions = {
   readerCommands: ReaderSessionCommands;
   readerControlViewportWidth: number;
   readerForwardPageDirection: -1 | 1;
+  readingMode: ReadingMode;
   readerPageIndicatorWidth: number;
   readerViewportRef: RefObject<HTMLDivElement | null>;
   screenMode: ScreenMode;
@@ -149,6 +150,7 @@ export function useReaderCommands({
   readerCommands,
   readerControlViewportWidth,
   readerForwardPageDirection,
+  readingMode,
   readerPageIndicatorWidth,
   readerViewportRef,
   screenMode,
@@ -558,6 +560,7 @@ export function useReaderCommands({
     isReaderTocOpen,
     isTouchDevice,
     readerForwardPageDirection,
+    readingMode,
     readerControlViewportWidth,
     readerPageIndicatorWidth,
     setIsReaderOverflowOpen,

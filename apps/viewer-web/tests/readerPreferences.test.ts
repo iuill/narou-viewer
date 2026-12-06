@@ -1,4 +1,4 @@
-import { resolveReaderBottomButtons } from "../src/features/reader/bottomButtons";
+import { getReaderBottomButtonOrder, resolveReaderBottomButtons } from "../src/features/reader/bottomButtons";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_READER_LOCAL_PREFERENCES,
@@ -139,6 +139,14 @@ describe("readerPreferences", () => {
     expect(resolveReaderBottomButtons(load([]), true)).toEqual([]);
     expect(resolveReaderBottomButtons(load(["info", "home", "center-menu", "unknown", "home", 8]), false))
       .toEqual(["home", "info"]);
+  });
+
+  it("places next on the reading side and mirrors the navigation order in vertical mode", () => {
+    const horizontal = getReaderBottomButtonOrder("horizontal");
+    const vertical = getReaderBottomButtonOrder("vertical");
+    expect(horizontal.slice(0, 5)).toEqual(["home", "episode-previous", "page-previous", "page-next", "episode-next"]);
+    expect(vertical.slice(0, 5)).toEqual(["home", "episode-next", "page-next", "page-previous", "episode-previous"]);
+    expect(vertical.slice(5)).toEqual(horizontal.slice(5));
   });
 
   it("creates stable keys for server reader preferences", () => {

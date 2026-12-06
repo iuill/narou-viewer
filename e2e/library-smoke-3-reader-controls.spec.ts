@@ -26,13 +26,17 @@ import {
 
 setupLibrarySmokeSuite(test);
 
-test("中央タップメニューと端末ごとの下部ボタン設定を使える", async ({ page, request }, testInfo) => {
+test("読書メニューと端末ごとの下部ボタン設定を使える", async ({ page, request }, testInfo) => {
   testInfo.setTimeout(45_000);
   const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
   const useTouch = testInfo.project.use.hasTouch === true;
   const controls = page.locator(".reader-bottom-controls");
-  const openMenu = controls.getByRole("button", { name: "真ん中タップメニューを開く" });
-  const menu = page.getByRole("dialog", { name: "真ん中タップメニュー", exact: true });
+  const openMenu = controls.getByRole("button", { name: "読書メニューを開く" });
+  const menu = page.getByRole("dialog", { name: "読書メニュー", exact: true });
+  await page.route("**/api/reader/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), readingMode: "vertical" } });
+  });
 
   await page.goto(`/?novelId=${novelId}&episode=2`);
   const viewport = page.locator(".reader-page-viewport");
@@ -42,9 +46,9 @@ test("中央タップメニューと端末ごとの下部ボタン設定を使�
   const fabLabels = async () => controls.locator(":scope > button").evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("aria-label"))
   );
-  expect(await fabLabels()).toEqual(useTouch
-    ? ["真ん中タップメニューを開く", "一覧へ戻る", "前の話へ戻る", "次の話へ進む", "読書AI"]
-    : ["真ん中タップメニューを開く", "一覧へ戻る", "前の話へ戻る", "前のページへ戻る", "次のページへ進む", "次の話へ進む", "読書AI"]
+  await expect.poll(fabLabels).toEqual(useTouch
+    ? ["読書メニューを開く", "一覧へ戻る", "次の話へ進む", "前の話へ戻る", "読書AI"]
+    : ["読書メニューを開く", "一覧へ戻る", "次の話へ進む", "次のページへ進む", "前のページへ戻る", "前の話へ戻る", "読書AI"]
   );
 
   const bounds = await viewport.boundingBox();
@@ -57,6 +61,7 @@ test("中央タップメニューと端末ごとの下部ボタン設定を使�
 
   await tapCenter();
   await expect(menu.getByText(readerControlsNarouTitle)).toBeVisible();
+  await expect(menu.getByRole("region", { name: "移動" }).getByRole("button")).toHaveText(["一覧へ戻る", "次の話", "前の話"]);
   await expect(menu.getByText(/1 \/ \d+ ページ/)).toBeVisible();
   await tapCenter();
   await expect(menu).toHaveCount(0);
@@ -343,7 +348,7 @@ test("PCでは拡大画像をドラッグして見切れた部分を表示でき
   await expect(inlineImage).toBeVisible();
   await inlineImage.click();
   await expect(page.locator(".reader-image-viewer")).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "真ん中タップメニュー", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "読書メニュー", exact: true })).toHaveCount(0);
 
   await page.locator(".reader-image-viewer-zoom-control input").evaluate((input) => {
     const element = input as HTMLInputElement;

@@ -676,6 +676,7 @@ export function useReaderWorkspaceModel({
     readerCommands,
     readerControlViewportWidth,
     readerForwardPageDirection,
+    readingMode,
     readerPageIndicatorWidth,
     readerViewportRef,
     screenMode,

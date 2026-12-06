@@ -1,7 +1,8 @@
 import { type Dispatch, type SetStateAction, useEffect } from "react";
 import type { ReaderControlAction } from "../../ReaderBottomControls";
-import { READER_BOTTOM_BUTTON_IDS, type ReaderBottomButton } from "../../features/reader/bottomButtons";
+import { getReaderBottomButtonOrder, type ReaderBottomButton } from "../../features/reader/bottomButtons";
 import { getReaderControlCapacity } from "../../features/reader/controlsLayout";
+import type { ReadingMode } from "../../features/reader/types";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import type { ReaderPanelView } from "../../hooks/useReaderPanels";
 
@@ -48,6 +49,7 @@ type UseReaderControlActionsOptions = {
   isReaderTocOpen: boolean;
   isTouchDevice: boolean;
   readerForwardPageDirection: -1 | 1;
+  readingMode: ReadingMode;
   readerControlViewportWidth: number;
   readerPageIndicatorWidth: number;
   setIsReaderOverflowOpen: Dispatch<SetStateAction<boolean>>;
@@ -91,6 +93,7 @@ export function useReaderControlActions({
   isReaderTocOpen,
   isTouchDevice,
   readerForwardPageDirection,
+  readingMode,
   readerControlViewportWidth,
   readerPageIndicatorWidth,
   setIsReaderOverflowOpen,
@@ -103,6 +106,10 @@ export function useReaderControlActions({
   const readerControlButtonSizePx = isReaderControlTabletViewport ? READER_CONTROL_TABLET_BUTTON_SIZE_PX : undefined;
   const shouldReserveReaderIndicatorWidth = isReaderControlCompactViewport || isReaderControlTabletViewport;
 
+  const buttonOrder = getReaderBottomButtonOrder(readingMode);
+  const mirrorTransform = "translate(24 0) scale(-1 1)";
+  const mirrorForHorizontal = readingMode === "horizontal" ? mirrorTransform : undefined;
+  const mirrorForVertical = readingMode === "vertical" ? mirrorTransform : undefined;
   const actions: Record<ReaderBottomButton, Omit<ReaderControlAction, "id">> = {
     "home": {
       label: "一覧へ戻る",
@@ -129,8 +136,7 @@ export function useReaderControlActions({
       },
       icon: (
         <svg aria-hidden="true" className="reader-episode-next-icon" viewBox="0 0 24 24">
-          <path d="m12.3 6.4-1.4-1.4-7 7 7 7 1.4-1.4L6.7 12Z" />
-          <path d="m18.3 6.4-1.4-1.4-7 7 7 7 1.4-1.4-5.6-5.6Z" />
+          <path transform={mirrorForHorizontal} d="m12.3 6.4-1.4-1.4-7 7 7 7 1.4-1.4L6.7 12Z M18.3 6.4l-1.4-1.4-7 7 7 7 1.4-1.4-5.6-5.6Z" />
         </svg>
       )
     },
@@ -145,7 +151,7 @@ export function useReaderControlActions({
       },
       icon: (
         <svg aria-hidden="true" className="reader-page-previous-icon" viewBox="0 0 24 24">
-          <path transform={readerForwardPageDirection === -1 ? "translate(24 0) scale(-1 1)" : undefined} d="M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3Z" />
+          <path transform={mirrorForVertical} d="M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3Z" />
         </svg>
       )
     },
@@ -160,7 +166,7 @@ export function useReaderControlActions({
       },
       icon: (
         <svg aria-hidden="true" className="reader-page-next-icon" viewBox="0 0 24 24">
-          <path transform={readerForwardPageDirection === -1 ? "translate(24 0) scale(-1 1)" : undefined} d="m9.3 5.3-1.4 1.4 5.3 5.3-5.3 5.3 1.4 1.4L16 12Z" />
+          <path transform={mirrorForVertical} d="m9.3 5.3-1.4 1.4 5.3 5.3-5.3 5.3 1.4 1.4L16 12Z" />
         </svg>
       )
     },
@@ -174,8 +180,7 @@ export function useReaderControlActions({
       },
       icon: (
         <svg aria-hidden="true" className="reader-episode-previous-icon" viewBox="0 0 24 24">
-          <path d="m11.7 6.4 1.4-1.4 7 7-7 7-1.4-1.4 5.6-5.6Z" />
-          <path d="m5.7 6.4 1.4-1.4 7 7-7 7-1.4-1.4 5.6-5.6Z" />
+          <path transform={mirrorForHorizontal} d="m11.7 6.4 1.4-1.4 7 7-7 7-1.4-1.4 5.6-5.6Z M5.7 6.4l1.4-1.4 7 7-7 7-1.4-1.4 5.6-5.6Z" />
         </svg>
       )
     },
@@ -364,8 +369,8 @@ export function useReaderControlActions({
   const readerControlActions: ReaderControlAction[] = [
     {
       id: "center-menu",
-      label: "真ん中タップメニューを開く",
-      title: "真ん中タップメニュー",
+      label: "読書メニューを開く",
+      title: "読書メニュー",
       className: "reader-center-menu-button",
       ariaExpanded: isReaderCenterMenuOpen,
       disabled: isReaderModalOpen,
@@ -376,9 +381,9 @@ export function useReaderControlActions({
         </svg>
       )
     },
-    ...READER_BOTTOM_BUTTON_IDS.filter((id) => bottomButtons.includes(id)).map((id) => ({ ...actions[id], id }))
+    ...buttonOrder.filter((id) => bottomButtons.includes(id)).map((id) => ({ ...actions[id], id }))
   ];
-  const readerCenterMenuActions = READER_BOTTOM_BUTTON_IDS.map((id): ReaderControlAction => {
+  const readerCenterMenuActions = buttonOrder.map((id): ReaderControlAction => {
     const action = { ...actions[id], id };
     if (id === "bookmark") {
       return {

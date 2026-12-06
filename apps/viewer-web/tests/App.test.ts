@@ -670,7 +670,7 @@ async function clickReaderMenuAction(container: HTMLElement, label: string, dom:
   const selector = ".reader-overlay-panel--center-menu";
   if (!container.querySelector(selector)) {
     await waitFor(() => Boolean(container.querySelector(".reader-center-menu-button")));
-    await click(getButtonByLabel(container, "真ん中タップメニューを開く"), dom);
+    await click(getButtonByLabel(container, "読書メニューを開く"), dom);
   }
   const menu = container.querySelector<HTMLElement>(selector);
   if (!menu) {
@@ -2652,18 +2652,21 @@ describe("App", () => {
       button.getAttribute("aria-label")
     );
     expect(visibleReaderActionLabels).toEqual([
-      "真ん中タップメニューを開く",
+      "読書メニューを開く",
       "一覧へ戻る",
-      "前の話へ戻る",
-      "前のページへ戻る",
-      "次のページへ進む",
       "次の話へ進む",
+      "次のページへ進む",
+      "前のページへ戻る",
+      "前の話へ戻る",
       "読書AI"
     ]);
     const nextEpisodeButton = container.querySelector('button[aria-label="次の話へ進む"]');
     expect(nextEpisodeButton).toBeInstanceOf(dom.window.HTMLButtonElement);
     expect((nextEpisodeButton as HTMLButtonElement).disabled).toBe(true);
 
+    await click(getButtonByLabel(container, "読書メニューを開く"), dom);
+    expect(Array.from(container.querySelectorAll(".reader-center-menu-navigation button"), (button) => button.textContent))
+      .toEqual(["一覧へ戻る", "次の話", "前の話"]);
     await clickReaderMenuAction(container, "読書設定", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
     expect(container.querySelector(".reader-info-panel")).toBeNull();
@@ -3383,6 +3386,11 @@ describe("App", () => {
     });
 
     await waitFor(() => getButtonByLabel(container, "次のページへ進む").disabled === false);
+    await click(getButtonByLabel(container, "読書メニューを開く"), dom);
+    expect(Array.from(container.querySelectorAll(".reader-center-menu-navigation button"), (button) => button.textContent))
+      .toEqual(["一覧へ戻る", "前の話", "次の話"]);
+    await click(getButtonByLabel(container, "読書メニューを閉じる"), dom);
+
 
     await click(getButtonByLabel(container, "次のページへ進む"), dom);
     await click(getButtonByLabel(container, "次のページへ進む"), dom);

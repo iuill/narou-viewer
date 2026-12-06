@@ -265,7 +265,7 @@ describe("ReaderSettingsPanel", () => {
     const { container, root } = await renderPanel(props);
     expect(getSwitchByLabel(container, "一覧へ戻る").checked).toBe(true);
     expect(getSwitchByLabel(container, "目次・検索").checked).toBe(false);
-    expect(() => getSwitchByLabel(container, "真ん中タップメニュー")).toThrow();
+    expect(() => getSwitchByLabel(container, "読書メニュー")).toThrow();
 
     await act(async () => {
       getSwitchByLabel(container, "目次・検索").click();

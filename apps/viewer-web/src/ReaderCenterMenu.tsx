@@ -45,6 +45,10 @@ export function ReaderCenterMenu({
     });
   }
 
+  const navigationIds = actions
+    .filter(({ id }) => id === "home" || id === "episode-previous" || id === "episode-next")
+    .map(({ id }) => id);
+
   return (
     <>
       <button
@@ -59,7 +63,7 @@ export function ReaderCenterMenu({
         className="reader-overlay-panel--center-menu"
         onClose={onClose}
         ref={panelRef}
-        title="真ん中タップメニュー"
+        title="読書メニュー"
       >
         <div className="reader-center-menu-top">
           <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-center-menu-summary">
@@ -78,7 +82,7 @@ export function ReaderCenterMenu({
           {renderActions(["toc", "bookmark", "characters", "memo", "reader-ai", "illustration", "speech"])}
         </section>
         <section aria-label="移動" className="reader-center-menu-navigation">
-          {renderActions(["home", "episode-previous", "episode-next"])}
+          {renderActions(navigationIds)}
         </section>
       </ReaderFloatingPanel>
     </>
