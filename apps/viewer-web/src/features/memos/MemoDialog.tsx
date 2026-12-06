@@ -1,3 +1,4 @@
+import { notifyEpisodeIllustrationChanged } from "./illustrationEvents";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { ReaderImageViewer } from "../../ReaderImageViewer";
@@ -82,7 +83,7 @@ export function MemoDialog({
 
   function select(next: Memo | null, nextView: typeof view) {
     setMemo(next);
-    setDraft(next ?? emptyDraft);
+    setDraft(next ? { title: next.title, body: next.body } : emptyDraft);
     setView(nextView);
     setPreview(false);
     setConflict(null);
@@ -98,11 +99,12 @@ export function MemoDialog({
     setDeletedElsewhere(false);
     try {
       const result = await writeMemo(novelId, input, expected);
+      if (result.source?.kind === "episode_illustration") notifyEpisodeIllustrationChanged();
       setMemo(result);
       setMemos((current) => expected
         ? (current ?? []).map((item) => item.id === result.id ? result : item)
         : [...(current ?? []), result]);
-      setDraft((current) => current === input ? result : current);
+      setDraft((current) => current === input ? { title: result.title, body: result.body } : current);
     } catch (failure) {
       const latest = conflictMemo(failure);
       if (latest) setConflict(latest);
@@ -174,11 +176,13 @@ export function MemoDialog({
   }
 
   async function remove(expected: Memo) {
-    if (!window.confirm(`「${displayMemoTitle(expected.title)}」を削除しますか？`)) return;
+    const notice = expected.source?.kind === "episode_illustration" ? "本文の挿絵も消えます。" : "";
+    if (!window.confirm(`「${displayMemoTitle(expected.title)}」を削除しますか？${notice}`)) return;
     setBusy("delete");
     setError("");
     try {
       await writeMemo(novelId, emptyDraft, expected, "DELETE");
+      if (expected.source?.kind === "episode_illustration") notifyEpisodeIllustrationChanged();
       setMemos((current) => (current ?? []).filter((item) => item.id !== expected.id));
       select(null, "list");
     } catch (failure) {
@@ -380,6 +384,11 @@ export function MemoDialog({
             {view === "detail" || (view === "edit" && preview) ? (
               <article className="reader-panel-card">
                 <h3>{displayMemoTitle(draft.title)}</h3>
+                {memo?.source?.kind === "episode_illustration" && memo.source.episodeIndex !== null ? (
+                  <a className="reader-panel-link" href={`/?${new URLSearchParams({ novelId, episode: String(memo.source.episodeIndex) })}`}>
+                    元の話を開く
+                  </a>
+                ) : null}
                 <MemoMarkdown body={draft.body} novelId={novelId} onOpenImage={viewer.openImageViewer} />
               </article>
             ) : null}

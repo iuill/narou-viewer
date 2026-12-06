@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
+import { IllustrationDialog } from "../illustration/IllustrationDialog";
 import { MemoDialog } from "../memos/MemoDialog";
 import type {
   Dispatch,
@@ -96,6 +97,7 @@ export type ReaderScreenState = {
   isImageViewerInfoOpen: boolean;
   isReaderAiAssistantOpen: boolean;
   isReaderSelectionOpen: boolean;
+  isReaderIllustrationOpen: boolean;
   isReaderMemoOpen: boolean;
   isReaderBookmarksOpen: boolean;
   isReaderCorrectionUnavailable: boolean;
@@ -155,6 +157,7 @@ export type ReaderScreenState = {
   readerVisibleActions: ReaderControlAction[];
   readingMode: ReadingMode;
   renderedEpisodeHtml: string;
+  illustrationUrl: string | null;
   reverseTapPageNavigation: boolean;
   selectedEpisodeIndex: EpisodeIndex | null;
   selectedNovelId: string | null;
@@ -342,6 +345,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isImageViewerInfoOpen,
     isReaderAiAssistantOpen,
     isReaderSelectionOpen,
+    isReaderIllustrationOpen,
     isReaderMemoOpen,
     isReaderBookmarksOpen,
     isReaderCorrectionUnavailable,
@@ -412,6 +416,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     readerVisibleActions,
     readingMode,
     renderedEpisodeHtml,
+    illustrationUrl,
     reverseTapPageNavigation,
     selectedEpisodeIndex,
     selectedNovelId,
@@ -451,6 +456,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     visibleBookmarks,
     visibleTocEpisodes,
   } = flatProps;
+  const illustrationEpisodeKey = JSON.stringify([selectedNovelId, selectedEpisodeIndex]);
   const episodeImagePath = imageViewer && episode && episode.novelId === selectedNovelId
     ? localEpisodeImagePath(imageViewer.src, episode.novelId)
     : null;
@@ -972,6 +978,15 @@ export function ReaderScreen(props: ReaderScreenProps) {
           verticalLastPageReservePx={verticalLastPageReservePx}
           viewportRef={readerViewportRef}
         />
+        {isReaderIllustrationOpen && selectedNovelId && selectedEpisodeIndex ? (
+          <IllustrationDialog
+            key={illustrationEpisodeKey}
+            episodeIndex={selectedEpisodeIndex}
+            novelId={selectedNovelId}
+            onClose={closeActiveReaderPanel}
+            savedImageUrl={illustrationUrl}
+          />
+        ) : null}
         {memoImage && memoImage.novelId === selectedNovelId ? (
           <MemoDialog novelId={memoImage.novelId} episodeImage={memoImage} onClose={() => setMemoImage(null)} />
         ) : null}

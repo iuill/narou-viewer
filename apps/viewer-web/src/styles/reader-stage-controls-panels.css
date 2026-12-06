@@ -2152,6 +2152,14 @@ label.memo-editor {
   }
 }
 
+.illustration-dialog .memo-editor textarea {
+  min-height: 0;
+}
+
+.illustration-dialog .reader-panel-card p {
+  margin: 0;
+}
+
 .world-map-candidates {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));

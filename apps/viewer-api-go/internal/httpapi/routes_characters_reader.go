@@ -83,6 +83,10 @@ func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(suffix, "episodes/") {
 			episodeSuffix := strings.TrimPrefix(suffix, "episodes/")
+			if episodeParts := strings.Split(episodeSuffix, "/"); len(episodeParts) >= 2 && episodeParts[1] == "illustration" {
+				s.handleIllustration(w, r, novelID, episodeParts)
+				return
+			}
 			if strings.HasSuffix(episodeSuffix, "/ai-proofread") {
 				episodeIndex := trimPathValue(strings.TrimSuffix(episodeSuffix, "/ai-proofread"))
 				s.handleEpisodeAIProofread(w, r, novelID, episodeIndex)

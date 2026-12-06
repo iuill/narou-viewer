@@ -30,6 +30,7 @@ type UseReaderEffectsOptions = ReturnType<typeof useReaderPagingHelpers> & {
   debugPageOverflow: boolean;
   episode: EpisodeResponse | null;
   hasStableReaderEpisode: boolean;
+  illustrationUrl: string | null;
   isEpisodeLayoutReady: boolean;
   isEpisodeLoading: boolean;
   isReaderFullscreen: boolean;
@@ -78,6 +79,7 @@ export function useReaderEffects({
   getCurrentReaderViewportPosition,
   getPagingMetrics,
   hasStableReaderEpisode,
+  illustrationUrl,
   isEpisodeLayoutReady,
   isEpisodeLoading,
   isReaderFullscreen,
@@ -174,6 +176,7 @@ export function useReaderEffects({
       return;
     }
 
+    invalidateVerticalPageSnapshot();
     let pendingImageCount = 0;
 
     const setLayoutReady = (ready: boolean) => {
@@ -293,6 +296,7 @@ export function useReaderEffects({
   }, [
     screenMode,
     episode,
+    illustrationUrl,
     readingMode,
     readerArticleFontFamilyCss,
     readerArticleFontWeight,
@@ -594,7 +598,7 @@ export function useReaderEffects({
     selectedNovelId
   ]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the ref object is stable; rebinding is driven by episode/screen changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: image bindings follow the rendered episode and its illustration.
   useEffect(() => {
     if (screenMode !== "reader" || !episode) {
       return;
@@ -649,7 +653,7 @@ export function useReaderEffects({
         image.classList.remove("reader-inline-image");
       }
     };
-  }, [episode, openImageViewer, screenMode]);
+  }, [episode, illustrationUrl, openImageViewer, screenMode]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: page anchor capture is gated by mutable refs and layout timing signals.
   useEffect(() => {

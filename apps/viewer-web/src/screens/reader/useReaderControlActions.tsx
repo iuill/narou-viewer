@@ -15,6 +15,7 @@ type UseReaderControlActionsOptions = {
   canOpenNextEpisode: boolean;
   canOpenPreviousEpisode: boolean;
   canUseNextPageButton: boolean;
+  canUseReaderPageActions: boolean;
   canUsePreviousPageButton: boolean;
   closeReaderPanel: () => void;
   episode: unknown;
@@ -30,6 +31,7 @@ type UseReaderControlActionsOptions = {
   isEpisodeLoading: boolean;
   isReaderAiAssistantAvailable: boolean;
   isReaderAiAssistantOpen: boolean;
+  isReaderIllustrationOpen: boolean;
   isReaderMemoOpen: boolean;
   isReaderAiAssistantUnavailableMessage: string | null;
   isReaderBookmarksOpen: boolean;
@@ -57,6 +59,7 @@ export function useReaderControlActions({
   canOpenNextEpisode,
   canOpenPreviousEpisode,
   canUseNextPageButton,
+  canUseReaderPageActions,
   canUsePreviousPageButton,
   closeReaderPanel,
   episode,
@@ -72,6 +75,7 @@ export function useReaderControlActions({
   isEpisodeLoading,
   isReaderAiAssistantAvailable,
   isReaderAiAssistantOpen,
+  isReaderIllustrationOpen,
   isReaderMemoOpen,
   isReaderAiAssistantUnavailableMessage,
   isReaderBookmarksOpen,
@@ -297,6 +301,22 @@ export function useReaderControlActions({
       icon: <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
         <path d="M6 3h12v18H6zM9 8h6m-6 4h6m-6 4h4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
+    },
+    {
+      id: "illustration",
+      label: "AI挿絵",
+      title: "AI挿絵",
+      className: "reader-illustration-button",
+      ariaExpanded: isReaderIllustrationOpen,
+      disabled: !canUseReaderPageActions && !isReaderIllustrationOpen,
+      onClick: () => toggleReaderPanel("illustration"),
+      icon: (
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.75" />
+          <circle cx="8.5" cy="9" r="1.35" fill="currentColor" />
+          <path d="m4 16 4-3.5 3 2.5 4.5-5 4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
     },
     {
       id: "info",
