@@ -39,9 +39,11 @@ var (
 const recentCount = 2
 
 type Character struct {
-	Name       string `json:"name"`
-	Appearance string `json:"appearance"`
-	Evidence   string `json:"evidence,omitempty"`
+	Name                  string `json:"name"`
+	Appearance            string `json:"appearance"`
+	Evidence              string `json:"evidence,omitempty"`
+	EvidenceEpisodeNumber int    `json:"evidenceEpisodeNumber,omitempty"`
+	ProfileAppearance     string `json:"profileAppearance,omitempty"`
 }
 
 type Plan struct {
@@ -59,6 +61,7 @@ type Service struct {
 	resolve func() (*store.ResolvedAIGenerationConfig, error)
 	chat    func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error)
 	image   func(context.Context, ai.OpenRouterConfig, string) (ai.GeneratedImage, error)
+	search  func(context.Context, readerassistant.Context, string, int, int, int) map[string]any
 	dir     string
 	usageDB string
 	active  sync.Map
@@ -66,7 +69,7 @@ type Service struct {
 
 func New(library readerassistant.Library, assistant *readerassistant.Service, dir, usageDB string) *Service {
 	return &Service{library: library, resolve: assistant.ResolveConfig, chat: ai.GenerateOpenRouterChat,
-		image: ai.GenerateOpenRouterImage, dir: dir, usageDB: usageDB}
+		image: ai.GenerateOpenRouterImage, search: assistant.SearchFullTextResult, dir: dir, usageDB: usageDB}
 }
 
 func (s *Service) episodeScope(ctx context.Context, novel, episode string) ([]library.TocEpisodeSummary, int, error) {
@@ -84,7 +87,7 @@ func (s *Service) episodeScope(ctx context.Context, novel, episode string) ([]li
 	if i < 0 {
 		return nil, 0, os.ErrNotExist
 	}
-	return toc.Episodes[max(0, i-recentCount) : i+1], i + 1, nil
+	return toc.Episodes[:i+1], i + 1, nil
 }
 
 func (s *Service) config() (*store.ResolvedAIGenerationConfig, error) {
@@ -197,8 +200,9 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 	if err != nil {
 		return Plan{}, err
 	}
+	recentStart := max(0, len(scope)-recentCount-1)
 	var excerpts []excerpt
-	for _, item := range scope {
+	for _, item := range scope[recentStart:] {
 		current := item.EpisodeIndex == episode
 		body, err := s.library.GetEpisode(ctx, novel, item.EpisodeIndex)
 		if err != nil || body == nil {
@@ -225,17 +229,22 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 		return Plan{}, err
 	}
 	start := time.Now()
-	result, err := s.chat(ctx, ai.OpenRouterConfig{
+	textConfig := ai.OpenRouterConfig{
 		APIKey: config.APIKey, ModelID: config.ModelID, ProviderOrder: config.ProviderOrder,
 		AllowFallbacks: config.AllowFallbacks, RequireParameters: config.RequireParameters, ReasoningEffort: config.ReasoningEffort,
 		IncludeUsage: true, MaxTokens: 2400, ResponseFormat: map[string]string{"type": "json_object"},
-	}, []ai.ChatMessage{{Role: "system", Content: planInstructions}, {Role: "user", Content: string(payload)}})
+	}
+	result, err := s.chat(ctx, textConfig, []ai.ChatMessage{{Role: "system", Content: planInstructions}, {Role: "user", Content: string(payload)}})
 	plan, parseErr := parsePlan(result.Answer, excerpts)
 	s.usage(novel, episode, config.ModelID, "episode_illustration_plan", start, result, err == nil && parseErr == nil)
 	if err != nil {
 		return Plan{}, ErrPlan
 	}
-	return plan, parseErr
+	if parseErr != nil {
+		return Plan{}, parseErr
+	}
+	s.enrichAppearances(ctx, novel, episode, scope, recentStart, textConfig, &plan)
+	return plan, nil
 }
 
 var sceneRuby = regexp.MustCompile(`《[^《》\r\n]+》`)
@@ -293,6 +302,7 @@ func parsePlan(answer string, excerpts []excerpt) (Plan, error) {
 	}
 	for i := range response.Characters {
 		character := &response.Characters[i]
+		character.EvidenceEpisodeNumber, character.ProfileAppearance = 0, ""
 		character.Evidence = strings.TrimSpace(character.Evidence)
 		if !containsEvidence(character.Evidence, excerpts, false) {
 			character.Evidence = ""

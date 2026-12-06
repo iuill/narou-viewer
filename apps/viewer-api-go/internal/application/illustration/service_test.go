@@ -4,18 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
-type testLibrary struct{ loaded []string }
+type testLibrary struct {
+	loaded []string
+	texts  map[string]string
+}
 
 func (*testLibrary) GetToc(_ context.Context, novel string) (*library.TocResponse, error) {
 	return &library.TocResponse{NovelID: novel, Episodes: []library.TocEpisodeSummary{
@@ -25,9 +30,13 @@ func (*testLibrary) GetToc(_ context.Context, novel string) (*library.TocRespons
 
 func (l *testLibrary) GetEpisode(_ context.Context, novel, episode string) (*library.EpisodeResponse, error) {
 	l.loaded = append(l.loaded, episode)
+	text := l.texts[episode]
+	if text == "" {
+		text = "青い外套を着た。場面" + episode
+	}
 	return &library.EpisodeResponse{NovelID: novel, EpisodeIndex: episode, ReaderDocument: library.ReaderDocument{
 		Blocks: []library.ReaderBlock{{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{
-			{Type: "text", Text: "青い外套を着た。場面" + episode},
+			{Type: "text", Text: text},
 		}}},
 	}}, nil
 }
@@ -152,6 +161,98 @@ func TestPlanAcceptsSceneTypographyDifferencesButNotEmptyOrPriorEvidence(t *test
 			}
 			if test.wantValid && plan.Characters[0].Evidence != "" {
 				t.Fatal("character evidence should still require a verbatim match")
+			}
+		})
+	}
+}
+
+func TestAppearanceEnrichmentUsesScopedProfileAndOlderBodyWithoutChangingScene(t *testing.T) {
+	for _, mode := range []string{"extract", "profile-only", "invented evidence", "unavailable", "without profile"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			lib := &testLibrary{texts: map[string]string{
+				"4":  "案内人は灰色の髪を結んだ。道中。",
+				"10": "リオは青い外套を着て門に立った。場面10。",
+				"12": "将来リオは白髪になった。",
+			}}
+			if mode != "without profile" {
+				path := filepath.Join(dir, "character_profiles")
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(path, "novel.yaml"), []byte(`
+schema_version: 1
+novel_id: novel
+processed_up_to_episode_index: "12"
+characters:
+  - character_id: rio
+    canonical_name: {text: リオ, episode_index: "5"}
+    first_appearance_episode_index: "4"
+    aliases:
+      - {text: 案内人, episode_index: "4"}
+    appearance_history:
+      - {text: 茶色の瞳。, episode_index: "4"}
+      - {text: 白髪になった。, episode_index: "12"}
+`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				lib.texts["4"] = "リオは灰色の髪を結んだ。"
+			}
+			s := New(lib, readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir}), dir, filepath.Join(dir, "usage.sqlite"))
+			s.resolve = func() (*store.ResolvedAIGenerationConfig, error) {
+				return &store.ResolvedAIGenerationConfig{APIKey: "mock-key", ModelID: "text-model", ImageModel: "image-model"}, nil
+			}
+			calls := 0
+			s.chat = func(_ context.Context, _ ai.OpenRouterConfig, messages []ai.ChatMessage) (ai.ChatResult, error) {
+				calls++
+				payload := messages[1].Content.(string)
+				if calls == 1 {
+					if strings.Contains(payload, "灰色") || strings.Contains(payload, "白髪") {
+						t.Fatal("old and future appearances must not participate in choosing the scene")
+					}
+					return ai.ChatResult{Answer: `{"scene":"門","sceneEvidence":"場面10","prompt":"門の前に立つ","characters":[{"name":"リオ","appearance":"青い外套","evidence":"青い外套を着て","profileAppearance":"捏造","evidenceEpisodeNumber":90}]}`}, nil
+				}
+				var candidates []appearanceCandidate
+				if err := json.Unmarshal([]byte(payload), &candidates); err != nil || len(candidates) != 1 || len(candidates[0].OlderPassages) != 1 ||
+					!strings.Contains(candidates[0].OlderPassages[0].Text, "灰色の髪") || strings.Contains(payload, "白髪") {
+					t.Fatalf("unexpected supplemental data: %#v, %v", candidates, err)
+				}
+				wantProfile := "茶色の瞳。"
+				if mode == "without profile" {
+					wantProfile = ""
+				}
+				if candidates[0].ProfileAppearance != wantProfile || candidates[0].Evidence != "青い外套を着て" {
+					t.Fatalf("unexpected appearance sources: %#v", candidates[0])
+				}
+				switch mode {
+				case "unavailable":
+					return ai.ChatResult{}, errors.New("provider unavailable")
+				case "invented evidence":
+					return ai.ChatResult{Answer: `{"characters":[{"name":"リオ","appearance":"架空の描写","evidence":"書かれていない"}]}`}, nil
+				case "profile-only":
+					return ai.ChatResult{Answer: `{"characters":[{"name":"リオ","appearance":"茶色の瞳、青い外套","evidence":""}]}`}, nil
+				}
+				return ai.ChatResult{Answer: `{"scene":"改変","characters":[{"name":"リオ","appearance":"灰色の髪、青い外套","evidence":"灰色の髪を結んだ。","evidenceEpisodeNumber":90}]}`}, nil
+			}
+			plan, err := s.Prepare(t.Context(), "novel", "10")
+			if err != nil || calls != 2 || plan.Scene != "門" || plan.Prompt != "門の前に立つ" || slices.Contains(lib.loaded, "12") {
+				t.Fatalf("unexpected plan: %#v, calls %d, loaded %v, %v", plan, calls, lib.loaded, err)
+			}
+			char := plan.Characters[0]
+			switch mode {
+			case "unavailable", "invented evidence":
+				if char.Appearance != "青い外套" || char.EvidenceEpisodeNumber != 0 || char.ProfileAppearance != "茶色の瞳。" {
+					t.Fatalf("first draft was not preserved: %#v", char)
+				}
+			case "profile-only":
+				if char.Appearance != "茶色の瞳、青い外套" || char.Evidence != "青い外套を着て" || char.EvidenceEpisodeNumber != 0 {
+					t.Fatalf("profile appearance did not preserve current evidence: %#v", char)
+				}
+			default:
+				if char.Appearance != "灰色の髪、青い外套" || char.EvidenceEpisodeNumber != 1 || char.Evidence != "灰色の髪を結んだ。" {
+					t.Fatalf("older episode appearance missing: %#v", char)
+				}
 			}
 		})
 	}

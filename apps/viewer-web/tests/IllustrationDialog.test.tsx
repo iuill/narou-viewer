@@ -9,7 +9,7 @@ const plan = {
   scene: "合成の門",
   prompt: "静かな門を描く",
   characters: [
-    { name: "旅人", appearance: "青い外套", evidence: "旅人は青い外套を着た。" },
+    { name: "旅人", appearance: "青い外套", evidence: "旅人は青い外套を着た。", evidenceEpisodeNumber: 1, profileAppearance: "茶色の瞳" },
     { name: "門番", appearance: "" }
   ]
 };
@@ -88,7 +88,8 @@ describe("AI挿絵の確認", () => {
 
     fetch.mockResolvedValueOnce(Response.json(plan));
     await click(container, "挿絵案を作る");
-    expect(container.textContent).toContain(plan.characters[0].evidence);
+    expect(container.textContent).toContain("本文の描写（第1話・参考）「旅人は青い外套を着た。」");
+    expect(container.textContent).toContain("人物一覧の容姿（参考）「茶色の瞳」");
     expect(container.textContent).toContain("容姿の根拠を確認できませんでした");
     expect(fetch).toHaveBeenLastCalledWith("/api/library/novels/fixture/episodes/3/illustration/plan", expect.objectContaining({ method: "POST" }));
 

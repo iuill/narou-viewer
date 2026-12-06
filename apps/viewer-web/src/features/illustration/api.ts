@@ -1,6 +1,6 @@
 import { requestJson } from "../../api/http";
 
-type Character = { name: string; appearance: string; evidence?: string };
+type Character = { name: string; appearance: string; evidence?: string; evidenceEpisodeNumber?: number; profileAppearance?: string };
 
 export type IllustrationPlan = {
   scene: string;

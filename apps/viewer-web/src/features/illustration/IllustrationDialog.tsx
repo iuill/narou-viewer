@@ -96,7 +96,8 @@ export function IllustrationDialog({
             </div>
             {plan.characters.map((character, index) => (
               <div className="reader-panel-card memo-editor" key={character.name}>
-                <p>{character.evidence ? `本文の描写（参考）「${character.evidence}」` : "参照した本文では、容姿の根拠を確認できませんでした。"}</p>
+                {character.profileAppearance ? <p>人物一覧の容姿（参考）「{character.profileAppearance}」</p> : null}
+                {character.evidence ? <p>{`本文の描写（${character.evidenceEpisodeNumber ? `第${character.evidenceEpisodeNumber}話・` : ""}参考）「${character.evidence}」`}</p> : !character.profileAppearance ? <p>参照した本文では、容姿の根拠を確認できませんでした。</p> : null}
                 <label className="memo-editor">
                   {character.name}の容姿（AIの案・編集可）
                   <textarea
@@ -119,7 +120,7 @@ export function IllustrationDialog({
           </>
         ) : (
           <>
-            <p>現在話と直前最大2話の本文または抜粋をAI生成設定の送信先に送ります。挿絵には現在話の後半の内容が含まれることがあります。</p>
+            <p>場面の提案には現在話と直前最大2話を使います。人物を描く場合は、容姿の手がかりとして、人物一覧にある容姿と、検索した以前の話の抜粋も AI 生成設定の送信先に送ることがあります。挿絵には現在話の後半の内容が含まれることがあります。</p>
             <p>この操作では画像はまだ作りません。テキスト生成にも料金がかかる場合があります。</p>
             <div className="reader-actions">
               <button disabled={!!busy} onClick={() => void run("plan")} type="button">挿絵案を作る</button>

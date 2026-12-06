@@ -20,7 +20,7 @@ test("AI挿絵の容姿を確認して保存し、作品メモから削除する
   await page.route("**/episodes/2/illustration/plan", (route) => {
     planRequests++;
     return route.fulfill({
-      json: { scene: "門で待つ旅人", prompt: "静かな門", characters: [{ name: "旅人", appearance: "青い外套", evidence: "青い外套を着た。" }] }
+      json: { scene: "門で待つ旅人", prompt: "静かな門", characters: [{ name: "旅人", appearance: "青い外套", evidence: "青い外套を着た。", evidenceEpisodeNumber: 1, profileAppearance: "黒髪" }] }
     });
   });
   await page.route("**/episodes/2/illustration", async (route) => {
@@ -62,7 +62,8 @@ test("AI挿絵の容姿を確認して保存し、作品メモから削除する
   await expect(dialog).toBeVisible();
   expect(planRequests).toBe(0);
   await dialog.getByRole("button", { name: "挿絵案を作る" }).click();
-  await expect(dialog.getByText("青い外套を着た。", { exact: false })).toBeVisible();
+  await expect(dialog.getByText("本文の描写（第1話・参考）「青い外套を着た。」")).toBeVisible();
+  await expect(dialog.getByText("人物一覧の容姿（参考）「黒髪」")).toBeVisible();
   expect(imageRequests).toBe(0);
   await dialog.getByLabel("旅人の容姿（AIの案・編集可）").fill("紺の外套");
   await dialog.getByRole("button", { name: "画像を生成して保存" }).click();
