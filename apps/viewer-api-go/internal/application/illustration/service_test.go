@@ -92,8 +92,22 @@ func TestIllustrationTwoStagesAndMemoLifecycle(t *testing.T) {
 	}
 	items := db.Memos()
 	if len(items) != 1 || !strings.Contains(items[0].Body, "memo-asset:"+saved.AssetID) ||
-		items[0].Source.Kind != "episode_illustration" || *items[0].Source.EpisodeIndex != 10 {
+		items[0].Source == nil || items[0].Source.Kind != "episode_illustration" ||
+		items[0].Source.EpisodeIndex == nil || *items[0].Source.EpisodeIndex != "10" {
 		t.Fatalf("unexpected memos: %#v", items)
+	}
+	memoPath := filepath.Join(dir, "novel_memos", "novel.yaml")
+	memoYAML, err := os.ReadFile(memoPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const stringID = `episode_index: "10"`
+	if !strings.Contains(string(memoYAML), stringID) {
+		t.Fatalf("expected string episode ID in saved memo: %s", memoYAML)
+	}
+	legacyYAML := strings.NewReplacer("schema_version: 2", "schema_version: 1", stringID, "episode_index: 10").Replace(string(memoYAML))
+	if err := os.WriteFile(memoPath, []byte(legacyYAML), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	if current, err := s.Current(ctx, "novel", "10"); err != nil || len(current.Illustrations) != 1 || current.Illustrations[0] != saved {
 		t.Fatalf("current: %#v, %v", current, err)

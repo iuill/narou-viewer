@@ -159,7 +159,7 @@ test("本文の画像を新しい作品メモに取り込み、同じメモに�
     await editor.getByLabel("タイトル").fill(title);
     await expect(editor.getByRole("status")).toHaveText("保存済み");
     const saved = await findMemo();
-    expect(saved?.source).toEqual({ kind: "episode_asset", episodeIndex: 1 });
+    expect(saved?.source).toEqual({ kind: "episode_asset", episodeIndex: "1" });
     expect(saved?.body).toMatch(/!\[\]\(memo-asset:[a-f0-9]{64}\.png\)\n\n第1話より/);
 
     await editor.getByRole("button", { name: "作品メモを閉じる" }).click();

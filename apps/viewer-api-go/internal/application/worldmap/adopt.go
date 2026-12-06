@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -99,13 +98,12 @@ func (s *Service) Adopt(ctx context.Context, novelID, id, candidate string, inpu
 			if len(items) >= memos.MaxMemos {
 				return ErrMemoLimit
 			}
-			episode, err := strconv.Atoi(doc.Boundary)
-			if err != nil || episode < 0 {
+			if doc.Boundary == "" || strings.Trim(doc.Boundary, "0123456789") != "" {
 				return os.ErrNotExist
 			}
 			memo = memos.Memo{
 				ID: "memo_" + rand.Text(), Title: fmt.Sprintf("ワールドマップ（第%d話時点）", doc.BoundaryNumber), CreatedAt: now,
-				Source: &memos.Source{Kind: "world_map", EpisodeIndex: &episode, BoundaryEpisodeNumber: doc.BoundaryNumber},
+				Source: &memos.Source{Kind: "world_map", EpisodeIndex: &doc.Boundary, BoundaryEpisodeNumber: doc.BoundaryNumber},
 			}
 		}
 		data, err := io.ReadAll(io.LimitReader(file, memos.MaxAssetBytes+1))

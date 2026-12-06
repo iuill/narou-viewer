@@ -48,7 +48,7 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   await page.route("**/memos", (route) => route.fulfill({ json: {
     memos: saved.map(({ memoId, scene, assetId }) => ({
       id: memoId, title: `第2話のAI挿絵 — ${scene}`, body: `![AI挿絵](memo-asset:${assetId})`, updatedAt: "2025-01-01T00:00:00Z",
-      version: 1, source: { kind: "episode_illustration", episodeIndex: 2 }
+      version: 1, source: { kind: "episode_illustration", episodeIndex: "2" }
     })),
     memoCount: saved.length,
     assetCount: saved.length

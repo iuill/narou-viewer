@@ -8,12 +8,12 @@ export type Memo = {
   body: string;
   updatedAt: string;
   version: number;
-  source?: { kind: string; episodeIndex: number | null };
+  source?: { kind: string; episodeIndex: string | null };
 };
 
 export type MemoList = { memos: Memo[]; memoCount: number; assetCount: number };
 export type MemoDraft = Pick<Memo, "title" | "body"> & {
-  source?: { kind: "episode_asset"; episodeIndex: number };
+  source?: { kind: "episode_asset"; episodeIndex: string };
 };
 export type EpisodeMemoImage = { episodeIndex: string; imageUrl: string; caption: string };
 

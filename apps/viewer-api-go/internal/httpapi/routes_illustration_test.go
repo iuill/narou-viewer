@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -30,13 +31,27 @@ func (r *illustrationDeadlineRecorder) SetWriteDeadline(deadline time.Time) erro
 }
 
 func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testing.T) {
+	const episode = "9223372036854775808"
 	dir := newHTTPAPITestData(t)
+	db, err := sql.Open("sqlite", filepath.Join(dir, "novel-fetcher", "library.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("UPDATE episodes SET episode_id = ?, site_episode_id = ?, display_index = ? WHERE work_id = 1", episode, episode, episode); err != nil {
+		t.Fatal(err)
+	}
 	episodeFile := filepath.Join(dir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json")
 	body, err := os.ReadFile(episodeFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeHTTPFixtureFile(t, episodeFile, strings.Replace(string(body), "本文です。", "本文です。橋に着いた。", 1))
+	writeHTTPFixtureFile(t, episodeFile, strings.NewReplacer(
+		`"episode_id": "1"`, `"episode_id": "`+episode+`"`,
+		`"site_episode_id": "1"`, `"site_episode_id": "`+episode+`"`,
+		`"display_index": "1"`, `"display_index": "`+episode+`"`,
+		"本文です。", "本文です。橋に着いた。",
+	).Replace(string(body)))
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
@@ -44,9 +59,15 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	handler := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
 	novel := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	prefix := "/api/library/novels/" + novel
-	path := prefix + "/episodes/1/illustration"
+	episodePath := prefix + "/episodes/" + episode
+	if body := requestJSON(t, handler, http.MethodGet, episodePath, nil, 200); body["episodeIndex"] != episode {
+		t.Fatalf("fixture episode ID = %v, want %s", body["episodeIndex"], episode)
+	}
+	path := episodePath + "/illustration"
 	requestJSON(t, handler, http.MethodGet, prefix+"/episodes/bad/illustration", nil, 404)
-	requestJSON(t, handler, http.MethodGet, prefix+"/episodes/99/illustration", nil, 404)
+	missing := prefix + "/episodes/9223372036854775809/illustration"
+	requestJSON(t, handler, http.MethodGet, missing, nil, 404)
+	requestJSON(t, handler, http.MethodPost, missing+"/plan", nil, 404)
 	requestJSON(t, handler, http.MethodGet, path+"/unknown", nil, 404)
 	requestJSON(t, handler, http.MethodGet, path+"/plan", nil, 405)
 	requestJSON(t, handler, http.MethodDelete, path, map[string]any{}, 405)
@@ -185,6 +206,9 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 		t.Fatalf("expected one memo, got %d", len(items))
 	}
 	memo := items[0].(map[string]any)
+	if source := memo["source"].(map[string]any); source["episodeIndex"] != episode {
+		t.Fatalf("unexpected memo source: %v", source)
+	}
 	if !strings.Contains(memo["body"].(string), "memo-asset:"+assetID) {
 		t.Fatal("memo does not reference the illustration")
 	}

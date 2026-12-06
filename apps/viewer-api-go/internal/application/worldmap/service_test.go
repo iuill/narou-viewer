@@ -25,16 +25,21 @@ import (
 )
 
 type fixtureLibrary struct {
-	mu    sync.Mutex
-	loads []string
+	mu           sync.Mutex
+	loads        []string
+	firstEpisode string
 }
 
-func (*fixtureLibrary) GetToc(_ context.Context, id string) (*library.TocResponse, error) {
+func (f *fixtureLibrary) GetToc(_ context.Context, id string) (*library.TocResponse, error) {
 	if id != "fixture" {
 		return nil, nil
 	}
+	first := f.firstEpisode
+	if first == "" {
+		first = "1"
+	}
 	return &library.TocResponse{NovelSummary: library.NovelSummary{NovelID: id}, Episodes: []library.TocEpisodeSummary{
-		{EpisodeIndex: "1", Title: "第1話", BodyStatus: "complete", ContentEtag: "one"},
+		{EpisodeIndex: first, Title: "第1話", BodyStatus: "complete", ContentEtag: "one"},
 		{EpisodeIndex: "3", Title: "第2話", BodyStatus: "complete", ContentEtag: "three"},
 		{EpisodeIndex: "2", Title: "未来の題名", BodyStatus: "complete", ContentEtag: "two"},
 	}}, nil

@@ -29,6 +29,8 @@
 | POST | `/memo-assets/from-episode-asset` | 目次の話番号 `episodeIndex`（数字文字列）と、本文から参照される同じ作品のローカル画像 URL `imageUrl` を指定し、コピーの `assetId` を受け取る |
 | GET / HEAD | `/memo-assets/{assetId}` | 画像を配信。ETag は内容の SHA-256 |
 
+メモのレスポンスの `source.episodeIndex` は目次の話 ID を10進数字文字列で返します（出典に話 ID がない場合は `null`）。`POST /memos` は既存クライアントとの互換性のため、整数の JSON 数値も受け付けます。
+
 バージョンが一致しない更新と削除は、409 と `details.current` に現在のメモを返します。本文から添付を参照する形式は `![](memo-asset:<assetId>)` です。
 
 ## 話のAI挿絵
