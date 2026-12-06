@@ -262,10 +262,16 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 		})
 		chunks = append(chunks, createExtractionChunksFromText(input, text, maxChunkChars)...)
 	}
-	return appextraction.Inputs{
-		Episodes: episodes,
-		Batches:  createExtractionBatches(chunks, maxBatchChars),
-	}, nil
+	// Rank against the whole TOC, including previously processed episodes that are absent from these batches.
+	positions := make(map[string]int, len(toc.Episodes))
+	for index, episode := range toc.Episodes {
+		positions[episode.EpisodeIndex] = index + 1
+	}
+	batches := createExtractionBatches(chunks, maxBatchChars)
+	for index := range batches {
+		batches[index].TOCPositions = positions
+	}
+	return appextraction.Inputs{Episodes: episodes, Batches: batches}, nil
 }
 
 func (r *Runtime) LoadGenerationSeed(novelID string, upToEpisodeIndex string) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
@@ -517,8 +523,7 @@ func rebatchExtractionInputs(ctx context.Context, inputs appextraction.Inputs, c
 	for _, batch := range inputs.Batches {
 		chunks = append(chunks, batch.Chunks...)
 	}
-	inputs.Batches = createExtractionBatchesWithBudget(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars))
-	return inputs
+	return inputs.WithBatches(createExtractionBatchesWithBudget(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars)))
 }
 
 func buildGeneratedExtractionPreview(stateDir string, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, episodeIndexes []string, options characters.SaveGeneratedSummaryOptions) (characters.SummaryResponse, error) {

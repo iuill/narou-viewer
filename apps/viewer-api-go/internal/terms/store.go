@@ -1,6 +1,7 @@
 package terms
 
 import (
+	"cmp"
 	"errors"
 	"math/big"
 	"os"
@@ -260,27 +261,9 @@ func ProjectTerms(generated []GeneratedTerm, boundary string) []Term {
 		if len(descriptions) == 0 && len(facts) == 0 {
 			continue
 		}
-		description := ""
-		baseEpisode := ""
-		if len(descriptions) > 0 {
-			description = descriptions[len(descriptions)-1].Text
-			baseEpisode = descriptions[len(descriptions)-1].EpisodeIndex
-		}
-		for _, fact := range facts {
-			if baseEpisode == "" || compareEpisode(fact.EpisodeIndex, baseEpisode) > 0 {
-				description = mergeDescriptionSnapshot(description, fact.Text)
-			}
-		}
-		term := Term{Term: strings.TrimSpace(generatedTerm.Term), Category: CategoryOther, Description: description}
 		readings := filterTextVersions(generatedTerm.ReadingHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		if len(readings) > 0 {
-			reading := readings[len(readings)-1].Text
-			term.Reading = &reading
-		}
 		categories := filterCategoryVersions(generatedTerm.CategoryHistory, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
-		if len(categories) > 0 {
-			term.Category = NormalizeCategory(categories[len(categories)-1].Category)
-		}
+		term := projectTerm(generatedTerm.Term, descriptions, facts, readings, categories, compareEpisode)
 		projected = append(projected, projectedTerm{term: term, firstIndex: firstDescriptionEpisode(generatedTerm)})
 	}
 	sort.SliceStable(projected, func(i, j int) bool {
@@ -294,6 +277,52 @@ func ProjectTerms(generated []GeneratedTerm, boundary string) []Term {
 		result[index] = projected[index].term
 	}
 	return result
+}
+
+// ProjectTermInTOC projects the histories of an extraction candidate in TOC order.
+func ProjectTermInTOC(value GeneratedTerm, positions map[string]int) Term {
+	describeEpisode := func(version HistoryVersion) string { return version.EpisodeIndex }
+	descriptions := orderTOCVersions(value.DescriptionHistory, positions, describeEpisode)
+	facts := orderTOCVersions(value.DescriptionFacts, positions, describeEpisode)
+	readings := orderTOCVersions(value.ReadingHistory, positions, func(version TextVersion) string { return version.EpisodeIndex })
+	categories := orderTOCVersions(value.CategoryHistory, positions, func(version CategoryVersion) string { return version.EpisodeIndex })
+	return projectTerm(value.Term, descriptions, facts, readings, categories, func(left, right string) int {
+		return cmp.Compare(positions[left], positions[right])
+	})
+}
+
+func orderTOCVersions[T any](values []T, positions map[string]int, episode func(T) string) []T {
+	var ordered []T
+	for _, value := range values {
+		if positions[episode(value)] > 0 {
+			ordered = append(ordered, value)
+		}
+	}
+	sort.SliceStable(ordered, func(i, j int) bool { return positions[episode(ordered[i])] < positions[episode(ordered[j])] })
+	return ordered
+}
+
+func projectTerm(name string, descriptions, facts []HistoryVersion, readings []TextVersion, categories []CategoryVersion, compare func(string, string) int) Term {
+	description := ""
+	baseEpisode := ""
+	if len(descriptions) > 0 {
+		description = descriptions[len(descriptions)-1].Text
+		baseEpisode = descriptions[len(descriptions)-1].EpisodeIndex
+	}
+	for _, fact := range facts {
+		if baseEpisode == "" || compare(fact.EpisodeIndex, baseEpisode) > 0 {
+			description = mergeDescriptionSnapshot(description, fact.Text)
+		}
+	}
+	term := Term{Term: strings.TrimSpace(name), Category: CategoryOther, Description: description}
+	if len(readings) > 0 {
+		reading := readings[len(readings)-1].Text
+		term.Reading = &reading
+	}
+	if len(categories) > 0 {
+		term.Category = NormalizeCategory(categories[len(categories)-1].Category)
+	}
+	return term
 }
 
 func BuildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string) (TermsResponse, error) {

@@ -40,6 +40,18 @@ type Inputs struct {
 	Batches  []core.Batch
 }
 
+// WithBatches replaces the batches while preserving the work's shared TOC positions.
+func (inputs Inputs) WithBatches(batches []core.Batch) Inputs {
+	if len(inputs.Batches) > 0 {
+		positions := inputs.Batches[0].TOCPositions
+		for index := range batches {
+			batches[index].TOCPositions = positions
+		}
+	}
+	inputs.Batches = batches
+	return inputs
+}
+
 type BatchResult struct {
 	Delta core.Delta
 	Usage ai.UsageRequest

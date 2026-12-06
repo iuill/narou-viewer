@@ -693,10 +693,8 @@ func filterInputsAfter(inputs Inputs, processedEpisodeIndex string) Inputs {
 			}
 		}
 	}
-	return Inputs{
-		Episodes: filteredEpisodes,
-		Batches:  core.CreateBatchesWithBudget(chunks, core.BatchBudget{}),
-	}
+	inputs.Episodes = filteredEpisodes
+	return inputs.WithBatches(core.CreateBatchesWithBudget(chunks, core.BatchBudget{}))
 }
 
 func filterInputsFrom(inputs Inputs, fromEpisodeIndex string) Inputs {
@@ -717,10 +715,8 @@ func filterInputsFrom(inputs Inputs, fromEpisodeIndex string) Inputs {
 			}
 		}
 	}
-	return Inputs{
-		Episodes: filteredEpisodes,
-		Batches:  core.CreateBatchesWithBudget(chunks, core.BatchBudget{}),
-	}
+	inputs.Episodes = filteredEpisodes
+	return inputs.WithBatches(core.CreateBatchesWithBudget(chunks, core.BatchBudget{}))
 }
 
 func episodeProcessedCovers(processedEpisodeIndex string, requestedEpisodeIndex string) bool {
