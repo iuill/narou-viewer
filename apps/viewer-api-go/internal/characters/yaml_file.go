@@ -11,6 +11,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/state/filequarantine"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
+	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
 
 	"gopkg.in/yaml.v3"
 )
@@ -35,14 +36,10 @@ func readCharacterProfilesIfExists(path string, target *profilesDocument) (bool,
 }
 
 func readGuardedYAMLIfExists(path string, contract schemaguard.Contract, target any) (bool, schemaguard.Result, error) {
-	raw, err := os.ReadFile(path)
+	result, err := yamlfile.ReadGuarded(path, contract, target)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, schemaguard.Result{}, nil
 	}
-	if err != nil {
-		return false, schemaguard.Result{}, err
-	}
-	result, err := schemaguard.DecodeYAML(raw, contract.WithPath(path), target)
 	return err == nil, result, err
 }
 
