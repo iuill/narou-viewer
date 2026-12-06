@@ -425,3 +425,18 @@ img.reader-speech-chunk-debug {
     animation: none;
   }
 }
+
+/* Leave room for the title and adjacent columns on the first vertical page. */
+.reader-prose.vertical .reader-episode-illustration img {
+  max-block-size: clamp(110px, calc(100vw - 184px), 560px);
+  max-inline-size: min(58dvh, 620px);
+}
+
+.reader-prose.horizontal .reader-episode-illustration img,
+.illustration-result img {
+  display: block;
+  max-width: 100%;
+  max-height: 55dvh;
+  margin-inline: auto;
+  object-fit: contain;
+}

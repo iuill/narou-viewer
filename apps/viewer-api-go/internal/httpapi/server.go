@@ -22,6 +22,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/extractionjobs"
 	"narou-viewer/apps/viewer-api-go/internal/application/extractionruntime"
 	"narou-viewer/apps/viewer-api-go/internal/application/fetchercommands"
+	"narou-viewer/apps/viewer-api-go/internal/application/illustration"
 	"narou-viewer/apps/viewer-api-go/internal/application/libraryview"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
@@ -71,6 +72,7 @@ type Server struct {
 	libraryView        *libraryview.Service
 	readerAssistant    *readerassistant.Service
 	worldMap           *worldmap.Service
+	illustration       *illustration.Service
 	readerProofread    *readerproofread.Service
 	readerView         *readerview.Service
 	extraction         *extractionruntime.Runtime
@@ -165,6 +167,7 @@ func NewServerWithDependencies(deps ServerDependencies) http.Handler {
 		fetcherCommands:    deps.FetcherCommand,
 		libraryView:        libraryViewService,
 		readerAssistant:    readerAssistantService,
+		illustration:       illustration.New(mapLibrary, readerAssistantService, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
 		worldMap:           worldmap.NewService(mapLibrary, readerAssistantService, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
 		readerProofread:    readerProofreadService,
 		readerView:         readerViewService,

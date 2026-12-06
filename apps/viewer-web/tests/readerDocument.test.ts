@@ -32,6 +32,21 @@ describe("readerDocument", () => {
     );
   });
 
+  it("places the AI illustration after the title without shifting saved text positions", () => {
+    const readerDocument: ReaderDocument = {
+      version: 1,
+      blocks: [
+        { type: "title", text: "門" },
+        { type: "paragraph", section: "body", inlines: [{ type: "text", text: "旅人が立っていた。" }] }
+      ]
+    };
+    const html = renderReaderDocumentHtml(readerDocument, { illustrationUrl: "/api/example.png" });
+    expect(html).toContain('</h1><p class="reader-episode-illustration">');
+    expect(html.replace(/<p class="reader-episode-illustration">.*?<\/p>/, "")).toBe(
+      renderReaderDocumentHtml(readerDocument)
+    );
+  });
+
   it("drops unsafe href values from rendered inline links", () => {
     const readerDocument: ReaderDocument = {
       version: 1,

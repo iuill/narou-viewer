@@ -52,6 +52,7 @@ type UseReaderCommandsOptions = {
   isEpisodeLoading: boolean;
   isReaderAiAssistantAvailable: boolean;
   isReaderAiAssistantOpen: boolean;
+  isReaderIllustrationOpen: boolean;
   isReaderMemoOpen: boolean;
   isReaderAiAssistantUnavailableMessage: string | null;
   isReaderBookmarksOpen: boolean;
@@ -116,6 +117,7 @@ export function useReaderCommands({
   isEpisodeLoading,
   isReaderAiAssistantAvailable,
   isReaderAiAssistantOpen,
+  isReaderIllustrationOpen,
   isReaderMemoOpen,
   isReaderAiAssistantUnavailableMessage,
   isReaderBookmarksOpen,
@@ -513,6 +515,7 @@ export function useReaderCommands({
   ]);
 
   const { readerOverflowActions, readerVisibleActions } = useReaderControlActions({
+    canUseReaderPageActions,
     canOpenNextEpisode,
     canOpenPreviousEpisode,
     canUseNextPageButton,
@@ -531,6 +534,7 @@ export function useReaderCommands({
     isEpisodeLoading,
     isReaderAiAssistantAvailable,
     isReaderAiAssistantOpen,
+    isReaderIllustrationOpen,
     isReaderMemoOpen,
     isReaderAiAssistantUnavailableMessage,
     isReaderBookmarksOpen,

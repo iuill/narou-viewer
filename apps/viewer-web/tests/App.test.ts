@@ -666,6 +666,19 @@ async function click(element: Element, dom: JSDOM, init?: MouseEventInit): Promi
   });
 }
 
+async function openReaderSpeech(container: HTMLElement, dom: JSDOM): Promise<void> {
+  const directSelector = 'button[aria-label="読み上げ"]';
+  const overflowSelector = 'button[aria-label="その他の操作"]';
+  await waitFor(() => Boolean(container.querySelector(`${directSelector}, ${overflowSelector}`)));
+  const direct = container.querySelector(directSelector);
+  if (direct) {
+    await click(direct, dom);
+  } else {
+    await click(getButtonByLabel(container, "その他の操作"), dom);
+    await click(getButtonByText(container, "読み上げ"), dom);
+  }
+}
+
 async function keyDown(target: Window, key: string): Promise<void> {
   await act(async () => {
     target.dispatchEvent(new target.KeyboardEvent("keydown", { bubbles: true, key }));
@@ -2645,6 +2658,7 @@ describe("App", () => {
       "読書AI",
       "人物・用語一覧",
       "作品メモ",
+      "AI挿絵",
       "情報",
       "フルスクリーン表示",
       "実験フォント"
@@ -3698,7 +3712,7 @@ describe("App", () => {
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("第1話") === true);
 
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
 
     await click(getButtonByText(container, "現在位置から再生"), dom);
@@ -3747,9 +3761,7 @@ describe("App", () => {
       }
     );
 
-    await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.querySelector('button[aria-label="読み上げ"]') !== null);
-
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
     await click(getButtonByText(container, "現在位置から再生"), dom);
     await waitFor(() => speechSynthesis.utterances.length === 1);
@@ -3799,9 +3811,7 @@ describe("App", () => {
       }
     );
 
-    await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.querySelector('button[aria-label="読み上げ"]') !== null);
-
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
     await changeSelect(container.querySelectorAll(".reader-speech-panel select")[3] as HTMLSelectElement, "enabled", dom);
     await click(getButtonByText(container, "現在位置から再生"), dom);
@@ -3851,8 +3861,7 @@ describe("App", () => {
       speechSynthesisUtterance: MockAppSpeechSynthesisUtterance
     });
 
-    await waitFor(() => Boolean(container.querySelector('button[aria-label="読み上げ"]')));
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
 
     const selects = container.querySelectorAll(".reader-speech-panel select");
@@ -3884,8 +3893,7 @@ describe("App", () => {
       speechSynthesisUtterance: MockAppSpeechSynthesisUtterance
     });
 
-    await waitFor(() => Boolean(container.querySelector('button[aria-label="読み上げ"]')));
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
     await click(getButtonByText(container, "現在位置から再生"), dom);
     await waitFor(() => container.textContent?.includes("再生中") === true);
@@ -3910,8 +3918,7 @@ describe("App", () => {
       speechSynthesisUtterance: MockAppSpeechSynthesisUtterance
     });
 
-    await waitFor(() => Boolean(container.querySelector('button[aria-label="読み上げ"]')));
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
     await click(getButtonByText(container, "現在位置から再生"), dom);
     await waitFor(() => container.textContent?.includes("再生中") === true);
@@ -3938,8 +3945,7 @@ describe("App", () => {
       speechSynthesisUtterance: MockAppSpeechSynthesisUtterance
     });
 
-    await waitFor(() => Boolean(container.querySelector('button[aria-label="読み上げ"]')));
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
     await click(getButtonByText(container, "現在位置から再生"), dom);
     await waitFor(() => speechSynthesis.utterances.length === 1);
@@ -3967,8 +3973,7 @@ describe("App", () => {
       speechSynthesisUtterance: MockAppSpeechSynthesisUtterance
     });
 
-    await waitFor(() => Boolean(container.querySelector('button[aria-label="読み上げ"]')));
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
     await click(getButtonByText(container, "現在位置から再生"), dom);
 
@@ -5769,7 +5774,7 @@ describe("App", () => {
     });
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("読み上げ中") === true);
-    await click(container.querySelector('button[aria-label="読み上げ"]') as Element, dom);
+    await openReaderSpeech(container, dom);
     await waitFor(() => Boolean(container.querySelector(".reader-speech-panel")));
     await click(getButtonByText(container, "現在位置から再生"), dom);
     await waitFor(() => speechSynthesis.utterances.length === 1);

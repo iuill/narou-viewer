@@ -122,7 +122,6 @@ export function useReaderWorkspaceModel({
   const [pendingNextEpisodeConfirmation, setPendingNextEpisodeConfirmation] = useState<TocEpisode | null>(null);
   const appliedReaderStateAutoSaveGuardRef = useRef<AppliedReaderStateAutoSaveGuard | null>(null);
   const isNextEpisodeConfirmationOpen = pendingNextEpisodeConfirmation !== null;
-  const isReaderModalOpen = isNextEpisodeConfirmationOpen || readerSyncConflict !== null;
   const {
     debugPageOverflow,
     handleResetReaderPreferences,
@@ -230,6 +229,7 @@ export function useReaderWorkspaceModel({
     isTermsOpen,
     isReaderAiAssistantOpen,
     isReaderSelectionOpen,
+    isReaderIllustrationOpen,
     isReaderMemoOpen,
     isReaderBookmarksOpen,
     isReaderExperimentalFontOpen,
@@ -251,6 +251,7 @@ export function useReaderWorkspaceModel({
     readerPanelRef,
     screenMode
   });
+  const isReaderModalOpen = isNextEpisodeConfirmationOpen || readerSyncConflict !== null || isReaderIllustrationOpen;
   const { readerControlViewportWidth, readerPageIndicatorWidth } = useReaderControlsLayout({
     currentPageIndex,
     episode: displayedEpisode,
@@ -333,6 +334,7 @@ export function useReaderWorkspaceModel({
     readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
     renderedEpisodeHtml,
+    illustrationUrl,
     savedReadingStateKey,
     selectedTocPage,
     tocPagination,
@@ -557,6 +559,7 @@ export function useReaderWorkspaceModel({
     getCurrentReaderViewportPosition,
     getPagingMetrics,
     hasStableReaderEpisode,
+    illustrationUrl,
     isEpisodeLayoutReady,
     isEpisodeLoading,
     isReaderFullscreen,
@@ -636,6 +639,7 @@ export function useReaderWorkspaceModel({
     isEpisodeLoading,
     isReaderAiAssistantAvailable: false,
     isReaderAiAssistantOpen,
+    isReaderIllustrationOpen,
     isReaderMemoOpen,
     isReaderAiAssistantUnavailableMessage: null,
     isReaderBookmarksOpen,
@@ -717,6 +721,7 @@ export function useReaderWorkspaceModel({
     isImageViewerInfoOpen,
     isReaderAiAssistantOpen,
     isReaderSelectionOpen,
+    isReaderIllustrationOpen,
     isReaderMemoOpen,
     isReaderBookmarksOpen,
     isReaderCorrectionUnavailable,
@@ -776,6 +781,7 @@ export function useReaderWorkspaceModel({
     readerVisibleActions,
     readingMode,
     renderedEpisodeHtml,
+    illustrationUrl,
     reverseTapPageNavigation,
     selectedEpisodeIndex,
     selectedNovelId,
