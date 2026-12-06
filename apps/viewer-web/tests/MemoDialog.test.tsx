@@ -100,7 +100,8 @@ describe("作品メモ", () => {
 
   it("一覧を取得できなくても本文画像と出典を新規メモに保存できる", async () => {
     api.listMemos.mockRejectedValueOnce(new Error("一覧を取得できませんでした"));
-    const container = await render([], episodeImage);
+    const episodeIndex = "9223372036854775808";
+    const container = await render([], { ...episodeImage, episodeIndex });
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("一覧を取得できませんでした");
     api.copyEpisodeMemoAsset.mockResolvedValueOnce({ assetId: "fixture.png" });
     await click(container, "新規メモに貼る");
@@ -108,7 +109,7 @@ describe("作品メモ", () => {
     api.writeMemo.mockResolvedValueOnce({ ...first, body, title: "" });
     await click(container, "保存");
     expect(api.writeMemo).toHaveBeenCalledWith("fixture", {
-      title: "", body, source: { kind: "episode_asset", episodeIndex: 1 }
+      title: "", body, source: { kind: "episode_asset", episodeIndex }
     }, null);
   });
 

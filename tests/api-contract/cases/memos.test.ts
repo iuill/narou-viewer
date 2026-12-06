@@ -24,7 +24,11 @@ describe("novel memos contract", () => {
     });
     if (!MUTATING_CONTRACT_TESTS_ENABLED) return;
 
-    const draft = { title: "合成メモ", body: "## 地図\n\n合成データです。" };
+    const draft = {
+      title: "合成メモ",
+      body: "## 地図\n\n合成データです。",
+      source: { kind: "world_map", episodeIndex: "9223372036854775808" }
+    };
     const created = await requestJson<Memo>(path, { method: "POST", body: draft });
     expectJsonResponse(created, 201);
     const memoPath = `${path}/${encodeURIComponent(created.json.id)}`;

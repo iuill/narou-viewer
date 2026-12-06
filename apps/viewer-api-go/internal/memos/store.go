@@ -29,7 +29,7 @@ const (
 
 var schema = schemaguard.Contract{
 	ID: "VA-NOVEL-MEMOS", Path: "novel_memos/*.yaml",
-	Current: 1, MissingPolicy: schemaguard.MissingReject,
+	Current: 2, ReadableLegacy: []int{1}, MissingPolicy: schemaguard.MissingReject,
 }
 
 var (
@@ -69,12 +69,12 @@ func (m Memo) MarshalYAML() (any, error) {
 }
 
 type Source struct {
-	Scene                 string `json:"scene,omitempty" yaml:"scene,omitempty"`
-	SceneKey              string `json:"-" yaml:"scene_key,omitempty"`
-	AssetID               string `json:"assetId,omitempty" yaml:"asset_id,omitempty"`
-	Kind                  string `json:"kind" yaml:"kind"`
-	EpisodeIndex          *int   `json:"episodeIndex" yaml:"episode_index"`
-	BoundaryEpisodeNumber int    `json:"boundaryEpisodeNumber,omitempty" yaml:"boundary_episode_number,omitempty"`
+	Scene                 string  `json:"scene,omitempty" yaml:"scene,omitempty"`
+	SceneKey              string  `json:"-" yaml:"scene_key,omitempty"`
+	AssetID               string  `json:"assetId,omitempty" yaml:"asset_id,omitempty"`
+	Kind                  string  `json:"kind" yaml:"kind"`
+	EpisodeIndex          *string `json:"episodeIndex" yaml:"episode_index"`
+	BoundaryEpisodeNumber int     `json:"boundaryEpisodeNumber,omitempty" yaml:"boundary_episode_number,omitempty"`
 }
 
 type document struct {
@@ -101,6 +101,7 @@ func Open(stateDir, novelID string) (*Store, error) {
 		assets: filepath.Join(stateDir, "novel_memo_assets", novelID),
 		doc:    document{SchemaVersion: schema.Current, NovelID: novelID, Memos: []Memo{}},
 	}
+	// yaml.v3 reads legacy integer scalars into the string field without converting them to machine integers.
 	_, err := yamlfile.ReadGuarded(s.path, schema, &s.doc)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -129,6 +130,7 @@ func (s *Store) Save(memos []Memo) error {
 		}
 	}
 	next := s.doc
+	next.SchemaVersion = schema.Current
 	next.Memos = memos
 	data, err := yaml.Marshal(next)
 	if err != nil {

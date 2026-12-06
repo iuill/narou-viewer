@@ -140,6 +140,39 @@ func TestMemoRoutesVersionsOrderAndAssets(t *testing.T) {
 	requestJSON(t, handler, http.MethodPut, entry, map[string]any{"expectedVersion": 2}, http.StatusNotFound)
 }
 
+func TestMemoSourceEpisodeID(t *testing.T) {
+	dir := newHTTPAPITestData(t)
+	state := store.New(dir)
+	if err := state.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	novel := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
+	path := "/api/library/novels/" + novel + "/memos"
+	for _, test := range []struct{ input, want string }{
+		{`"9223372036854775808"`, "9223372036854775808"},
+		{`42`, "42"},
+		{`"0042"`, "0042"},
+		{`-1`, ""},
+		{`1.5`, ""},
+		{`null`, ""},
+	} {
+		t.Run(test.input, func(t *testing.T) {
+			status := http.StatusCreated
+			if test.want == "" {
+				status = http.StatusUnprocessableEntity
+			}
+			response := requestJSONRaw(t, handler, http.MethodPost, path,
+				`{"source":{"kind":"episode_asset","episodeIndex":`+test.input+`}}`, status)
+			if test.want != "" {
+				if source := response["source"].(map[string]any); source["episodeIndex"] != test.want {
+					t.Fatalf("source episode ID = %v, want %q", source["episodeIndex"], test.want)
+				}
+			}
+		})
+	}
+}
+
 func TestMemoEpisodeImageCopy(t *testing.T) {
 	dataDir := newHTTPAPITestData(t)
 	libraryRoot := filepath.Join(dataDir, "novel-fetcher")

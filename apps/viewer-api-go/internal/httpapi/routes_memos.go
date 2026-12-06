@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -17,10 +18,32 @@ import (
 )
 
 type memoInput struct {
-	Title           string        `json:"title"`
-	Body            string        `json:"body"`
-	ExpectedVersion *int          `json:"expectedVersion"`
-	Source          *memos.Source `json:"source"`
+	Title           string           `json:"title"`
+	Body            string           `json:"body"`
+	ExpectedVersion *int             `json:"expectedVersion"`
+	Source          *memoSourceInput `json:"source"`
+}
+
+// Accept numeric IDs from older clients without decoding them through a float.
+type memoSourceInput struct {
+	memos.Source
+	EpisodeIndex json.RawMessage `json:"episodeIndex"`
+}
+
+func (input *memoSourceInput) memoSource() (*memos.Source, bool) {
+	if input == nil {
+		return nil, true
+	}
+	var episode string
+	if err := json.Unmarshal(input.EpisodeIndex, &episode); err != nil {
+		episode = string(input.EpisodeIndex)
+	}
+	if (input.Kind != "episode_asset" && input.Kind != "world_map") || !isDigits(episode) {
+		return nil, false
+	}
+	source := input.Source
+	source.EpisodeIndex = &episode
+	return &source, true
 }
 
 func (s *Server) handleMemoRoute(w http.ResponseWriter, r *http.Request, novelID string, parts []string) {
@@ -143,12 +166,12 @@ func handleMemos(w http.ResponseWriter, r *http.Request, db *memos.Store, parts 
 			writeError(w, http.StatusUnprocessableEntity, "Memo count limit reached.")
 			return nil
 		}
-		if input.Source != nil && ((input.Source.Kind != "episode_asset" && input.Source.Kind != "world_map") ||
-			input.Source.EpisodeIndex == nil || *input.Source.EpisodeIndex < 0) {
+		source, valid := input.Source.memoSource()
+		if !valid {
 			writeError(w, http.StatusUnprocessableEntity, "Invalid memo source.")
 			return nil
 		}
-		memo = memos.Memo{ID: "memo_" + rand.Text(), CreatedAt: now, Source: input.Source}
+		memo = memos.Memo{ID: "memo_" + rand.Text(), CreatedAt: now, Source: source}
 		status = http.StatusCreated
 	}
 	if len(input.Title) > memos.MaxTitleBytes || len(input.Body) > memos.MaxBodyBytes {

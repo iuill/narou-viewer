@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,6 +35,45 @@ func TestSavePreservesLeadingWhitespace(t *testing.T) {
 		if got := items[i]; got.ID != want.ID || got.Title != want.Title || got.Body != want.Body {
 			t.Errorf("reopened memo = %#v, want %#v", got, want)
 		}
+	}
+}
+
+func TestLegacyNumericSourceEpisodeIDs(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "novel_memos")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "fixture.yaml")
+	if err := os.WriteFile(path, []byte(`schema_version: 1
+novel_id: fixture
+memos:
+  - id: illustration
+    source: {kind: episode_illustration, episode_index: 42}
+  - id: map
+    source: {kind: world_map, episode_index: 9223372036854775807, boundary_episode_number: 1}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"42", "9223372036854775807"} {
+		if source := db.Memos()[i].Source; source == nil || source.EpisodeIndex == nil || *source.EpisodeIndex != want {
+			t.Fatalf("memo %d did not retain legacy episode ID %s: %+v", i, want, source)
+		}
+	}
+	if err := db.Save(db.Memos()); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "schema_version: 2\n") ||
+		!strings.Contains(string(data), `episode_index: "42"`) || !strings.Contains(string(data), `episode_index: "9223372036854775807"`) {
+		t.Fatalf("expected episode IDs to be saved as strings: %s", data)
 	}
 }
 

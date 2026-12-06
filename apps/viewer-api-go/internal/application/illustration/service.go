@@ -11,7 +11,6 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -121,8 +120,8 @@ func (s *Service) Current(ctx context.Context, novel, episode string) (Gallery, 
 		return Gallery{}, err
 	}
 	var result Gallery
-	err := s.withMemoStore(novel, episode, func(db *memos.Store, index int) error {
-		for _, memo := range savedScenes(db.Memos(), index) {
+	err := s.withMemoStore(novel, func(db *memos.Store) error {
+		for _, memo := range savedScenes(db.Memos(), episode) {
 			result.Illustrations = append(result.Illustrations, imageFromMemo(memo))
 		}
 		if len(result.Illustrations) > 0 {
@@ -137,12 +136,12 @@ func imageFromMemo(memo memos.Memo) Image {
 	return Image{AssetID: memo.Source.AssetID, MemoID: memo.ID, Scene: memo.Source.Scene}
 }
 
-func savedScenes(items []memos.Memo, index int) []memos.Memo {
+func savedScenes(items []memos.Memo, episode string) []memos.Memo {
 	var saved []memos.Memo
 	for _, item := range items {
 		source := item.Source
 		if source != nil && source.Kind == "episode_illustration" && source.EpisodeIndex != nil &&
-			*source.EpisodeIndex == index && memos.AssetMIME(source.AssetID) != "" &&
+			*source.EpisodeIndex == episode && memos.AssetMIME(source.AssetID) != "" &&
 			strings.Contains(item.Body, "](memo-asset:"+source.AssetID+")") {
 			saved = append(saved, item)
 		}
@@ -159,8 +158,8 @@ func alreadyIllustrated(saved []memos.Memo, plan Plan) bool {
 	})
 }
 
-func checkSlot(db *memos.Store, index int, plan Plan) error {
-	if alreadyIllustrated(savedScenes(db.Memos(), index), plan) {
+func checkSlot(db *memos.Store, episode string, plan Plan) error {
+	if alreadyIllustrated(savedScenes(db.Memos(), episode), plan) {
 		return ErrExists
 	}
 	if len(db.Memos()) >= memos.MaxMemos {
@@ -169,17 +168,13 @@ func checkSlot(db *memos.Store, index int, plan Plan) error {
 	return nil
 }
 
-func (s *Service) withMemoStore(novel, episode string, action func(*memos.Store, int) error) error {
-	index, err := strconv.Atoi(episode)
-	if err != nil || index < 0 {
-		return os.ErrNotExist
-	}
+func (s *Service) withMemoStore(novel string, action func(*memos.Store) error) error {
 	return novelstate.WithLock(novel, func() error {
 		db, err := memos.Open(s.dir, novel)
 		if err != nil {
 			return err
 		}
-		return action(db, index)
+		return action(db)
 	})
 }
 
@@ -215,11 +210,11 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 		return Plan{}, err
 	}
 	var saved []memos.Memo
-	if err := s.withMemoStore(novel, episode, func(db *memos.Store, index int) error {
-		if err := checkSlot(db, index, Plan{}); err != nil {
+	if err := s.withMemoStore(novel, func(db *memos.Store) error {
+		if err := checkSlot(db, episode, Plan{}); err != nil {
 			return err
 		}
-		saved = savedScenes(db.Memos(), index)
+		saved = savedScenes(db.Memos(), episode)
 		return nil
 	}); err != nil {
 		return Plan{}, err
@@ -417,7 +412,7 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 	if err != nil {
 		return Image{}, err
 	}
-	if err := s.withMemoStore(novel, episode, func(db *memos.Store, index int) error { return checkSlot(db, index, plan) }); err != nil {
+	if err := s.withMemoStore(novel, func(db *memos.Store) error { return checkSlot(db, episode, plan) }); err != nil {
 		return Image{}, err
 	}
 	config, err := s.config()
@@ -431,8 +426,8 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 		return Image{}, ErrImage
 	}
 	var result Image
-	err = s.withMemoStore(novel, episode, func(db *memos.Store, index int) error {
-		if err := checkSlot(db, index, plan); err != nil {
+	err = s.withMemoStore(novel, func(db *memos.Store) error {
+		if err := checkSlot(db, episode, plan); err != nil {
 			return err
 		}
 		if _, _, err := s.episodeScope(ctx, novel, episode); err != nil {
@@ -447,7 +442,7 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 			ID: "memo_" + rand.Text(), Title: fmt.Sprintf("第%d話のAI挿絵 — %s", number, strings.TrimSpace(plan.Scene)),
 			Body:    fmt.Sprintf("![AI挿絵](memo-asset:%s)\n\n第%d話の場面をもとに AI で生成", asset, number),
 			Version: 1, CreatedAt: now, UpdatedAt: now,
-			Source: &memos.Source{Kind: "episode_illustration", EpisodeIndex: &index, AssetID: asset, Scene: strings.TrimSpace(plan.Scene), SceneKey: plan.SceneKey},
+			Source: &memos.Source{Kind: "episode_illustration", EpisodeIndex: &episode, AssetID: asset, Scene: strings.TrimSpace(plan.Scene), SceneKey: plan.SceneKey},
 		}
 		if err := db.Save(append(slices.Clone(db.Memos()), memo)); err != nil {
 			return err

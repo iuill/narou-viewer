@@ -56,13 +56,14 @@ func TestImageBatchPartialSuccessAndAdoptionSurvivesDeletion(t *testing.T) {
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dir := t.TempDir()
-	library := &fixtureLibrary{}
+	const episode = "9223372036854775808"
+	library := &fixtureLibrary{firstEpisode: episode}
 	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: library, StateDir: dir,
 		Settings: fixtureSettings{&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"}}})
 	usageDB := filepath.Join(dir, "usage.sqlite")
 	service := NewService(library, assistant, dir, usageDB)
 	doc := Session{SchemaVersion: 1, ID: "map_" + strings.Repeat("C", 26), NovelID: "fixture",
-		Status: promptReady, Boundary: "1", BoundaryNumber: 1, UpdatedAt: time.Now(),
+		Status: promptReady, Boundary: episode, BoundaryNumber: 1, UpdatedAt: time.Now(),
 		Prompts: []PromptVersion{{Version: 1, Text: "合成の港を描く"}},
 		Spec:    &Spec{Regions: []Region{{Name: "北の山地"}}, Places: []Place{{Name: "合成の港"}}}}
 	if err := writeSession(dir, doc); err != nil {
@@ -115,6 +116,10 @@ func TestImageBatchPartialSuccessAndAdoptionSurvivesDeletion(t *testing.T) {
 	db, err := memos.Open(dir, doc.NovelID)
 	if err != nil || len(db.Memos()) != 1 {
 		t.Fatalf("memo was removed: %v", err)
+	}
+	source := db.Memos()[0].Source
+	if source == nil || source.EpisodeIndex == nil || *source.EpisodeIndex != episode || source.BoundaryEpisodeNumber != 1 {
+		t.Fatalf("unexpected saved map source: %+v", source)
 	}
 	_, reference, _ := strings.Cut(db.Memos()[0].Body, "memo-asset:")
 	assetID, _, _ := strings.Cut(reference, ")")
