@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -300,64 +301,64 @@ func (r *Runtime) LoadGenerationSeed(novelID string, upToEpisodeIndex string) ([
 	return existing, events, processed, true, nil
 }
 
-func (r *Runtime) LoadGeneratedCharactersBeforeEpisode(novelID string, episodeIndex string, orders ...episodeorder.Order) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
-	return characters.LoadGeneratedCharacterStateBeforeEpisode(r.stateDir, novelID, episodeIndex, orders...)
+func (r *Runtime) LoadGeneratedCharactersBeforeEpisode(novelID string, episodeIndex string, order episodeorder.Order) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
+	return characters.LoadGeneratedCharacterStateBeforeEpisode(r.stateDir, novelID, episodeIndex, order)
 }
 
-func (r *Runtime) LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string, orders ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
-	return terms.LoadGeneratedTermsAtOrBefore(r.stateDir, novelID, committedFrontier, orders...)
+func (r *Runtime) LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
+	return terms.LoadGeneratedTermsAtOrBefore(r.stateDir, novelID, committedFrontier, order)
 }
 
-func (r *Runtime) LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string, orders ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
-	return terms.LoadGeneratedTermsBeforeEpisode(r.stateDir, novelID, episodeIndex, orders...)
+func (r *Runtime) LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
+	return terms.LoadGeneratedTermsBeforeEpisode(r.stateDir, novelID, episodeIndex, order)
 }
 
-func (r *Runtime) ReprocessFromEpisode(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string) (string, error) {
-	if r == nil || r.library == nil || processedEpisodeIndex == nil || strings.TrimSpace(*processedEpisodeIndex) == "" {
-		return "", nil
+func (r *Runtime) PlanReprocess(ctx context.Context, novelID string, processedEpisodeIndex *string, requested string, order episodeorder.Order) (appextraction.ReprocessPlan, error) {
+	if processedEpisodeIndex == nil || strings.TrimSpace(*processedEpisodeIndex) == "" {
+		return appextraction.ReprocessPlan{}, nil
 	}
 	toc, err := r.library.GetToc(ctx, novelID)
 	if err != nil {
-		return "", err
+		return appextraction.ReprocessPlan{}, err
 	}
-	if toc == nil {
-		return "", episodeorder.ErrBoundary
+	if toc == nil || !order.Contains(requested) {
+		return appextraction.ReprocessPlan{}, episodeorder.ErrBoundary
 	}
-	order := tocEpisodeOrder(toc.Episodes)
-	matches, err := characters.CommittedTOCMatches(r.stateDir, novelID, *processedEpisodeIndex, order)
+	ids := make([]string, 0, len(toc.Episodes))
+	for _, episode := range toc.Episodes {
+		ids = append(ids, episode.EpisodeIndex)
+	}
+	current := episodeorder.FromIDs(ids)
+	if !maps.Equal(order, current) {
+		return appextraction.ReprocessPlan{}, episodeorder.ErrChanged
+	}
+	prefix, err := characters.LoadCommittedTOC(r.stateDir, novelID, *processedEpisodeIndex, ids, order)
 	if err != nil {
-		return "", err
+		return appextraction.ReprocessPlan{}, err
 	}
-	if !matches {
-		return "", episodeorder.ErrChanged
+	plan := appextraction.ReprocessPlan{Through: prefix.Through, SavedOrder: prefix.SavedOrder}
+	if order.Within(prefix.FirstChanged, requested) {
+		plan.From = prefix.FirstChanged
 	}
-	if !order.Contains(requestedUpToEpisodeIndex) {
-		return "", episodeorder.ErrBoundary
+	if prefix.RemovedTail != "" && requested == prefix.Through {
+		plan.RemovedTail = prefix.RemovedTail
 	}
-	scanUpToEpisodeIndex := *processedEpisodeIndex
-	if order.Before(requestedUpToEpisodeIndex, scanUpToEpisodeIndex) {
-		scanUpToEpisodeIndex = requestedUpToEpisodeIndex
-	}
-	digests, err := characters.LoadGeneratedEpisodeDigests(r.stateDir, novelID)
-	if err != nil {
-		return "", err
-	}
-	etagByEpisode := map[string]string{}
-	for _, digest := range digests {
-		if strings.TrimSpace(digest.EpisodeIndex) != "" && strings.TrimSpace(digest.ContentEtag) != "" {
-			etagByEpisode[digest.EpisodeIndex] = digest.ContentEtag
-		}
+	etagByEpisode := make(map[string]string, len(prefix.Digests))
+	for _, digest := range prefix.Digests {
+		etagByEpisode[digest.EpisodeIndex] = strings.TrimSpace(digest.ContentEtag)
 	}
 	for _, episode := range toc.Episodes {
-		if !order.Within(episode.EpisodeIndex, scanUpToEpisodeIndex) {
+		if !order.Within(episode.EpisodeIndex, plan.Through) || !order.Within(episode.EpisodeIndex, requested) {
 			break
 		}
 		savedEtag := etagByEpisode[episode.EpisodeIndex]
-		if current := strings.TrimSpace(episode.ContentEtag); savedEtag == "" || savedEtag != current {
-			return episode.EpisodeIndex, nil
+		if savedEtag == "" || savedEtag != strings.TrimSpace(episode.ContentEtag) {
+			plan.From = episode.EpisodeIndex
+			plan.Through = order.Previous(plan.From)
+			break
 		}
 	}
-	return "", nil
+	return plan, nil
 }
 
 func (r *Runtime) MaterializeGeneratedSummary(novelID string) error {
@@ -371,7 +372,7 @@ func (r *Runtime) MaterializeGeneratedSummary(novelID string) error {
 	return err
 }
 
-func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, orders ...episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
+func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, order episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
 	pending, err := characters.LoadGeneratedUnresolvedMentions(r.stateDir, novelID)
 	if err != nil {
 		return nil, err
@@ -379,7 +380,7 @@ func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeInde
 	if strings.TrimSpace(reprocessFromEpisodeIndex) == "" {
 		return pending, nil
 	}
-	return filterGeneratedUnresolvedMentionsBeforeEpisode(pending, reprocessFromEpisodeIndex, orders...), nil
+	return filterGeneratedUnresolvedMentionsBeforeEpisode(pending, reprocessFromEpisodeIndex, order), nil
 }
 
 func (r *Runtime) RebatchInputs(ctx context.Context, inputs appextraction.Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int) appextraction.Inputs {
@@ -415,12 +416,12 @@ func (r *Runtime) GenerateBatch(ctx context.Context, config *store.ResolvedAIGen
 	return appextraction.BatchResult{Delta: result.Delta, Usage: result.Usage}, err
 }
 
-func (r *Runtime) SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string, orders ...episodeorder.Order) error {
+func (r *Runtime) SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string, order episodeorder.Order) error {
 	var replaceFrom *string
 	if strings.TrimSpace(replaceFromEpisodeIndex) != "" {
 		replaceFrom = &replaceFromEpisodeIndex
 	}
-	return terms.SaveGeneratedTerms(r.stateDir, novelID, upToEpisodeIndex, generated, replaceFrom, orders...)
+	return terms.SaveGeneratedTerms(r.stateDir, novelID, upToEpisodeIndex, generated, replaceFrom, order)
 }
 
 func (r *Runtime) LoadCheckpoint(novelID string, upToEpisodeIndex string) (checkpointstore.Checkpoint, error) {
@@ -444,6 +445,10 @@ func (r *Runtime) SaveCheckpoint(novelID string, upToEpisodeIndex string, checkp
 
 func (r *Runtime) DeleteCheckpoint(novelID string, upToEpisodeIndex string) error {
 	return checkpointstore.NewFileStore(r.stateDir).Delete(novelID, upToEpisodeIndex)
+}
+
+func (r *Runtime) TrimGeneratedTail(novelID, boundary, cutoff string, order episodeorder.Order) error {
+	return characters.TrimGeneratedTail(r.stateDir, novelID, boundary, cutoff, order)
 }
 
 func (r *Runtime) SaveGeneratedSummary(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, options characters.SaveGeneratedSummaryOptions) error {
@@ -593,14 +598,14 @@ func loadRequiredExtractionPreview(stateDir string, novelID string, upToEpisodeI
 	return summary, nil
 }
 
-func filterGeneratedUnresolvedMentionsBeforeEpisode(values []characters.GeneratedUnresolvedMention, fromEpisodeIndex string, orders ...episodeorder.Order) []characters.GeneratedUnresolvedMention {
+func filterGeneratedUnresolvedMentionsBeforeEpisode(values []characters.GeneratedUnresolvedMention, fromEpisodeIndex string, order episodeorder.Order) []characters.GeneratedUnresolvedMention {
 	fromEpisodeIndex = strings.TrimSpace(fromEpisodeIndex)
 	if fromEpisodeIndex == "" {
 		return append([]characters.GeneratedUnresolvedMention{}, values...)
 	}
 	result := make([]characters.GeneratedUnresolvedMention, 0, len(values))
 	for _, value := range values {
-		if strings.TrimSpace(value.EpisodeIndex) != "" && episodeorder.First(orders).Before(value.EpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(value.EpisodeIndex) != "" && order.Before(value.EpisodeIndex, fromEpisodeIndex) {
 			result = append(result, value)
 		}
 	}

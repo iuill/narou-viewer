@@ -3,7 +3,6 @@ package extractionruntime
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -114,19 +113,61 @@ func TestReorderedExtractionWorkflow(t *testing.T) {
 			}
 			fixture.toc[1].ContentEtag = "middle-updated"
 			run(last, "中盤", "終盤")
+			assertPrefix := func(requested, frontier, visible string) {
+				t.Helper()
+				order, err := r.EpisodeOrder(t.Context(), "fixture")
+				if err != nil {
+					t.Fatal(err)
+				}
+				summary, _, err := characters.LoadSummaryForEpisodes(dir, "fixture", requested, order.Through(fixture.toc[len(fixture.toc)-1].EpisodeIndex))
+				// The profile check must receive the whole TOC, including a
+				// committed frontier beyond the requested episode.
+				if err != nil || summary.ProcessedUpToEpisodeIndex == nil || *summary.ProcessedUpToEpisodeIndex != frontier {
+					t.Fatalf("wrong character frontier: %+v %v", summary, err)
+				}
+				result, err := terms.BuildResponse(dir, "fixture", requested, frontier, order)
+				if err != nil || result.ProcessedUpToEpisodeIndex == nil || *result.ProcessedUpToEpisodeIndex != frontier ||
+					len(result.Terms) != 1 || !strings.HasSuffix(result.Terms[0].Description, visible) {
+					t.Fatalf("wrong term prefix: %+v %v", result, err)
+				}
+			}
+			// Swap two committed episodes after the first. Reuse only the first.
+			fixture.toc[1], fixture.toc[2] = fixture.toc[2], fixture.toc[1]
+			assertPrefix(middle, first, "記録：導入")
+			run(first) // A request inside the valid prefix does not reprocess.
+			run(middle, "終盤", "中盤")
+
+			// Insert before a committed episode, then remove an episode in the middle.
+			const added = "20"
+			fixture.toc = slices.Insert(fixture.toc, 1, library.TocEpisodeSummary{EpisodeIndex: added, Title: "追加", ContentEtag: "added"})
+			assertPrefix(middle, first, "記録：導入")
+			run(middle, "追加", "終盤", "中盤")
+			fixture.toc = slices.Delete(fixture.toc, 2, 3)
+			assertPrefix(middle, added, "記録：追加")
+			run(middle, "中盤")
+
+			// Deleting the committed tail only needs local writes. The old term
+			// frontier is missing from the new TOC but retained history is visible.
+			fixture.toc = fixture.toc[:2]
+			assertPrefix(added, added, "記録：追加")
+			run(added)
+			run(added)
+			saved, err := characters.LoadGeneratedEpisodeDigests(dir, "fixture")
+			if err != nil || len(saved) != 2 || saved[0].EpisodeIndex != first || saved[1].EpisodeIndex != added {
+				t.Fatalf("deleted digest still present: %+v %v", saved, err)
+			}
+			rawTerms, termFrontier, _, err := terms.LoadGeneratedTerms(dir, "fixture")
+			if err != nil || termFrontier == nil || *termFrontier != added || len(rawTerms) != 1 || len(rawTerms[0].DescriptionHistory)+len(rawTerms[0].DescriptionFacts) != 2 {
+				t.Fatalf("deleted term history still present: %+v %v %v", rawTerms, termFrontier, err)
+			}
+
+			// A change to the very first episode has no reusable prefix.
 			fixture.toc[0], fixture.toc[1] = fixture.toc[1], fixture.toc[0]
-			if _, err := r.GenerateAndSave(t.Context(), "fixture", last, nil, strategy, nil); !errors.Is(err, episodeorder.ErrChanged) {
-				t.Fatalf("expected changed TOC to stop extraction: %v", err)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if len(sent) != 0 {
-				t.Fatalf("changed TOC reached provider: %v", sent)
-			}
-			summary, _, err := characters.LoadSummaryForEpisodes(dir, "fixture", last, []string{middle, first, last})
+			summary, _, err := characters.LoadSummaryForEpisodes(dir, "fixture", first, []string{added, first})
 			if err != nil || summary.Status != "not_generated" || summary.ProcessedUpToEpisodeIndex != nil {
 				t.Fatalf("changed TOC exposed an old frontier: %+v %v", summary, err)
 			}
+			run(first, "追加", "導入")
 		})
 	}
 }

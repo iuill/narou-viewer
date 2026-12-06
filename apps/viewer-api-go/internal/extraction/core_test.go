@@ -172,7 +172,7 @@ func TestExtractionCandidateCardsRankAndLimitCompactCandidates(t *testing.T) {
 	if aliases := cards[0]["aliases"].([]string); len(aliases) != 8 {
 		t.Fatalf("candidate card aliases should stay compact: %+v", aliases)
 	}
-	if empty := LatestGeneratedHistoryText(nil); empty != "" {
+	if empty := LatestGeneratedHistoryText(nil, nil); empty != "" {
 		t.Fatalf("empty latest history should be blank, got %q", empty)
 	}
 }
@@ -583,7 +583,7 @@ func TestCharacterUpdateAcceptsPersistedFirstAppearanceOutsideBatch(t *testing.T
 		FirstAppearanceEpisodeIndex: "10",
 		NameHistory:                 []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "10"}},
 	}}
-	merged, _ := ApplyDelta("novel-1", existing, delta, nil)
+	merged, _ := ApplyDelta("novel-1", existing, delta, nil, nil)
 	if len(merged) != 1 || merged[0].FirstAppearanceEpisodeIndex != "10" {
 		t.Fatalf("update must not rewrite persisted first appearance: %+v", merged)
 	}
@@ -611,7 +611,7 @@ func TestParallelTermFactsSurviveNormalizationAndProjection(t *testing.T) {
 		t.Fatalf("normalize parallel facts: %v", err)
 	}
 	merged := FilterAndMergeParallelTermFacts(nil, delta.Terms, nil)
-	projected := terms.ProjectTerms(merged, "5")
+	projected := terms.ProjectTerms(merged, "5", nil)
 	if len(merged) != 1 || len(merged[0].DescriptionFacts) != 1 || len(projected) != 1 || projected[0].Description != "王都にある。 魔術師を育成する。" {
 		t.Fatalf("same-response facts were lost: merged=%+v projected=%+v", merged, projected)
 	}
@@ -755,7 +755,7 @@ func TestExtractionRubyTermCandidatesAndCharacterNameFiltering(t *testing.T) {
 		CanonicalName: "騎士団長",
 		Aliases:       []characters.GeneratedTextVersion{{Text: "黒騎士", EpisodeIndex: "2"}},
 	}})
-	projectedParallelTerms := terms.ProjectTerms(filtered, "2")
+	projectedParallelTerms := terms.ProjectTerms(filtered, "2", nil)
 	if len(filtered) != 1 || filtered[0].Term != "王都" || len(filtered[0].DescriptionFacts) != 1 || projectedParallelTerms[0].Description != "王国の首都。 城壁がある。" {
 		t.Fatalf("parallel facts must fold cumulatively and exclude character names: %+v", filtered)
 	}
@@ -790,7 +790,7 @@ func TestExtractionEngineMergesGeneratedCharacters(t *testing.T) {
 			FirstAppearanceEpisodeIndex: "1",
 			Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス・スミス", EpisodeIndex: "3"}},
 			SummaryHistory:              []characters.GeneratedHistoryVersion{{EpisodeIndex: "3", Text: "冷静に判断する。"}},
-		}},
+		}}, nil,
 	)
 	if len(merged) != 1 || merged[0].FirstAppearanceEpisodeIndex != "1" || merged[0].FullName == nil || len(merged[0].SummaryHistory) != 2 {
 		t.Fatalf("identity merge should preserve earliest/latest facts: %+v", merged)
@@ -857,7 +857,7 @@ func TestReuseGeneratedCharacterIDsFromRegistryKeepsStableIDForReprocessedIdenti
 		}},
 		IdentityMergeEvents: []characters.GeneratedIdentityMergeEvent{{SourceCharacterID: "char_source", TargetCharacterID: "char_new", EffectiveEpisodeIndex: "5"}},
 		UnresolvedMentions:  []characters.GeneratedUnresolvedMention{{Mention: "彼女", EpisodeIndex: "5", CandidateIDs: []string{"char_new"}}},
-	}, "5")
+	}, "5", nil)
 	if len(generated) != 1 || generated[0].CharacterID != "char_old" {
 		t.Fatalf("reprocessed matching identity should reuse the previous stable id: %+v", generated)
 	}
@@ -873,7 +873,7 @@ func TestReuseGeneratedCharacterIDsFromRegistryKeepsStableIDForReprocessedIdenti
 	}}, []characters.GeneratedCharacter{
 		{CharacterID: "char_teacher_a", CanonicalName: "先生", FirstAppearanceEpisodeIndex: "1"},
 		{CharacterID: "char_teacher_b", CanonicalName: "先生", FirstAppearanceEpisodeIndex: "2"},
-	}, GenerationState{}, "5")
+	}, GenerationState{}, "5", nil)
 	if ambiguous[0].CharacterID != "char_teacher_new" || len(ambiguousState.RetiredCharacterIDs) != 0 {
 		t.Fatalf("ambiguous identity keys should not remap IDs: generated=%+v state=%+v", ambiguous, ambiguousState)
 	}
@@ -882,14 +882,14 @@ func TestReuseGeneratedCharacterIDsFromRegistryKeepsStableIDForReprocessedIdenti
 		{CharacterID: "char_new_nagi", CanonicalName: "先生", SummaryHistory: []characters.GeneratedHistoryVersion{{EpisodeIndex: "2", Text: "ナギ・シオンとして薬師をしている。"}}},
 	}, []characters.GeneratedCharacter{
 		{CharacterID: "char_old_teacher", CanonicalName: "先生", FirstAppearanceEpisodeIndex: "1"},
-	}, GenerationState{}, "5")
+	}, GenerationState{}, "5", nil)
 	if len(genericRegistry) != 2 || genericRegistry[0].CharacterID == "char_old_teacher" || genericRegistry[1].CharacterID == "char_old_teacher" || len(genericState.RetiredCharacterIDs) != 0 {
 		t.Fatalf("single generic registry identity should not remap generated characters: generated=%+v state=%+v", genericRegistry, genericState)
 	}
 	duplicateNames, duplicateState := ReuseGeneratedCharacterIDsFromRegistry([]characters.GeneratedCharacter{
 		{CharacterID: "char_new_merchant", CanonicalName: "アリス"},
 		{CharacterID: "char_new_knight", CanonicalName: "アリス"},
-	}, []characters.GeneratedCharacter{{CharacterID: "char_old_alice", CanonicalName: "アリス", FirstAppearanceEpisodeIndex: "1"}}, GenerationState{}, "5")
+	}, []characters.GeneratedCharacter{{CharacterID: "char_old_alice", CanonicalName: "アリス", FirstAppearanceEpisodeIndex: "1"}}, GenerationState{}, "5", nil)
 	if len(duplicateNames) != 2 || duplicateNames[0].CharacterID == "char_old_alice" || duplicateNames[1].CharacterID == "char_old_alice" || len(duplicateState.RetiredCharacterIDs) != 0 {
 		t.Fatalf("multiple generated identities must not claim one registry id: generated=%+v state=%+v", duplicateNames, duplicateState)
 	}
@@ -929,7 +929,7 @@ func TestExtractionApplyDeltaMergesByStableIDOnly(t *testing.T) {
 			FirstAppearanceEpisodeIndex: "2",
 			Aliases:                     []characters.GeneratedTextVersion{{Text: "先生", EpisodeIndex: "2"}},
 		}},
-	}, nil)
+	}, nil, nil)
 	if changed != 2 || len(updated) != 3 {
 		t.Fatalf("same alias on different stable IDs should not auto-merge: changed=%d updated=%+v", changed, updated)
 	}
@@ -939,7 +939,7 @@ func TestExtractionApplyDeltaMergesByStableIDOnly(t *testing.T) {
 
 	merged, changed := ApplyDelta("novel-1", updated, Delta{
 		MergeProposals: []MergeProposal{{SourceCharacterID: "char_b", TargetCharacterID: "char_a", Confidence: 1, Reason: "本文で同一人物と明示"}},
-	}, nil)
+	}, nil, nil)
 	if changed != 1 || len(merged) != 2 || GeneratedCharacterIndexByID(merged, "char_b") >= 0 || GeneratedCharacterIndexByID(merged, "char_a") < 0 {
 		t.Fatalf("explicit merge proposal should merge only the referenced IDs: changed=%d merged=%+v", changed, merged)
 	}
@@ -947,7 +947,7 @@ func TestExtractionApplyDeltaMergesByStableIDOnly(t *testing.T) {
 	allocator := characters.NewGeneratedCharacterIDAllocator("novel-allocator", nil)
 	allocated, changed := ApplyDelta("novel-allocator", nil, Delta{
 		NewCharacters: []characters.GeneratedCharacter{{CanonicalName: "採番対象", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1"}},
-	}, allocator)
+	}, allocator, nil)
 	if changed != 1 || len(allocated) != 1 || allocated[0].CharacterID == "" || allocator.NextCharacterOrdinal() <= 1 {
 		t.Fatalf("allocator-backed delta should assign ordinal IDs: changed=%d allocated=%+v next=%d", changed, allocated, allocator.NextCharacterOrdinal())
 	}
@@ -970,7 +970,7 @@ func TestExtractionApplyDeltaMergesDuplicateNewCharactersBeforeIDAllocation(t *t
 				Aliases:                     []characters.GeneratedTextVersion{{Text: "クロ", EpisodeIndex: "2"}, {Text: "隊長", EpisodeIndex: "2"}},
 			},
 		},
-	}, allocator)
+	}, allocator, nil)
 	if changed != 1 || len(updated) != 1 || updated[0].CharacterID == "" {
 		t.Fatalf("duplicate new characters should merge before stable IDs are assigned: changed=%d updated=%+v", changed, updated)
 	}
@@ -999,7 +999,7 @@ func TestExtractionApplyDeltaDoesNotMergeGenericNewCharactersBeforeIDAllocation(
 				SummaryHistory:              []characters.GeneratedHistoryVersion{{EpisodeIndex: "2", Text: "ナギ・シオンとして薬師をしている。"}},
 			},
 		},
-	}, nil)
+	}, nil, nil)
 	if changed != 2 || len(updated) != 2 {
 		t.Fatalf("generic canonical names should not merge before stable IDs are assigned: changed=%d updated=%+v", changed, updated)
 	}
@@ -1019,13 +1019,13 @@ func TestExtractionApplyDeltaMergeProposalsAreOrderIndependent(t *testing.T) {
 			{SourceCharacterID: "char_b", TargetCharacterID: "char_c", Confidence: 1, Reason: "同一"},
 			{SourceCharacterID: "char_a", TargetCharacterID: "char_b", Confidence: 1, Reason: "同一"},
 		},
-	}, nil)
+	}, nil, nil)
 	if changed != 2 || len(merged) != 1 || merged[0].CharacterID != "char_a" {
 		t.Fatalf("merge proposals should be applied by connected component, changed=%d merged=%+v", changed, merged)
 	}
 	unchanged, changed := ApplyDelta("novel-1", existing, Delta{
 		MergeProposals: []MergeProposal{{SourceCharacterID: "char_b", TargetCharacterID: "char_c", Confidence: 0.5, Reason: "低信頼"}},
-	}, nil)
+	}, nil, nil)
 	if changed != 0 || len(unchanged) != 3 {
 		t.Fatalf("low-confidence merge proposals should not be applied automatically: changed=%d merged=%+v", changed, unchanged)
 	}
@@ -1046,22 +1046,22 @@ func TestTimedIdentityMergeEventsNormalizeAndApplyByBoundary(t *testing.T) {
 	if len(events) != 2 || events[0].SourceCharacterID != "char_a" || events[1].SourceCharacterID != "char_b" {
 		t.Fatalf("normalized events = %+v", events)
 	}
-	if before := ApplyIdentityMergeEvents(charactersAtStart, events, "19"); len(before) != 3 {
+	if before := ApplyIdentityMergeEvents(charactersAtStart, events, "19", nil); len(before) != 3 {
 		t.Fatalf("identity merged before first event: %+v", before)
 	}
-	if middle := ApplyIdentityMergeEvents(charactersAtStart, events, "20"); len(middle) != 2 {
+	if middle := ApplyIdentityMergeEvents(charactersAtStart, events, "20", nil); len(middle) != 2 {
 		t.Fatalf("first identity event was not applied: %+v", middle)
 	}
-	after := ApplyIdentityMergeEvents(charactersAtStart, events, "30")
+	after := ApplyIdentityMergeEvents(charactersAtStart, events, "30", nil)
 	if len(after) != 1 || after[0].CharacterID != "char_c" {
 		t.Fatalf("chained identity events = %+v, want char_c", after)
 	}
-	unresolved := ApplyIdentityMergeEventsToUnresolvedMentions([]characters.GeneratedUnresolvedMention{{Mention: "彼", EpisodeIndex: "30", CandidateIDs: []string{"char_a", "char_b"}}}, events, "30")
+	unresolved := ApplyIdentityMergeEventsToUnresolvedMentions([]characters.GeneratedUnresolvedMention{{Mention: "彼", EpisodeIndex: "30", CandidateIDs: []string{"char_a", "char_b"}}}, events, "30", nil)
 	if len(unresolved) != 1 || len(unresolved[0].CandidateIDs) != 1 || unresolved[0].CandidateIDs[0] != "char_c" {
 		t.Fatalf("identity events did not remap unresolved candidate IDs: %+v", unresolved)
 	}
 	rawUnresolved := []characters.GeneratedUnresolvedMention{{Mention: "謎の人物", EpisodeIndex: "1", CandidateIDs: []string{"char_a", "char_c"}}}
-	preserved := FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(rawUnresolved, events, "30", after)
+	preserved := FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(rawUnresolved, events, "30", after, nil)
 	if len(preserved) != 1 || len(preserved[0].CandidateIDs) != 2 || preserved[0].CandidateIDs[0] != "char_a" {
 		t.Fatalf("filtering should preserve raw pre-event candidate IDs for reprocessing: %+v", preserved)
 	}
@@ -1096,7 +1096,7 @@ func TestExtractionApplyDeltaCanonicalUpdateUsesNewerName(t *testing.T) {
 			FirstAppearanceEpisodeIndex: "1",
 			Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "20"}},
 		}},
-	}, nil)
+	}, nil, nil)
 	if changed != 1 || len(updated) != 1 || updated[0].CanonicalName != "アリス" || updated[0].CanonicalEpisodeIndex != "20" {
 		t.Fatalf("newer canonical update should replace display name for future requests: changed=%d updated=%+v", changed, updated)
 	}

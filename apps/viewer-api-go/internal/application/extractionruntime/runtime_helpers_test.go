@@ -127,7 +127,7 @@ func TestRuntimeGeneratedStateHelpers(t *testing.T) {
 	}}, []characters.HeuristicEpisode{{EpisodeIndex: "1", Text: "アリスがいた。"}}); err != nil {
 		t.Fatalf("SaveGeneratedSummaryWithEpisodes returned error: %v", err)
 	}
-	seed, identityMergeEvents, processed, ok, err := runtime.LoadGeneratedCharactersBeforeEpisode("novel-1", "2")
+	seed, identityMergeEvents, processed, ok, err := runtime.LoadGeneratedCharactersBeforeEpisode("novel-1", "2", nil)
 	if err != nil || !ok || processed == nil || len(seed) != 1 {
 		t.Fatalf("LoadGeneratedCharactersBeforeEpisode seed=%+v processed=%v ok=%v err=%v", seed, processed, ok, err)
 	}
@@ -137,10 +137,10 @@ func TestRuntimeGeneratedStateHelpers(t *testing.T) {
 	if err := terms.SaveGeneratedTerms(stateDir, "novel-1", "3", []terms.GeneratedTerm{{
 		Term:               "聖剣",
 		DescriptionHistory: []terms.HistoryVersion{{Text: "王家の剣。", EpisodeIndex: "1"}},
-	}}, nil); err != nil {
+	}}, nil, nil); err != nil {
 		t.Fatalf("SaveGeneratedTerms returned error: %v", err)
 	}
-	termSeed, termProcessed, termOK, err := runtime.LoadGeneratedTermsBeforeEpisode("novel-1", "2")
+	termSeed, termProcessed, termOK, err := runtime.LoadGeneratedTermsBeforeEpisode("novel-1", "2", nil)
 	if err != nil || !termOK || termProcessed == nil || *termProcessed != "3" || len(termSeed) != 1 {
 		t.Fatalf("LoadGeneratedTermsBeforeEpisode seed=%+v processed=%v ok=%v err=%v", termSeed, termProcessed, termOK, err)
 	}
@@ -149,7 +149,7 @@ func TestRuntimeGeneratedStateHelpers(t *testing.T) {
 		{Mention: "前", EpisodeIndex: "1"},
 		{Mention: "後", EpisodeIndex: "3"},
 		{Mention: "空"},
-	}, "2")
+	}, "2", nil)
 	if len(pending) != 1 || pending[0].Mention != "前" {
 		t.Fatalf("filtered pending = %+v", pending)
 	}

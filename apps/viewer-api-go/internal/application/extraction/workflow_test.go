@@ -105,23 +105,27 @@ func (p *workflowFakePorts) LoadGenerationSeed(string, string) ([]characters.Gen
 	return p.seed, p.seedEvents, p.processedIndex, p.hasExisting, nil
 }
 
-func (p *workflowFakePorts) LoadGeneratedCharactersBeforeEpisode(string, string, ...episodeorder.Order) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
+func (p *workflowFakePorts) LoadGeneratedCharactersBeforeEpisode(string, string, episodeorder.Order) ([]characters.GeneratedCharacter, []characters.GeneratedIdentityMergeEvent, *string, bool, error) {
 	if p.seedBeforeSet {
 		return p.seedBefore, nil, nil, true, nil
 	}
 	return p.seed, p.seedEvents, p.processedIndex, p.hasExisting, nil
 }
 
-func (p *workflowFakePorts) LoadGeneratedTermsAtOrBefore(string, string, ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
+func (p *workflowFakePorts) LoadGeneratedTermsAtOrBefore(string, string, episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
 	return p.seedTerms, p.processedIndex, p.hasExisting || p.processedIndex != nil, nil
 }
 
-func (p *workflowFakePorts) LoadGeneratedTermsBeforeEpisode(string, string, ...episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
+func (p *workflowFakePorts) LoadGeneratedTermsBeforeEpisode(string, string, episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error) {
 	return p.seedTerms, p.processedIndex, p.hasExisting || p.processedIndex != nil, nil
 }
 
-func (p *workflowFakePorts) ReprocessFromEpisode(context.Context, string, *string, string) (string, error) {
-	return p.reprocessFrom, nil
+func (p *workflowFakePorts) PlanReprocess(context.Context, string, *string, string, episodeorder.Order) (ReprocessPlan, error) {
+	plan := ReprocessPlan{From: p.reprocessFrom}
+	if p.processedIndex != nil {
+		plan.Through = *p.processedIndex
+	}
+	return plan, nil
 }
 
 func (p *workflowFakePorts) MaterializeGeneratedSummary(string) error {
@@ -129,7 +133,7 @@ func (p *workflowFakePorts) MaterializeGeneratedSummary(string) error {
 	return nil
 }
 
-func (p *workflowFakePorts) LoadPendingUnresolved(string, string, ...episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
+func (p *workflowFakePorts) LoadPendingUnresolved(string, string, episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
 	return nil, nil
 }
 
@@ -250,6 +254,10 @@ func (p *workflowFakePorts) DeleteCheckpoint(string, string) error {
 	return nil
 }
 
+func (p *workflowFakePorts) TrimGeneratedTail(string, string, string, episodeorder.Order) error {
+	return nil
+}
+
 func (p *workflowFakePorts) SaveGeneratedSummary(_ string, _ string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, options characters.SaveGeneratedSummaryOptions) error {
 	p.saveGenerated = true
 	p.savedCharacters = append([]characters.GeneratedCharacter{}, generated...)
@@ -258,7 +266,7 @@ func (p *workflowFakePorts) SaveGeneratedSummary(_ string, _ string, generated [
 	return p.saveGeneratedErr
 }
 
-func (p *workflowFakePorts) SaveGeneratedTerms(_ string, _ string, generated []terms.GeneratedTerm, _ string, _ ...episodeorder.Order) error {
+func (p *workflowFakePorts) SaveGeneratedTerms(_ string, _ string, generated []terms.GeneratedTerm, _ string, _ episodeorder.Order) error {
 	p.saveTerms = true
 	p.seedTerms = append([]terms.GeneratedTerm{}, generated...)
 	return p.saveTermsErr

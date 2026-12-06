@@ -103,7 +103,7 @@ func (r *Runtime) generateOpenRouterExtractionParallelIdentityWithSeedState(ctx 
 	}
 	candidates := seedParallelIdentityCandidates(visibleSeed)
 	candidates = append(candidates, extracted...)
-	clusters, identityUsage, err := r.resolveParallelIdentityClusters(ctx, config, novelID, upToEpisodeIndex, candidates)
+	clusters, identityUsage, err := r.resolveParallelIdentityClusters(ctx, config, novelID, upToEpisodeIndex, candidates, order)
 	if identityUsage.Kind != "" {
 		identityUsage.RequestIndex = len(usageRequests)
 		usageRequests = append(usageRequests, identityUsage)
@@ -165,7 +165,7 @@ func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSee
 	candidates := seedParallelIdentityCandidates(visibleSeed)
 	candidates = append(candidates, discoveryParallelIdentityCandidates(discovered)...)
 	candidates = append(candidates, extracted...)
-	clusters, identityUsage, err := r.resolveParallelIdentityClusters(ctx, config, novelID, upToEpisodeIndex, candidates)
+	clusters, identityUsage, err := r.resolveParallelIdentityClusters(ctx, config, novelID, upToEpisodeIndex, candidates, order)
 	if identityUsage.Kind != "" {
 		identityUsage.RequestIndex = len(usageRequests)
 		usageRequests = append(usageRequests, identityUsage)
@@ -176,7 +176,7 @@ func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSee
 	generated, persistenceCharacters, identityMergeEvents := buildParallelIdentityGeneratedState(candidates, clusters, mergeProposals, allocator, upToEpisodeIndex, parallelIdentityInitialState{PersistenceCharacters: seed, IdentityMergeEvents: seedIdentityMergeEvents, TOCPositions: order})
 	sortGeneratedCharacters(generated)
 	preCorrectionGenerated := append([]characters.GeneratedCharacter{}, generated...)
-	generated, correctionUsage, err := r.correctParallelIdentityCharacters(ctx, config, novelID, upToEpisodeIndex, generated)
+	generated, correctionUsage, err := r.correctParallelIdentityCharacters(ctx, config, novelID, upToEpisodeIndex, generated, order)
 	if correctionUsage.Kind != "" {
 		correctionUsage.RequestIndex = len(usageRequests)
 		usageRequests = append(usageRequests, correctionUsage)
@@ -603,63 +603,63 @@ func parallelCheckpointDeltaToCore(delta checkpointstore.ParallelCheckpointDelta
 	return result
 }
 
-func projectGeneratedCharactersAtBoundary(values []characters.GeneratedCharacter, boundary string, orders ...episodeorder.Order) []characters.GeneratedCharacter {
+func projectGeneratedCharactersAtBoundary(values []characters.GeneratedCharacter, boundary string, order episodeorder.Order) []characters.GeneratedCharacter {
 	if strings.TrimSpace(boundary) == "" {
 		return nil
 	}
 	result := make([]characters.GeneratedCharacter, 0, len(values))
 	for _, value := range values {
-		if value.FirstAppearanceEpisodeIndex != "" && !episodeorder.First(orders).Within(value.FirstAppearanceEpisodeIndex, boundary) {
+		if value.FirstAppearanceEpisodeIndex != "" && !order.Within(value.FirstAppearanceEpisodeIndex, boundary) {
 			continue
 		}
-		value.NameHistory = filterGeneratedTextVersionsAtBoundary(value.NameHistory, boundary, orders...)
-		value.FullNameHistory = filterGeneratedTextVersionsAtBoundary(value.FullNameHistory, boundary, orders...)
-		value.GenderHistory = filterGeneratedTextVersionsAtBoundary(value.GenderHistory, boundary, orders...)
-		value.Aliases = filterGeneratedTextVersionsAtBoundary(value.Aliases, boundary, orders...)
-		value.AppearanceHistory = filterGeneratedHistoryVersionsAtBoundary(value.AppearanceHistory, boundary, orders...)
-		value.PersonalityHistory = filterGeneratedHistoryVersionsAtBoundary(value.PersonalityHistory, boundary, orders...)
-		value.SummaryHistory = filterGeneratedHistoryVersionsAtBoundary(value.SummaryHistory, boundary, orders...)
+		value.NameHistory = filterGeneratedTextVersionsAtBoundary(value.NameHistory, boundary, order)
+		value.FullNameHistory = filterGeneratedTextVersionsAtBoundary(value.FullNameHistory, boundary, order)
+		value.GenderHistory = filterGeneratedTextVersionsAtBoundary(value.GenderHistory, boundary, order)
+		value.Aliases = filterGeneratedTextVersionsAtBoundary(value.Aliases, boundary, order)
+		value.AppearanceHistory = filterGeneratedHistoryVersionsAtBoundary(value.AppearanceHistory, boundary, order)
+		value.PersonalityHistory = filterGeneratedHistoryVersionsAtBoundary(value.PersonalityHistory, boundary, order)
+		value.SummaryHistory = filterGeneratedHistoryVersionsAtBoundary(value.SummaryHistory, boundary, order)
 		if len(value.NameHistory) > 0 {
 			latest := value.NameHistory[len(value.NameHistory)-1]
 			value.CanonicalName = latest.Text
 			value.CanonicalEpisodeIndex = latest.EpisodeIndex
-		} else if value.CanonicalEpisodeIndex != "" && !episodeorder.First(orders).Within(value.CanonicalEpisodeIndex, boundary) {
+		} else if value.CanonicalEpisodeIndex != "" && !order.Within(value.CanonicalEpisodeIndex, boundary) {
 			continue
 		}
-		value.FullName, value.FullNameEpisodeIndex = core.LatestGeneratedTextVersionValue(nil, "", value.FullNameHistory, orders...)
-		value.Gender, value.GenderEpisodeIndex = core.LatestGeneratedTextVersionValue(nil, "", value.GenderHistory, orders...)
+		value.FullName, value.FullNameEpisodeIndex = core.LatestGeneratedTextVersionValue(nil, "", value.FullNameHistory, order)
+		value.Gender, value.GenderEpisodeIndex = core.LatestGeneratedTextVersionValue(nil, "", value.GenderHistory, order)
 		result = append(result, value)
 	}
 	return result
 }
 
-func filterGeneratedTextVersionsAtBoundary(values []characters.GeneratedTextVersion, boundary string, orders ...episodeorder.Order) []characters.GeneratedTextVersion {
+func filterGeneratedTextVersionsAtBoundary(values []characters.GeneratedTextVersion, boundary string, order episodeorder.Order) []characters.GeneratedTextVersion {
 	result := make([]characters.GeneratedTextVersion, 0, len(values))
 	for _, value := range values {
-		if episodeorder.First(orders).Within(value.EpisodeIndex, boundary) {
+		if order.Within(value.EpisodeIndex, boundary) {
 			result = append(result, value)
 		}
 	}
-	if order := episodeorder.First(orders); order != nil {
+	if order != nil {
 		sort.SliceStable(result, func(i, j int) bool { return order.Before(result[i].EpisodeIndex, result[j].EpisodeIndex) })
 	}
 	return result
 }
 
-func filterGeneratedHistoryVersionsAtBoundary(values []characters.GeneratedHistoryVersion, boundary string, orders ...episodeorder.Order) []characters.GeneratedHistoryVersion {
+func filterGeneratedHistoryVersionsAtBoundary(values []characters.GeneratedHistoryVersion, boundary string, order episodeorder.Order) []characters.GeneratedHistoryVersion {
 	result := make([]characters.GeneratedHistoryVersion, 0, len(values))
 	for _, value := range values {
-		if episodeorder.First(orders).Within(value.EpisodeIndex, boundary) {
+		if order.Within(value.EpisodeIndex, boundary) {
 			result = append(result, value)
 		}
 	}
 	return result
 }
 
-func filterGeneratedUnresolvedAtBoundary(values []characters.GeneratedUnresolvedMention, boundary string, orders ...episodeorder.Order) []characters.GeneratedUnresolvedMention {
+func filterGeneratedUnresolvedAtBoundary(values []characters.GeneratedUnresolvedMention, boundary string, order episodeorder.Order) []characters.GeneratedUnresolvedMention {
 	result := make([]characters.GeneratedUnresolvedMention, 0, len(values))
 	for _, value := range values {
-		if episodeorder.First(orders).Within(value.EpisodeIndex, boundary) {
+		if order.Within(value.EpisodeIndex, boundary) {
 			result = append(result, value)
 		}
 	}
@@ -685,7 +685,7 @@ func parallelIdentityCandidatesFromDeltaWithKnown(novelID string, requestIndex i
 	}
 	for _, update := range delta.CharacterUpdates {
 		if known, ok := knownByID[strings.TrimSpace(update.CharacterID)]; ok {
-			appendCandidate(mergeGeneratedCharacter(known, update), update)
+			appendCandidate(core.MergeGeneratedCharacter(known, update, batch.TOCPositions), update)
 		}
 	}
 	return candidates
@@ -731,15 +731,15 @@ func discoveryParallelIdentityCandidates(discovered []characters.GeneratedCharac
 	return candidates
 }
 
-func (r *Runtime) resolveParallelIdentityClusters(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate) ([]parallelIdentityCluster, ai.UsageRequest, error) {
-	clusters, usage, err := r.resolveParallelIdentityClustersOneShot(ctx, config, novelID, upToEpisodeIndex, candidates)
+func (r *Runtime) resolveParallelIdentityClusters(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate, order episodeorder.Order) ([]parallelIdentityCluster, ai.UsageRequest, error) {
+	clusters, usage, err := r.resolveParallelIdentityClustersOneShot(ctx, config, novelID, upToEpisodeIndex, candidates, order)
 	if err == nil || !isParallelIdentityOneShotTooLarge(err) {
 		return clusters, usage, err
 	}
-	return r.resolveParallelIdentityClustersByNameGroups(ctx, config, novelID, upToEpisodeIndex, candidates)
+	return r.resolveParallelIdentityClustersByNameGroups(ctx, config, novelID, upToEpisodeIndex, candidates, order)
 }
 
-func (r *Runtime) resolveParallelIdentityClustersOneShot(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate) ([]parallelIdentityCluster, ai.UsageRequest, error) {
+func (r *Runtime) resolveParallelIdentityClustersOneShot(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate, order episodeorder.Order) ([]parallelIdentityCluster, ai.UsageRequest, error) {
 	if len(candidates) == 0 {
 		return nil, ai.UsageRequest{}, nil
 	}
@@ -760,7 +760,7 @@ func (r *Runtime) resolveParallelIdentityClustersOneShot(ctx context.Context, co
 	payload := map[string]any{
 		"novelId":          novelID,
 		"upToEpisodeIndex": upToEpisodeIndex,
-		"candidates":       parallelIdentityCandidateCards(candidates),
+		"candidates":       parallelIdentityCandidateCards(candidates, order),
 		"outputContract":   "Return {\"clusters\":[{\"localIds\":[...],\"canonicalName\":\"...\",\"confidence\":0.0,\"reason\":\"...\"}]}. Include only clusters you are confident about; omitted candidates will be kept as separate people.",
 	}
 	raw, _ := json.MarshalIndent(payload, "", "  ")
@@ -836,12 +836,12 @@ func filterAutoApplicableParallelIdentityClusters(values []parallelIdentityClust
 	return result
 }
 
-func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate) ([]parallelIdentityCluster, ai.UsageRequest, error) {
+func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate, order episodeorder.Order) ([]parallelIdentityCluster, ai.UsageRequest, error) {
 	groups := parallelIdentityCandidateNameGroups(candidates, parallelIdentityFallbackChunkSize())
 	clusters := []parallelIdentityCluster{}
 	usageParts := []ai.UsageRequest{}
 	for _, group := range groups {
-		groupClusters, groupUsage, err := r.resolveParallelIdentityClustersOneShot(ctx, config, novelID, upToEpisodeIndex, group)
+		groupClusters, groupUsage, err := r.resolveParallelIdentityClustersOneShot(ctx, config, novelID, upToEpisodeIndex, group, order)
 		if groupUsage.Kind != "" {
 			usageParts = append(usageParts, groupUsage)
 		}
@@ -1133,15 +1133,15 @@ type parallelIdentityCorrection struct {
 	Reason        string   `json:"reason"`
 }
 
-func (r *Runtime) correctParallelIdentityCharacters(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
-	corrected, usage, err := r.correctParallelIdentityCharactersOneShot(ctx, config, novelID, upToEpisodeIndex, generated)
+func (r *Runtime) correctParallelIdentityCharacters(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
+	corrected, usage, err := r.correctParallelIdentityCharactersOneShot(ctx, config, novelID, upToEpisodeIndex, generated, order)
 	if err == nil || !isParallelIdentityOneShotTooLarge(err) {
 		return corrected, usage, err
 	}
-	return r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, generated)
+	return r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, generated, order)
 }
 
-func (r *Runtime) correctParallelIdentityCharactersOneShot(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
+func (r *Runtime) correctParallelIdentityCharactersOneShot(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
 	if len(generated) == 0 {
 		return generated, ai.UsageRequest{}, nil
 	}
@@ -1157,7 +1157,7 @@ func (r *Runtime) correctParallelIdentityCharactersOneShot(ctx context.Context, 
 	payload := map[string]any{
 		"novelId":          novelID,
 		"upToEpisodeIndex": upToEpisodeIndex,
-		"characters":       correctionCharacterCards(generated),
+		"characters":       correctionCharacterCards(generated, order),
 		"outputContract":   "Return {\"characters\":[{\"characterId\":\"...\",\"canonicalName\":\"...\",\"aliases\":[\"...\"],\"keep\":true,\"reason\":\"...\"}]}. Omitted characters are kept unchanged.",
 	}
 	raw, _ := json.MarshalIndent(payload, "", "  ")
@@ -1215,7 +1215,7 @@ func (r *Runtime) correctParallelIdentityCharactersOneShot(ctx context.Context, 
 	if err != nil {
 		return nil, usage, err
 	}
-	corrected := applyParallelIdentityCorrections(generated, decoded.Characters, upToEpisodeIndex)
+	corrected := applyParallelIdentityCorrections(generated, decoded.Characters, upToEpisodeIndex, order)
 	return corrected, usage, nil
 }
 
@@ -1234,7 +1234,7 @@ func parallelIdentityUsageFromChatResult(kind string, promptTokens int, outputAt
 	return usage
 }
 
-func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
+func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
 	maxItems := parallelIdentityFallbackChunkSize()
 	corrected := make([]characters.GeneratedCharacter, 0, len(generated))
 	usageParts := []ai.UsageRequest{}
@@ -1244,7 +1244,7 @@ func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context,
 			end = len(generated)
 		}
 		chunk := generated[start:end]
-		chunkCorrected, chunkUsage, err := r.correctParallelIdentityCharactersOneShot(ctx, config, novelID, upToEpisodeIndex, chunk)
+		chunkCorrected, chunkUsage, err := r.correctParallelIdentityCharactersOneShot(ctx, config, novelID, upToEpisodeIndex, chunk, order)
 		if err != nil {
 			if !isParallelIdentityOneShotTooLarge(err) {
 				return nil, aggregateParallelIdentityUsage("extraction_correction", append(usageParts, chunkUsage)), err
@@ -1254,11 +1254,11 @@ func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context,
 				chunkCorrected = chunk
 				chunkUsage = ai.UsageRequest{}
 			} else {
-				chunkCorrected, chunkUsage, err = r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[:len(chunk)/2])
+				chunkCorrected, chunkUsage, err = r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[:len(chunk)/2], order)
 				if err != nil {
 					return nil, aggregateParallelIdentityUsage("extraction_correction", append(append([]ai.UsageRequest{}, usageParts...), chunkUsage)), err
 				}
-				remainingCorrected, remainingUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[len(chunk)/2:])
+				remainingCorrected, remainingUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[len(chunk)/2:], order)
 				if err != nil {
 					return nil, aggregateParallelIdentityUsage("extraction_correction", append(append([]ai.UsageRequest{}, usageParts...), chunkUsage, remainingUsage)), err
 				}
@@ -1274,7 +1274,7 @@ func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context,
 	return corrected, aggregateParallelIdentityUsage("extraction_correction", usageParts), nil
 }
 
-func applyParallelIdentityCorrections(generated []characters.GeneratedCharacter, corrections []parallelIdentityCorrection, fallbackEpisodeIndex string) []characters.GeneratedCharacter {
+func applyParallelIdentityCorrections(generated []characters.GeneratedCharacter, corrections []parallelIdentityCorrection, fallbackEpisodeIndex string, order episodeorder.Order) []characters.GeneratedCharacter {
 	correctionByID := map[string]parallelIdentityCorrection{}
 	for _, correction := range corrections {
 		id := strings.TrimSpace(correction.CharacterID)
@@ -1290,7 +1290,7 @@ func applyParallelIdentityCorrections(generated []characters.GeneratedCharacter,
 		}
 		if ok {
 			if name := strings.TrimSpace(correction.CanonicalName); name != "" {
-				episodeIndex := generatedCharacterNameEpisodeIndex(character, name)
+				episodeIndex := generatedCharacterNameEpisodeIndex(character, name, order)
 				if episodeIndex == "" {
 					episodeIndex = fallbackEpisodeIndex
 				}
@@ -1302,7 +1302,7 @@ func applyParallelIdentityCorrections(generated []characters.GeneratedCharacter,
 			for _, alias := range correction.Aliases {
 				alias = strings.TrimSpace(alias)
 				if alias != "" {
-					episodeIndex := generatedCharacterNameEpisodeIndex(character, alias)
+					episodeIndex := generatedCharacterNameEpisodeIndex(character, alias, order)
 					if episodeIndex == "" {
 						episodeIndex = fallbackEpisodeIndex
 					}
@@ -1316,14 +1316,14 @@ func applyParallelIdentityCorrections(generated []characters.GeneratedCharacter,
 	return result
 }
 
-func generatedCharacterNameEpisodeIndex(character characters.GeneratedCharacter, name string) string {
+func generatedCharacterNameEpisodeIndex(character characters.GeneratedCharacter, name string, order episodeorder.Order) string {
 	name = strings.TrimSpace(name)
 	best := ""
 	consider := func(text string, episodeIndex string) {
 		if strings.TrimSpace(text) != name || !isDigitsEpisodeIndex(episodeIndex) {
 			return
 		}
-		if best == "" || compareEpisodeString(episodeIndex, best) < 0 {
+		if best == "" || order.Before(episodeIndex, best) {
 			best = episodeIndex
 		}
 	}
@@ -1336,7 +1336,7 @@ func generatedCharacterNameEpisodeIndex(character characters.GeneratedCharacter,
 	return best
 }
 
-func correctionCharacterCards(values []characters.GeneratedCharacter) []map[string]any {
+func correctionCharacterCards(values []characters.GeneratedCharacter, order episodeorder.Order) []map[string]any {
 	cards := make([]map[string]any, 0, len(values))
 	for _, character := range values {
 		cards = append(cards, map[string]any{
@@ -1344,15 +1344,15 @@ func correctionCharacterCards(values []characters.GeneratedCharacter) []map[stri
 			"canonicalName":               character.CanonicalName,
 			"aliases":                     generatedTextVersionTexts(character.Aliases),
 			"firstAppearanceEpisodeIndex": character.FirstAppearanceEpisodeIndex,
-			"summary":                     latestGeneratedHistoryText(character.SummaryHistory),
-			"appearance":                  latestGeneratedHistoryText(character.AppearanceHistory),
-			"personality":                 latestGeneratedHistoryText(character.PersonalityHistory),
+			"summary":                     core.LatestGeneratedHistoryText(character.SummaryHistory, order),
+			"appearance":                  core.LatestGeneratedHistoryText(character.AppearanceHistory, order),
+			"personality":                 core.LatestGeneratedHistoryText(character.PersonalityHistory, order),
 		})
 	}
 	return cards
 }
 
-func parallelIdentityCandidateCards(candidates []parallelIdentityCandidate) []map[string]any {
+func parallelIdentityCandidateCards(candidates []parallelIdentityCandidate, order episodeorder.Order) []map[string]any {
 	cards := make([]map[string]any, 0, len(candidates))
 	for _, candidate := range candidates {
 		character := candidate.Character
@@ -1362,9 +1362,9 @@ func parallelIdentityCandidateCards(candidates []parallelIdentityCandidate) []ma
 			"canonicalName":               character.CanonicalName,
 			"aliases":                     generatedTextVersionTexts(character.Aliases),
 			"firstAppearanceEpisodeIndex": firstNonEmptySummaryString(character.FirstAppearanceEpisodeIndex, character.CanonicalEpisodeIndex),
-			"summary":                     latestGeneratedHistoryText(character.SummaryHistory),
-			"appearance":                  latestGeneratedHistoryText(character.AppearanceHistory),
-			"personality":                 latestGeneratedHistoryText(character.PersonalityHistory),
+			"summary":                     core.LatestGeneratedHistoryText(character.SummaryHistory, order),
+			"appearance":                  core.LatestGeneratedHistoryText(character.AppearanceHistory, order),
+			"personality":                 core.LatestGeneratedHistoryText(character.PersonalityHistory, order),
 		}
 		if candidate.BatchIndex > 0 {
 			card["batchIndex"] = candidate.BatchIndex
@@ -1765,14 +1765,14 @@ func buildParallelIdentityGeneratedState(candidates []parallelIdentityCandidate,
 		}
 	}
 	proposalEvents := core.IdentityMergeEventsFromProposals(proposals, effectiveEpisodeIndex, raw)
-	events = append(events, parallelIdentityClusterMergeEvents(clusters, characterIDByLocalID, raw, effectiveEpisodeIndex, proposalEvents)...)
+	events = append(events, parallelIdentityClusterMergeEvents(clusters, characterIDByLocalID, raw, effectiveEpisodeIndex, proposalEvents, order)...)
 	events = append(events, proposalEvents...)
 	events = core.NormalizeGeneratedIdentityMergeEvents(events)
 	generated := core.ApplyIdentityMergeEvents(raw, events, effectiveEpisodeIndex, order)
 	return generated, raw, events
 }
 
-func parallelIdentityClusterMergeEvents(clusters []parallelIdentityCluster, characterIDByLocalID map[string]string, raw []characters.GeneratedCharacter, effectiveEpisodeIndex string, preferredEvents []characters.GeneratedIdentityMergeEvent) []characters.GeneratedIdentityMergeEvent {
+func parallelIdentityClusterMergeEvents(clusters []parallelIdentityCluster, characterIDByLocalID map[string]string, raw []characters.GeneratedCharacter, effectiveEpisodeIndex string, preferredEvents []characters.GeneratedIdentityMergeEvent, order episodeorder.Order) []characters.GeneratedIdentityMergeEvent {
 	events := []characters.GeneratedIdentityMergeEvent{}
 	for _, cluster := range clusters {
 		ids := []string{}
@@ -1790,7 +1790,7 @@ func parallelIdentityClusterMergeEvents(clusters []parallelIdentityCluster, char
 		}
 		targetID := parallelIdentityPreferredTargetID(ids, preferredEvents)
 		if targetID == "" {
-			targetID = parallelIdentityGeneratedRepresentativeID(raw, ids)
+			targetID = parallelIdentityGeneratedRepresentativeID(raw, ids, order)
 		}
 		for _, sourceID := range ids {
 			if sourceID != targetID {
@@ -1820,12 +1820,12 @@ func parallelIdentityPreferredTargetID(ids []string, events []characters.Generat
 	return ""
 }
 
-func parallelIdentityGeneratedRepresentativeID(values []characters.GeneratedCharacter, ids []string) string {
+func parallelIdentityGeneratedRepresentativeID(values []characters.GeneratedCharacter, ids []string, order episodeorder.Order) string {
 	byID := generatedCharacterMapByID(values)
 	sort.SliceStable(ids, func(i, j int) bool {
 		left := byID[ids[i]]
 		right := byID[ids[j]]
-		if diff := compareEpisodeString(firstNonEmptySummaryString(left.FirstAppearanceEpisodeIndex, left.CanonicalEpisodeIndex), firstNonEmptySummaryString(right.FirstAppearanceEpisodeIndex, right.CanonicalEpisodeIndex)); diff != 0 {
+		if diff := order.Compare(firstNonEmptySummaryString(left.FirstAppearanceEpisodeIndex, left.CanonicalEpisodeIndex), firstNonEmptySummaryString(right.FirstAppearanceEpisodeIndex, right.CanonicalEpisodeIndex)); diff != 0 {
 			return diff < 0
 		}
 		return ids[i] < ids[j]
@@ -1836,7 +1836,7 @@ func parallelIdentityGeneratedRepresentativeID(values []characters.GeneratedChar
 	return ids[0]
 }
 
-func applyParallelIdentityCurrentProjectionToPersistence(persistence []characters.GeneratedCharacter, before []characters.GeneratedCharacter, current []characters.GeneratedCharacter, events []characters.GeneratedIdentityMergeEvent, effectiveEpisodeIndex string, orders ...episodeorder.Order) []characters.GeneratedCharacter {
+func applyParallelIdentityCurrentProjectionToPersistence(persistence []characters.GeneratedCharacter, before []characters.GeneratedCharacter, current []characters.GeneratedCharacter, events []characters.GeneratedIdentityMergeEvent, effectiveEpisodeIndex string, order episodeorder.Order) []characters.GeneratedCharacter {
 	currentByID := generatedCharacterMapByID(current)
 	removedCurrentIDs := map[string]bool{}
 	for _, character := range before {
@@ -1846,7 +1846,7 @@ func applyParallelIdentityCurrentProjectionToPersistence(persistence []character
 	}
 	mergedInto := map[string]string{}
 	for _, event := range core.NormalizeGeneratedIdentityMergeEvents(events) {
-		if episodeorder.First(orders).Within(event.EffectiveEpisodeIndex, effectiveEpisodeIndex) {
+		if order.Within(event.EffectiveEpisodeIndex, effectiveEpisodeIndex) {
 			mergedInto[event.SourceCharacterID] = event.TargetCharacterID
 		}
 	}
@@ -1870,7 +1870,7 @@ func applyParallelIdentityCurrentProjectionToPersistence(persistence []character
 			continue
 		}
 		if name := strings.TrimSpace(projected.CanonicalName); name != "" {
-			episodeIndex := generatedCharacterNameEpisodeIndex(raw, name)
+			episodeIndex := generatedCharacterNameEpisodeIndex(raw, name, order)
 			if episodeIndex == "" {
 				episodeIndex = effectiveEpisodeIndex
 			}
@@ -1880,7 +1880,7 @@ func applyParallelIdentityCurrentProjectionToPersistence(persistence []character
 		}
 		for _, alias := range projected.Aliases {
 			name := strings.TrimSpace(alias.Text)
-			if name != "" && generatedCharacterNameEpisodeIndex(raw, name) == "" {
+			if name != "" && generatedCharacterNameEpisodeIndex(raw, name, order) == "" {
 				result[index].Aliases = mergeGeneratedTextVersionLists(append(result[index].Aliases, characters.GeneratedTextVersion{Text: name, EpisodeIndex: effectiveEpisodeIndex}))
 			}
 		}

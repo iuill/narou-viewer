@@ -302,10 +302,10 @@ func TestCharacterProfileDisplayNameFallsBackWithoutFutureLeak(t *testing.T) {
 			{Text: "アリス", EpisodeIndex: "20"},
 		},
 	}
-	if got := profile.displayName("1"); got != "謎の少女" {
+	if got := profile.displayName("1", nil); got != "謎の少女" {
 		t.Fatalf("early display name should use the latest visible preferred name, got %q", got)
 	}
-	if got := profile.displayName("20"); got != "アリス" {
+	if got := profile.displayName("20", nil); got != "アリス" {
 		t.Fatalf("late display name should use the revealed preferred name, got %q", got)
 	}
 	sameEpisodePreferred := characterProfile{
@@ -314,7 +314,7 @@ func TestCharacterProfileDisplayNameFallsBackWithoutFutureLeak(t *testing.T) {
 			{Text: "ハンナ", EpisodeIndex: "90"},
 		},
 	}
-	if got := sameEpisodePreferred.displayName("90"); got != "メルセデス・グリューネヴァルト" {
+	if got := sameEpisodePreferred.displayName("90", nil); got != "メルセデス・グリューネヴァルト" {
 		t.Fatalf("canonical name should win over a preferred name from the same episode, got %q", got)
 	}
 	duplicateAliases := aliases([]textVersion{
@@ -322,7 +322,7 @@ func TestCharacterProfileDisplayNameFallsBackWithoutFutureLeak(t *testing.T) {
 		{Text: " フェリックス ", EpisodeIndex: "4"},
 		{Text: "フェリック", EpisodeIndex: "4"},
 		{Text: "未来名", EpisodeIndex: "99"},
-	}, "10")
+	}, "10", nil)
 	if strings.Join(duplicateAliases, "/") != "フェリックス/フェリック" {
 		t.Fatalf("visible aliases should be deduplicated by text while hiding future aliases: %+v", duplicateAliases)
 	}
@@ -333,11 +333,11 @@ func TestCharacterProfileDisplayNameFallsBackWithoutFutureLeak(t *testing.T) {
 		},
 		Aliases: []textVersion{{Text: "旅人", EpisodeIndex: "2"}},
 	}
-	if got := aliasOnly.displayName("2"); got != "旅人" {
+	if got := aliasOnly.displayName("2", nil); got != "旅人" {
 		t.Fatalf("visible alias should be used when preferred names are future-only, got %q", got)
 	}
 	fallback := characterProfile{CanonicalName: textVersion{Text: "記録名", EpisodeIndex: "9"}}
-	if got := fallback.displayName("1"); got != "記録名" {
+	if got := fallback.displayName("1", nil); got != "記録名" {
 		t.Fatalf("canonical text should remain the last fallback for malformed legacy data, got %q", got)
 	}
 }
@@ -951,7 +951,7 @@ func TestSaveGeneratedSummaryPersistsUnresolvedMentions(t *testing.T) {
 		{EpisodeIndex: " ", ContentEtag: "ignored"},
 		{EpisodeIndex: "1", ContentEtag: "etag-1"},
 		{EpisodeIndex: "2", ContentEtag: "etag-2"},
-	})
+	}, nil)
 	if len(etags) != 2 || etags[0].EpisodeIndex != "1" || etags[1].ContentEtag != "etag-2" {
 		t.Fatalf("mergeEpisodeEtags should update and sort etags: %+v", etags)
 	}
@@ -1022,7 +1022,7 @@ func TestGeneratedEventTruncationHelpers(t *testing.T) {
 		{Kind: "summary", Text: "残る", EpisodeIndex: "1"},
 		{Kind: "summary", Text: "消える", EpisodeIndex: "2"},
 		{Kind: "summary", Text: "", EpisodeIndex: "1"},
-	}, "2")
+	}, "2", nil)
 	if len(facts) != 1 || facts[0].Text != "残る" {
 		t.Fatalf("facts should be truncated before reprocess boundary: %+v", facts)
 	}
@@ -1030,11 +1030,11 @@ func TestGeneratedEventTruncationHelpers(t *testing.T) {
 		{Mention: "残る", EpisodeIndex: "1"},
 		{Mention: "消える", EpisodeIndex: "2"},
 		{Mention: "空", EpisodeIndex: ""},
-	}, "2")
+	}, "2", nil)
 	if len(unresolved) != 1 || unresolved[0].Mention != "残る" {
 		t.Fatalf("unresolved mentions should be truncated before reprocess boundary: %+v", unresolved)
 	}
-	if previousProcessedEpisodeIndex(nil, "2") != nil {
+	if previousProcessedEpisodeIndex(nil, "2", nil) != nil {
 		t.Fatal("nil processed index should remain nil")
 	}
 	truncatedRecords := truncateCharacterEventRecordsBeforeEpisode([]characterEventRecord{{
@@ -1047,7 +1047,7 @@ func TestGeneratedEventTruncationHelpers(t *testing.T) {
 		GenderHistory:               []textVersion{{Text: "不明", EpisodeIndex: "1"}, {Text: "女性", EpisodeIndex: "3"}},
 		FirstAppearanceEpisodeIndex: "1",
 		Aliases:                     []textVersion{{Text: "アリス", EpisodeIndex: "1"}},
-	}}, "2")
+	}}, "2", nil)
 	if len(truncatedRecords) != 1 ||
 		truncatedRecords[0].FullName == nil ||
 		truncatedRecords[0].FullName.Text != "アリス" ||
@@ -1230,7 +1230,7 @@ func writeFile(t *testing.T, path string, content string) {
 }
 
 func TestCharacterHelpersCoverEmptyAndComparisonCases(t *testing.T) {
-	if latestHistoryText(nil, "1") != nil || textValuePtr(&textVersion{}, "1") != nil {
+	if latestHistoryText(nil, "1", nil) != nil || textValuePtr(&textVersion{}, "1") != nil {
 		t.Fatal("empty history and text versions should return nil")
 	}
 	classifications := buildImportanceClassifications([]characterProfile{

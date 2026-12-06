@@ -136,7 +136,7 @@ func TestTermSnapshotRespectsCurrentEpisodeAndCharacterCommitFrontier(t *testing
 			CategoryHistory:    []terms.CategoryVersion{{Category: terms.CategoryPlace, EpisodeIndex: "3"}},
 			DescriptionHistory: []terms.HistoryVersion{{Text: "王国の首都。", EpisodeIndex: "3"}},
 		},
-	}, nil); err != nil {
+	}, nil, nil); err != nil {
 		t.Fatalf("save generated terms: %v", err)
 	}
 	tocEpisodes := []library.TocEpisodeSummary{
@@ -195,7 +195,7 @@ func TestTermSnapshotReportsReadyResultTruncation(t *testing.T) {
 			DescriptionHistory: []terms.HistoryVersion{{Text: "説明。", EpisodeIndex: "1"}},
 		})
 	}
-	if err := terms.SaveGeneratedTerms(stateDir, novelID, "1", generated, nil); err != nil {
+	if err := terms.SaveGeneratedTerms(stateDir, novelID, "1", generated, nil, nil); err != nil {
 		t.Fatalf("save generated terms: %v", err)
 	}
 

@@ -52,7 +52,7 @@ func normalizeExtractionOpenRouterResponseForEpisodes(raw []byte, novelID string
 }
 
 func applyExtractionDelta(novelID string, existing []characters.GeneratedCharacter, delta extractionDelta, allocator *characters.GeneratedCharacterIDAllocator) ([]characters.GeneratedCharacter, int) {
-	return core.ApplyDelta(novelID, existing, delta, allocator)
+	return core.ApplyDelta(novelID, existing, delta, allocator, nil)
 }
 
 func mergeGeneratedUnresolvedMentions(existing []characters.GeneratedUnresolvedMention, incoming []extractionUnresolvedMention) []characters.GeneratedUnresolvedMention {
@@ -64,7 +64,7 @@ func filterResolvedGeneratedUnresolvedMentions(values []characters.GeneratedUnre
 }
 
 func mergeGeneratedCharacters(existing []characters.GeneratedCharacter, incoming []characters.GeneratedCharacter) []characters.GeneratedCharacter {
-	return core.MergeGeneratedCharacters(existing, incoming)
+	return core.MergeGeneratedCharacters(existing, incoming, nil)
 }
 
 func sortGeneratedCharacters(values []characters.GeneratedCharacter) {
@@ -80,7 +80,7 @@ func mergeGeneratedHistoryVersionLists(lists ...[]characters.GeneratedHistoryVer
 }
 
 func mergeGeneratedCharacter(left characters.GeneratedCharacter, right characters.GeneratedCharacter) characters.GeneratedCharacter {
-	return core.MergeGeneratedCharacter(left, right)
+	return core.MergeGeneratedCharacter(left, right, nil)
 }
 
 func firstNonEmptySummaryString(values ...string) string {
@@ -88,7 +88,7 @@ func firstNonEmptySummaryString(values ...string) string {
 }
 
 func latestGeneratedHistoryText(values []characters.GeneratedHistoryVersion) string {
-	return core.LatestGeneratedHistoryText(values)
+	return core.LatestGeneratedHistoryText(values, nil)
 }
 
 func renderSummaryInlineTokens(tokens []library.ReaderInline) string {

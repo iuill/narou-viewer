@@ -15,33 +15,33 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func (p characterProfile) toCharacter(upToEpisodeIndex string, importance any, orders ...episodeorder.Order) Character {
-	displayName := p.displayName(upToEpisodeIndex, orders...)
+func (p characterProfile) toCharacter(upToEpisodeIndex string, importance any, order episodeorder.Order) Character {
+	displayName := p.displayName(upToEpisodeIndex, order)
 	return Character{
 		CharacterID:                 p.CharacterID,
 		CanonicalName:               displayName,
-		FullName:                    latestTextValuePtr(p.FullNameHistory, p.FullName, upToEpisodeIndex, orders...),
-		Gender:                      latestTextValuePtr(p.GenderHistory, p.Gender, upToEpisodeIndex, orders...),
+		FullName:                    latestTextValuePtr(p.FullNameHistory, p.FullName, upToEpisodeIndex, order),
+		Gender:                      latestTextValuePtr(p.GenderHistory, p.Gender, upToEpisodeIndex, order),
 		FirstAppearanceEpisodeIndex: p.FirstAppearanceEpisodeIndex,
-		Aliases:                     aliases(p.Aliases, upToEpisodeIndex, orders...),
-		Appearance:                  latestHistoryText(p.AppearanceHistory, upToEpisodeIndex, orders...),
-		Personality:                 latestHistoryText(p.PersonalityHistory, upToEpisodeIndex, orders...),
-		Summary:                     latestHistoryText(p.SummaryHistory, upToEpisodeIndex, orders...),
+		Aliases:                     aliases(p.Aliases, upToEpisodeIndex, order),
+		Appearance:                  latestHistoryText(p.AppearanceHistory, upToEpisodeIndex, order),
+		Personality:                 latestHistoryText(p.PersonalityHistory, upToEpisodeIndex, order),
+		Summary:                     latestHistoryText(p.SummaryHistory, upToEpisodeIndex, order),
 		Importance:                  importance,
 	}
 }
 
-func (p characterProfile) displayName(upToEpisodeIndex string, orders ...episodeorder.Order) string {
+func (p characterProfile) displayName(upToEpisodeIndex string, order episodeorder.Order) string {
 	var latest *textVersion
 	candidates := append([]textVersion{}, p.PreferredNames...)
 	canonicalIndex := len(candidates)
 	candidates = append(candidates, p.CanonicalName)
 	for index := range candidates {
 		value := &candidates[index]
-		if value.Text == "" || !episodeorder.First(orders).Within(value.EpisodeIndex, upToEpisodeIndex) {
+		if value.Text == "" || !order.Within(value.EpisodeIndex, upToEpisodeIndex) {
 			continue
 		}
-		if latest == nil || episodeorder.First(orders).Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 || (episodeorder.First(orders).Compare(value.EpisodeIndex, latest.EpisodeIndex) == 0 && index == canonicalIndex) {
+		if latest == nil || order.Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 || (order.Compare(value.EpisodeIndex, latest.EpisodeIndex) == 0 && index == canonicalIndex) {
 			latest = value
 		}
 	}
@@ -49,11 +49,11 @@ func (p characterProfile) displayName(upToEpisodeIndex string, orders ...episode
 		return latest.Text
 	}
 	for _, alias := range p.Aliases {
-		if alias.Text != "" && episodeorder.First(orders).Within(alias.EpisodeIndex, upToEpisodeIndex) {
+		if alias.Text != "" && order.Within(alias.EpisodeIndex, upToEpisodeIndex) {
 			return alias.Text
 		}
 	}
-	if episodeorder.First(orders) != nil {
+	if order != nil {
 		return ""
 	}
 	return p.CanonicalName.Text
@@ -66,16 +66,16 @@ func textValuePtr(value *textVersion, upToEpisodeIndex string) *string {
 	return &value.Text
 }
 
-func latestTextValuePtr(history []textVersion, fallback *textVersion, upToEpisodeIndex string, orders ...episodeorder.Order) *string {
+func latestTextValuePtr(history []textVersion, fallback *textVersion, upToEpisodeIndex string, order episodeorder.Order) *string {
 	versions := append([]textVersion{}, history...)
 	versions = append(versions, derefTextVersion(fallback)...)
 	var latest *textVersion
 	for index := range versions {
 		value := &versions[index]
-		if value.Text == "" || !episodeorder.First(orders).Within(value.EpisodeIndex, upToEpisodeIndex) {
+		if value.Text == "" || !order.Within(value.EpisodeIndex, upToEpisodeIndex) {
 			continue
 		}
-		if latest == nil || episodeorder.First(orders).Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 {
+		if latest == nil || order.Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 {
 			latest = value
 		}
 	}
@@ -85,14 +85,14 @@ func latestTextValuePtr(history []textVersion, fallback *textVersion, upToEpisod
 	return &latest.Text
 }
 
-func latestTextVersion(values []textVersion, orders ...episodeorder.Order) *textVersion {
+func latestTextVersion(values []textVersion, order episodeorder.Order) *textVersion {
 	var latest *textVersion
 	for index := range values {
 		value := &values[index]
 		if strings.TrimSpace(value.Text) == "" || strings.TrimSpace(value.EpisodeIndex) == "" {
 			continue
 		}
-		if latest == nil || episodeorder.First(orders).Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 {
+		if latest == nil || order.Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 {
 			latest = value
 		}
 	}
@@ -110,12 +110,12 @@ func derefTextVersion(value *textVersion) []textVersion {
 	return []textVersion{*value}
 }
 
-func aliases(values []textVersion, upToEpisodeIndex string, orders ...episodeorder.Order) []string {
+func aliases(values []textVersion, upToEpisodeIndex string, order episodeorder.Order) []string {
 	result := make([]string, 0, len(values))
 	seen := map[string]bool{}
 	for _, value := range values {
 		text := strings.TrimSpace(value.Text)
-		if text == "" || !episodeorder.First(orders).Within(value.EpisodeIndex, upToEpisodeIndex) || seen[text] {
+		if text == "" || !order.Within(value.EpisodeIndex, upToEpisodeIndex) || seen[text] {
 			continue
 		}
 		seen[text] = true
@@ -124,14 +124,14 @@ func aliases(values []textVersion, upToEpisodeIndex string, orders ...episodeord
 	return result
 }
 
-func latestHistoryText(values []historyVersion, upToEpisodeIndex string, orders ...episodeorder.Order) *string {
+func latestHistoryText(values []historyVersion, upToEpisodeIndex string, order episodeorder.Order) *string {
 	var latest *historyVersion
 	for index := range values {
 		value := &values[index]
-		if value.Text == "" || !episodeorder.First(orders).Within(value.EpisodeIndex, upToEpisodeIndex) {
+		if value.Text == "" || !order.Within(value.EpisodeIndex, upToEpisodeIndex) {
 			continue
 		}
-		if latest == nil || episodeorder.First(orders).Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 {
+		if latest == nil || order.Compare(value.EpisodeIndex, latest.EpisodeIndex) > 0 {
 			latest = value
 		}
 	}

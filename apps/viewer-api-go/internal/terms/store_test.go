@@ -25,7 +25,7 @@ func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 		CategoryHistory:    []CategoryVersion{{Category: CategoryOrganization, EpisodeIndex: "12"}},
 		DescriptionHistory: []HistoryVersion{{Text: "王都にある教育機関。", EpisodeIndex: "12"}},
 	}}
-	if err := SaveGeneratedTerms(stateDir, "novel-1", "42", generated, nil); err != nil {
+	if err := SaveGeneratedTerms(stateDir, "novel-1", "42", generated, nil, nil); err != nil {
 		t.Fatalf("SaveGeneratedTerms returned error: %v", err)
 	}
 	loaded, frontier, ok, err := LoadGeneratedTerms(stateDir, "novel-1")
@@ -36,14 +36,14 @@ func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 		t.Fatalf("roundtrip did not normalize the term: %+v", loaded[0])
 	}
 
-	if err := SaveGeneratedTerms(stateDir, "empty", "5", nil, nil); err != nil {
+	if err := SaveGeneratedTerms(stateDir, "empty", "5", nil, nil, nil); err != nil {
 		t.Fatalf("save empty terms: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(stateDir, "term_profiles", "empty.yaml"))
 	if err != nil || !strings.Contains(string(raw), "schema_version: 1") || !strings.Contains(string(raw), "terms: []") {
 		t.Fatalf("empty generated state should persist terms: []: raw=%s err=%v", raw, err)
 	}
-	response, err := BuildResponse(stateDir, "empty", "5", "5")
+	response, err := BuildResponse(stateDir, "empty", "5", "5", nil)
 	if err != nil || response.Status != "ready" || len(response.Terms) != 0 {
 		t.Fatalf("empty generated state should be ready: %+v err=%v", response, err)
 	}
@@ -88,10 +88,10 @@ func TestApplyParallelTermFactsStoresFactsAndProjectsCumulativeDescription(t *te
 	if len(merged) != 1 || len(merged[0].DescriptionHistory) != 1 || len(merged[0].DescriptionFacts) != 2 {
 		t.Fatalf("parallel facts should be stored without repeated snapshots: %+v", merged)
 	}
-	if got := ProjectTerms(merged, "2")[0].Description; got != "王都直属の騎士団。 辺境の村へ派遣された。" {
+	if got := ProjectTerms(merged, "2", nil)[0].Description; got != "王都直属の騎士団。 辺境の村へ派遣された。" {
 		t.Fatalf("episode 2 projection = %q", got)
 	}
-	if got := ProjectTerms(merged, "10")[0].Description; got != "王都直属の騎士団。 辺境の村へ派遣された。 団長はアリス。" {
+	if got := ProjectTerms(merged, "10", nil)[0].Description; got != "王都直属の騎士団。 辺境の村へ派遣された。 団長はアリス。" {
 		t.Fatalf("episode 10 projection = %q", got)
 	}
 }
@@ -124,7 +124,7 @@ func TestApplyParallelTermFactsPreservesExistingRewordedSnapshots(t *testing.T) 
 	if got := merged[0].DescriptionHistory[1].Text; got != "王都直属で辺境防衛も担う騎士団。" {
 		t.Fatalf("existing snapshot must not be recomposed: %q", got)
 	}
-	if got := ProjectTerms(merged, "3")[0].Description; got != "王都直属で辺境防衛も担う騎士団。 団長はアリス。" {
+	if got := ProjectTerms(merged, "3", nil)[0].Description; got != "王都直属で辺境防衛も担う騎士団。 団長はアリス。" {
 		t.Fatalf("new fact should extend latest existing snapshot: %q", got)
 	}
 }
@@ -139,7 +139,7 @@ func TestReplaceFromEpisodeIndexTruncatesEveryHistoryAndDropsDescriptionlessTerm
 		},
 		{Term: "後発語", DescriptionHistory: []HistoryVersion{{Text: "only", EpisodeIndex: "3"}}},
 	}
-	truncated := ReplaceFromEpisodeIndex(generated, "3")
+	truncated := ReplaceFromEpisodeIndex(generated, "3", nil)
 	if len(truncated) != 1 || len(truncated[0].ReadingHistory) != 1 || len(truncated[0].CategoryHistory) != 1 || len(truncated[0].DescriptionHistory) != 1 {
 		t.Fatalf("replace boundary did not truncate every history: %+v", truncated)
 	}
@@ -152,11 +152,11 @@ func TestProjectionKeepsReadingCategoryAndDescriptionInsideBoundary(t *testing.T
 		CategoryHistory:    []CategoryVersion{{Category: CategoryPlace, EpisodeIndex: "2"}, {Category: CategoryOrganization, EpisodeIndex: "4"}},
 		DescriptionHistory: []HistoryVersion{{Text: "初期説明", EpisodeIndex: "2"}, {Text: "未来説明", EpisodeIndex: "4"}},
 	}}
-	atThree := ProjectTerms(generated, "3")
+	atThree := ProjectTerms(generated, "3", nil)
 	if len(atThree) != 1 || atThree[0].Reading == nil || *atThree[0].Reading != "まどういん" || atThree[0].Category != CategoryPlace || atThree[0].Description != "初期説明" {
 		t.Fatalf("future values leaked into projection: %+v", atThree)
 	}
-	if projected := ProjectTerms(generated, "1"); len(projected) != 0 {
+	if projected := ProjectTerms(generated, "1", nil); len(projected) != 0 {
 		t.Fatalf("term without description at boundary should be hidden: %+v", projected)
 	}
 }
@@ -169,10 +169,10 @@ func TestBuildResponseCapsTermsAtCharacterCommitFrontier(t *testing.T) {
 		CategoryHistory:    []CategoryVersion{{Category: CategoryOrganization, EpisodeIndex: "4"}},
 		DescriptionHistory: []HistoryVersion{{Text: "初期説明", EpisodeIndex: "2"}, {Text: "未来説明", EpisodeIndex: "4"}},
 	}}
-	if err := SaveGeneratedTerms(stateDir, "novel-1", "4", generated, nil); err != nil {
+	if err := SaveGeneratedTerms(stateDir, "novel-1", "4", generated, nil, nil); err != nil {
 		t.Fatalf("SaveGeneratedTerms returned error: %v", err)
 	}
-	response, err := BuildResponse(stateDir, "novel-1", "4", "2")
+	response, err := BuildResponse(stateDir, "novel-1", "4", "2", nil)
 	if err != nil || response.Status != "partial" || response.ProcessedUpToEpisodeIndex == nil || *response.ProcessedUpToEpisodeIndex != "2" || len(response.Terms) != 1 {
 		t.Fatalf("unexpected capped response: %+v err=%v", response, err)
 	}
@@ -189,14 +189,14 @@ func TestLoadGeneratedTermsBoundaryHelpers(t *testing.T) {
 		CategoryHistory:    []CategoryVersion{{Category: CategoryOther, EpisodeIndex: "2"}, {Category: CategoryEvent, EpisodeIndex: "10"}},
 		DescriptionHistory: []HistoryVersion{{Text: "two", EpisodeIndex: "2"}, {Text: "ten", EpisodeIndex: "10"}},
 	}}
-	if err := SaveGeneratedTerms(stateDir, "novel-1", "10", generated, nil); err != nil {
+	if err := SaveGeneratedTerms(stateDir, "novel-1", "10", generated, nil, nil); err != nil {
 		t.Fatalf("SaveGeneratedTerms returned error: %v", err)
 	}
-	atOrBefore, frontier, ok, err := LoadGeneratedTermsAtOrBefore(stateDir, "novel-1", "2")
+	atOrBefore, frontier, ok, err := LoadGeneratedTermsAtOrBefore(stateDir, "novel-1", "2", nil)
 	if err != nil || !ok || frontier == nil || *frontier != "2" || len(atOrBefore) != 1 || len(atOrBefore[0].DescriptionHistory) != 1 {
 		t.Fatalf("unexpected at-or-before result: %+v frontier=%v ok=%v err=%v", atOrBefore, frontier, ok, err)
 	}
-	before, _, ok, err := LoadGeneratedTermsBeforeEpisode(stateDir, "novel-1", "10")
+	before, _, ok, err := LoadGeneratedTermsBeforeEpisode(stateDir, "novel-1", "10", nil)
 	if err != nil || !ok || len(before) != 1 || len(before[0].ReadingHistory) != 1 || before[0].DescriptionHistory[0].Text != "two" {
 		t.Fatalf("unexpected before result: %+v ok=%v err=%v", before, ok, err)
 	}
@@ -224,13 +224,13 @@ func TestMalformedGeneratedTermsPropagatesThroughReadAPIs(t *testing.T) {
 	if _, _, _, err := LoadGeneratedTerms(stateDir, "broken"); err == nil {
 		t.Fatal("LoadGeneratedTerms should reject malformed YAML")
 	}
-	if _, _, _, err := LoadGeneratedTermsAtOrBefore(stateDir, "broken", "1"); err == nil {
+	if _, _, _, err := LoadGeneratedTermsAtOrBefore(stateDir, "broken", "1", nil); err == nil {
 		t.Fatal("LoadGeneratedTermsAtOrBefore should propagate malformed YAML")
 	}
-	if _, _, _, err := LoadGeneratedTermsBeforeEpisode(stateDir, "broken", "1"); err == nil {
+	if _, _, _, err := LoadGeneratedTermsBeforeEpisode(stateDir, "broken", "1", nil); err == nil {
 		t.Fatal("LoadGeneratedTermsBeforeEpisode should propagate malformed YAML")
 	}
-	if _, err := BuildResponse(stateDir, "broken", "1", "1"); err == nil {
+	if _, err := BuildResponse(stateDir, "broken", "1", "1", nil); err == nil {
 		t.Fatal("BuildResponse should propagate malformed YAML")
 	}
 }
@@ -259,7 +259,7 @@ func TestTermProfilesSchemaGuardRejectsMutationWithoutTouchingFile(t *testing.T)
 				return SaveGeneratedTerms(stateDir, "guarded", "1", []GeneratedTerm{{
 					Term:               "合成語",
 					DescriptionHistory: []HistoryVersion{{Text: "合成説明", EpisodeIndex: "1"}},
-				}}, nil)
+				}}, nil, nil)
 			})
 			var guardError *schemaguard.GuardError
 			if !errors.As(err, &guardError) || guardError.Result.Status != test.wantStatus {
@@ -273,10 +273,10 @@ func TestTermStoreBoundaryHelperEdges(t *testing.T) {
 	if got := compareEpisode("alpha", "beta"); got >= 0 {
 		t.Fatalf("compareEpisode fallback = %d, want negative", got)
 	}
-	if got := minEpisode("", " 2 "); got != "2" {
+	if got := minEpisode("", " 2 ", nil); got != "2" {
 		t.Fatalf("minEpisode empty left = %q", got)
 	}
-	if got := minEpisode("2", ""); got != "2" {
+	if got := minEpisode("2", "", nil); got != "2" {
 		t.Fatalf("minEpisode empty right = %q", got)
 	}
 	if valueOrEmpty(nil) != "" {
@@ -301,10 +301,10 @@ func TestBuildScopedResponseExcludesHistoryOutsideTOCPrefix(t *testing.T) {
 			CategoryHistory:    []CategoryVersion{{Category: CategoryPlace, EpisodeIndex: "2"}},
 			DescriptionHistory: []HistoryVersion{{Text: "境界外のみ", EpisodeIndex: "2"}},
 		},
-	}, nil); err != nil {
+	}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	result, err := BuildScopedResponse(dir, novelID, "3", "3", map[string]bool{"1": true, "3": true})
+	result, err := BuildScopedResponse(dir, novelID, "3", "3", map[string]bool{"1": true, "3": true}, nil)
 	if err != nil || len(result.Terms) != 1 || result.Terms[0].Description != "古い港" {
 		t.Fatalf("scoped terms: %+v %v", result, err)
 	}

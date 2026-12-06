@@ -125,40 +125,61 @@ func LoadGeneratedEpisodeDigests(stateDir string, novelID string) ([]GeneratedEp
 	return result, nil
 }
 
-// CommittedTOCMatches uses the persisted digest list as the ordered committed prefix.
-func CommittedTOCMatches(stateDir, novelID, boundary string, order episodeorder.Order) (bool, error) {
-	if order == nil {
-		return true, nil
-	}
-	if !order.Contains(boundary) {
-		return false, nil
-	}
-	doc, exists, err := loadCharacterEventsDocument(stateDir, novelID)
+// CommittedTOC describes the part of the old extraction that still belongs to
+// the same prefix of the current TOC. SavedOrder is nil for unrecorded legacy data.
+type CommittedTOC struct {
+	Through      string
+	FirstChanged string
+	RemovedTail  string
+	SavedOrder   episodeorder.Order
+	Digests      []GeneratedEpisodeDigest
+}
+
+func LoadCommittedTOC(stateDir, novelID, boundary string, currentIDs []string, order episodeorder.Order) (CommittedTOC, error) {
+	doc, _, err := loadCharacterEventsDocument(stateDir, novelID)
 	if err != nil {
-		return false, err
+		return CommittedTOC{}, err
 	}
-	if exists && doc.ProcessedUpToEpisodeIndex != nil && *doc.ProcessedUpToEpisodeIndex != boundary {
-		return false, nil
+	if doc.ProcessedUpToEpisodeIndex != nil && *doc.ProcessedUpToEpisodeIndex != boundary {
+		return CommittedTOC{}, episodeorder.ErrStateBoundary
 	}
-	ids := order.Through(boundary)
 	if len(doc.EpisodeEtags) == 0 {
-		// Older profiles without a recorded order only support their original numeric ordering.
-		for i := 1; i < len(ids); i++ {
-			if episodeorder.Numeric(ids[i-1], ids[i]) >= 0 {
-				return false, nil
-			}
+		if order.Contains(boundary) && order.IsNumericThrough(boundary) {
+			return CommittedTOC{Through: boundary}, nil
 		}
-		return true, nil
+		// The old order is unknown, so no history can safely seed regeneration.
+		if len(currentIDs) > 0 {
+			return CommittedTOC{FirstChanged: currentIDs[0]}, nil
+		}
+		return CommittedTOC{}, nil
 	}
-	if len(ids) != len(doc.EpisodeEtags) {
-		return false, nil
+	savedIDs := make([]string, 0, len(doc.EpisodeEtags))
+	for _, digest := range doc.EpisodeEtags {
+		savedIDs = append(savedIDs, digest.EpisodeIndex)
 	}
-	for i, id := range ids {
-		if doc.EpisodeEtags[i].EpisodeIndex != id {
-			return false, nil
+	result := CommittedTOC{SavedOrder: episodeorder.FromIDs(savedIDs)}
+	for i, id := range savedIDs {
+		if i >= len(currentIDs) {
+			result.RemovedTail = id
+			return result, nil
+		}
+		if id != currentIDs[i] {
+			result.FirstChanged = currentIDs[i]
+			return result, nil
+		}
+		result.Through = id
+		result.Digests = append(result.Digests, GeneratedEpisodeDigest{EpisodeIndex: id, ContentEtag: doc.EpisodeEtags[i].ContentEtag})
+		if id == boundary {
+			return result, nil
 		}
 	}
-	return true, nil
+	// Older saves could omit digests. Do not assume the unrecorded suffix matches.
+	if len(savedIDs) < len(currentIDs) {
+		result.FirstChanged = currentIDs[len(savedIDs)]
+	} else if !order.Contains(boundary) {
+		result.RemovedTail = boundary
+	}
+	return result, nil
 }
 
 func applyGeneratedCharacterIDState(doc *characterEventsDocument, novelID string, options SaveGeneratedSummaryOptions) {
@@ -310,27 +331,27 @@ func mergeRetiredCharacterEventRecords(records []characterEventRecord, retired [
 		}
 		mergedInto[sourceID] = targetID
 	}
-	return mergeCharacterEventRecordsByID(records, mergedInto)
+	return mergeCharacterEventRecordsByID(records, mergedInto, nil)
 }
 
-func mergeIdentityCharacterEventRecordsAtBoundary(records []characterEventRecord, events []identityMergeEvent, boundary string, orders ...episodeorder.Order) []characterEventRecord {
+func mergeIdentityCharacterEventRecordsAtBoundary(records []characterEventRecord, events []identityMergeEvent, boundary string, order episodeorder.Order) []characterEventRecord {
 	mergedInto := map[string]string{}
 	ordered := normalizeIdentityMergeEvents(events)
-	if order := episodeorder.First(orders); order != nil {
+	if order != nil {
 		sort.SliceStable(ordered, func(i, j int) bool {
 			return order.Compare(ordered[i].EffectiveEpisodeIndex, ordered[j].EffectiveEpisodeIndex) < 0
 		})
 	}
 	for _, value := range ordered {
-		if !episodeorder.First(orders).Within(value.EffectiveEpisodeIndex, boundary) {
+		if !order.Within(value.EffectiveEpisodeIndex, boundary) {
 			continue
 		}
 		mergedInto[value.SourceCharacterID] = value.TargetCharacterID
 	}
-	return mergeCharacterEventRecordsByID(records, mergedInto, orders...)
+	return mergeCharacterEventRecordsByID(records, mergedInto, order)
 }
 
-func mergeCharacterEventRecordsByID(records []characterEventRecord, mergedInto map[string]string, orders ...episodeorder.Order) []characterEventRecord {
+func mergeCharacterEventRecordsByID(records []characterEventRecord, mergedInto map[string]string, order episodeorder.Order) []characterEventRecord {
 	if len(records) == 0 {
 		return records
 	}
@@ -351,14 +372,14 @@ func mergeCharacterEventRecordsByID(records []characterEventRecord, mergedInto m
 		return targetID
 	}
 	byID := map[string]characterEventRecord{}
-	order := []string{}
+	ids := []string{}
 	for _, record := range records {
 		id := strings.TrimSpace(record.CharacterID)
 		if id == "" {
 			continue
 		}
 		if _, ok := byID[id]; !ok {
-			order = append(order, id)
+			ids = append(ids, id)
 		}
 		byID[id] = record
 	}
@@ -375,10 +396,10 @@ func mergeCharacterEventRecordsByID(records []characterEventRecord, mergedInto m
 		target.PreferredNames = normalizeTextVersions(append(target.PreferredNames, source.PreferredNames...))
 		target.Aliases = normalizeTextVersions(append(target.Aliases, source.Aliases...))
 		target.FullNameHistory = normalizeTextVersions(append(append(target.FullNameHistory, derefTextVersion(target.FullName)...), append(source.FullNameHistory, derefTextVersion(source.FullName)...)...))
-		target.FullName = latestTextVersion(target.FullNameHistory, orders...)
+		target.FullName = latestTextVersion(target.FullNameHistory, order)
 		target.GenderHistory = normalizeTextVersions(append(append(target.GenderHistory, derefTextVersion(target.Gender)...), append(source.GenderHistory, derefTextVersion(source.Gender)...)...))
-		target.Gender = latestTextVersion(target.GenderHistory, orders...)
-		if episodeorder.First(orders).Before(source.FirstAppearanceEpisodeIndex, target.FirstAppearanceEpisodeIndex) || target.FirstAppearanceEpisodeIndex == "" {
+		target.Gender = latestTextVersion(target.GenderHistory, order)
+		if order.Before(source.FirstAppearanceEpisodeIndex, target.FirstAppearanceEpisodeIndex) || target.FirstAppearanceEpisodeIndex == "" {
 			target.FirstAppearanceEpisodeIndex = source.FirstAppearanceEpisodeIndex
 		}
 		target.Facts = normalizeCharacterFacts(append(target.Facts, source.Facts...))
@@ -387,7 +408,7 @@ func mergeCharacterEventRecordsByID(records []characterEventRecord, mergedInto m
 		delete(byID, sourceID)
 	}
 	result := make([]characterEventRecord, 0, len(byID))
-	for _, id := range order {
+	for _, id := range ids {
 		if record, ok := byID[id]; ok {
 			result = append(result, record)
 		}
@@ -418,19 +439,19 @@ func preserveIdentityMergeSourceRecords(records []characterEventRecord, events [
 	return result
 }
 
-func mergeEpisodeEtags(existing []episodeEtag, episodes []HeuristicEpisode, orders ...episodeorder.Order) []episodeEtag {
+func mergeEpisodeEtags(existing []episodeEtag, episodes []HeuristicEpisode, order episodeorder.Order) []episodeEtag {
 	byIndex := map[string]string{}
 	for _, value := range existing {
 		episodeIndex := strings.TrimSpace(value.EpisodeIndex)
 		contentEtag := strings.TrimSpace(value.ContentEtag)
-		if episodeorder.First(orders).Contains(episodeIndex) && (episodeorder.First(orders) != nil || contentEtag != "") {
+		if order.Contains(episodeIndex) && (order != nil || contentEtag != "") {
 			byIndex[episodeIndex] = contentEtag
 		}
 	}
 	for _, episode := range episodes {
 		episodeIndex := strings.TrimSpace(episode.EpisodeIndex)
 		contentEtag := strings.TrimSpace(episode.ContentEtag)
-		if episodeorder.First(orders).Contains(episodeIndex) && (episodeorder.First(orders) != nil || contentEtag != "") {
+		if order.Contains(episodeIndex) && (order != nil || contentEtag != "") {
 			byIndex[episodeIndex] = contentEtag
 		}
 	}
@@ -439,91 +460,91 @@ func mergeEpisodeEtags(existing []episodeEtag, episodes []HeuristicEpisode, orde
 		result = append(result, episodeEtag{EpisodeIndex: episodeIndex, ContentEtag: contentEtag})
 	}
 	sort.SliceStable(result, func(i, j int) bool {
-		return episodeorder.First(orders).Compare(result[i].EpisodeIndex, result[j].EpisodeIndex) < 0
+		return order.Compare(result[i].EpisodeIndex, result[j].EpisodeIndex) < 0
 	})
 	return result
 }
 
-func truncateCharacterEventRecordsBeforeEpisode(records []characterEventRecord, fromEpisodeIndex string, orders ...episodeorder.Order) []characterEventRecord {
+func truncateCharacterEventRecordsBeforeEpisode(records []characterEventRecord, fromEpisodeIndex string, order episodeorder.Order) []characterEventRecord {
 	fromEpisodeIndex = strings.TrimSpace(fromEpisodeIndex)
 	if fromEpisodeIndex == "" {
 		return records
 	}
 	result := make([]characterEventRecord, 0, len(records))
 	for _, record := range records {
-		if strings.TrimSpace(record.FirstAppearanceEpisodeIndex) != "" && !episodeorder.First(orders).Before(record.FirstAppearanceEpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(record.FirstAppearanceEpisodeIndex) != "" && !order.Before(record.FirstAppearanceEpisodeIndex, fromEpisodeIndex) {
 			continue
 		}
 		truncated := record
-		truncated.PreferredNames = filterTextVersionsBeforeEpisode(record.PreferredNames, fromEpisodeIndex, orders...)
-		if len(truncated.PreferredNames) == 0 && record.CanonicalName.Text != "" && episodeorder.First(orders).Before(record.CanonicalName.EpisodeIndex, fromEpisodeIndex) {
+		truncated.PreferredNames = filterTextVersionsBeforeEpisode(record.PreferredNames, fromEpisodeIndex, order)
+		if len(truncated.PreferredNames) == 0 && record.CanonicalName.Text != "" && order.Before(record.CanonicalName.EpisodeIndex, fromEpisodeIndex) {
 			truncated.PreferredNames = []textVersion{record.CanonicalName}
 		}
 		if len(truncated.PreferredNames) == 0 {
-			truncated.PreferredNames = filterTextVersionsBeforeEpisode(record.Aliases, fromEpisodeIndex, orders...)
+			truncated.PreferredNames = filterTextVersionsBeforeEpisode(record.Aliases, fromEpisodeIndex, order)
 		}
 		if len(truncated.PreferredNames) == 0 {
 			continue
 		}
-		if latest := latestTextVersion(truncated.PreferredNames, orders...); latest != nil {
+		if latest := latestTextVersion(truncated.PreferredNames, order); latest != nil {
 			truncated.CanonicalName = *latest
 		} else {
 			continue
 		}
-		truncated.FullNameHistory = filterTextVersionsBeforeEpisode(append(record.FullNameHistory, derefTextVersion(record.FullName)...), fromEpisodeIndex, orders...)
-		truncated.FullName = latestTextVersion(truncated.FullNameHistory, orders...)
-		truncated.GenderHistory = filterTextVersionsBeforeEpisode(append(record.GenderHistory, derefTextVersion(record.Gender)...), fromEpisodeIndex, orders...)
-		truncated.Gender = latestTextVersion(truncated.GenderHistory, orders...)
-		truncated.Aliases = filterTextVersionsBeforeEpisode(record.Aliases, fromEpisodeIndex, orders...)
+		truncated.FullNameHistory = filterTextVersionsBeforeEpisode(append(record.FullNameHistory, derefTextVersion(record.FullName)...), fromEpisodeIndex, order)
+		truncated.FullName = latestTextVersion(truncated.FullNameHistory, order)
+		truncated.GenderHistory = filterTextVersionsBeforeEpisode(append(record.GenderHistory, derefTextVersion(record.Gender)...), fromEpisodeIndex, order)
+		truncated.Gender = latestTextVersion(truncated.GenderHistory, order)
+		truncated.Aliases = filterTextVersionsBeforeEpisode(record.Aliases, fromEpisodeIndex, order)
 		if len(truncated.Aliases) == 0 {
 			truncated.Aliases = []textVersion{truncated.CanonicalName}
 		}
-		truncated.Facts = filterCharacterFactsBeforeEpisode(record.Facts, fromEpisodeIndex, orders...)
-		truncated.Mentions = filterCharacterMentionsBeforeEpisode(record.Mentions, fromEpisodeIndex, orders...)
+		truncated.Facts = filterCharacterFactsBeforeEpisode(record.Facts, fromEpisodeIndex, order)
+		truncated.Mentions = filterCharacterMentionsBeforeEpisode(record.Mentions, fromEpisodeIndex, order)
 		result = append(result, truncated)
 	}
 	return result
 }
 
-func truncateUnresolvedMentionsBeforeEpisode(values []unresolvedMention, fromEpisodeIndex string, orders ...episodeorder.Order) []unresolvedMention {
+func truncateUnresolvedMentionsBeforeEpisode(values []unresolvedMention, fromEpisodeIndex string, order episodeorder.Order) []unresolvedMention {
 	result := []unresolvedMention{}
 	for _, value := range values {
-		if strings.TrimSpace(value.EpisodeIndex) != "" && episodeorder.First(orders).Before(value.EpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(value.EpisodeIndex) != "" && order.Before(value.EpisodeIndex, fromEpisodeIndex) {
 			result = append(result, value)
 		}
 	}
 	return result
 }
 
-func truncateEpisodeEtagsBeforeEpisode(values []episodeEtag, fromEpisodeIndex string, orders ...episodeorder.Order) []episodeEtag {
+func truncateEpisodeEtagsBeforeEpisode(values []episodeEtag, fromEpisodeIndex string, order episodeorder.Order) []episodeEtag {
 	result := []episodeEtag{}
 	for _, value := range values {
-		if strings.TrimSpace(value.EpisodeIndex) != "" && episodeorder.First(orders).Before(value.EpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(value.EpisodeIndex) != "" && order.Before(value.EpisodeIndex, fromEpisodeIndex) {
 			result = append(result, value)
 		}
 	}
 	return result
 }
 
-func truncateIdentityMergeEventsBeforeEpisode(values []identityMergeEvent, fromEpisodeIndex string, orders ...episodeorder.Order) []identityMergeEvent {
+func truncateIdentityMergeEventsBeforeEpisode(values []identityMergeEvent, fromEpisodeIndex string, order episodeorder.Order) []identityMergeEvent {
 	result := []identityMergeEvent{}
 	for _, value := range values {
-		if strings.TrimSpace(value.EffectiveEpisodeIndex) != "" && episodeorder.First(orders).Before(value.EffectiveEpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(value.EffectiveEpisodeIndex) != "" && order.Before(value.EffectiveEpisodeIndex, fromEpisodeIndex) {
 			result = append(result, value)
 		}
 	}
 	return normalizeIdentityMergeEvents(result)
 }
 
-func previousProcessedEpisodeIndex(current *string, fromEpisodeIndex string, orders ...episodeorder.Order) *string {
+func previousProcessedEpisodeIndex(current *string, fromEpisodeIndex string, order episodeorder.Order) *string {
 	if current == nil {
 		return nil
 	}
-	if strings.TrimSpace(fromEpisodeIndex) == "" || episodeorder.First(orders).Before(*current, fromEpisodeIndex) {
+	if strings.TrimSpace(fromEpisodeIndex) == "" || order.Before(*current, fromEpisodeIndex) {
 		value := *current
 		return &value
 	}
-	if order := episodeorder.First(orders); order != nil {
+	if order != nil {
 		if previous := order.Previous(fromEpisodeIndex); previous != "" {
 			return &previous
 		}
@@ -536,30 +557,30 @@ func previousProcessedEpisodeIndex(current *string, fromEpisodeIndex string, ord
 	return nil
 }
 
-func filterTextVersionsBeforeEpisode(values []textVersion, fromEpisodeIndex string, orders ...episodeorder.Order) []textVersion {
+func filterTextVersionsBeforeEpisode(values []textVersion, fromEpisodeIndex string, order episodeorder.Order) []textVersion {
 	filtered := []textVersion{}
 	for _, value := range values {
-		if strings.TrimSpace(value.EpisodeIndex) != "" && episodeorder.First(orders).Before(value.EpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(value.EpisodeIndex) != "" && order.Before(value.EpisodeIndex, fromEpisodeIndex) {
 			filtered = append(filtered, value)
 		}
 	}
 	return normalizeTextVersions(filtered)
 }
 
-func filterCharacterFactsBeforeEpisode(values []characterFact, fromEpisodeIndex string, orders ...episodeorder.Order) []characterFact {
+func filterCharacterFactsBeforeEpisode(values []characterFact, fromEpisodeIndex string, order episodeorder.Order) []characterFact {
 	filtered := []characterFact{}
 	for _, value := range values {
-		if strings.TrimSpace(value.EpisodeIndex) != "" && episodeorder.First(orders).Before(value.EpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(value.EpisodeIndex) != "" && order.Before(value.EpisodeIndex, fromEpisodeIndex) {
 			filtered = append(filtered, value)
 		}
 	}
 	return normalizeCharacterFacts(filtered)
 }
 
-func filterCharacterMentionsBeforeEpisode(values []characterMention, fromEpisodeIndex string, orders ...episodeorder.Order) []characterMention {
+func filterCharacterMentionsBeforeEpisode(values []characterMention, fromEpisodeIndex string, order episodeorder.Order) []characterMention {
 	filtered := []characterMention{}
 	for _, value := range values {
-		if strings.TrimSpace(value.EpisodeIndex) != "" && episodeorder.First(orders).Before(value.EpisodeIndex, fromEpisodeIndex) {
+		if strings.TrimSpace(value.EpisodeIndex) != "" && order.Before(value.EpisodeIndex, fromEpisodeIndex) {
 			filtered = append(filtered, value)
 		}
 	}

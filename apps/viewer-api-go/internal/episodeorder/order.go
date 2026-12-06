@@ -13,7 +13,9 @@ import (
 type Order map[string]int
 
 var ErrBoundary = errors.New("目次で抽出対象の話を確認できません。")
-var ErrChanged = errors.New("保存済みの抽出範囲と現在の目次順が一致しません。抽出データを確認し、必要ならクリアしてから再生成してください。")
+var ErrChanged = errors.New("抽出中に目次順が変わりました。目次を確認してから再実行してください。")
+
+var ErrStateBoundary = errors.New("保存済みの抽出データの処理済み位置が一致しません。")
 
 func FromIDs(ids []string) Order {
 	if ids == nil {
@@ -26,13 +28,6 @@ func FromIDs(ids []string) Order {
 		}
 	}
 	return order
-}
-
-func First(orders []Order) Order {
-	if len(orders) == 0 {
-		return nil
-	}
-	return orders[0]
 }
 
 func Numeric(left, right string) int {

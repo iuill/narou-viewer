@@ -33,7 +33,7 @@
 - provider が応答した JSON のdecode、正規化、話数境界検証に失敗した場合や、空応答・`finish_reason` による切断の場合は、同じpromptで1回だけ再生成する。再生成後も契約不正ならjobを失敗させ、両attemptのtoken usageを記録する。通信・rate limit等のretryはprovider共通層で別に扱う。
 - OpenRouter の通信・rate limit・client timeout は provider 共通層で最大3attemptまで再試行する。既定client timeoutは1attemptあたり120秒で、環境変数による上書きを含めると最悪所要時間は概ね3attempt分と待機時間になる。親jobのcancel / deadlineは再試行しない。
 - HTTP 200受信後のresponse body読み取り失敗も、親jobが継続中なら一時的なtransport failureとして再試行する。provider側では生成・課金が完了している可能性があり、失敗attemptのusageをresponseから取得できない場合はusage履歴と実支出が一致しない。この重複課金リスクより、長時間jobを一時切断から完走・再開可能にすることを優先する。
-- 生成した範囲の話 ID は既存の `episode_etags` に目次順で保持する。保存済み範囲の先頭から処理済み境界までの並びが一致しない場合、古い人物・用語を表示せず、増分抽出や再開も停止する。既存データは勝手に削除せず、利用者が必要に応じてバックアップし、人物・用語の抽出データをクリアして明示的に再生成する。処理済み境界より後ろへの話の追加は妨げない。並びを記録していない旧データは、目次の該当範囲が話 ID の昇順の場合に限り従来の形式として扱う。
+- 生成した範囲の話 ID は既存の `episode_etags` に目次順で保持する。処理済み範囲に挿入・削除・並べ替えがあった場合も、保存時と現在の目次が先頭から一致している範囲の人物・用語は表示する。再抽出時は、目次順か本文の識別値が最初に変わった話から、指定された話までを再処理する。末尾の削除だけなら、最後に残った話を対象にすることで、残った話を AI provider に再送せずに削除分の結果だけを取り除く。処理済み境界より後ろの追加は妨げない。並びの記録がない旧データは、保存済み境界までが話 ID の昇順の場合に限り従来の形式として扱う。
 - 保存順は term profile、character events/profile の順。character frontier を commit marker とし、両方の保存後だけ checkpoint を削除する。
 - 成功した並列batchのcheckpoint保存に失敗した場合は、課金済みdeltaをメモリ上だけで続行せずjobを停止する。checkpointへ永続化されていないbatchを完了扱いにして再開保証を壊すことを避け、再実行時の重複requestがあり得る状態を明示的なfailureとして残す。
 - retry / reprocess は置換境界以降の人物・用語履歴を目次順で削除してから再適用する。 term だけ先行した partial write も character frontier で隠し、retry で収束させる。

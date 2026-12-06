@@ -63,23 +63,23 @@ func filterResolvedGeneratedUnresolvedMentions(values []characters.GeneratedUnre
 }
 
 func applyExtractionDelta(novelID string, existing []characters.GeneratedCharacter, delta extractionDelta, allocator *characters.GeneratedCharacterIDAllocator) ([]characters.GeneratedCharacter, int) {
-	return extraction.ApplyDelta(novelID, existing, delta, allocator)
+	return extraction.ApplyDelta(novelID, existing, delta, allocator, nil)
 }
 
 func applyExtractionMergeProposals(generated []characters.GeneratedCharacter, proposals []extractionMergeProposal, changed int, allocator *characters.GeneratedCharacterIDAllocator) ([]characters.GeneratedCharacter, int) {
-	return extraction.ApplyMergeProposals(generated, proposals, changed, allocator)
+	return extraction.ApplyMergeProposals(generated, proposals, changed, allocator, nil)
 }
 
 func reuseGeneratedCharacterIDsFromRegistry(generated []characters.GeneratedCharacter, registry []characters.GeneratedCharacter, state extractionGenerationState, upToEpisodeIndex string) ([]characters.GeneratedCharacter, extractionGenerationState) {
-	return extraction.ReuseGeneratedCharacterIDsFromRegistry(generated, registry, state, upToEpisodeIndex)
+	return extraction.ReuseGeneratedCharacterIDsFromRegistry(generated, registry, state, upToEpisodeIndex, nil)
 }
 
 func mergeGeneratedCharacters(existing []characters.GeneratedCharacter, incoming []characters.GeneratedCharacter) []characters.GeneratedCharacter {
-	return extraction.MergeGeneratedCharacters(existing, incoming)
+	return extraction.MergeGeneratedCharacters(existing, incoming, nil)
 }
 
 func latestGeneratedHistoryText(values []characters.GeneratedHistoryVersion) string {
-	return extraction.LatestGeneratedHistoryText(values)
+	return extraction.LatestGeneratedHistoryText(values, nil)
 }
 
 func summarizeGeneratedHistory(values []characters.GeneratedHistoryVersion) string {

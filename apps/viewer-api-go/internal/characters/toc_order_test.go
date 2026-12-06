@@ -41,8 +41,19 @@ func TestOrderedCharacterHistoryAndReplacement(t *testing.T) {
 	if err != nil || processed == nil || *processed != first || len(seed) != 1 || seed[0].CanonicalName != "旅人" {
 		t.Fatalf("expected predecessor and seed to use the TOC: %+v %v %v", seed, processed, err)
 	}
-	unavailable, _, err := LoadSummaryForEpisodes(dir, "fixture", middle, ids[:2])
-	if err != nil || unavailable.Status != "not_generated" || len(unavailable.Characters) != 0 {
-		t.Fatalf("a missing committed boundary must hide old histories: %+v %v", unavailable, err)
+	trimmed, _, err := LoadSummaryForEpisodes(dir, "fixture", middle, ids[:2])
+	if err != nil || trimmed.Status != "ready" || len(trimmed.Characters) != 1 || trimmed.ProcessedUpToEpisodeIndex == nil || *trimmed.ProcessedUpToEpisodeIndex != middle {
+		t.Fatalf("missing committed boundary should retain the matching prefix: %+v %v", trimmed, err)
+	}
+	swapped, _, err := LoadSummaryForEpisodes(dir, "fixture", middle, []string{first, last, middle})
+	if err != nil || swapped.Status != "partial" || len(swapped.Characters) != 1 || swapped.Characters[0].CanonicalName != "旅人" || swapped.Characters[0].Summary == nil || *swapped.Characters[0].Summary != "導入の記録" {
+		t.Fatalf("changed suffix must not leak names or facts: %+v %v", swapped, err)
+	}
+	if err := TrimGeneratedTail(dir, "fixture", middle, last, order); err != nil {
+		t.Fatal(err)
+	}
+	events, _, err := loadCharacterEventsDocument(dir, "fixture")
+	if err != nil || len(events.Characters) != 1 || len(events.EpisodeEtags) != 2 || len(events.Characters[0].Facts) != 2 {
+		t.Fatalf("trim should remove deleted records without touching the prefix: %+v %v", events, err)
 	}
 }
