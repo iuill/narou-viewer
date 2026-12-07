@@ -41,6 +41,7 @@ export type ExtractionJobSummary = {
     | "recovered"
     | string;
   stageProgress?: { completed: number; total: number };
+  stageDurationsMs?: Record<string, number>;
   currentBatchIndex?: number;
   batchCount?: number;
   completedBatchCount?: number;

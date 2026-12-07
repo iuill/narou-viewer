@@ -35,6 +35,9 @@ type StageProgress struct {
 	Total     int `json:"total" yaml:"total"`
 }
 
+// StageDurations holds elapsed milliseconds by display operation.
+type StageDurations map[string]int64
+
 type Job struct {
 	JobID                     string         `json:"jobId"`
 	RequestedUpToEpisodeIndex string         `json:"requestedUpToEpisodeIndex"`
@@ -47,6 +50,7 @@ type Job struct {
 	Progress                  *int           `json:"progress,omitempty"`
 	ProgressStage             *string        `json:"progressStage,omitempty"`
 	StageProgress             *StageProgress `json:"stageProgress,omitempty"`
+	StageDurationsMs          StageDurations `json:"stageDurationsMs,omitempty"`
 	CurrentBatchIndex         *int           `json:"currentBatchIndex,omitempty"`
 	BatchCount                *int           `json:"batchCount,omitempty"`
 	CompletedBatchCount       *int           `json:"completedBatchCount,omitempty"`
@@ -74,6 +78,7 @@ type jobDocument struct {
 	Progress                  *int           `yaml:"progress,omitempty"`
 	ProgressStage             *string        `yaml:"progress_stage,omitempty"`
 	StageProgress             *StageProgress `yaml:"stage_progress,omitempty"`
+	StageDurationsMs          StageDurations `yaml:"stage_durations_ms,omitempty"`
 	CurrentBatchIndex         *int           `yaml:"current_batch_index,omitempty"`
 	BatchCount                *int           `yaml:"batch_count,omitempty"`
 	CompletedBatchCount       *int           `yaml:"completed_batch_count,omitempty"`

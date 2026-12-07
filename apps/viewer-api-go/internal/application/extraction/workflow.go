@@ -128,6 +128,7 @@ func (w *Workflow) GenerateAndSave(ctx context.Context, novelID string, upToEpis
 	ReportStage(progressSink, "lockingTarget")
 	unlock := w.ports.LockTarget(novelID, upToEpisodeIndex)
 	defer unlock()
+	ReportStage(progressSink, "preparing")
 
 	recorder := newUsageRecorder(ctx, w.ports, "extraction", novelID, upToEpisodeIndex)
 	defer func() {

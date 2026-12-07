@@ -151,6 +151,7 @@ type Job struct {
 	Progress                  *int              `json:"progress,omitempty"`
 	ProgressStage             *string           `json:"progressStage,omitempty"`
 	StageProgress             *JobStageProgress `json:"stageProgress,omitempty"`
+	StageDurationsMs          map[string]int64  `json:"stageDurationsMs,omitempty"`
 	CurrentBatchIndex         *int              `json:"currentBatchIndex,omitempty"`
 	BatchCount                *int              `json:"batchCount,omitempty"`
 	CompletedBatchCount       *int              `json:"completedBatchCount,omitempty"`

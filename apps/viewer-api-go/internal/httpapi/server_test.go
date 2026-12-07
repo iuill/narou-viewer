@@ -1069,6 +1069,40 @@ func TestCharacterJobSubmitStoresGenerationStrategy(t *testing.T) {
 	}
 }
 
+func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
+	dataDir := newHTTPAPITestData(t)
+	stateStore := store.New(dataDir)
+	if err := stateStore.Initialize(); err != nil {
+		t.Fatalf("initialize store: %v", err)
+	}
+	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	server := handler.(*Server)
+	server.cancel()
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	if err := extractdomain.SaveJob(server.stateDir(), novelID, extractdomain.Job{
+		JobID: "timed-job", RequestedUpToEpisodeIndex: "1", Status: extractdomain.JobStatusCompleted,
+		CreatedAt: "2026-01-01T00:00:00Z", StageDurationsMs: map[string]int64{"loadingEpisodes": 2000, "extraction": 42000},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/ai-generation/jobs", "/api/library/novels/" + novelID + "/extraction-jobs"} {
+		response := requestJSON(t, handler, http.MethodGet, path, nil, http.StatusOK)
+		var job map[string]any
+		for _, item := range response["jobs"].([]any) {
+			candidate := item.(map[string]any)
+			if candidate["jobId"] == "timed-job" {
+				job = candidate
+				break
+			}
+		}
+		timing, ok := job["stageDurationsMs"].(map[string]any)
+		if !ok || timing["loadingEpisodes"] != float64(2000) || timing["extraction"] != float64(42000) {
+			t.Fatalf("%s: stageDurationsMs = %+v", path, job["stageDurationsMs"])
+		}
+	}
+}
+
 func TestCharacterJobControlEndpoint(t *testing.T) {
 	dataDir := newHTTPAPITestData(t)
 	stateStore := store.New(dataDir)

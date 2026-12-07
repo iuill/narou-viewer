@@ -650,6 +650,7 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 			Progress:                  record.Job.Progress,
 			ProgressStage:             record.Job.ProgressStage,
 			StageProgress:             (*ai.JobStageProgress)(record.Job.StageProgress),
+			StageDurationsMs:          record.Job.StageDurationsMs,
 			CurrentBatchIndex:         record.Job.CurrentBatchIndex,
 			BatchCount:                record.Job.BatchCount,
 			CompletedBatchCount:       record.Job.CompletedBatchCount,

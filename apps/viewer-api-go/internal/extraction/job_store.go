@@ -522,6 +522,7 @@ func (d jobDocument) toJob() Job {
 		Progress:                  d.Progress,
 		ProgressStage:             d.ProgressStage,
 		StageProgress:             d.StageProgress,
+		StageDurationsMs:          d.StageDurationsMs,
 		CurrentBatchIndex:         d.CurrentBatchIndex,
 		BatchCount:                d.BatchCount,
 		CompletedBatchCount:       d.CompletedBatchCount,
@@ -645,6 +646,24 @@ func ControlJob(stateDir string, novelID string, jobID string, action string) (J
 	return Job{}, ErrJobNotFound
 }
 
+// SavePausingJobStageDurations records the last running interval without
+// changing the user-controlled state or any other progress fields.
+func SavePausingJobStageDurations(stateDir, novelID, jobID string, durations map[string]int64) error {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	jobs, _, err := loadJobsUnlocked(stateDir, novelID)
+	if err != nil {
+		return err
+	}
+	for _, job := range jobs {
+		if job.JobID == jobID && job.Status == JobStatusPausing {
+			job.StageDurationsMs = durations
+			return saveJobUnlocked(stateDir, novelID, job)
+		}
+	}
+	return nil
+}
+
 func FinalizePausingJob(stateDir string, novelID string, jobID string) error {
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
@@ -746,6 +765,7 @@ func saveJobUnlocked(stateDir string, novelID string, job Job) error {
 		Progress:                  job.Progress,
 		ProgressStage:             job.ProgressStage,
 		StageProgress:             job.StageProgress,
+		StageDurationsMs:          job.StageDurationsMs,
 		CurrentBatchIndex:         job.CurrentBatchIndex,
 		BatchCount:                job.BatchCount,
 		CompletedBatchCount:       job.CompletedBatchCount,

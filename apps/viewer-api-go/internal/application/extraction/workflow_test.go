@@ -348,7 +348,7 @@ func TestWorkflowGenerateAndSaveOpenRouterRecordsUsageAndSaves(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateAndSave returned error: %v", err)
 	}
-	want := []string{"lockingTarget", "checkingGenerationRange", "loadingEpisodes", "planningBatches", "loadingCheckpoint",
+	want := []string{"lockingTarget", "preparing", "checkingGenerationRange", "loadingEpisodes", "planningBatches", "loadingCheckpoint",
 		"planningBatches", "start", "applyingBatch", "savingCheckpoint", "complete", "checkingEpisodeOrder",
 		"savingTerms", "savingCharacters", "cleaningCheckpoint", "recordingUsage"}
 	if !reflect.DeepEqual(operations, want) {
