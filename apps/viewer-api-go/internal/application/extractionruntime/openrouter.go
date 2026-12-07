@@ -85,7 +85,7 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 	promptTokens := prepared.PromptTokens
 	r.log("batch_token_estimate", stageStartedAt, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "batch", batch.BatchIndex, "promptTokens", promptTokens)
 	stageStartedAt = time.Now()
-	maxTokens, temperature, err := resolveOpenRouterDetailOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, promptTokens)
+	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.2)
 	status := "ok"
 	if err != nil {
 		status = "error"

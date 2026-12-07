@@ -77,8 +77,8 @@ func resolveOpenRouterMaxOutputTokens(ctx context.Context, apiKey string, modelI
 	return maxTokens, err
 }
 
-func resolveOpenRouterDetailOptions(ctx context.Context, apiKey string, modelID string, providerOrder []string, promptTokens int) (int, *float64, error) {
-	maxTokens, info, err := resolveOpenRouterOutputLimits(ctx, apiKey, modelID, providerOrder, extractionDefaultMaxTokens, promptTokens)
+func resolveOpenRouterGenerationOptions(ctx context.Context, apiKey string, modelID string, providerOrder []string, fallback int, promptTokens int, temperature float64) (int, *float64, error) {
+	maxTokens, info, err := resolveOpenRouterOutputLimits(ctx, apiKey, modelID, providerOrder, fallback, promptTokens)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -86,7 +86,6 @@ func resolveOpenRouterDetailOptions(ctx context.Context, apiKey string, modelID 
 	if info.SupportedParameters != nil && !info.SupportsParameter("temperature") {
 		return maxTokens, nil, nil
 	}
-	temperature := 0.2
 	return maxTokens, &temperature, nil
 }
 

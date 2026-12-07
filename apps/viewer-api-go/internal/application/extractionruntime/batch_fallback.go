@@ -142,7 +142,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 				APIKey: main.APIKey, ModelID: modelID, AllowFallbacks: true,
 				ResponseFormat: schemaFormat,
 			}
-			maxTokens, temperature, err := resolveOpenRouterDetailOptions(retryCtx, fallback.APIKey, fallback.ModelID, nil, promptTokens)
+			maxTokens, temperature, err := resolveOpenRouterGenerationOptions(retryCtx, fallback.APIKey, fallback.ModelID, nil, extractionDefaultMaxTokens, promptTokens, 0.2)
 			if err == nil && maxTokens < extractionMinimumCompletionTokens {
 				err = errOpenRouterContextTooLarge
 			}
