@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type RefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject, type SetStateAction } from "react";
+import type { StoryGuideTab } from "../ReaderExtractionTabs";
 import type { ScreenMode } from "./useReaderState";
 
 export type ReaderPanelView =
@@ -8,8 +9,7 @@ export type ReaderPanelView =
   | "speech"
   | "settings"
   | "experimental-font"
-  | "characters"
-  | "terms"
+  | "story-guide"
   | "selection"
   | "reader-ai"
   | "memo"
@@ -17,6 +17,7 @@ export type ReaderPanelView =
 
 type UseReaderPanelsParams = {
   closeImageViewer: () => void;
+  isImageViewerOpen: boolean;
   readerControlsRef: RefObject<HTMLDivElement | null>;
   readerOverflowRef: RefObject<HTMLDivElement | null>;
   readerPanelRef: RefObject<HTMLElement | null>;
@@ -26,59 +27,83 @@ type UseReaderPanelsParams = {
 type ReaderPanelState = {
   activeReaderPanel: ReaderPanelView | null;
   animateReaderMenuEntrance: boolean;
+  guideTab: StoryGuideTab;
+};
+
+const initialPanelState: ReaderPanelState = {
+  activeReaderPanel: null,
+  animateReaderMenuEntrance: false,
+  guideTab: "characters"
 };
 
 export function useReaderPanels({
   closeImageViewer,
+  isImageViewerOpen,
   readerControlsRef,
   readerOverflowRef,
   readerPanelRef,
   screenMode
 }: UseReaderPanelsParams) {
-  const [{ activeReaderPanel, animateReaderMenuEntrance }, setPanelState] = useState<ReaderPanelState>({
-    activeReaderPanel: null,
-    animateReaderMenuEntrance: false
-  });
+  const [{ activeReaderPanel, animateReaderMenuEntrance, guideTab }, setPanelState] = useState(initialPanelState);
   const [isReaderOverflowOpen, setIsReaderOverflowOpen] = useState(false);
 
-  const setActiveReaderPanel = useCallback((next: SetStateAction<ReaderPanelView | null>) => {
+  const worldMapDirty = useRef(false);
+
+  const setWorldMapDirty = useCallback((dirty: boolean) => {
+    worldMapDirty.current = dirty;
+  }, []);
+
+  const mayLeaveMap = useCallback(() => {
+    if (!worldMapDirty.current) return true;
+    if (!window.confirm("保存していないプロンプトの変更を破棄しますか？")) return false;
+    worldMapDirty.current = false;
+    return true;
+  }, []);
+
+  const setActiveReaderPanel = useCallback((next: SetStateAction<ReaderPanelView | null>, tab?: StoryGuideTab) => {
+    if (tab !== "world-map" && !mayLeaveMap()) return false;
+
     setPanelState((current) => {
       const previous = current.activeReaderPanel;
       const view = typeof next === "function" ? next(previous) : next;
-      return view === previous ? current : {
+      const nextTab = tab ?? current.guideTab;
+      return view === previous && nextTab === current.guideTab ? current : {
         activeReaderPanel: view,
-        animateReaderMenuEntrance: view === "center-menu" && (previous === null || previous === "selection")
+        animateReaderMenuEntrance: view === "center-menu" && (previous === null || previous === "selection"),
+        guideTab: nextTab
       };
     });
-  }, []);
+    return true;
+  }, [mayLeaveMap]);
 
   const closeReaderPanel = useCallback(() => {
-    setActiveReaderPanel(null);
+    if (!setActiveReaderPanel(null)) return false;
     setIsReaderOverflowOpen(false);
+    return true;
   }, [setActiveReaderPanel]);
 
   const showReaderMenu = useCallback(() => {
-    setIsReaderOverflowOpen(false);
-    setActiveReaderPanel("center-menu");
+    if (setActiveReaderPanel("center-menu")) setIsReaderOverflowOpen(false);
   }, [setActiveReaderPanel]);
 
-  const closeActiveReaderPanel = useCallback(() => {
-    setActiveReaderPanel(null);
-  }, [setActiveReaderPanel]);
+  const closeActiveReaderPanel = useCallback(() => setActiveReaderPanel(null), [setActiveReaderPanel]);
 
   const closeExtractionPanel = useCallback(() => {
-    setActiveReaderPanel((current) => (current === "characters" || current === "terms" ? null : current));
+    // Extraction refreshes can close their own view, but should never dismiss a map draft.
+    setPanelState((current) => current.activeReaderPanel === "story-guide" && current.guideTab !== "world-map"
+      ? initialPanelState
+      : current);
+  }, []);
+
+  const openGuideTab = useCallback((tab: StoryGuideTab) => {
+    if (!setActiveReaderPanel("story-guide", tab)) return false;
+    setIsReaderOverflowOpen(false);
+    return true;
   }, [setActiveReaderPanel]);
 
-  const openCharacterSummaryPanel = useCallback(() => {
-    setIsReaderOverflowOpen(false);
-    setActiveReaderPanel("characters");
-  }, [setActiveReaderPanel]);
-
-  const openTermsPanel = useCallback(() => {
-    setIsReaderOverflowOpen(false);
-    setActiveReaderPanel("terms");
-  }, [setActiveReaderPanel]);
+  const openCharacterSummaryPanel = useCallback(() => openGuideTab("characters"), [openGuideTab]);
+  const openTermsPanel = useCallback(() => openGuideTab("terms"), [openGuideTab]);
+  const openWorldMap = useCallback(() => openGuideTab("world-map"), [openGuideTab]);
 
   const openReaderSelectionPanel = useCallback(() => {
     setIsReaderOverflowOpen(false);
@@ -90,7 +115,7 @@ export function useReaderPanels({
     setActiveReaderPanel("reader-ai");
   }, [setActiveReaderPanel]);
 
-  const toggleReaderPanel = useCallback((panel: Exclude<ReaderPanelView, "characters">) => {
+  const toggleReaderPanel = useCallback((panel: Exclude<ReaderPanelView, "story-guide">) => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel((current) => (current === panel ? null : panel));
   }, [setActiveReaderPanel]);
@@ -127,14 +152,14 @@ export function useReaderPanels({
       const targetElement = target.nodeType === 1 ? (target as Element) : null;
       const isInsideReaderInteractive = (targetElement?.closest("[data-reader-panel-interactive]") ?? null) !== null;
 
-      if (!isInsidePanel && !isInsideControls && !isInsideReaderInteractive) {
+      if (!isImageViewerOpen && !isInsidePanel && !isInsideControls && !isInsideReaderInteractive) {
         setActiveReaderPanel(null);
       }
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && activeReaderPanel !== "memo" && activeReaderPanel !== "illustration") {
-        setActiveReaderPanel(null);
+      if (!isImageViewerOpen && event.key === "Escape" && activeReaderPanel !== "memo" && activeReaderPanel !== "illustration") {
+        if (!setActiveReaderPanel(null)) return;
         if (activeReaderPanel !== "selection") {
           readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus({ preventScroll: true });
         }
@@ -147,17 +172,17 @@ export function useReaderPanels({
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activeReaderPanel, readerControlsRef, readerPanelRef, screenMode, setActiveReaderPanel]);
+  }, [activeReaderPanel, isImageViewerOpen, readerControlsRef, readerPanelRef, screenMode, setActiveReaderPanel]);
 
   useEffect(() => {
     if (screenMode === "reader") {
       return;
     }
 
-    setActiveReaderPanel(null);
+    setPanelState(initialPanelState);
     setIsReaderOverflowOpen(false);
     closeImageViewer();
-  }, [closeImageViewer, screenMode, setActiveReaderPanel]);
+  }, [closeImageViewer, screenMode]);
 
   return {
     activeReaderPanel,
@@ -165,8 +190,9 @@ export function useReaderPanels({
     closeActiveReaderPanel,
     closeExtractionPanel,
     closeReaderPanel,
-    isCharacterSummaryOpen: activeReaderPanel === "characters",
-    isTermsOpen: activeReaderPanel === "terms",
+    storyGuideTab: activeReaderPanel === "story-guide" ? guideTab : null,
+    setWorldMapDirty,
+    openWorldMap,
     isReaderAiAssistantOpen: activeReaderPanel === "reader-ai",
     isReaderSelectionOpen: activeReaderPanel === "selection",
     isReaderIllustrationOpen: activeReaderPanel === "illustration",

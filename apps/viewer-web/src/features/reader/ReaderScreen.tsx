@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
 import type { Illustration } from "../illustration/api";
 import { IllustrationDialog } from "../illustration/IllustrationDialog";
+import { WorldMapPanel } from "../world-map/WorldMapPanel";
+import { ReaderExtractionTabs, type StoryGuideTab } from "../../ReaderExtractionTabs";
 import { MemoDialog } from "../memos/MemoDialog";
 import type {
   Dispatch,
@@ -93,9 +95,11 @@ export type ReaderScreenState = {
   isBookmarkSaving: boolean;
   isCharacterSummaryClearing: boolean;
   isCharacterSummaryLoading: boolean;
-  isCharacterSummaryOpen: boolean;
+  storyGuideTab: StoryGuideTab | null;
+  openWorldMap: () => void;
+  setWorldMapDirty: (dirty: boolean) => void;
+  openImageViewer: (image: ImageViewerState) => void;
   isCharacterSummarySubmitting: boolean;
-  isTermsOpen: boolean;
   isEpisodeLoading: boolean;
   isImageViewerDragging: boolean;
   isImageViewerInfoOpen: boolean;
@@ -178,9 +182,9 @@ export type ReaderScreenState = {
 };
 
 export type ReaderScreenCommands = {
-  closeActiveReaderPanel: () => void;
+  closeActiveReaderPanel: () => boolean;
   closeImageViewer: () => void;
-  closeReaderPanel: () => void;
+  closeReaderPanel: () => boolean;
   formatCharacterSummaryEpisodeOrder: (episodeIndex: EpisodeIndex) => string;
   formatDate: (value: string | null) => string;
   getCurrentReaderViewportPosition: () => number | null;
@@ -347,9 +351,11 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isBookmarkSaving,
     isCharacterSummaryClearing,
     isCharacterSummaryLoading,
-    isCharacterSummaryOpen,
+    storyGuideTab,
+    openWorldMap,
+    setWorldMapDirty,
+    openImageViewer,
     isCharacterSummarySubmitting,
-    isTermsOpen,
     isEpisodeLoading,
     isImageViewerDragging,
     isImageViewerInfoOpen,
@@ -499,6 +505,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
     }
   }, [closeActiveReaderPanel, isReaderSelectionOpen, selectionIsCurrent]);
 
+  useEffect(() => {
+    if (!storyGuideTab) return;
+    const body = readerPanelRef.current?.querySelector(".reader-story-guide-body");
+    if (body) body.scrollTop = 0;
+  }, [readerPanelRef, storyGuideTab]);
+
   function askAiAboutSelection(text: string) {
     window.getSelection()?.removeAllRanges();
     const question = `${text}ってなに？`;
@@ -510,7 +522,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
   }
 
   function dismissWorkspace() {
-    closeReaderPanel();
+    if (!closeReaderPanel()) return;
     readerControlsRef.current?.querySelector<HTMLButtonElement>(".reader-center-menu-button")?.focus({ preventScroll: true });
   }
 
@@ -527,8 +539,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
           controlsRef={readerControlsRef}
           isOverflowOpen={isReaderOverflowOpen}
           onToggleOverflow={() => {
-            setIsReaderOverflowOpen((current: boolean) => !current);
-            closeActiveReaderPanel();
+            if (closeActiveReaderPanel()) setIsReaderOverflowOpen((current: boolean) => !current);
           }}
           overflowActions={readerOverflowActions}
           overflowRef={readerOverflowRef}
@@ -816,79 +827,87 @@ export function ReaderScreen(props: ReaderScreenProps) {
             />
           </section>
         ) : null}
-        {isCharacterSummaryOpen ? (
-          <section ref={readerPanelRef}>
-            <ReaderCharacterSummaryPanel
-              activeJobs={characterSummaryActiveJobs}
-              canClear={characterSummaryCanClear}
-              canGenerate={characterSummaryCanGenerate}
-              completedJobs={characterSummaryCompletedJobs}
-              controllingJobId={characterSummaryControllingJobId}
-              data={characterSummaryData}
-              defaultUpToEpisodeIndex={characterSummaryDefaultUpToEpisodeIndex}
-              error={characterSummaryError}
-              formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
-              isClearing={isCharacterSummaryClearing}
-              includeCurrentEpisode={characterSummaryIncludeCurrentEpisode}
-              isLoading={isCharacterSummaryLoading}
-              isSubmitting={isCharacterSummarySubmitting}
-              notice={characterSummaryNotice}
-              onClear={handleClearCharacterSummary}
-              onControlJob={handleControlCharacterSummaryJob}
-              onIncludeCurrentEpisodeChange={setCharacterSummaryIncludeCurrentEpisode}
-              onClose={closeReaderPanel}
-              onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
-              onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
-              onShowTerms={handleOpenTerms}
-              onSubmit={handleGenerateCharacterSummary}
-              requestedGenerationStrategy={characterSummaryGenerationStrategy}
-              requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
+        {storyGuideTab ? (
+          <ReaderFloatingPanel
+            bodyClassName="reader-story-guide-body"
+            className="reader-overlay-panel--character"
+            onClose={dismissWorkspace}
+            ref={readerPanelRef}
+            title="作品ガイド"
+          >
+            <ReaderExtractionTabs
+              activeView={storyGuideTab}
+              onChange={(view) => {
+                if (view === storyGuideTab) return;
+                if (view === "characters") void handleOpenCharacterSummary();
+                else if (view === "terms") void handleOpenTerms();
+                else openWorldMap();
+              }}
             />
-          </section>
-        ) : null}
-        {isTermsOpen ? (
-          <section ref={readerPanelRef}>
-            <ReaderTermListPanel
-              activeJobs={characterSummaryActiveJobs}
-              canClear={characterSummaryCanClear}
-              canGenerate={characterSummaryCanGenerate}
-              completedJobs={characterSummaryCompletedJobs}
-              controllingJobId={characterSummaryControllingJobId}
-              data={termsData}
-              defaultUpToEpisodeIndex={characterSummaryDefaultUpToEpisodeIndex}
-              error={characterSummaryError}
-              formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
-              isClearing={isCharacterSummaryClearing}
-              includeCurrentEpisode={characterSummaryIncludeCurrentEpisode}
-              isLoading={isCharacterSummaryLoading}
-              isSubmitting={isCharacterSummarySubmitting}
-              notice={characterSummaryNotice}
-              onClear={handleClearCharacterSummary}
-              onControlJob={handleControlCharacterSummaryJob}
-              onIncludeCurrentEpisodeChange={setCharacterSummaryIncludeCurrentEpisode}
-              onClose={closeReaderPanel}
-              onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
-              onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
-              onShowCharacters={handleOpenCharacterSummary}
-              onSubmit={handleGenerateCharacterSummary}
-              requestedGenerationStrategy={characterSummaryGenerationStrategy}
-              requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
-            />
-          </section>
+            {storyGuideTab === "characters" ? (
+              <ReaderCharacterSummaryPanel
+                activeJobs={characterSummaryActiveJobs}
+                canClear={characterSummaryCanClear}
+                canGenerate={characterSummaryCanGenerate}
+                completedJobs={characterSummaryCompletedJobs}
+                controllingJobId={characterSummaryControllingJobId}
+                data={characterSummaryData}
+                defaultUpToEpisodeIndex={characterSummaryDefaultUpToEpisodeIndex}
+                error={characterSummaryError}
+                formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
+                isClearing={isCharacterSummaryClearing}
+                includeCurrentEpisode={characterSummaryIncludeCurrentEpisode}
+                isLoading={isCharacterSummaryLoading}
+                isSubmitting={isCharacterSummarySubmitting}
+                notice={characterSummaryNotice}
+                onClear={handleClearCharacterSummary}
+                onControlJob={handleControlCharacterSummaryJob}
+                onIncludeCurrentEpisodeChange={setCharacterSummaryIncludeCurrentEpisode}
+                onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
+                onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
+                onSubmit={handleGenerateCharacterSummary}
+                requestedGenerationStrategy={characterSummaryGenerationStrategy}
+                requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
+              />
+            ) : storyGuideTab === "terms" ? (
+              <ReaderTermListPanel
+                activeJobs={characterSummaryActiveJobs}
+                canClear={characterSummaryCanClear}
+                canGenerate={characterSummaryCanGenerate}
+                completedJobs={characterSummaryCompletedJobs}
+                controllingJobId={characterSummaryControllingJobId}
+                data={termsData}
+                defaultUpToEpisodeIndex={characterSummaryDefaultUpToEpisodeIndex}
+                error={characterSummaryError}
+                formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
+                isClearing={isCharacterSummaryClearing}
+                includeCurrentEpisode={characterSummaryIncludeCurrentEpisode}
+                isLoading={isCharacterSummaryLoading}
+                isSubmitting={isCharacterSummarySubmitting}
+                notice={characterSummaryNotice}
+                onClear={handleClearCharacterSummary}
+                onControlJob={handleControlCharacterSummaryJob}
+                onIncludeCurrentEpisodeChange={setCharacterSummaryIncludeCurrentEpisode}
+                onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
+                onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
+                onSubmit={handleGenerateCharacterSummary}
+                requestedGenerationStrategy={characterSummaryGenerationStrategy}
+                requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
+              />
+            ) : selectedNovelId && selectedEpisodeIndex ? (
+              <WorldMapPanel
+                episodeIndex={selectedEpisodeIndex}
+                key={selectedNovelId}
+                novelId={selectedNovelId}
+                onDirtyChange={setWorldMapDirty}
+                onOpenImage={openImageViewer}
+                onOpenTerms={handleOpenTerms}
+              />
+            ) : <p className="message">地図の参照対象となる話がありません。</p>}
+          </ReaderFloatingPanel>
         ) : null}
         {isReaderMemoOpen && selectedNovelId ? (
-          <MemoDialog
-            key={selectedNovelId}
-            novelId={selectedNovelId}
-            onClose={closeActiveReaderPanel}
-            worldMap={selectedEpisodeIndex ? {
-              episodeIndex: selectedEpisodeIndex,
-              onOpenTerms: () => {
-                closeActiveReaderPanel();
-                void handleOpenTerms();
-              }
-            } : undefined}
-          />
+          <MemoDialog key={selectedNovelId} novelId={selectedNovelId} onClose={closeActiveReaderPanel} />
         ) : null}
         {isReaderSelectionOpen && selectionIsCurrent ? (
           <ReaderPanelWorkspaceContext.Provider value={null}>

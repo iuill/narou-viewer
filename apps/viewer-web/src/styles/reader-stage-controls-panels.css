@@ -223,8 +223,7 @@
 
 .reader-overlay-panel--center-menu {
   --reader-panel-width: var(--reader-panel-width-medium);
-  /* Leave the center of the text available to close the menu with another tap. */
-  --reader-panel-height-limit: calc(50dvh - var(--reader-workspace-top) - 8px);
+  --reader-panel-height-limit: var(--reader-workspace-height);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -316,7 +315,16 @@
 }
 
 .reader-center-menu-actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.reader-center-menu-actions--reading {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.reader-center-menu-group-heading {
+  grid-column: 1 / -1;
+  color: var(--text-soft);
 }
 
 .reader-center-menu-action-groups {
@@ -352,6 +360,18 @@
 .reader-overlay-panel--center-menu .reader-overflow-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+
+@media (max-width: 539px) {
+  .reader-center-menu-actions .reader-overflow-item {
+    min-height: 50px;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .reader-center-menu-actions .reader-overflow-item-icon {
+    --reader-menu-icon-size: 24px;
+  }
 }
 
 .reader-overlay-panel--character {
@@ -1356,7 +1376,7 @@
   line-height: 1.6;
 }
 
-.reader-character-panel-body {
+.reader-story-guide-body {
   gap: 12px;
 }
 
@@ -1697,7 +1717,7 @@
 
 .reader-extraction-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--reader-surface-border);
@@ -2010,7 +2030,6 @@
   margin: 0;
 }
 
-.reader-term-panel-body,
 .reader-term-cards {
   display: grid;
   gap: 10px;
@@ -2321,8 +2340,9 @@ label.memo-editor {
   min-height: 0;
 }
 
-.illustration-dialog .reader-panel-card p {
-  margin: 0;
+.illustration-dialog .reader-panel-card p,
+.reader-panel-card.memo-editor > :is(h3, p, ul) {
+  margin-block: 0;
 }
 
 .world-map-candidates {

@@ -1,30 +1,31 @@
-type ExtractionListView = "characters" | "terms";
+const guideTabs = [
+  ["characters", "人物"],
+  ["terms", "用語"],
+  ["world-map", "地図"]
+] as const;
+
+export type StoryGuideTab = typeof guideTabs[number][0];
 
 type Props = {
-  activeView: ExtractionListView;
-  onChange: (view: ExtractionListView) => void;
+  activeView: StoryGuideTab;
+  onChange: (view: StoryGuideTab) => void;
 };
 
 export function ReaderExtractionTabs({ activeView, onChange }: Props) {
   return (
     <fieldset className="reader-extraction-tabs">
-      <legend>表示する一覧</legend>
-      <button
-        aria-pressed={activeView === "characters"}
-        className={activeView === "characters" ? "is-active" : undefined}
-        onClick={() => onChange("characters")}
-        type="button"
-      >
-        人物
-      </button>
-      <button
-        aria-pressed={activeView === "terms"}
-        className={activeView === "terms" ? "is-active" : undefined}
-        onClick={() => onChange("terms")}
-        type="button"
-      >
-        用語
-      </button>
+      <legend>作品ガイドの表示</legend>
+      {guideTabs.map(([view, label]) => (
+        <button
+          aria-pressed={activeView === view}
+          className={activeView === view ? "is-active" : undefined}
+          key={view}
+          onClick={() => onChange(view)}
+          type="button"
+        >
+          {label}
+        </button>
+      ))}
     </fieldset>
   );
 }

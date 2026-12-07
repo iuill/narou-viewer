@@ -6161,8 +6161,8 @@ describe("App", () => {
     await click(getButtonByLabel(container, "栞を追加"), dom);
     await waitFor(() => container.textContent?.includes("栞を保存しました。") === true);
 
-    await clickReaderMenuAction(container, "人物・用語", dom);
-    await waitFor(() => Boolean(container.querySelector(".reader-character-panel")));
+    await clickReaderMenuAction(container, "作品ガイド", dom);
+    await waitFor(() => Boolean(container.querySelector('[aria-label="作品ガイド"]')));
     expect(container.textContent).toContain("キャラクターは抽出されませんでした。必要なら対象話数を変えて再生成できます。");
 
     const generateButton = getButtonByText(container, "人物と用語を抽出");
@@ -6171,15 +6171,15 @@ describe("App", () => {
     await waitFor(() => container.textContent?.includes("主人公") === true);
     expect(container.textContent).toContain("過去の生成履歴");
 
-    await click(container.querySelector(".reader-extraction-tabs button:last-child") as Element, dom);
-    await waitFor(() => Boolean(container.querySelector(".reader-term-panel")));
+    await click(getButtonByText(container, "用語"), dom);
+    await waitFor(() => Boolean(container.querySelector(".reader-term-list")));
     expect(container.textContent).toContain("聖剣");
     expect(container.textContent).toContain("王家に伝わる剣。");
-    expect(container.querySelector(".reader-term-panel .reader-character-form")).not.toBeNull();
-    expect(container.querySelector(".reader-term-panel")?.textContent).toContain("過去の生成履歴");
+    expect(container.querySelector(".reader-story-guide-body .reader-character-form")).not.toBeNull();
+    expect(container.querySelector(".reader-story-guide-body")?.textContent).toContain("過去の生成履歴");
 
     await click(container.querySelector(".reader-extraction-tabs button") as Element, dom);
-    await waitFor(() => Boolean(container.querySelector(".reader-character-panel")));
+    await waitFor(() => Boolean(container.querySelector('[aria-label="作品ガイド"]')));
     expect(container.textContent).toContain("主人公");
 
     await act(async () => {
@@ -6408,7 +6408,7 @@ describe("App", () => {
 
     await waitFor(() => Boolean(container.querySelector(".reader-shell")) && container.textContent?.includes("第3話") === true);
 
-    await clickReaderMenuAction(container, "人物・用語", dom);
+    await clickReaderMenuAction(container, "作品ガイド", dom);
     await waitFor(() => container.textContent?.includes("主人公") === true);
     expect(container.textContent).toContain(
       "第1話時点までの生成済み人物一覧を表示しています。第2話時点まではまだ生成されていません。"

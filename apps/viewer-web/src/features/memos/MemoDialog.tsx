@@ -8,7 +8,6 @@ import { useDialogBackdropDismiss } from "../../hooks/useDialogBackdropDismiss";
 import { useReaderImageViewer } from "../../hooks/useReaderImageViewer";
 import { type EpisodeMemoImage, type Memo, type MemoDraft, copyEpisodeMemoAsset, listMemos, reorderMemos, uploadMemoAsset, writeMemo } from "./api";
 import { calculateImageViewerWidth } from "../reader/imageViewer";
-import { WorldMapPanel } from "../world-map/WorldMapPanel";
 import { MemoMarkdown } from "./MemoMarkdown";
 import { displayMemoTitle } from "./model";
 
@@ -17,17 +16,13 @@ const emptyDraft = { title: "", body: "" };
 export function MemoDialog({
   novelId,
   onClose,
-  episodeImage,
-  worldMap
+  episodeImage
 }: {
   novelId: string;
   onClose: () => void;
   episodeImage?: EpisodeMemoImage;
-  worldMap?: { episodeIndex: string; onOpenTerms: () => void };
 }) {
   const inReaderWorkspace = useContext(ReaderPanelWorkspaceContext) !== null;
-  const [isWorldMapOpen, setIsWorldMapOpen] = useState(false);
-  const [worldMapDirty, setWorldMapDirty] = useState(false);
   const [pendingEpisodeImage, setPendingEpisodeImage] = useState(episodeImage);
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropEvents = useDialogBackdropDismiss(close);
@@ -65,17 +60,17 @@ export function MemoDialog({
   }, [novelId]);
 
   useEffect(() => {
-    if (!dirty && !worldMapDirty && busy !== "upload" && busy !== "save") return;
+    if (!dirty && busy !== "upload" && busy !== "save") return;
     function protectDraft(event: BeforeUnloadEvent) {
       event.preventDefault();
       event.returnValue = "";
     }
     window.addEventListener("beforeunload", protectDraft);
     return () => window.removeEventListener("beforeunload", protectDraft);
-  }, [dirty, worldMapDirty, busy]);
+  }, [dirty, busy]);
 
   function mayLeave() {
-    return !busy && (!(dirty || worldMapDirty) || window.confirm("未保存の変更を破棄しますか？"));
+    return !busy && (!dirty || window.confirm("未保存の変更を破棄しますか？"));
   }
 
   function select(next: Memo | null, nextView: typeof view) {
@@ -236,156 +231,138 @@ export function MemoDialog({
       ref={dialog}
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !viewer.imageViewer && mayLeave()} onClose={close} role="region" title="作品メモ">
-        {isWorldMapOpen && worldMap ? (
-          <WorldMapPanel
-            novelId={novelId}
-            episodeIndex={worldMap.episodeIndex}
-            onBack={() => setIsWorldMapOpen(false)}
-            onOpenTerms={worldMap.onOpenTerms}
-            onDirtyChange={setWorldMapDirty}
-            memos={memos ?? []}
-            onOpenImage={viewer.openImageViewer}
-            onAdopt={(saved) => setMemos((items) => items?.some((item) => item.id === saved.id)
-              ? items.map((item) => item.id === saved.id ? saved : item)
-              : [...(items ?? []), saved])}
-          />
-        ) : (
+        {error ? <p role="alert">{error}</p> : null}
+        {pendingEpisodeImage ? (
           <>
-            {error ? <p role="alert">{error}</p> : null}
-            {pendingEpisodeImage ? (
-              <>
-                <div className="reader-actions">
-                  <button disabled={(!memos && !error) || !!busy} onClick={() => void pasteEpisodeImage(null)} type="button">新規メモに貼る</button>
-                </div>
-                {busy ? <p role="status">画像を取り込み中…</p> : null}
-                {memos?.map((item) => (
-                  <div className="reader-panel-card reader-panel-card--compact" key={item.id}>
-                    <button
-                      className="reader-panel-link"
-                      disabled={!!busy}
-                      type="button"
-                      onClick={() => void pasteEpisodeImage(item)}
-                    >
-                      {displayMemoTitle(item.title)}に追記
-                    </button>
-                  </div>
-                ))}
-              </>
-            ) : view === "list" ? (
-              <>
-                <div className="reader-actions">
-                  <button disabled={!memos || !!busy} onClick={() => select(null, "edit")} type="button">新規メモ</button>
-                  {worldMap ? <button type="button" onClick={() => setIsWorldMapOpen(true)}>ワールドマップ</button> : null}
-                </div>
-                {memos?.length === 0 ? <p>メモはまだありません。</p> : null}
-                {!memos && !error ? <p role="status">読み込み中…</p> : null}
-                {memos?.map((item, index) => (
-                  <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
-                    <button className="reader-panel-link" type="button" disabled={!!busy} onClick={() => select(item, "detail")}>
-                      {displayMemoTitle(item.title)}
-                    </button>
-                    <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={!!busy || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
-                    <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={!!busy || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
-                  </div>
-                ))}
-              </>
-            ) : (
-              <div className="reader-actions">
-                <button disabled={!!busy} onClick={() => { if (mayLeave()) select(null, "list"); }} type="button">一覧へ</button>
-                {view === "detail" && memo ? (
-                  <>
-                    <button disabled={!!busy} onClick={() => select(memo, "edit")} type="button">編集</button>
-                    <button disabled={!!busy} onClick={() => void remove(memo)} type="button">削除</button>
-                  </>
-                ) : null}
-                {view === "edit" ? (
-                  <button disabled={!!busy || !memo || dirty} onClick={() => select(memo, "detail")} type="button">閲覧へ</button>
-                ) : null}
+            <div className="reader-actions">
+              <button disabled={(!memos && !error) || !!busy} onClick={() => void pasteEpisodeImage(null)} type="button">新規メモに貼る</button>
+            </div>
+            {busy ? <p role="status">画像を取り込み中…</p> : null}
+            {memos?.map((item) => (
+              <div className="reader-panel-card reader-panel-card--compact" key={item.id}>
+                <button
+                  className="reader-panel-link"
+                  disabled={!!busy}
+                  type="button"
+                  onClick={() => void pasteEpisodeImage(item)}
+                >
+                  {displayMemoTitle(item.title)}に追記
+                </button>
               </div>
-            )}
-            {view === "edit" ? (
-              <div className="memo-editor">
-                <label>タイトル<input disabled={busy === "upload"} value={draft.title} onChange={(event) => {
-                  setDraft({ ...draft, title: event.target.value }); setError("");
-                }} /></label>
-                <div className="reader-actions">
-                  <button aria-pressed={!preview} disabled={busy === "upload"} onClick={() => setPreview(false)} type="button">編集</button>
-                  <button aria-pressed={preview} disabled={busy === "upload"} onClick={() => setPreview(true)} type="button">プレビュー</button>
-                  <button disabled={!!busy || !!conflict || deletedElsewhere || (!dirty && !!memo)} onClick={() => void save(memo, draft)} type="button">保存</button>
-                </div>
-                {!preview ? (
-                  <>
-                    <label>本文（Markdown）
-                      <textarea
-                        disabled={busy === "upload"}
-                        onChange={(event) => { setDraft({ ...draft, body: event.target.value }); setError(""); }}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => {
-                          if (!event.dataTransfer.files.length) return;
-                          event.preventDefault();
-                          void addImages(Array.from(event.dataTransfer.files));
-                        }}
-                        onPaste={(event) => {
-                          const files = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"));
-                          if (!files.length) return;
-                          event.preventDefault();
-                          void addImages(files);
-                        }}
-                        ref={textarea}
-                        value={draft.body}
-                        rows={8}
-                      />
-                    </label>
-                    <label>画像を追加<input
-                      accept="image/png,image/jpeg,image/webp,image/gif"
-                      disabled={!!busy}
-                      multiple
-                      onChange={(event) => { void addImages(Array.from(event.target.files ?? [])); event.target.value = ""; }}
-                      type="file"
-                    /></label>
-                  </>
-                ) : null}
-                {uploadError ? <p role="alert">{uploadError}</p> : null}
-                {conflict ? (
-                  <div className="reader-panel-card">
-                    <p role="alert">別の端末で更新されました。</p>
-                    <div className="reader-actions">
-                      <button type="button" onClick={() => {
-                        setMemos((current) => (current ?? []).map((item) => item.id === conflict.id ? conflict : item));
-                        select(conflict, "edit");
-                      }}>相手の内容を読み込む</button>
-                      <button type="button" onClick={() => void save(conflict, draft)}>こちらで上書き</button>
-                    </div>
-                  </div>
-                ) : null}
-                {deletedElsewhere ? (
-                  <div className="reader-panel-card">
-                    <p role="alert">別の端末でメモが削除されました。</p>
-                    <button type="button" onClick={() => {
-                      setMemos((current) => (current ?? []).filter((item) => item.id !== memo?.id));
-                      void save(null, draft);
-                    }}>新規メモとして保存</button>
-                  </div>
-                ) : null}
-                <p role="status">
-                  {busy === "save" ? "保存中…" : busy === "upload" ? "画像をアップロード中…" :
-                    conflict || deletedElsewhere || error ? "" : dirty ? "未保存" : memo ? "保存済み" : ""}
-                </p>
-              </div>
-            ) : null}
-            {view === "detail" || (view === "edit" && preview) ? (
-              <article className="reader-panel-card">
-                <h3>{displayMemoTitle(draft.title)}</h3>
-                {memo?.source?.kind === "episode_illustration" && memo.source.episodeIndex !== null ? (
-                  <a className="reader-panel-link" href={`/?${new URLSearchParams({ novelId, episode: memo.source.episodeIndex })}`}>
-                    元の話を開く
-                  </a>
-                ) : null}
-                <MemoMarkdown body={draft.body} novelId={novelId} onOpenImage={viewer.openImageViewer} />
-              </article>
-            ) : null}
+            ))}
           </>
+        ) : view === "list" ? (
+          <>
+            <div className="reader-actions">
+              <button disabled={!memos || !!busy} onClick={() => select(null, "edit")} type="button">新規メモ</button>
+            </div>
+            {memos?.length === 0 ? <p>メモはまだありません。</p> : null}
+            {!memos && !error ? <p role="status">読み込み中…</p> : null}
+            {memos?.map((item, index) => (
+              <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
+                <button className="reader-panel-link" type="button" disabled={!!busy} onClick={() => select(item, "detail")}>
+                  {displayMemoTitle(item.title)}
+                </button>
+                <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={!!busy || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
+                <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={!!busy || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
+              </div>
+            ))}
+          </>
+        ) : (
+          <div className="reader-actions">
+            <button disabled={!!busy} onClick={() => { if (mayLeave()) select(null, "list"); }} type="button">一覧へ</button>
+            {view === "detail" && memo ? (
+              <>
+                <button disabled={!!busy} onClick={() => select(memo, "edit")} type="button">編集</button>
+                <button disabled={!!busy} onClick={() => void remove(memo)} type="button">削除</button>
+              </>
+            ) : null}
+            {view === "edit" ? (
+              <button disabled={!!busy || !memo || dirty} onClick={() => select(memo, "detail")} type="button">閲覧へ</button>
+            ) : null}
+          </div>
         )}
+        {view === "edit" ? (
+          <div className="memo-editor">
+            <label>タイトル<input disabled={busy === "upload"} value={draft.title} onChange={(event) => {
+              setDraft({ ...draft, title: event.target.value }); setError("");
+            }} /></label>
+            <div className="reader-actions">
+              <button aria-pressed={!preview} disabled={busy === "upload"} onClick={() => setPreview(false)} type="button">編集</button>
+              <button aria-pressed={preview} disabled={busy === "upload"} onClick={() => setPreview(true)} type="button">プレビュー</button>
+              <button disabled={!!busy || !!conflict || deletedElsewhere || (!dirty && !!memo)} onClick={() => void save(memo, draft)} type="button">保存</button>
+            </div>
+            {!preview ? (
+              <>
+                <label>本文（Markdown）
+                  <textarea
+                    disabled={busy === "upload"}
+                    onChange={(event) => { setDraft({ ...draft, body: event.target.value }); setError(""); }}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => {
+                      if (!event.dataTransfer.files.length) return;
+                      event.preventDefault();
+                      void addImages(Array.from(event.dataTransfer.files));
+                    }}
+                    onPaste={(event) => {
+                      const files = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith("image/"));
+                      if (!files.length) return;
+                      event.preventDefault();
+                      void addImages(files);
+                    }}
+                    ref={textarea}
+                    value={draft.body}
+                    rows={8}
+                  />
+                </label>
+                <label>画像を追加<input
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={!!busy}
+                  multiple
+                  onChange={(event) => { void addImages(Array.from(event.target.files ?? [])); event.target.value = ""; }}
+                  type="file"
+                /></label>
+              </>
+            ) : null}
+            {uploadError ? <p role="alert">{uploadError}</p> : null}
+            {conflict ? (
+              <div className="reader-panel-card">
+                <p role="alert">別の端末で更新されました。</p>
+                <div className="reader-actions">
+                  <button type="button" onClick={() => {
+                    setMemos((current) => (current ?? []).map((item) => item.id === conflict.id ? conflict : item));
+                    select(conflict, "edit");
+                  }}>相手の内容を読み込む</button>
+                  <button type="button" onClick={() => void save(conflict, draft)}>こちらで上書き</button>
+                </div>
+              </div>
+            ) : null}
+            {deletedElsewhere ? (
+              <div className="reader-panel-card">
+                <p role="alert">別の端末でメモが削除されました。</p>
+                <button type="button" onClick={() => {
+                  setMemos((current) => (current ?? []).filter((item) => item.id !== memo?.id));
+                  void save(null, draft);
+                }}>新規メモとして保存</button>
+              </div>
+            ) : null}
+            <p role="status">
+              {busy === "save" ? "保存中…" : busy === "upload" ? "画像をアップロード中…" :
+                conflict || deletedElsewhere || error ? "" : dirty ? "未保存" : memo ? "保存済み" : ""}
+            </p>
+          </div>
+        ) : null}
+        {view === "detail" || (view === "edit" && preview) ? (
+          <article className="reader-panel-card">
+            <h3>{displayMemoTitle(draft.title)}</h3>
+            {memo?.source?.kind === "episode_illustration" && memo.source.episodeIndex !== null ? (
+              <a className="reader-panel-link" href={`/?${new URLSearchParams({ novelId, episode: memo.source.episodeIndex })}`}>
+                元の話を開く
+              </a>
+            ) : null}
+            <MemoMarkdown body={draft.body} novelId={novelId} onOpenImage={viewer.openImageViewer} />
+          </article>
+        ) : null}
       </ReaderFloatingPanel>
       {viewer.imageViewer ? (
         <ReaderImageViewer

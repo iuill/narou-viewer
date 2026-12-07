@@ -34,6 +34,7 @@
 
 - [`extraction.md`](extraction.md): 人物・用語抽出機能の仕様
 - [`novel-memos.md`](novel-memos.md): 作品メモと添付画像の仕様
+- [`world-map.md`](world-map.md): 地図用プロンプト・地図画像の生成と採用
 - [`publication-info.md`](publication-info.md): 書籍情報とカバー画像表示の仕様
 - [`reader-controls.md`](reader-controls.md): 読書メニュー、下部ボタン、ページ送りの操作
 - [`reader-ai-assistant.md`](reader-ai-assistant.md): 本文表示画面の読書AI機能仕様

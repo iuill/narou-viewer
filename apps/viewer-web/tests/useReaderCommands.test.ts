@@ -88,7 +88,7 @@ function renderHookHarness(
       canUseNextPageButton: true,
       canUsePreviousPageButton: true,
       canUseReaderPageActions: true,
-      closeReaderPanel: vi.fn(),
+      closeReaderPanel: vi.fn(() => true),
       edgeTapPageMoveDirections: { next: 1, previous: -1 },
       episode: {},
       episodeContentEtag: "etag",
@@ -98,7 +98,7 @@ function renderHookHarness(
       handleToggleReaderFullscreen: vi.fn(),
       hasUnlistedEpisodes: false,
       isBookmarkSaving: false,
-      isCharacterSummaryOpen: false,
+      isStoryGuideOpen: false,
       isEpisodeLoading: false,
       isReaderAiAssistantAvailable: true,
       isReaderAiAssistantOpen: false,
@@ -281,7 +281,7 @@ describe("useReaderCommands", () => {
     const setReaderSpeechVoiceUri = vi.fn();
     const setReaderSpeechPreferRubyText = vi.fn();
     const setReaderSpeechDebugHighlight = vi.fn();
-    const closeReaderPanel = vi.fn();
+    const closeReaderPanel = vi.fn(() => true);
     let latest: HookResult | null = null;
     let latestPending: TocEpisode | null = null;
     const root = renderHookHarness(
@@ -341,16 +341,14 @@ describe("useReaderCommands", () => {
     let latest: HookResult | null = null;
     let latestPending: TocEpisode | null = null;
     let latestNotices: string[] = [];
-    const closeReaderPanel = vi.fn();
-    const setOverflow = vi.fn();
+    const closeReaderPanel = vi.fn(() => true);
     const root = renderHookHarness(
       {
         canMoveForwardReaderPage: false,
         canOpenNextEpisode: true,
         closeReaderPanel,
         hasUnlistedEpisodes: false,
-        nextEpisode: createEpisode("2"),
-        setIsReaderOverflowOpen: setOverflow
+        nextEpisode: createEpisode("2")
       },
       (result, pending, notices) => {
         latest = result;
@@ -368,7 +366,6 @@ describe("useReaderCommands", () => {
       await flushAsyncWork();
     });
     expect(closeReaderPanel).toHaveBeenCalled();
-    expect(setOverflow).toHaveBeenCalledWith(false);
     expect(latestPending?.episodeIndex).toBe("2");
 
     await act(async () => {

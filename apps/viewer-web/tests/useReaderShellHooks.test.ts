@@ -197,6 +197,7 @@ describe("reader shell hooks", () => {
     function Harness(props: { screenMode: ScreenMode }) {
       latest = useReaderPanels({
         closeImageViewer,
+        isImageViewerOpen: false,
         readerControlsRef: { current: document.getElementById("controls") as HTMLDivElement },
         readerOverflowRef: { current: document.getElementById("overflow") as HTMLDivElement },
         readerPanelRef: { current: document.getElementById("panel") as HTMLElement },
@@ -231,6 +232,20 @@ describe("reader shell hooks", () => {
       await flushAsyncWork();
     });
     expect(latest?.activeReaderPanel).toBeNull();
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await act(async () => latest?.openWorldMap());
+    await act(async () => {
+      latest?.setWorldMapDirty(true);
+      latest?.closeExtractionPanel();
+      latest?.openTermsPanel();
+    });
+    expect(latest?.storyGuideTab).toBe("world-map");
+    await act(async () => latest?.showReaderMenu());
+    expect(latest?.storyGuideTab).toBe("world-map");
+    await act(async () => latest?.openTermsPanel());
+    expect(latest?.storyGuideTab).toBe("terms");
+    expect(confirm).toHaveBeenCalledTimes(3);
 
     await act(async () => {
       latest?.setIsReaderOverflowOpen(true);

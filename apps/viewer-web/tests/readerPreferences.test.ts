@@ -147,6 +147,10 @@ describe("readerPreferences", () => {
     const vertical = getReaderBottomButtonOrder("vertical");
     expect(horizontal.slice(0, 5)).toEqual(["home", "episode-previous", "page-previous", "page-next", "episode-next"]);
     expect(vertical.slice(0, 5)).toEqual(["home", "episode-next", "page-next", "page-previous", "episode-previous"]);
+    expect(horizontal.slice(5)).toEqual([
+      "toc", "bookmark", "memo", "speech", "reader-ai", "characters", "illustration",
+      "settings", "experimental-font", "fullscreen"
+    ]);
     expect(vertical.slice(5)).toEqual(horizontal.slice(5));
   });
 

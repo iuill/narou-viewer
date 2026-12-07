@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
-import type { Memo } from "../memos/api";
+import { listMemos, type Memo } from "../memos/api";
 import { displayMemoTitle } from "../memos/model";
 import {
   type WorldMapPreview,
@@ -39,21 +39,15 @@ const relationLabels: Record<string, string> = {
 export function WorldMapPanel({
   novelId,
   episodeIndex,
-  onBack,
   onOpenTerms,
   onDirtyChange,
-  memos = [],
-  onOpenImage,
-  onAdopt
+  onOpenImage
 }: {
   novelId: string;
   episodeIndex: string;
-  onBack: () => void;
-  onOpenTerms: () => void;
+  onOpenTerms: () => void | Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
-  memos?: Memo[];
-  onOpenImage?: (image: ImageViewerState) => void;
-  onAdopt?: (memo: Memo) => void;
+  onOpenImage: (image: ImageViewerState) => void;
 }) {
   const [includeCurrent, setIncludeCurrent] = useState(false);
   const [searchOnly, setSearchOnly] = useState(false);
@@ -68,6 +62,8 @@ export function WorldMapPanel({
   const [copyNotice, setCopyNotice] = useState("");
   const [imageCount, setImageCount] = useState(4);
   const [adoption, setAdoption] = useState("");
+  const [memos, setMemos] = useState<Memo[] | null>(null);
+  const [memoError, setMemoError] = useState("");
   const [targetMemoId, setTargetMemoId] = useState("");
   const [includePlaces, setIncludePlaces] = useState(false);
   const [adoptionNotice, setAdoptionNotice] = useState("");
@@ -78,7 +74,16 @@ export function WorldMapPanel({
 
   useEffect(() => {
     onDirtyChange(dirty);
-    return () => onDirtyChange(false);
+    if (!dirty) return;
+    function protectDraft(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", protectDraft);
+    return () => {
+      window.removeEventListener("beforeunload", protectDraft);
+      onDirtyChange(false);
+    };
   }, [dirty, onDirtyChange]);
 
   useEffect(() => {
@@ -102,6 +107,19 @@ export function WorldMapPanel({
   }, [novelId]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    void listMemos(novelId, controller.signal).then(
+      (result) => { if (!controller.signal.aborted) setMemos(result.memos); },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setMemoError(message(failure));
+        setMemos([]);
+      }
+    );
+    return () => controller.abort();
+  }, [novelId]);
+
+  useEffect(() => {
     if (!session || !running) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -109,7 +127,10 @@ export function WorldMapPanel({
         const next = await getWorldMap(novelId, session.sessionId, controller.signal);
         if (!controller.signal.aborted) {
           setSession(next);
-          setDraft(next.prompts.at(-1)?.text ?? "");
+          setDraft((current) => {
+            const previous = session.prompts.at(-1)?.text ?? "";
+            return current === previous ? next.prompts.at(-1)?.text ?? "" : current;
+          });
           setHistory((items) => items.map((item) => item.sessionId === next.sessionId ? next : item));
         }
       } catch (failure) {
@@ -223,24 +244,30 @@ export function WorldMapPanel({
   }
 
   async function adopt() {
-    if (!session || !adoption) return;
+    if (!session || !adoption || !memos) return;
     setBusy(true);
     setError("");
     try {
       const target = memos.find((item) => item.id === targetMemoId) ?? null;
       const saved = await adoptWorldMapCandidate(novelId, session.sessionId, adoption, target, includePlaces);
-      onAdopt?.(saved);
+      updateMemo(saved);
       setAdoption("");
       setAdoptionNotice(`「${displayMemoTitle(saved.title)}」に追加しました。`);
     } catch (failure) {
       if (failure instanceof ApiResponseError && failure.code === "MEMO_VERSION_CONFLICT") {
         const current = (failure.details as { current?: Memo } | null)?.current;
-        if (current) onAdopt?.(current);
+        if (current) updateMemo(current);
       }
       setError(message(failure));
     } finally {
       setBusy(false);
     }
+  }
+
+  function updateMemo(saved: Memo) {
+    setMemos((items) => items?.some((item) => item.id === saved.id)
+      ? items.map((item) => item.id === saved.id ? saved : item)
+      : [...(items ?? []), saved]);
   }
 
   async function copy() {
@@ -256,9 +283,6 @@ export function WorldMapPanel({
 
   return (
     <>
-      <div className="reader-actions">
-        <button type="button" onClick={() => { if (mayReplaceDraft()) onBack(); }}>作品メモへ</button>
-      </div>
       <section className="reader-panel-card memo-editor">
         <h3>地図用プロンプトを作る</h3>
         <label>
@@ -271,7 +295,7 @@ export function WorldMapPanel({
           <>
             <p>{preview.termsProcessedThrough ? `用語抽出は第${preview.termsProcessedThrough}話までです。` : "この範囲の用語抽出はまだありません。"}</p>
             <div className="reader-actions">
-              <button type="button" onClick={() => { if (mayReplaceDraft()) onOpenTerms(); }}>用語抽出を開く</button>
+              <button type="button" onClick={() => void onOpenTerms()}>用語抽出を進める</button>
             </div>
             <label>
               <span><input type="checkbox" checked={searchOnly} onChange={(event) => setSearchOnly(event.target.checked)} /> 本文検索だけで続ける</span>
@@ -335,7 +359,7 @@ export function WorldMapPanel({
                     <div className="reader-panel-card reader-panel-card--compact" key={item.candidateId}>
                       {item.status === "ready" ? (
                         <>
-                          <button type="button" className="memo-image-button" onClick={() => onOpenImage?.({ src, alt: title, title, originalUrl: null, naturalWidth: null, naturalHeight: null })}>
+                          <button type="button" className="memo-image-button" onClick={() => onOpenImage({ src, alt: title, title, originalUrl: null, naturalWidth: null, naturalHeight: null })}>
                             <img loading="lazy" src={src} alt={title} />
                           </button>
                           <button type="button" disabled={busy} onClick={() => { setAdoption(item.candidateId); setAdoptionNotice(""); }}>メモに追加</button>
@@ -352,14 +376,15 @@ export function WorldMapPanel({
             <div className="reader-panel-card reader-panel-card--compact memo-editor">
               <label>
                 追加先
-                <select value={targetMemoId} onChange={(event) => setTargetMemoId(event.target.value)}>
+                <select disabled={!memos} value={targetMemoId} onChange={(event) => setTargetMemoId(event.target.value)}>
                   <option value="">新規メモ</option>
-                  {memos.map((item) => <option value={item.id} key={item.id}>{displayMemoTitle(item.title)}</option>)}
+                  {memos?.map((item) => <option value={item.id} key={item.id}>{displayMemoTitle(item.title)}</option>)}
                 </select>
               </label>
               <label><span><input type="checkbox" checked={includePlaces} onChange={(event) => setIncludePlaces(event.target.checked)} /> 地名一覧も追加する</span></label>
+              {memoError ? <p role="alert">{memoError}</p> : !memos ? <p role="status">作品メモを読み込み中…</p> : null}
               <div className="reader-actions">
-                <button type="button" disabled={busy} onClick={() => void adopt()}>追加する</button>
+                <button type="button" disabled={busy || !memos} onClick={() => void adopt()}>追加する</button>
                 <button type="button" onClick={() => setAdoption("")}>取り消す</button>
               </div>
               <p>追加したメモは読んでいる話に関わらず表示されます。</p>
