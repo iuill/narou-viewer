@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -111,8 +110,8 @@ func TestCharacterSnapshotReturnsPartialDataAtProcessedFrontier(t *testing.T) {
 		{EpisodeIndex: "2", Title: "第二話"},
 		{EpisodeIndex: "3", Title: "第三話"},
 	}
-	result := NewService(Dependencies{StateDir: stateDir}).characterSnapshotResult(novelID, "3", tocEpisodes)
-	if result["status"] != "partial" || result["characterCount"] != 1 || result["fallbackTool"] != "search_full_text" {
+	result := NewService(Dependencies{StateDir: stateDir}).listCharactersResult(novelID, "3", tocEpisodes)
+	if result["status"] != "partial" || result["totalCount"] != 1 || result["fallbackTool"] != "search_full_text" {
 		t.Fatalf("character snapshot beyond the processed frontier should return partial data: %+v", result)
 	}
 }
@@ -122,7 +121,7 @@ func TestCharacterSnapshotSearchesOnlyBoundaryVisibleNames(t *testing.T) {
 	const novelID = "fixture-lookup"
 	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "2", []characters.GeneratedCharacter{
 		{CharacterID: "char_a", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
-			Aliases: []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}, {Text: "王女", EpisodeIndex: "2"}}},
+			Aliases: []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}, {Text: "ＬＵＮＡ", EpisodeIndex: "1"}, {Text: "王女", EpisodeIndex: "2"}}},
 		{CharacterID: "char_b", CanonicalName: "べス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
 			Aliases: []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}}},
 	}); err != nil {
@@ -134,22 +133,27 @@ func TestCharacterSnapshotSearchesOnlyBoundaryVisibleNames(t *testing.T) {
 		TocEpisodes: []library.TocEpisodeSummary{{EpisodeIndex: "1"}, {EpisodeIndex: "2"}},
 	}
 	lookup := func(raw string) readerAssistantToolResult {
-		return service.executeReaderAssistantTool(t.Context(), context, "get_character_snapshot", raw)
+		return service.executeReaderAssistantTool(t.Context(), context, "lookup_character", raw)
 	}
-	if got, want := lookup(`{"name":null}`), lookup(`{}`); !reflect.DeepEqual(got, want) {
-		t.Fatalf("null name should be equivalent to omitting it: got %+v, want %+v", got, want)
+	for _, input := range []string{`{"name":null}`, `{}`, `{"name":1}`, `{"name":"　"}`, `{"name":"アリス","upToEpisodeIndex":"2"}`, `{"name":"` + strings.Repeat("霧", 121) + `"}`} {
+		if invalid := lookup(input); invalid.Name != "tool_recovery" {
+			t.Fatalf("invalid lookup accepted: %+v", invalid)
+		}
 	}
-	if invalid := lookup(`{"name":1}`); invalid.Name != "tool_recovery" {
-		t.Fatalf("invalid name accepted: %+v", invalid)
+	if invalid := service.executeReaderAssistantTool(t.Context(), context, "list_characters", `{"name":"アリス"}`); invalid.Name != "tool_recovery" {
+		t.Fatalf("list accepted a name: %+v", invalid)
 	}
 	if result := lookup(`{"name":"王女"}`).Result; result["matchStatus"] != "not_found" || result["fallbackTool"] != "search_full_text" {
 		t.Fatalf("future alias leaked or fallback missing: %+v", result)
 	}
-	if result := lookup(`{"name":" 案内人 "}`).Result; result["matchStatus"] != "ambiguous" || result["characterCount"] != 2 {
+	if result := lookup(`{"name":" 案内人 "}`).Result; result["matchStatus"] != "ambiguous" || result["totalCount"] != 2 {
 		t.Fatalf("ambiguous names must preserve both characters: %+v", result)
 	}
+	if result := lookup(`{"name":" luna "}`).Result; result["matchStatus"] != "found" || result["returnedCount"] != 1 {
+		t.Fatalf("full-width lookup not normalized: %+v", result)
+	}
 	context.SpoilerBoundaryEpisodeIndex = "2"
-	if result := lookup(`{"name":"王女"}`).Result; result["matchStatus"] != "found" || result["characterCount"] != 1 {
+	if result := lookup(`{"name":"王女"}`).Result; result["matchStatus"] != "found" || result["totalCount"] != 1 {
 		t.Fatalf("revealed alias is not searchable: %+v", result)
 	}
 }
@@ -185,8 +189,8 @@ func TestTermSnapshotRespectsCurrentEpisodeAndCharacterCommitFrontier(t *testing
 	}
 	service := NewService(Dependencies{StateDir: stateDir})
 
-	ready := service.termSnapshotResult(novelID, "2", tocEpisodes)
-	if ready["status"] != "ready" || ready["termCount"] != 1 {
+	ready := service.listTermsResult(novelID, "2", tocEpisodes)
+	if ready["status"] != "ready" || ready["totalCount"] != 1 {
 		t.Fatalf("term snapshot at committed frontier should be ready: %+v", ready)
 	}
 	items := ready["terms"].([]map[string]any)
@@ -194,13 +198,13 @@ func TestTermSnapshotRespectsCurrentEpisodeAndCharacterCommitFrontier(t *testing
 		t.Fatalf("term snapshot should project only visible versions: %+v", items)
 	}
 
-	partial := service.termSnapshotResult(novelID, "3", tocEpisodes)
-	if partial["status"] != "partial" || partial["termCount"] != 1 || partial["fallbackTool"] != "search_full_text" {
+	partial := service.listTermsResult(novelID, "3", tocEpisodes)
+	if partial["status"] != "partial" || partial["totalCount"] != 1 || partial["fallbackTool"] != "search_full_text" {
 		t.Fatalf("term snapshot beyond character frontier should hide uncommitted terms and suggest fallback: %+v", partial)
 	}
 
-	missing := service.termSnapshotResult("missing", "2", tocEpisodes)
-	if missing["status"] != "not_generated" || missing["termCount"] != 0 || missing["fallbackTool"] != "search_full_text" {
+	missing := service.listTermsResult("missing", "2", tocEpisodes)
+	if missing["status"] != "not_generated" || missing["totalCount"] != 0 || missing["fallbackTool"] != "search_full_text" {
 		t.Fatalf("missing term snapshot should be recoverable: %+v", missing)
 	}
 }
@@ -208,15 +212,15 @@ func TestTermSnapshotRespectsCurrentEpisodeAndCharacterCommitFrontier(t *testing
 func TestReaderAssistantExposesTermSnapshotTool(t *testing.T) {
 	found := false
 	for _, tool := range ToolDefinitions() {
-		if tool.Function.Name == "get_term_snapshot" {
+		if tool.Function.Name == "list_terms" {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatal("get_term_snapshot tool definition is missing")
+		t.Fatal("list_terms tool definition is missing")
 	}
-	if message := ToolResultMessage("get_term_snapshot"); message != "用語情報を確認しました。" {
+	if message := ToolResultMessage("list_terms"); message != "用語情報を確認しました。" {
 		t.Fatalf("unexpected term snapshot result message: %s", message)
 	}
 }
@@ -238,12 +242,12 @@ func TestTermSnapshotReportsReadyResultTruncation(t *testing.T) {
 		t.Fatalf("save generated terms: %v", err)
 	}
 
-	result := NewService(Dependencies{StateDir: stateDir}).termSnapshotResult(novelID, "1", []library.TocEpisodeSummary{{EpisodeIndex: "1", Title: "第一話"}})
+	result := NewService(Dependencies{StateDir: stateDir}).listTermsResult(novelID, "1", []library.TocEpisodeSummary{{EpisodeIndex: "1", Title: "第一話"}})
 	items := result["terms"].([]map[string]any)
-	if result["status"] != "ready" || result["termCount"] != 31 || len(items) != 30 || result["truncated"] != true {
+	if result["status"] != "ready" || result["totalCount"] != 31 || len(items) != 30 || result["truncated"] != true {
 		t.Fatalf("ready term snapshot should report truncation: %+v", result)
 	}
-	if result["fallbackTool"] != "search_full_text" || result["fallbackHint"] == "" {
+	if result["fallbackTool"] != "lookup_term" || result["fallbackHint"] == "" {
 		t.Fatalf("truncated term snapshot should explain how to search omitted terms: %+v", result)
 	}
 }
@@ -421,5 +425,102 @@ func readerAssistantTestEpisode(index string, contentEtag string, text string) *
 			Section: "body",
 			Inlines: []library.ReaderInline{{Type: "text", Text: text}},
 		}}},
+	}
+}
+
+func TestListCharactersCountsOnlyVisibleProfilesAndExposesTruncation(t *testing.T) {
+	stateDir := t.TempDir()
+	novelID := "fixture-list"
+	generated := make([]characters.GeneratedCharacter, 0, 22)
+	for i := 1; i <= 22; i++ {
+		start := "1"
+		if i == 22 {
+			start = "2"
+		}
+		generated = append(generated, characters.GeneratedCharacter{CanonicalName: fmt.Sprintf("合成人物%02d", i), CanonicalEpisodeIndex: start, FirstAppearanceEpisodeIndex: start})
+	}
+	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "2", generated); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(Dependencies{StateDir: stateDir})
+	toc := []library.TocEpisodeSummary{{EpisodeIndex: "1"}, {EpisodeIndex: "2"}, {EpisodeIndex: "3"}}
+	early := service.listCharactersResult(novelID, "1", toc)
+	if early["status"] != "ready" || early["totalCount"] != 21 || early["returnedCount"] != 20 || early["truncated"] != true || early["fallbackTool"] != "lookup_character" {
+		t.Fatalf("unexpected early list metadata: %+v", early)
+	}
+	later := service.listCharactersResult(novelID, "3", toc)
+	if later["status"] != "partial" || later["totalCount"] != 22 || later["returnedCount"] != 20 || later["truncated"] != true || *later["processedUpToEpisodeIndex"].(*string) != "2" {
+		t.Fatalf("truncation and partial generation must be independent: %+v", later)
+	}
+	scope := readerAssistantContext{NovelID: novelID, CurrentEpisodeIndex: "1", TocEpisodes: toc}
+	lookup := service.executeReaderAssistantTool(t.Context(), scope, "lookup_character", `{"name":"合成人物21"}`).Result
+	if lookup["matchStatus"] != "found" || lookup["totalCount"] != 1 || lookup["returnedCount"] != 1 || lookup["truncated"] != false {
+		t.Fatalf("lookup must find a person outside the first page: %+v", lookup)
+	}
+}
+
+func TestLookupTermCombinesNormalizedMatchingWithGeneratedBoundary(t *testing.T) {
+	stateDir := t.TempDir()
+	novelID := "fixture-term-lookup"
+	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "2", nil); err != nil {
+		t.Fatal(err)
+	}
+	generated := []terms.GeneratedTerm{
+		{Term: "ＬＵＮＡ", ReadingHistory: []terms.TextVersion{{Text: "るな", EpisodeIndex: "1"}}, DescriptionHistory: []terms.HistoryVersion{{Text: "公開される説明", EpisodeIndex: "1"}, {Text: "未生成の話の説明", EpisodeIndex: "3"}}},
+		{Term: "Luna", DescriptionHistory: []terms.HistoryVersion{{Text: "別の用語", EpisodeIndex: "2"}}},
+		{Term: "未来語", DescriptionHistory: []terms.HistoryVersion{{Text: "生成境界より後ろ", EpisodeIndex: "3"}}},
+	}
+	if err := extractiontest.SaveGeneratedTerms(stateDir, novelID, "3", generated, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(Dependencies{StateDir: stateDir})
+	scope := readerAssistantContext{NovelID: novelID, CurrentEpisodeIndex: "3", SpoilerBoundaryEpisodeIndex: "1", TocEpisodes: []library.TocEpisodeSummary{{EpisodeIndex: "1"}, {EpisodeIndex: "2"}, {EpisodeIndex: "3"}}}
+	lookup := func(text string) map[string]any {
+		return service.executeReaderAssistantTool(t.Context(), scope, "lookup_term", mustJSON(map[string]string{"name": text})).Result
+	}
+	early := lookup("　lUna　")
+	if early["status"] != "ready" || early["matchStatus"] != "found" || early["returnedCount"] != 1 || early["terms"].([]map[string]any)[0]["description"] != "公開される説明" {
+		t.Fatalf("unexpected early term lookup: %+v", early)
+	}
+	if got := lookup("るな"); got["matchStatus"] != "not_found" {
+		t.Fatalf("lookup matched reading: %+v", got)
+	}
+	scope.SpoilerBoundaryEpisodeIndex = "3"
+	if got := lookup("luna"); got["status"] != "partial" || got["matchStatus"] != "ambiguous" || got["totalCount"] != 2 || got["fallbackTool"] != "search_full_text" {
+		t.Fatalf("unexpected partial term lookup: %+v", got)
+	}
+	if got := lookup("未来語"); got["status"] != "partial" || got["matchStatus"] != "not_found" || got["returnedCount"] != 0 {
+		t.Fatalf("term beyond committed boundary exposed: %+v", got)
+	}
+	scope.NovelID = "missing"
+	if got := lookup("luna"); got["status"] != "not_generated" || got["matchStatus"] != nil || got["truncated"] != false {
+		t.Fatalf("missing extraction incorrectly treated as a miss: %+v", got)
+	}
+}
+
+func TestKnowledgeToolDefinitionsSeparateListAndLookup(t *testing.T) {
+	names := map[string]ai.ToolFunction{}
+	for _, tool := range ToolDefinitions() {
+		names[tool.Function.Name] = tool.Function
+	}
+	for _, old := range []string{"get_character_snapshot", "get_term_snapshot"} {
+		if _, ok := names[old]; ok {
+			t.Fatalf("old tool advertised: %s", old)
+		}
+	}
+	for _, name := range []string{"list_characters", "list_terms", "lookup_character", "lookup_term"} {
+		fn, ok := names[name]
+		if !ok || fn.Description == "" {
+			t.Fatalf("missing tool or description: %s", name)
+		}
+		schema := fn.Parameters.(map[string]any)
+		props := schema["properties"].(map[string]any)
+		if strings.HasPrefix(name, "lookup_") {
+			if required, ok := schema["required"].([]string); !ok || len(required) != 1 || required[0] != "name" || len(props) != 1 {
+				t.Fatalf("lookup must take only required name: %s %+v", name, schema)
+			}
+		} else if len(props) != 0 || !strings.Contains(fn.Description, "totalCount") || !strings.Contains(fn.Description, "truncated") {
+			t.Fatalf("list description or arguments invalid: %s %+v", name, fn)
+		}
 	}
 }

@@ -11,8 +11,8 @@ import (
 
 // LookupTx uses the index only for candidates. A historical indexed spelling
 // is not a match unless the projected character still exposes that spelling.
-func LookupTx(tx *sql.Tx, boundary string, ids []string, name string) ([]Character, error) {
-	result := []Character{}
+func LookupTx(tx *sql.Tx, novelID, boundary string, ids []string, name string) (SummaryResponse, error) {
+	result := SummaryResponse{Status: "not_generated", NovelID: novelID, UpToEpisodeIndex: boundary, Characters: []Character{}}
 	kind := extractiondb.Profiles
 	h, ok, err := extractiondb.ReadHeader(tx, kind)
 	if err != nil || !ok {
@@ -23,7 +23,10 @@ func LookupTx(tx *sql.Tx, boundary string, ids []string, name string) ([]Charact
 	if err != nil || frontier == nil || !order.Contains(boundary) {
 		return result, err
 	}
+	result.ProcessedUpToEpisodeIndex = frontier
+	result.Status = "ready"
 	if order.Before(*frontier, boundary) {
+		result.Status = "partial"
 		boundary = *frontier
 	}
 	matches := map[string]bool{}
@@ -44,7 +47,7 @@ func LookupTx(tx *sql.Tx, boundary string, ids []string, name string) ([]Charact
 	}
 	merges, err := readMerges(tx, kind)
 	if err != nil {
-		return nil, err
+		return SummaryResponse{}, err
 	}
 	// Load both sides of every relevant merge, including transitive relatives.
 	// A different ID can carry the matching visible alias after a merge.
@@ -78,7 +81,7 @@ func LookupTx(tx *sql.Tx, boundary string, ids []string, name string) ([]Charact
 			return nil
 		}, kind, id)
 		if err != nil {
-			return nil, err
+			return SummaryResponse{}, err
 		}
 	}
 	slices.Sort(owners)
@@ -87,7 +90,7 @@ func LookupTx(tx *sql.Tx, boundary string, ids []string, name string) ([]Charact
 	}
 	doc, _, err := readProfileDetails(tx, h, merges, owners)
 	if err != nil {
-		return nil, err
+		return SummaryResponse{}, err
 	}
 	profiles := projectMergedProfiles(doc.Characters, merges, boundary, order)
 	for _, p := range profiles {
@@ -96,14 +99,14 @@ func LookupTx(tx *sql.Tx, boundary string, ids []string, name string) ([]Charact
 		}
 		c := p.toCharacter(boundary, nil, order)
 		if c.CanonicalName != "" && slices.ContainsFunc(VisibleLookupNames(c), func(value string) bool { return extractiondb.LookupName(value) == name }) {
-			result = append(result, c)
+			result.Characters = append(result.Characters, c)
 		}
 	}
-	sort.SliceStable(result, func(i, j int) bool {
-		if diff := order.Compare(result[i].FirstAppearanceEpisodeIndex, result[j].FirstAppearanceEpisodeIndex); diff != 0 {
+	sort.SliceStable(result.Characters, func(i, j int) bool {
+		if diff := order.Compare(result.Characters[i].FirstAppearanceEpisodeIndex, result.Characters[j].FirstAppearanceEpisodeIndex); diff != 0 {
 			return diff < 0
 		}
-		return result[i].CanonicalName < result[j].CanonicalName
+		return result.Characters[i].CanonicalName < result.Characters[j].CanonicalName
 	})
 	return result, nil
 }

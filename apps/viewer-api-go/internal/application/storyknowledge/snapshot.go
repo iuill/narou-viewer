@@ -35,6 +35,39 @@ func termsAt(stateDir, novelID, boundary string, ids []string, includeRecords bo
 	return
 }
 
+// LookupAt reads the two kinds of selection matches in one committed snapshot.
+func LookupAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary, name string) (people characters.SummaryResponse, words terms.TermsResponse, err error) {
+	ids := episodeIndexes(toc)
+	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var lookupErr error
+		people, lookupErr = characters.LookupTx(tx, novelID, boundary, ids, name)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		words, lookupErr = terms.LookupTx(tx, novelID, boundary, ids, name)
+		return lookupErr
+	})
+	return
+}
+
+func LookupCharacterAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary, name string) (result characters.SummaryResponse, err error) {
+	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var lookupErr error
+		result, lookupErr = characters.LookupTx(tx, novelID, boundary, episodeIndexes(toc), name)
+		return lookupErr
+	})
+	return
+}
+
+func LookupTermAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary, name string) (result terms.TermsResponse, err error) {
+	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var lookupErr error
+		result, lookupErr = terms.LookupTx(tx, novelID, boundary, episodeIndexes(toc), name)
+		return lookupErr
+	})
+	return
+}
+
 func episodeIndexes(toc []library.TocEpisodeSummary) []string {
 	ids := make([]string, 0, len(toc))
 	for _, item := range toc {

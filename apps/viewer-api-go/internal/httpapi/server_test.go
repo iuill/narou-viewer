@@ -3256,7 +3256,7 @@ func TestReaderAssistantToolExecutionBranches(t *testing.T) {
 	if !strings.Contains(instructions, "実際に開いている現在話: 第1話") {
 		t.Fatalf("instructions should fall back to episode 1 label: %s", instructions)
 	}
-	if !strings.Contains(instructions, "get_character_snapshot が未生成または情報不足なら") || !strings.Contains(instructions, "get_term_snapshot が未生成または情報不足なら") || !strings.Contains(instructions, "search_full_text") {
+	if !strings.Contains(instructions, "lookup_character") || !strings.Contains(instructions, "lookup_term") || !strings.Contains(instructions, "search_full_text") {
 		t.Fatalf("instructions should guide concrete term fallback search: %s", instructions)
 	}
 	if args := decodeToolArguments(`bad json`); len(args) != 0 {
@@ -3269,15 +3269,15 @@ func TestReaderAssistantToolExecutionBranches(t *testing.T) {
 	if previous.Name != "get_previous_episode" || previous.Result["status"] != "not_available" {
 		t.Fatalf("first episode previous tool should be not_available: %+v", previous)
 	}
-	snapshot := server.executeReaderAssistantTool(context.Background(), contextInfo, "get_character_snapshot", `{}`)
-	if snapshot.Name != "get_character_snapshot" || snapshot.Result["status"] == "" {
+	snapshot := server.executeReaderAssistantTool(context.Background(), contextInfo, "list_characters", `{}`)
+	if snapshot.Name != "list_characters" || snapshot.Result["status"] == "" {
 		t.Fatalf("character snapshot tool should return a status: %+v", snapshot)
 	}
 	if snapshot.Result["status"] == "not_generated" && snapshot.Result["fallbackTool"] != "search_full_text" {
 		t.Fatalf("not_generated character snapshot should suggest full text fallback: %+v", snapshot)
 	}
-	termSnapshot := server.executeReaderAssistantTool(context.Background(), contextInfo, "get_term_snapshot", `{}`)
-	if termSnapshot.Name != "get_term_snapshot" || termSnapshot.Result["status"] == "" {
+	termSnapshot := server.executeReaderAssistantTool(context.Background(), contextInfo, "list_terms", `{}`)
+	if termSnapshot.Name != "list_terms" || termSnapshot.Result["status"] == "" {
 		t.Fatalf("term snapshot tool should return a status: %+v", termSnapshot)
 	}
 	if termSnapshot.Result["status"] == "not_generated" && termSnapshot.Result["fallbackTool"] != "search_full_text" {

@@ -1,12 +1,12 @@
 package httpapi
 
 import (
-	"database/sql"
 	"errors"
 	"net/http"
 	"slices"
 	"unicode/utf8"
 
+	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -64,17 +64,7 @@ func (s *Server) handleSelectionLookup(w http.ResponseWriter, r *http.Request, n
 		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
 		return
 	}
-	var result selectionLookupResponse
-	err = extractiondb.Snapshot(s.stateDir(), novelID, func(tx *sql.Tx) error {
-		var err error
-		result.Characters, err = characters.LookupTx(tx, request.Boundary, ids, name)
-		if err != nil {
-			return err
-		}
-		found, err := terms.LookupTx(tx, novelID, request.Boundary, ids, name)
-		result.Terms = found.Terms
-		return err
-	})
+	people, words, err := storyknowledge.LookupAt(s.stateDir(), novelID, toc.Episodes, request.Boundary, name)
 	if writeObsoleteExtractionError(w, err) {
 		return
 	}
@@ -83,5 +73,5 @@ func (s *Server) handleSelectionLookup(w http.ResponseWriter, r *http.Request, n
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, selectionLookupResponse{Characters: people.Characters, Terms: words.Terms})
 }
