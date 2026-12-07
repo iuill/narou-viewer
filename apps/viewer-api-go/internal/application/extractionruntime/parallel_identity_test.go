@@ -251,7 +251,10 @@ func TestParallelIdentityCheckpointResumeIncludesRestoredCountsInProgress(t *tes
 	if err != nil {
 		t.Fatalf("resume returned error: %v", err)
 	}
-	last := progressEvents[len(progressEvents)-1]
+	if progressEvents[1].Phase != "parallelReady" || progressEvents[1].CompletedBatchCount != 1 || progressEvents[len(progressEvents)-1].Stage != "collectingBatches" {
+		t.Fatalf("resume should show checkpoint counts before dispatch and then collect results: %+v", progressEvents)
+	}
+	last := progressEvents[len(progressEvents)-2]
 	if last.Phase != "complete" || last.CompletedBatchCount != 2 || last.MergedCharacterCount != 2 || last.MergedTermCount != 2 {
 		t.Fatalf("resumed progress counts = %+v", last)
 	}
@@ -289,7 +292,11 @@ func TestExtractParallelIdentityCandidatesReturnsFirstBatchError(t *testing.T) {
 		Chunks:     []extractionChunk{{EpisodeIndex: "1", Title: "第一話", Text: "アリスが廊下に立っていた。"}},
 	}
 	candidates, rawTerms, proposals, usage, unresolved, err := runtime.extractParallelIdentityCandidates(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", nil, []extractionBatch{batch}, func(item appextraction.BatchProgress) {
-		progress = append(progress, item.Phase)
+		phase := item.Phase
+		if phase == "" {
+			phase = item.Stage
+		}
+		progress = append(progress, phase)
 	}, nil)
 	if err == nil || !strings.Contains(err.Error(), "OpenRouter API key and modelId are required") {
 		t.Fatalf("err = %v", err)
@@ -297,7 +304,7 @@ func TestExtractParallelIdentityCandidatesReturnsFirstBatchError(t *testing.T) {
 	if len(candidates) != 0 || len(rawTerms) != 0 || len(proposals) != 0 || len(usage) != 0 || len(unresolved) != 0 {
 		t.Fatalf("candidates=%+v usage=%+v unresolved=%+v", candidates, usage, unresolved)
 	}
-	if len(progress) != 2 || progress[0] != "parallelStart" || progress[1] != "error" {
+	if !reflect.DeepEqual(progress, []string{"parallelReady", "parallelPrepare", "parallelStart", "error", "collectingBatches"}) {
 		t.Fatalf("progress = %+v", progress)
 	}
 }
@@ -372,7 +379,7 @@ func TestExtractParallelIdentityCandidatesCollectsSuccessfulBatches(t *testing.T
 	mergedCharacterCounts := []int{}
 	mergedTermCounts := []int{}
 	for _, progress := range progressEvents {
-		if progress.WorkerIndex != 1 {
+		if progress.Phase != "parallelReady" && progress.Stage == "" && progress.WorkerIndex != 1 {
 			t.Fatalf("single-concurrency progress should use worker 1: %+v", progressEvents)
 		}
 		if progress.Phase == "complete" {
@@ -613,7 +620,7 @@ func TestRunParallelIdentityLLMJobsLimitsConcurrencyAndStaggersStarts(t *testing
 	active := 0
 	maxActive := 0
 	starts := []time.Time{}
-	err := runParallelIdentityLLMJobs(context.Background(), 4, 2, func(ctx context.Context, _ int) error {
+	err := runParallelIdentityLLMJobs(context.Background(), 4, 2, nil, func(ctx context.Context, _ int) error {
 		mu.Lock()
 		active++
 		if active > maxActive {
@@ -651,13 +658,6 @@ func TestRunParallelIdentityLLMJobsLimitsConcurrencyAndStaggersStarts(t *testing
 }
 
 func TestParallelIdentityLLMConfig(t *testing.T) {
-	if got := parallelIdentityLLMConcurrency(&store.ResolvedAIGenerationConfig{ExtractionParallelConcurrency: 99}); got != maxParallelIdentityLLMConcurrency {
-		t.Fatalf("concurrency should be capped: got %d", got)
-	}
-	if got := parallelIdentityLLMConcurrency(nil); got != defaultParallelIdentityLLMConcurrency {
-		t.Fatalf("missing concurrency should use default: got %d", got)
-	}
-
 	t.Setenv("EXTRACTION_LLM_START_INTERVAL_MS", "0")
 	if got := parallelIdentityLLMStartInterval(); got != 0 {
 		t.Fatalf("start interval should allow zero: got %s", got)
@@ -676,15 +676,17 @@ func TestParallelIdentityLLMConfig(t *testing.T) {
 	}
 }
 
-func TestParallelIdentityLLMStartLimiterStopsWaitingOnContextCancel(t *testing.T) {
-	limiter := newParallelIdentityLLMStartLimiter(time.Hour)
-	if err := limiter.Wait(context.Background()); err != nil {
-		t.Fatalf("first wait returned error: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := limiter.Wait(ctx); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled wait error = %v, want context.Canceled", err)
+func TestParallelIdentityLLMStartIntervalStopsWaitingOnContextCancel(t *testing.T) {
+	t.Setenv("EXTRACTION_LLM_START_INTERVAL_MS", "3600000")
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	var started atomic.Int32
+	err := runParallelIdentityLLMJobs(ctx, 2, 2, nil, func(context.Context, int) error {
+		started.Add(1)
+		return nil
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || started.Load() != 1 {
+		t.Fatalf("paced and canceled run: %v, started %d jobs", err, started.Load())
 	}
 }
 
@@ -693,7 +695,7 @@ func TestRunParallelIdentityLLMJobsContinuesAfterBatchError(t *testing.T) {
 
 	expected := errors.New("first request failed")
 	var started int32
-	err := runParallelIdentityLLMJobs(context.Background(), 3, 1, func(_ context.Context, index int) error {
+	err := runParallelIdentityLLMJobs(context.Background(), 3, 1, nil, func(_ context.Context, index int) error {
 		atomic.AddInt32(&started, 1)
 		if index == 0 {
 			return expected
@@ -711,7 +713,7 @@ func TestRunParallelIdentityLLMJobsContinuesAfterBatchError(t *testing.T) {
 func TestRunParallelIdentityLLMJobsPropagatesParentCancellationBeforeStarting(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := runParallelIdentityLLMJobs(ctx, 2, 1, func(requestCtx context.Context, _ int) error {
+	err := runParallelIdentityLLMJobs(ctx, 2, 1, nil, func(requestCtx context.Context, _ int) error {
 		return requestCtx.Err()
 	})
 	if !errors.Is(err, context.Canceled) {
@@ -722,7 +724,7 @@ func TestRunParallelIdentityLLMJobsPropagatesParentCancellationBeforeStarting(t 
 func TestRunParallelIdentityLLMJobsNormalizesConcurrency(t *testing.T) {
 	t.Setenv("EXTRACTION_LLM_START_INTERVAL_MS", "0")
 	for _, concurrency := range []int{0, maxParallelIdentityLLMConcurrency + 1} {
-		if err := runParallelIdentityLLMJobs(context.Background(), 1, concurrency, func(context.Context, int) error { return nil }); err != nil {
+		if err := runParallelIdentityLLMJobs(context.Background(), 1, concurrency, nil, func(context.Context, int) error { return nil }); err != nil {
 			t.Fatalf("concurrency %d returned error: %v", concurrency, err)
 		}
 	}
@@ -1330,7 +1332,7 @@ func TestDiscoverParallelIdentityNamesUsesOpenRouter(t *testing.T) {
 	if len(generated) != 1 || generated[0].CanonicalName != "アリス" || len(usage) != 1 || usage[0].Kind != "extraction_name_discovery" || usage[0].TotalTokens != 36 {
 		t.Fatalf("generated=%+v usage=%+v", generated, usage)
 	}
-	if len(progressEvents) != 2 || progressEvents[0].Phase != "discoveryStart" || progressEvents[1].Phase != "discoveryComplete" || progressEvents[0].WorkerIndex != 1 || progressEvents[1].CompletedBatchCount != 1 {
+	if len(progressEvents) != 4 || progressEvents[0].Stage != "dispatchingDiscovery" || progressEvents[1].Phase != "discoveryStart" || progressEvents[2].Phase != "discoveryComplete" || progressEvents[1].WorkerIndex != 1 || progressEvents[2].CompletedBatchCount != 1 || progressEvents[3].Stage != "collectingDiscovery" {
 		t.Fatalf("unexpected discovery progress: %+v", progressEvents)
 	}
 }

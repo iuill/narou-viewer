@@ -787,3 +787,31 @@ func writeFile(t *testing.T, path string, content string) {
 		t.Fatalf("write %s: %v", path, err)
 	}
 }
+
+func TestQueueProgressDistinguishesWhyJobsHaveNotStarted(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		novel string
+		state string
+		want  string
+	}{
+		{"no running job", "other", JobStatusPaused, "waitingToStart"},
+		{"another novel is generating", "other", JobStatusRunning, "waitingForOtherJob"},
+		{"another novel is pausing", "other", JobStatusPausing, "waitingForOtherJob"},
+		{"compatible different novel", "other", JobStatusIncompatible, "waitingToStart"},
+		{"incompatible history for the same novel", "target", JobStatusIncompatible, "waitingForRecovery"},
+		{"incompatible history with unknown owner", "", JobStatusIncompatible, "waitingForRecovery"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			records := []JobWithNovel{
+				{NovelID: "target", Job: Job{Status: JobStatusQueued}},
+				{NovelID: tc.novel, Job: Job{Status: tc.state}},
+			}
+			setQueueProgress(records)
+			stage := records[0].Job.ProgressStage
+			if stage == nil || *stage != tc.want || records[1].Job.ProgressStage != nil {
+				t.Fatalf("invalid queue stages: %+v", records)
+			}
+		})
+	}
+}

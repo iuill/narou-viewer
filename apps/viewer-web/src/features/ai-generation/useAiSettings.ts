@@ -48,7 +48,7 @@ export function useAiSettings({
     nameDiscoveryModelId: ""
   });
   const [extractionRuntimeDraft, setExtractionRuntimeDraft] = useState<ExtractionRuntimeDraft>({
-    parallelRequestConcurrency: 3
+    parallelRequestConcurrency: 0
   });
   const [selectedProfileId, setSelectedProfileId] = useState("");
   const [editingProfileId, setEditingProfileId] = useState("");
@@ -93,7 +93,7 @@ export function useAiSettings({
       nameDiscoveryModelId: nextSettings.settings.extractionStrategyModels?.nameDiscoveryModelId ?? ""
     });
     setExtractionRuntimeDraft({
-      parallelRequestConcurrency: nextSettings.settings.extractionRuntime?.parallelRequestConcurrency ?? 3
+      parallelRequestConcurrency: nextSettings.settings.extractionRuntime?.parallelRequestConcurrency ?? 0
     });
     const nextSelectedProfileId = nextSettings.settings.selectedProfileId ?? nextSettings.settings.profiles[0]?.id ?? "";
     setSelectedProfileId(nextSelectedProfileId);

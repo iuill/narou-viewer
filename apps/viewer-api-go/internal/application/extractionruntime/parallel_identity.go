@@ -89,6 +89,7 @@ func (r *Runtime) generateOpenRouterExtractionParallelIdentityWithSeedState(ctx 
 		return nil, extractionGenerationState{}, nil, err
 	}
 	visibleSeed := core.ApplyIdentityMergeEvents(seed, seedIdentityMergeEvents, upToEpisodeIndex, order)
+	appextraction.ReportStage(progressSink, "planningBatches")
 	runtimeBatches, err := r.parallelIdentityRuntimeBatches(ctx, config, novelID, upToEpisodeIndex, visibleSeed, seedTerms, batches, initialUnresolved, seedIdentityMergeEvents)
 	if err != nil {
 		return nil, extractionStateFromAllocator(initialUnresolved, allocator), nil, err
@@ -103,6 +104,7 @@ func (r *Runtime) generateOpenRouterExtractionParallelIdentityWithSeedState(ctx 
 	}
 	candidates := seedParallelIdentityCandidates(visibleSeed)
 	candidates = append(candidates, extracted...)
+	appextraction.ReportStage(progressSink, "resolvingIdentities")
 	clusters, identityUsage, err := r.resolveParallelIdentityClusters(ctx, config, novelID, upToEpisodeIndex, candidates, order)
 	if identityUsage.Kind != "" {
 		identityUsage.RequestIndex = len(usageRequests)
@@ -111,10 +113,12 @@ func (r *Runtime) generateOpenRouterExtractionParallelIdentityWithSeedState(ctx 
 	if err != nil {
 		return nil, extractionStateFromAllocator(unresolved, allocator), usageRequests, err
 	}
+	appextraction.ReportStage(progressSink, "mergingCharacters")
 	generated, persistenceCharacters, identityMergeEvents := buildParallelIdentityGeneratedState(candidates, clusters, mergeProposals, allocator, upToEpisodeIndex, parallelIdentityInitialState{PersistenceCharacters: seed, IdentityMergeEvents: seedIdentityMergeEvents, TOCPositions: order})
 	sortGeneratedCharacters(generated)
 	unresolved = core.FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(unresolved, identityMergeEvents, upToEpisodeIndex, generated, order)
 	state := extractionStateFromAllocator(unresolved, allocator)
+	appextraction.ReportStage(progressSink, "mergingTerms")
 	state.Terms = core.FilterAndMergeParallelTermFacts(seedTerms, rawTerms, generated)
 	state.IdentityMergeEvents = identityMergeEvents
 	state.PersistenceCharacters = persistenceCharacters
@@ -139,6 +143,7 @@ func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSee
 		return nil, extractionGenerationState{}, nil, err
 	}
 	visibleSeed := core.ApplyIdentityMergeEvents(seed, seedIdentityMergeEvents, upToEpisodeIndex, order)
+	appextraction.ReportStage(progressSink, "planningBatches")
 	discoveryBatches, err := r.parallelIdentityRuntimeBatches(ctx, config, novelID, upToEpisodeIndex, nil, seedTerms, batches, initialUnresolved, seedIdentityMergeEvents)
 	if err != nil {
 		return nil, extractionStateFromAllocator(initialUnresolved, allocator), nil, err
@@ -147,6 +152,7 @@ func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSee
 	if err != nil {
 		return nil, extractionStateFromAllocator(initialUnresolved, allocator), discoveryUsage, err
 	}
+	appextraction.ReportStage(progressSink, "planningBatches")
 	discovered = allocator.Assign(discovered)
 	knownCharacters := append([]characters.GeneratedCharacter{}, visibleSeed...)
 	knownCharacters = append(knownCharacters, discovered...)
@@ -165,6 +171,7 @@ func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSee
 	candidates := seedParallelIdentityCandidates(visibleSeed)
 	candidates = append(candidates, discoveryParallelIdentityCandidates(discovered)...)
 	candidates = append(candidates, extracted...)
+	appextraction.ReportStage(progressSink, "resolvingIdentities")
 	clusters, identityUsage, err := r.resolveParallelIdentityClusters(ctx, config, novelID, upToEpisodeIndex, candidates, order)
 	if identityUsage.Kind != "" {
 		identityUsage.RequestIndex = len(usageRequests)
@@ -173,9 +180,11 @@ func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSee
 	if err != nil {
 		return nil, extractionStateFromAllocator(unresolved, allocator), usageRequests, err
 	}
+	appextraction.ReportStage(progressSink, "mergingCharacters")
 	generated, persistenceCharacters, identityMergeEvents := buildParallelIdentityGeneratedState(candidates, clusters, mergeProposals, allocator, upToEpisodeIndex, parallelIdentityInitialState{PersistenceCharacters: seed, IdentityMergeEvents: seedIdentityMergeEvents, TOCPositions: order})
 	sortGeneratedCharacters(generated)
 	preCorrectionGenerated := append([]characters.GeneratedCharacter{}, generated...)
+	appextraction.ReportStage(progressSink, "correctingCharacters")
 	generated, correctionUsage, err := r.correctParallelIdentityCharacters(ctx, config, novelID, upToEpisodeIndex, generated, order)
 	if correctionUsage.Kind != "" {
 		correctionUsage.RequestIndex = len(usageRequests)
@@ -188,6 +197,7 @@ func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSee
 	sortGeneratedCharacters(generated)
 	unresolved = core.FilterResolvedGeneratedUnresolvedMentionsWithIdentityEvents(unresolved, identityMergeEvents, upToEpisodeIndex, generated, order)
 	state := extractionStateFromAllocator(unresolved, allocator)
+	appextraction.ReportStage(progressSink, "mergingTerms")
 	state.Terms = core.FilterAndMergeParallelTermFacts(seedTerms, rawTerms, generated)
 	state.IdentityMergeEvents = identityMergeEvents
 	state.PersistenceCharacters = persistenceCharacters
@@ -236,54 +246,6 @@ type parallelIdentityExtractionResult struct {
 	Err            error
 }
 
-type parallelIdentityLLMStartLimiter struct {
-	mu       sync.Mutex
-	next     time.Time
-	interval time.Duration
-}
-
-func newParallelIdentityLLMStartLimiter(interval time.Duration) *parallelIdentityLLMStartLimiter {
-	return &parallelIdentityLLMStartLimiter{interval: interval}
-}
-
-func (l *parallelIdentityLLMStartLimiter) Wait(ctx context.Context) error {
-	if l.interval <= 0 {
-		return nil
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	now := time.Now()
-	if !l.next.IsZero() && now.Before(l.next) {
-		timer := time.NewTimer(time.Until(l.next))
-		select {
-		case <-ctx.Done():
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
-			}
-			return ctx.Err()
-		case <-timer.C:
-		}
-		now = time.Now()
-	}
-	l.next = now.Add(l.interval)
-	return nil
-}
-
-func parallelIdentityLLMConcurrency(config *store.ResolvedAIGenerationConfig) int {
-	concurrency := defaultParallelIdentityLLMConcurrency
-	if config != nil && config.ExtractionParallelConcurrency > 0 {
-		concurrency = config.ExtractionParallelConcurrency
-	}
-	if concurrency > maxParallelIdentityLLMConcurrency {
-		return maxParallelIdentityLLMConcurrency
-	}
-	return concurrency
-}
-
 func parallelIdentityLLMStartInterval() time.Duration {
 	raw := strings.TrimSpace(os.Getenv("EXTRACTION_LLM_START_INTERVAL_MS"))
 	if raw == "" {
@@ -304,7 +266,7 @@ func parallelIdentityMaxReduceTokens() int {
 	return positiveEnvInt("EXTRACTION_PARALLEL_MAX_REDUCE_TOKENS", defaultParallelIdentityMaxReduceTokens)
 }
 
-func runParallelIdentityLLMJobs(ctx context.Context, jobCount int, concurrency int, run func(context.Context, int) error) error {
+func runParallelIdentityLLMJobs(ctx context.Context, jobCount int, concurrency int, admissionLimit func() int, run func(context.Context, int) error) error {
 	if jobCount == 0 {
 		return nil
 	}
@@ -314,8 +276,9 @@ func runParallelIdentityLLMJobs(ctx context.Context, jobCount int, concurrency i
 	if concurrency > maxParallelIdentityLLMConcurrency {
 		concurrency = maxParallelIdentityLLMConcurrency
 	}
-	sem := make(chan struct{}, concurrency)
-	startLimiter := newParallelIdentityLLMStartLimiter(parallelIdentityLLMStartInterval())
+	done := make(chan struct{}, concurrency)
+	startInterval := parallelIdentityLLMStartInterval()
+	var nextStart time.Time
 	var wg sync.WaitGroup
 	var errMu sync.Mutex
 	var firstErr error
@@ -330,28 +293,45 @@ func runParallelIdentityLLMJobs(ctx context.Context, jobCount int, concurrency i
 		errMu.Unlock()
 	}
 
+	inFlight := 0
+schedule:
 	for index := 0; index < jobCount; index++ {
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
-			errMu.Lock()
-			defer errMu.Unlock()
-			if firstErr != nil {
-				return firstErr
+		for {
+			if ctx.Err() != nil {
+				break schedule
 			}
-			return ctx.Err()
+			limit := concurrency
+			if admissionLimit != nil {
+				limit = max(1, min(limit, admissionLimit()))
+			}
+			if inFlight < limit {
+				break
+			}
+			select {
+			case <-done:
+				inFlight--
+			case <-ctx.Done():
+				break schedule
+			}
 		}
-
-		index := index
+		if wait := time.Until(nextStart); wait > 0 {
+			timer := time.NewTimer(wait)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				timer.Stop()
+				break schedule
+			}
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		nextStart = time.Now().Add(startInterval)
+		inFlight++
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			defer func() { <-sem }()
-			if err := startLimiter.Wait(ctx); err != nil {
-				setErr(err)
-				return
-			}
+			defer func() { done <- struct{}{} }()
 			if err := run(ctx, index); err != nil {
 				setErr(err)
 			}
@@ -360,7 +340,10 @@ func runParallelIdentityLLMJobs(ctx context.Context, jobCount int, concurrency i
 	wg.Wait()
 	errMu.Lock()
 	defer errMu.Unlock()
-	return firstErr
+	if firstErr != nil {
+		return firstErr
+	}
+	return ctx.Err()
 }
 
 func newParallelWorkerSlots(concurrency int) chan int {
@@ -395,6 +378,7 @@ func (r *Runtime) extractParallelIdentityCandidatesWithKnownAndCheckpoint(ctx co
 	resumed := map[int]bool{}
 	pendingIndexes := make([]int, 0, len(batches))
 	if checkpoint != nil {
+		appextraction.ReportStage(progressSink, "loadingCheckpoint")
 		for _, saved := range checkpoint.Results {
 			if saved.Stage != "parallel_entities" {
 				return nil, nil, nil, nil, initialUnresolved, parallelCheckpointIncompatibleError(checkpoint, fmt.Sprintf("unexpected parallel checkpoint stage: %q", saved.Stage))
@@ -426,13 +410,24 @@ func (r *Runtime) extractParallelIdentityCandidatesWithKnownAndCheckpoint(ctx co
 			pendingIndexes = append(pendingIndexes, index)
 		}
 	}
-	concurrency := parallelIdentityLLMConcurrency(config)
+	if progressSink != nil && len(batches) > 0 {
+		progressSink(appextraction.BatchProgress{
+			Phase: "parallelReady", Batch: batches[0], CompletedBatchCount: completedCount,
+			MergedCharacterCount: completedCandidateCount, MergedTermCount: len(completedTermNames),
+		})
+	}
+	concurrency := parallelIdentityLLMConcurrency(config, batches, pendingIndexes)
 	workerSlots := newParallelWorkerSlots(concurrency)
-	runErr := runParallelIdentityLLMJobs(ctx, len(pendingIndexes), concurrency, func(requestCtx context.Context, pendingIndex int) error {
+	runErr := runParallelIdentityLLMJobs(ctx, len(pendingIndexes), concurrency, extractionMemoryConcurrency, func(requestCtx context.Context, pendingIndex int) error {
 		index := pendingIndexes[pendingIndex]
 		workerIndex := <-workerSlots
 		defer func() { workerSlots <- workerIndex }()
 		batch := batches[index]
+		if progressSink != nil {
+			sinkMu.Lock()
+			progressSink(appextraction.BatchProgress{Phase: "parallelPrepare", Batch: batch, WorkerIndex: workerIndex, CompletedBatchCount: completedCount})
+			sinkMu.Unlock()
+		}
 		boundary := extractionBatchBoundary(batch)
 		projectedCharacters := projectGeneratedCharactersAtBoundary(knownCharacters, boundary, batch.TOCPositions)
 		projectedUnresolved := filterGeneratedUnresolvedAtBoundary(initialUnresolved, boundary, batch.TOCPositions)
@@ -458,6 +453,11 @@ func (r *Runtime) extractParallelIdentityCandidatesWithKnownAndCheckpoint(ctx co
 			}
 			extraction.Candidates = parallelIdentityCandidatesFromDeltaWithKnown(novelID, index, batch, result.Delta, projectedCharacters)
 			if checkpoint != nil && checkpoint.OnBatchComplete != nil {
+				if progressSink != nil {
+					sinkMu.Lock()
+					progressSink(appextraction.BatchProgress{Phase: "parallelCheckpoint", Batch: batch, WorkerIndex: workerIndex})
+					sinkMu.Unlock()
+				}
 				if saveErr := checkpoint.OnBatchComplete(checkpointstore.ParallelBatchResult{
 					Stage:            "parallel_entities",
 					BatchIndex:       batch.BatchIndex,
@@ -501,6 +501,9 @@ func (r *Runtime) extractParallelIdentityCandidatesWithKnownAndCheckpoint(ctx co
 		return err
 	})
 
+	if len(batches) > 0 {
+		appextraction.ReportStage(progressSink, "collectingBatches")
+	}
 	candidates := []parallelIdentityCandidate{}
 	usageRequests := []ai.UsageRequest{}
 	rawTerms := []terms.GeneratedTerm{}
@@ -875,11 +878,12 @@ func (r *Runtime) discoverParallelIdentityNames(ctx context.Context, config *sto
 		Err          error
 	}
 	results := make([]discoveryResult, len(batches))
-	concurrency := parallelIdentityLLMConcurrency(config)
+	appextraction.ReportStage(progressSink, "dispatchingDiscovery")
+	concurrency := parallelIdentityLLMConcurrency(config, batches, nil)
 	workerSlots := newParallelWorkerSlots(concurrency)
 	var sinkMu sync.Mutex
 	completedCount := 0
-	runErr := runParallelIdentityLLMJobs(ctx, len(batches), concurrency, func(requestCtx context.Context, index int) error {
+	runErr := runParallelIdentityLLMJobs(ctx, len(batches), concurrency, extractionMemoryConcurrency, func(requestCtx context.Context, index int) error {
 		workerIndex := <-workerSlots
 		defer func() { workerSlots <- workerIndex }()
 		batch := batches[index]
@@ -910,6 +914,7 @@ func (r *Runtime) discoverParallelIdentityNames(ctx context.Context, config *sto
 		}
 		return err
 	})
+	appextraction.ReportStage(progressSink, "collectingDiscovery")
 	merged := []parallelIdentityDiscoveredName{}
 	usageRequests := []ai.UsageRequest{}
 	for _, result := range results {

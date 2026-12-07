@@ -317,7 +317,9 @@ func TestGenerationRunnerAggregatesLogicalBatchTimingAcrossRuntimeFragments(t *t
 				}, nil)
 			} else {
 				_, _, _, err = NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-a", "2", nil, nil, []core.Batch{batch}, func(value BatchProgress) {
-					progress = append(progress, value)
+					if value.Phase != "" {
+						progress = append(progress, value)
+					}
 				}, nil)
 			}
 			if err != nil {

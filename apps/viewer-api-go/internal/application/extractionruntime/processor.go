@@ -91,6 +91,7 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		job.FinishedAt = nil
 		job.ErrorMessage = nil
 		SetExtractionJobProgress(&job, 0, "preparing", nil, nil, nil, nil)
+		job.CompletedBatchCount = nil
 		saveStartedAt := time.Now()
 		saved, err := p.store.SaveIfCurrentStatus(novelID, job, extractdomain.JobStatusQueued, extractdomain.JobStatusRunning)
 		if err != nil || !saved {
@@ -111,15 +112,27 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		case "discoveryStart":
 			SetExtractionJobProgress(&job, ExtractionJobDiscoveryProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), "discovery", nil, nil, job.GeneratedCharacterCount, job.GeneratedTermCount)
 			SetExtractionJobActiveWorker(&job, progress, "discovery")
-		case "discoveryComplete":
+		case "discoveryComplete", "discoveryError":
 			RemoveExtractionJobActiveWorker(&job, progress.WorkerIndex)
-			SetExtractionJobProgress(&job, ExtractionJobDiscoveryProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), "discovery", nil, nil, job.GeneratedCharacterCount, job.GeneratedTermCount)
-		case "discoveryError":
-			RemoveExtractionJobActiveWorker(&job, progress.WorkerIndex)
-		case "parallelStart":
-			SetExtractionJobProgress(&job, ExtractionJobBatchProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), "batch", &progress.Batch.BatchIndex, &progress.Batch.BatchCount, job.GeneratedCharacterCount, job.GeneratedTermCount)
+			stage := "discovery"
+			if len(job.ActiveWorkers) == 0 {
+				stage = "dispatchingDiscovery"
+			}
+			SetExtractionJobProgress(&job, ExtractionJobDiscoveryProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), stage, nil, nil, job.GeneratedCharacterCount, job.GeneratedTermCount)
+		case "parallelReady":
+			SetExtractionJobProgress(&job, ExtractionJobBatchProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), "dispatchingBatches", nil, &progress.Batch.BatchCount, &progress.MergedCharacterCount, &progress.MergedTermCount)
 			SetExtractionJobCompletedBatchCount(&job, progress.CompletedBatchCount)
-			SetExtractionJobActiveWorker(&job, progress, "extraction")
+		case "parallelStart", "parallelPrepare":
+			phase := "extraction"
+			if progress.Phase == "parallelPrepare" {
+				phase = "preparing"
+			}
+			SetExtractionJobActiveWorker(&job, progress, phase)
+			SetExtractionJobProgress(&job, ExtractionJobBatchProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), parallelWorkerStage(job.ActiveWorkers), &progress.Batch.BatchIndex, &progress.Batch.BatchCount, job.GeneratedCharacterCount, job.GeneratedTermCount)
+			SetExtractionJobCompletedBatchCount(&job, progress.CompletedBatchCount)
+		case "parallelCheckpoint":
+			SetExtractionJobActiveWorker(&job, progress, "checkpoint")
+			job.ProgressStage = stringPointer(parallelWorkerStage(job.ActiveWorkers))
 		case "start":
 			completedBatches := progress.Batch.BatchIndex - 1
 			SetExtractionJobProgress(&job, ExtractionJobBatchProgressPercent(completedBatches, progress.Batch.BatchCount), "batch", &progress.Batch.BatchIndex, &progress.Batch.BatchCount, job.GeneratedCharacterCount, job.GeneratedTermCount)
@@ -127,19 +140,21 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		case "complete":
 			RemoveExtractionJobActiveWorker(&job, progress.WorkerIndex)
 			completedBatches := progress.Batch.BatchIndex
-			if progress.CompletedBatchCount > 0 {
+			stage := "planningBatches"
+			if progress.WorkerIndex > 0 {
 				completedBatches = progress.CompletedBatchCount
-			}
-			stage := "batchComplete"
-			if len(job.ActiveWorkers) > 0 {
-				stage = "batch"
+				stage = parallelWorkerStage(job.ActiveWorkers)
 			}
 			SetExtractionJobProgress(&job, ExtractionJobBatchProgressPercent(completedBatches, progress.Batch.BatchCount), stage, &progress.Batch.BatchIndex, &progress.Batch.BatchCount, &progress.MergedCharacterCount, &progress.MergedTermCount)
 			SetExtractionJobCompletedBatchCount(&job, completedBatches)
 		case "error":
 			RemoveExtractionJobActiveWorker(&job, progress.WorkerIndex)
+			job.ProgressStage = stringPointer(parallelWorkerStage(job.ActiveWorkers))
 		default:
-			return
+			if progress.Stage == "" || ValueOrDefaultString(job.ProgressStage, "") == progress.Stage {
+				return
+			}
+			job.ProgressStage = stringPointer(progress.Stage)
 		}
 		saveStartedAt := time.Now()
 		_, err := p.store.SaveIfCurrentStatus(novelID, job, extractdomain.JobStatusRunning)
@@ -214,6 +229,23 @@ func (p *Processor) resolveExecutionContext(job *extractdomain.Job) (*store.Reso
 	job.ProfileLabel = stringPointer(config.ProfileLabel)
 	job.ModelID = stringPointer(config.ModelID)
 	return config, nil
+}
+
+func parallelWorkerStage(workers []extractdomain.ActiveWorker) string {
+	stage := "dispatchingBatches"
+	for _, worker := range workers {
+		switch worker.Phase {
+		case "extraction":
+			return "batch"
+		case "checkpoint":
+			stage = "savingCheckpoint"
+		case "preparing":
+			if stage == "dispatchingBatches" {
+				stage = "planningBatches"
+			}
+		}
+	}
+	return stage
 }
 
 func stringPointer(value string) *string {

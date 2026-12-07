@@ -5032,7 +5032,9 @@ func TestOpenRouterExtractionCheckpointResume(t *testing.T) {
 	batches := createExtractionBatches(createExtractionChunks(episodes, maxChunkChars), maxBatchChars)
 	progressEvents := []extractionBatchProgress{}
 	progressSink := func(progress extractionBatchProgress) {
-		progressEvents = append(progressEvents, progress)
+		if progress.Phase != "" {
+			progressEvents = append(progressEvents, progress)
+		}
 	}
 	if _, _, usageRequests, err := server.generateOpenRouterExtractionWithCheckpoint(context.Background(), config, "novel-1", "2", nil, batches, progressSink); err == nil {
 		t.Fatal("first checkpointed generation should fail on the second episode")
@@ -5965,7 +5967,10 @@ func TestAIGenerationSettingsParserHelpers(t *testing.T) {
 	if runtime, ok := parseAIExtractionRuntime(map[string]any{"parallelRequestConcurrency": float64(4)}); !ok || runtime.ParallelRequestConcurrency != 4 {
 		t.Fatalf("unexpected extraction runtime parse: %+v %v", runtime, ok)
 	}
-	for _, invalid := range []any{nil, map[string]any{}, map[string]any{"parallelRequestConcurrency": 0.0}, map[string]any{"parallelRequestConcurrency": 21.0}, map[string]any{"parallelRequestConcurrency": 1.5}} {
+	if runtime, ok := parseAIExtractionRuntime(map[string]any{"parallelRequestConcurrency": 0.0}); !ok || runtime.ParallelRequestConcurrency != 0 {
+		t.Fatalf("auto concurrency = %+v, ok=%v", runtime, ok)
+	}
+	for _, invalid := range []any{nil, map[string]any{}, map[string]any{"parallelRequestConcurrency": -1.0}, map[string]any{"parallelRequestConcurrency": 21.0}, map[string]any{"parallelRequestConcurrency": 1.5}} {
 		if _, ok := parseAIExtractionRuntime(invalid); ok {
 			t.Fatalf("invalid extraction runtime should be rejected: %+v", invalid)
 		}

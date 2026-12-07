@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
@@ -336,9 +337,22 @@ func TestWorkflowGenerateAndSaveOpenRouterRecordsUsageAndSaves(t *testing.T) {
 		inputs:   workflowInputs(),
 	}
 
-	_, err := NewWorkflow(ports).GenerateAndSave(context.Background(), "novel-a", "1", nil, "", nil)
+	var operations []string
+	_, err := NewWorkflow(ports).GenerateAndSave(context.Background(), "novel-a", "1", nil, "", func(progress BatchProgress) {
+		if progress.Stage != "" {
+			operations = append(operations, progress.Stage)
+		} else {
+			operations = append(operations, progress.Phase)
+		}
+	})
 	if err != nil {
 		t.Fatalf("GenerateAndSave returned error: %v", err)
+	}
+	want := []string{"lockingTarget", "checkingGenerationRange", "loadingEpisodes", "planningBatches", "loadingCheckpoint",
+		"planningBatches", "start", "applyingBatch", "savingCheckpoint", "complete", "checkingEpisodeOrder",
+		"savingTerms", "savingCharacters", "cleaningCheckpoint", "recordingUsage"}
+	if !reflect.DeepEqual(operations, want) {
+		t.Fatalf("progress operations = %v, want %v", operations, want)
 	}
 	if !ports.locked || !ports.saveGenerated || !ports.removedCheckpoint {
 		t.Fatalf("workflow did not lock/save/remove checkpoint: %+v", ports)

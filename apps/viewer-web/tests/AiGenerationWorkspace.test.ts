@@ -289,11 +289,13 @@ describe("AiGenerationWorkspace", () => {
     await click(getButtonByText(container, "プロファイル追加"), dom);
     await click(getButtonByAriaLabel(container, "並列処理数の説明を表示"), dom);
     const concurrencySelect = Array.from(container.querySelectorAll("select")).find(
-      (select) => select.querySelectorAll("option").length === 20
+      (select) => select.querySelectorAll("option").length === 21
     );
     if (!(concurrencySelect instanceof dom.window.HTMLSelectElement)) {
       throw new Error("parallel request concurrency select not found");
     }
+    expect(concurrencySelect.options[0]?.textContent).toBe("自動（最大20）");
+    await changeSelect(concurrencySelect, "0", dom);
     await changeSelect(concurrencySelect, "5", dom);
     await click(getButtonByText(container, "Profile 2"), dom);
     await click(getButtonByAriaLabel(container, "APIキーの説明を表示"), dom);
@@ -323,6 +325,7 @@ describe("AiGenerationWorkspace", () => {
     expect(props.settingsViewProps.onAiGenerationPreferredModeChange).toHaveBeenCalledWith("heuristic");
     expect(props.settingsViewProps.onToggleAiGenerationHelp).toHaveBeenCalledWith("preferredMode");
     expect(props.settingsViewProps.onToggleAiGenerationHelp).toHaveBeenCalledWith("parallelRequestConcurrency");
+    expect(props.settingsViewProps.onSetExtractionRuntimeDraft).toHaveBeenCalledWith({ parallelRequestConcurrency: 0 });
     expect(props.settingsViewProps.onSetExtractionRuntimeDraft).toHaveBeenCalledWith({
       parallelRequestConcurrency: 5
     });

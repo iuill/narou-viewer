@@ -231,7 +231,7 @@ describe("ReaderCharacterSummaryPanel", () => {
     expect(container.textContent).toContain("進行中の生成");
     expect(container.textContent).toContain("並列抽出 + 人物・用語統合");
     expect(container.textContent).toContain("事前発見 + 並列抽出 + 補正");
-    expect(container.textContent).toContain("人物・用語一覧を生成中");
+    expect(container.textContent).toContain("人物・用語を抽出中");
     expect(container.textContent).toContain("全体62%");
     expect(container.textContent).toContain("batch2 of 4完了");
     expect(container.textContent).toContain("人物5一時集計");
