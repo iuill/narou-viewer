@@ -24,7 +24,7 @@ type UseReaderControlActionsOptions = {
   episode: unknown;
   handleCreateBookmark: () => Promise<void>;
   handleEpisodeMove: (direction: -1 | 1) => void;
-  handleOpenCharacterSummary: () => void | Promise<void>;
+  handleOpenStoryGuide: () => void | Promise<void>;
   handlePageMove: (direction: -1 | 1) => void;
   handleReturnToLibrary: () => void | Promise<void>;
   handleToggleReaderFullscreen: () => void | Promise<void>;
@@ -66,7 +66,7 @@ export function useReaderControlActions({
   episode,
   handleCreateBookmark,
   handleEpisodeMove,
-  handleOpenCharacterSummary,
+  handleOpenStoryGuide,
   handlePageMove,
   handleReturnToLibrary,
   handleToggleReaderFullscreen,
@@ -254,7 +254,7 @@ export function useReaderControlActions({
           return;
         }
 
-        void handleOpenCharacterSummary();
+        void handleOpenStoryGuide();
       },
       icon: (
         <svg aria-hidden="true" className="reader-characters-icon" viewBox="0 0 24 24">

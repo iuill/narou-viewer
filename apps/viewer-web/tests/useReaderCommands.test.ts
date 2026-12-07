@@ -93,7 +93,7 @@ function renderHookHarness(
       episode: {},
       episodeContentEtag: "etag",
       handleCreateBookmark: vi.fn(),
-      handleOpenCharacterSummary: vi.fn(),
+      handleOpenStoryGuide: vi.fn(),
       handleReturnToLibrary: vi.fn(),
       handleToggleReaderFullscreen: vi.fn(),
       hasUnlistedEpisodes: false,

@@ -106,7 +106,7 @@ describe("地図用プロンプト", () => {
     expect(api.previewWorldMap).toHaveBeenCalledWith("fixture", "3", false, expect.any(AbortSignal));
     expect(container.textContent).toContain("用語抽出は第1話まで");
     expect(button(container, "地理情報とプロンプトを生成").disabled).toBe(true);
-    await click(container, "用語抽出を進める");
+    await click(container, "用語タブを開く");
     expect(onOpenTerms).toHaveBeenCalled();
 
     await act(async () => container.querySelectorAll("input")[1]?.click());

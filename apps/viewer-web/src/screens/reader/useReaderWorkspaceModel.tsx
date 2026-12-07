@@ -230,6 +230,7 @@ export function useReaderWorkspaceModel({
     closeExtractionPanel,
     closeReaderPanel,
     storyGuideTab,
+    lastStoryGuideTab,
     openWorldMap,
     setWorldMapDirty,
     isReaderAiAssistantOpen,
@@ -255,7 +256,8 @@ export function useReaderWorkspaceModel({
     readerControlsRef,
     readerOverflowRef,
     readerPanelRef,
-    screenMode
+    screenMode,
+    selectedNovelId
   });
   const isReaderModalOpen = isNextEpisodeConfirmationOpen || readerSyncConflict !== null || isReaderIllustrationOpen;
   const { readerControlViewportWidth, readerPageIndicatorWidth } = useReaderControlsLayout({
@@ -528,6 +530,13 @@ export function useReaderWorkspaceModel({
     setReaderNotice,
     toc
   });
+
+  function handleOpenStoryGuide() {
+    if (lastStoryGuideTab === "world-map") openWorldMap();
+    else if (lastStoryGuideTab === "terms") void handleOpenTerms();
+    else void handleOpenCharacterSummary();
+  }
+
   const {
     canApplyReaderSyncConflict,
     handleApplyReaderSyncConflict,
@@ -643,7 +652,7 @@ export function useReaderWorkspaceModel({
     episode: displayedEpisode,
     episodeContentEtag: episode?.contentEtag ?? null,
     handleCreateBookmark,
-    handleOpenCharacterSummary,
+    handleOpenStoryGuide,
     handleReturnToLibrary,
     handleToggleReaderFullscreen,
     hasUnlistedEpisodes,

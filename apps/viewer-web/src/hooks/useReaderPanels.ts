@@ -22,18 +22,21 @@ type UseReaderPanelsParams = {
   readerOverflowRef: RefObject<HTMLDivElement | null>;
   readerPanelRef: RefObject<HTMLElement | null>;
   screenMode: ScreenMode;
+  selectedNovelId: string | null;
 };
 
 type ReaderPanelState = {
   activeReaderPanel: ReaderPanelView | null;
   animateReaderMenuEntrance: boolean;
   guideTab: StoryGuideTab;
+  guideNovelId: string | null;
 };
 
 const initialPanelState: ReaderPanelState = {
   activeReaderPanel: null,
   animateReaderMenuEntrance: false,
-  guideTab: "characters"
+  guideTab: "characters",
+  guideNovelId: null
 };
 
 export function useReaderPanels({
@@ -42,9 +45,10 @@ export function useReaderPanels({
   readerControlsRef,
   readerOverflowRef,
   readerPanelRef,
-  screenMode
+  screenMode,
+  selectedNovelId
 }: UseReaderPanelsParams) {
-  const [{ activeReaderPanel, animateReaderMenuEntrance, guideTab }, setPanelState] = useState(initialPanelState);
+  const [{ activeReaderPanel, animateReaderMenuEntrance, guideTab, guideNovelId }, setPanelState] = useState(initialPanelState);
   const [isReaderOverflowOpen, setIsReaderOverflowOpen] = useState(false);
 
   const worldMapDirty = useRef(false);
@@ -67,14 +71,16 @@ export function useReaderPanels({
       const previous = current.activeReaderPanel;
       const view = typeof next === "function" ? next(previous) : next;
       const nextTab = tab ?? current.guideTab;
-      return view === previous && nextTab === current.guideTab ? current : {
+      const nextGuideNovelId = tab === undefined ? current.guideNovelId : selectedNovelId;
+      return view === previous && nextTab === current.guideTab && nextGuideNovelId === current.guideNovelId ? current : {
         activeReaderPanel: view,
         animateReaderMenuEntrance: view === "center-menu" && (previous === null || previous === "selection"),
-        guideTab: nextTab
+        guideTab: nextTab,
+        guideNovelId: nextGuideNovelId
       };
     });
     return true;
-  }, [mayLeaveMap]);
+  }, [mayLeaveMap, selectedNovelId]);
 
   const closeReaderPanel = useCallback(() => {
     if (!setActiveReaderPanel(null)) return false;
@@ -191,6 +197,7 @@ export function useReaderPanels({
     closeExtractionPanel,
     closeReaderPanel,
     storyGuideTab: activeReaderPanel === "story-guide" ? guideTab : null,
+    lastStoryGuideTab: guideNovelId === selectedNovelId ? guideTab : "characters",
     setWorldMapDirty,
     openWorldMap,
     isReaderAiAssistantOpen: activeReaderPanel === "reader-ai",

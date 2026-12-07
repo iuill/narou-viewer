@@ -1,4 +1,4 @@
-import { getReaderBottomButtonOrder, resolveReaderBottomButtons } from "../src/features/reader/bottomButtons";
+import { getReaderBottomButtonOrder, READER_BOTTOM_BUTTONS, READER_BOTTOM_BUTTON_IDS, resolveReaderBottomButtons } from "../src/features/reader/bottomButtons";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_READER_LOCAL_PREFERENCES,
@@ -140,6 +140,10 @@ describe("readerPreferences", () => {
     expect(resolveReaderBottomButtons(load(["info", "home", "center-menu", "unknown", "home", 8]), false))
       .toEqual(["home"]);
     expect(resolveReaderBottomButtons(load(["info"]), false)).toEqual([]);
+  });
+
+  it("lists every registered bottom button exactly once in settings", () => {
+    expect([...READER_BOTTOM_BUTTON_IDS].sort()).toEqual(Object.keys(READER_BOTTOM_BUTTONS).sort());
   });
 
   it("places next on the reading side and mirrors the navigation order in vertical mode", () => {

@@ -194,14 +194,15 @@ describe("reader shell hooks", () => {
     let latest: ReturnType<typeof useReaderPanels> | null = null;
     const closeImageViewer = vi.fn();
 
-    function Harness(props: { screenMode: ScreenMode }) {
+    function Harness(props: { screenMode: ScreenMode; novelId?: string }) {
       latest = useReaderPanels({
         closeImageViewer,
         isImageViewerOpen: false,
         readerControlsRef: { current: document.getElementById("controls") as HTMLDivElement },
         readerOverflowRef: { current: document.getElementById("overflow") as HTMLDivElement },
         readerPanelRef: { current: document.getElementById("panel") as HTMLElement },
-        screenMode: props.screenMode
+        screenMode: props.screenMode,
+        selectedNovelId: props.novelId ?? "fixture"
       });
       return null;
     }
@@ -254,6 +255,7 @@ describe("reader shell hooks", () => {
     });
     expect(latest?.activeReaderPanel).toBeNull();
     expect(latest?.isReaderOverflowOpen).toBe(true);
+    expect(latest?.lastStoryGuideTab).toBe("terms");
 
     await act(async () => {
       latest?.closeReaderPanel();
@@ -272,6 +274,9 @@ describe("reader shell hooks", () => {
     });
     expect(latest?.activeReaderPanel).toBeNull();
 
+    await act(async () => root.render(createElement(Harness, { screenMode: "reader", novelId: "another-work" })));
+    expect(latest?.lastStoryGuideTab).toBe("characters");
+
     await act(async () => {
       latest?.toggleReaderPanel("settings");
       root.render(createElement(Harness, { screenMode: "library" }));
@@ -279,6 +284,7 @@ describe("reader shell hooks", () => {
     });
     expect(latest?.activeReaderPanel).toBeNull();
     expect(closeImageViewer).toHaveBeenCalled();
+    expect(latest?.lastStoryGuideTab).toBe("characters");
 
     await act(async () => {
       root.unmount();

@@ -116,9 +116,12 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   });
   await history.selectOption("map_future");
   await expect(panel.getByLabel("プロンプト（版 1）")).toHaveCount(0);
-  await panel.getByRole("button", { name: "用語抽出を進める" }).click();
+  await panel.getByRole("button", { name: "用語タブを開く" }).click();
   await expect(panel.getByRole("button", { name: "用語", exact: true })).toHaveAttribute("aria-pressed", "true");
   await panel.getByRole("button", { name: "地図", exact: true }).click();
+  await panel.getByRole("button", { name: "作品ガイドを閉じる", exact: true }).click();
+  await clickReaderActionButton(page, "作品ガイド");
+  await expect(panel.getByRole("button", { name: "地図", exact: true })).toHaveAttribute("aria-pressed", "true");
 
   const start = panel.getByRole("button", { name: "地理情報とプロンプトを生成" });
   await expect(start).toBeDisabled();

@@ -295,7 +295,7 @@ export function WorldMapPanel({
           <>
             <p>{preview.termsProcessedThrough ? `用語抽出は第${preview.termsProcessedThrough}話までです。` : "この範囲の用語抽出はまだありません。"}</p>
             <div className="reader-actions">
-              <button type="button" onClick={() => void onOpenTerms()}>用語抽出を進める</button>
+              <button type="button" onClick={() => void onOpenTerms()}>用語タブを開く</button>
             </div>
             <label>
               <span><input type="checkbox" checked={searchOnly} onChange={(event) => setSearchOnly(event.target.checked)} /> 本文検索だけで続ける</span>

@@ -50,7 +50,7 @@ type UseReaderCommandsOptions = {
   episode: unknown;
   episodeContentEtag: string | null;
   handleCreateBookmark: () => Promise<void>;
-  handleOpenCharacterSummary: () => void | Promise<void>;
+  handleOpenStoryGuide: () => void | Promise<void>;
   handleReturnToLibrary: () => void | Promise<void>;
   handleToggleReaderFullscreen: () => void | Promise<void>;
   hasUnlistedEpisodes: boolean;
@@ -113,7 +113,7 @@ export function useReaderCommands({
   episode,
   episodeContentEtag,
   handleCreateBookmark,
-  handleOpenCharacterSummary,
+  handleOpenStoryGuide,
   handleReturnToLibrary,
   handleToggleReaderFullscreen,
   hasUnlistedEpisodes,
@@ -530,7 +530,7 @@ export function useReaderCommands({
     episode,
     handleCreateBookmark,
     handleEpisodeMove,
-    handleOpenCharacterSummary,
+    handleOpenStoryGuide,
     handlePageMove,
     handleReturnToLibrary,
     handleToggleReaderFullscreen,
