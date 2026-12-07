@@ -349,23 +349,29 @@ export function useReaderControlActions({
       )
     }
   };
-  const readerControlActions: ReaderControlAction[] = [
-    {
-      id: "center-menu",
-      label: "読書メニューを開く",
-      title: "読書メニュー",
-      className: "reader-center-menu-button",
-      ariaExpanded: isReaderCenterMenuOpen,
-      disabled: isReaderModalOpen,
-      onClick: () => toggleReaderPanel("center-menu"),
-      icon: (
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h16v2H4z" />
-        </svg>
-      )
-    },
-    ...buttonOrder.filter((id) => bottomButtons.includes(id)).map((id) => ({ ...actions[id], id }))
-  ];
+  const readerMenuAction: ReaderControlAction = {
+    id: "center-menu",
+    label: "読書メニューを開く",
+    title: "読書メニュー",
+    className: "reader-center-menu-button",
+    ariaExpanded: isReaderCenterMenuOpen,
+    disabled: isReaderModalOpen,
+    onClick: () => toggleReaderPanel("center-menu"),
+    icon: (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h16v2H4z" />
+      </svg>
+    )
+  };
+  const readerControlActions: ReaderControlAction[] = [];
+  for (const id of buttonOrder) {
+    if (id === "reader-ai") {
+      readerControlActions.push(readerMenuAction);
+    }
+    if (bottomButtons.includes(id)) {
+      readerControlActions.push({ ...actions[id], id });
+    }
+  }
   const readerCenterMenuActions = buttonOrder.map((id): ReaderControlAction => {
     const action = { ...actions[id], id };
     if (id === "bookmark") {
@@ -404,12 +410,11 @@ export function useReaderControlActions({
     )
   );
   const hasReaderOverflow = readerControlCapacity < readerControlActions.length;
-  const readerVisibleActions = hasReaderOverflow
-    ? readerControlActions.slice(0, Math.max(readerControlCapacity - 1, 1))
-    : readerControlActions;
+  // The reader menu and the overflow trigger each occupy a visible slot.
   const readerOverflowActions = hasReaderOverflow
-    ? readerControlActions.slice(Math.max(readerControlCapacity - 1, 1))
+    ? readerControlActions.filter((action) => action !== readerMenuAction).slice(Math.max(readerControlCapacity - 2, 0))
     : [];
+  const readerVisibleActions = readerControlActions.filter((action) => !readerOverflowActions.includes(action));
 
   useEffect(() => {
     if (readerOverflowActions.length === 0) {

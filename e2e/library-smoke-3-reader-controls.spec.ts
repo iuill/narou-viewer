@@ -49,8 +49,8 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
     buttons.map((button) => button.getAttribute("aria-label"))
   );
   await expect.poll(fabLabels).toEqual(useTouch
-    ? ["読書メニューを開く", "一覧へ戻る", "次の話へ進む", "前の話へ戻る", "読書AI"]
-    : ["読書メニューを開く", "一覧へ戻る", "次の話へ進む", "次のページへ進む", "前のページへ戻る", "前の話へ戻る", "読書AI"]
+    ? ["一覧へ戻る", "次の話へ進む", "前の話へ戻る", "読書メニューを開く", "読書AI"]
+    : ["一覧へ戻る", "次の話へ進む", "次のページへ進む", "前のページへ戻る", "前の話へ戻る", "読書メニューを開く", "読書AI"]
   );
 
   const bounds = await viewport.boundingBox();
@@ -94,6 +94,11 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(openMenu).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(2);
+  await expect(openMenu).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(1);
 
   await clickReaderActionButton(page, "読書設定");
   const settings = page.getByRole("dialog", { name: "読書設定", exact: true });
@@ -161,6 +166,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
       await bottomButtons.getByRole("switch", { name: label, exact: true }).click();
     }
     await expect(openMenu).toBeVisible();
+    await expect(controls.locator(":scope > button").first()).toHaveAccessibleName("一覧へ戻る");
     await controls.getByRole("button", { name: "その他の操作" }).tap();
     await expect(controls.getByRole("menuitem", { name: /フルスクリーン/ })).toBeVisible();
   }
