@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"sort"
 	"sync"
 	"time"
 
@@ -51,6 +50,10 @@ func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Con
 		return nil, core.GenerationState{}, nil, quarantineErr
 	}
 	var saveMu sync.Mutex
+	savedBatches := make(map[int]bool, len(checkpoint.ParallelBatchResults))
+	for _, result := range checkpoint.ParallelBatchResults {
+		savedBatches[result.BatchIndex] = true
+	}
 	session := &ParallelCheckpointSession{
 		Results: append([]checkpointstore.ParallelBatchResult{}, checkpoint.ParallelBatchResults...),
 		OnIncompatible: func(reason string) error {
@@ -59,22 +62,14 @@ func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Con
 		OnBatchComplete: func(result checkpointstore.ParallelBatchResult) error {
 			saveMu.Lock()
 			defer saveMu.Unlock()
-			for _, existing := range checkpoint.ParallelBatchResults {
-				if existing.Stage == result.Stage && existing.BatchIndex == result.BatchIndex {
-					return nil
-				}
+			if savedBatches[result.BatchIndex] {
+				return nil
 			}
-			checkpoint.ParallelStrategy = GenerationStrategyParallelIdentity
-			checkpoint.ParallelBatchResults = append(checkpoint.ParallelBatchResults, result)
-			sort.Slice(checkpoint.ParallelBatchResults, func(i, j int) bool {
-				if checkpoint.ParallelBatchResults[i].Stage != checkpoint.ParallelBatchResults[j].Stage {
-					return checkpoint.ParallelBatchResults[i].Stage < checkpoint.ParallelBatchResults[j].Stage
-				}
-				return checkpoint.ParallelBatchResults[i].BatchIndex < checkpoint.ParallelBatchResults[j].BatchIndex
-			})
-			checkpoint.GenerationFingerprint = fingerprint
-			checkpoint.UpdatedAt = ai.NowISO()
-			return r.ports.SaveCheckpoint(novelID, upToEpisodeIndex, checkpoint)
+			if err := r.ports.SaveParallelCheckpointBatch(novelID, upToEpisodeIndex, fingerprint, result); err != nil {
+				return err
+			}
+			savedBatches[result.BatchIndex] = true
+			return nil
 		},
 	}
 	return r.ports.GenerateParallelIdentity(ctx, config, novelID, upToEpisodeIndex, seed, seedIdentityMergeEvents, seedTerms, batches, progressSink, initialUnresolved, session)

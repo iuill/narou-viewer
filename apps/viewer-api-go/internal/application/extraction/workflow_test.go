@@ -250,6 +250,18 @@ func (p *workflowFakePorts) SaveCheckpoint(_ string, _ string, checkpoint checkp
 	return nil
 }
 
+func (p *workflowFakePorts) SaveParallelCheckpointBatch(novelID, episode, fingerprint string, result checkpointstore.ParallelBatchResult) error {
+	checkpoint := p.checkpoint
+	checkpoint.SchemaVersion = checkpointstore.SchemaVersion
+	checkpoint.NovelID = novelID
+	checkpoint.UpToEpisodeIndex = episode
+	checkpoint.GenerationFingerprint = fingerprint
+	checkpoint.ParallelStrategy = GenerationStrategyParallelIdentity
+	checkpoint.ParallelBatchResults = append(checkpoint.ParallelBatchResults, result)
+	checkpoint.UpdatedAt = result.CompletedAt
+	return p.SaveCheckpoint(novelID, episode, checkpoint)
+}
+
 func (p *workflowFakePorts) DeleteCheckpoint(string, string) error {
 	p.removedCheckpoint = true
 	return nil

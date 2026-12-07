@@ -12,7 +12,10 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/characters"
+	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
 func TestParallelIdentityResponseFormatsUseStrictJSONSchema(t *testing.T) {
@@ -285,12 +288,12 @@ func TestPrepareExtractionRequestHidesLongEpisodeIndexesFromOutputContract(t *te
 
 func TestRemoveOpaqueEpisodeMetadataFromExtractionPrompt(t *testing.T) {
 	payload := map[string]any{
-		"candidateCharacters": []any{map[string]any{"characterId": "char-1", "firstAppearance": "16818093082855575914"}},
-		"knownTerms": []any{
-			map[string]any{"term": "合成用語", "latestEpisodeIndex": "16818093082855575914"},
-			map[string]any{"term": "短い話数", "latestEpisodeIndex": "12"},
+		"candidateCharacters": []map[string]any{{"characterId": "char-1", "firstAppearance": "16818093082855575914"}},
+		"knownTerms": []map[string]any{
+			{"term": "合成用語", "latestEpisodeIndex": "16818093082855575914"},
+			{"term": "短い話数", "latestEpisodeIndex": "12"},
 		},
-		"unresolvedMentions": []any{map[string]any{"mention": "先生", "episodeIndex": "16818093082855575914"}},
+		"unresolvedMentions": []map[string]any{{"mention": "先生", "episodeIndex": "16818093082855575914"}},
 		"episodes":           []any{map[string]any{"episodeIndex": "ep1"}},
 	}
 
@@ -301,6 +304,38 @@ func TestRemoveOpaqueEpisodeMetadataFromExtractionPrompt(t *testing.T) {
 	}
 	if strings.Contains(string(encoded), "16818093082855575914") || !strings.Contains(string(encoded), `"episodeIndex":"ep1"`) || !strings.Contains(string(encoded), `"latestEpisodeIndex":"12"`) {
 		t.Fatalf("prompt should retain only current-batch short references: %s", encoded)
+	}
+}
+
+func TestPrepareExtractionRequestPreservesEncodedPrompt(t *testing.T) {
+	const actual = "16818093082855575914"
+	batch := extractionBatch{Chunks: []extractionChunk{{EpisodeIndex: actual, ChunkIndex: 1, ChunkCount: 2, Text: "灯守は星庭にいる。"}}, EpisodeIndexes: []string{actual}}
+	known := []characters.GeneratedCharacter{{CharacterID: "synthetic-character", CanonicalName: "灯守", FirstAppearanceEpisodeIndex: actual, CanonicalEpisodeIndex: actual}}
+	knownTerms := []terms.GeneratedTerm{{Term: "星庭", DescriptionHistory: []terms.HistoryVersion{{Text: "架空の地名", EpisodeIndex: actual}}}}
+	unresolved := []characters.GeneratedUnresolvedMention{{Mention: "案内人", EpisodeIndex: actual}}
+	modelBatch, modelFrontier, _ := extractionBatchWithModelEpisodeReferences(batch, actual)
+	_, legacy := core.BuildPromptWithContext("synthetic", modelFrontier, known, knownTerms, modelBatch, unresolved, nil)
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(legacy), &payload); err != nil {
+		t.Fatal(err)
+	}
+	for key, field := range map[string]string{"candidateCharacters": "firstAppearance", "knownTerms": "latestEpisodeIndex", "unresolvedMentions": "episodeIndex"} {
+		items, _ := payload[key].([]any)
+		for _, raw := range items {
+			item := raw.(map[string]any)
+			if item[field] == actual {
+				delete(item, field)
+			}
+		}
+	}
+	payload["episodeIndexContract"] = "episodeIndexにはepisodes内の短い参照値（ep1、ep2など）だけを使用してください。元の長いIDや推測した値は出力しないでください。"
+	want, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := prepareExtractionRequest(nil, "synthetic", actual, known, knownTerms, batch, unresolved)
+	if got.Messages[1].Content != string(want) {
+		t.Fatalf("prepared prompt changed: got %s\nwant %s", got.Messages[1].Content, string(want))
 	}
 }
 

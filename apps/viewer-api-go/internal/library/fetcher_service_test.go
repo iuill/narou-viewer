@@ -18,6 +18,92 @@ type fakeFetcherLibraryReader struct {
 	batchCalls int
 }
 
+type countingTOCFetcher struct {
+	fakeFetcherLibraryReader
+	tocReads, workReads int
+}
+
+func (f *countingTOCFetcher) ListLibraryWorks(ctx context.Context) ([]fetcher.LibraryWork, error) {
+	f.workReads++
+	return f.fakeFetcherLibraryReader.ListLibraryWorks(ctx)
+}
+
+func (f *countingTOCFetcher) GetLibraryToc(ctx context.Context, workID int) (fetcher.LibraryWork, []fetcher.LibraryEpisode, error) {
+	f.tocReads++
+	return f.fakeFetcherLibraryReader.GetLibraryToc(ctx, workID)
+}
+
+func newSyntheticTOCFetcher(size int) *countingTOCFetcher {
+	episodes := make([]fetcher.LibraryEpisode, size)
+	payloads := make(map[string]fetcher.LibraryEpisodeResponse, size)
+	work := fetcher.LibraryWork{ID: 1, Title: "架空の作品", Site: "syosetu", SiteWorkID: "synthetic"}
+	for i := range episodes {
+		index := fmt.Sprint(i + 1)
+		episode := fetcher.LibraryEpisode{EpisodeID: "id-" + index, DisplayIndex: index, Title: "架空の話", BodyStatus: "complete", ContentHash: "synthetic"}
+		episodes[i] = episode
+		payloads["1:"+episode.EpisodeID] = fetcher.LibraryEpisodeResponse{
+			Work: work, Episode: episode,
+			Canonical: []byte(`{"blocks":[{"type":"html","section":"body","html":"<p>星庭の回廊に灯りがともった。</p>"}]}`),
+		}
+	}
+	return &countingTOCFetcher{fakeFetcherLibraryReader{
+		works: []fetcher.LibraryWork{work}, episodes: map[int][]fetcher.LibraryEpisode{1: episodes}, payloads: payloads,
+	}, 0, 0}
+}
+
+func TestGetEpisodeFromTocUsesSnapshotIDsAndCurrentContent(t *testing.T) {
+	reader := newSyntheticTOCFetcher(2)
+	service := NewServiceWithFetcher(t.TempDir(), reader)
+	toc, err := service.GetToc(t.Context(), NovelID(Work{ID: 1}))
+	if err != nil || toc == nil || len(toc.Episodes) != 2 {
+		t.Fatalf("toc=%+v err=%v", toc, err)
+	}
+	payload := reader.payloads["1:id-1"]
+	payload.Episode.ContentHash = "changed"
+	reader.payloads["1:id-1"] = payload
+	got, err := service.GetEpisodeFromToc(t.Context(), NovelID(Work{ID: 1}), toc, toc.Episodes[0])
+	if err != nil || got == nil || got.EpisodeIndex != "1" || got.ContentEtag != "changed" {
+		t.Fatalf("episode=%+v err=%v", got, err)
+	}
+	if reader.tocReads != 1 || reader.workReads != 1 {
+		t.Fatalf("toc reads=%d, work reads=%d", reader.tocReads, reader.workReads)
+	}
+	payload.Episode.DisplayIndex = "2"
+	reader.payloads["1:id-1"] = payload
+	if _, err := service.GetEpisodeFromToc(t.Context(), NovelID(Work{ID: 1}), toc, toc.Episodes[0]); err == nil {
+		t.Fatal("a body that changed display position must be rejected")
+	}
+}
+
+func BenchmarkGetEpisodeFromToc(b *testing.B) {
+	for _, size := range []int{2000, 5000} {
+		for _, reuse := range []bool{false, true} {
+			b.Run(fmt.Sprintf("episodes_%d/reuse_%t", size, reuse), func(b *testing.B) {
+				reader := newSyntheticTOCFetcher(size)
+				service := NewServiceWithFetcher(b.TempDir(), reader)
+				for b.Loop() {
+					toc, err := service.GetToc(b.Context(), NovelID(Work{ID: 1}))
+					if err != nil || toc == nil {
+						b.Fatalf("toc=%+v err=%v", toc, err)
+					}
+					for _, summary := range toc.Episodes {
+						var body *EpisodeResponse
+						if reuse {
+							body, err = service.GetEpisodeFromToc(b.Context(), NovelID(Work{ID: 1}), toc, summary)
+						} else {
+							body, err = service.GetEpisode(b.Context(), NovelID(Work{ID: 1}), summary.EpisodeIndex)
+						}
+						if err != nil || body == nil {
+							b.Fatalf("episode=%+v err=%v", body, err)
+						}
+					}
+				}
+				b.ReportMetric(float64(reader.tocReads)/float64(b.N), "toc-reads/op")
+			})
+		}
+	}
+}
+
 func (f fakeFetcherLibraryReader) ListLibraryWorks(context.Context) ([]fetcher.LibraryWork, error) {
 	return f.works, nil
 }

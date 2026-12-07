@@ -17,6 +17,7 @@
 
 - serial、parallel identity、discovery + parallel correction の3戦略が、detail extraction 1 response から人物と用語を同時生成する。抽出方式は人物・用語を含む抽出ジョブ全体へ適用する。
 - parallel identity と discovery + parallel correction の detail extraction は、各本文バッチを人物用・用語用に二重送信せず、1回の並列リクエストで人物差分と用語の事実差分を同時抽出する。
+- 抽出用の本文読み込みは、対象範囲を決めた目次の内部IDで取得 sidecar に本文を要求する。話ごとに目次を取り直さず、本文応答の掲載位置がその目次と食い違う場合は生成を中断する。本文の識別値は本文応答から取得する。
 - 並列方式の同時LLMリクエスト数は「AI生成 > 設定 > 人物・用語抽出」で「自動（最大20）」または手動の1〜20を選べる。未設定時は自動とし、保存済みの1〜20は手動設定として維持する。API / YAML の値 `0` は自動を表す。自動は各段階で実際に残っている話を重複抜きで数え、3並列を基準に、100話につき1枠（端数切り上げ）を目安として増やす。ただし、残りバッチ数と20は超えない。1600話なら最大16枠、2000話なら最大20枠が目安で、再開時は保存済みバッチを除く。名前の事前探索と詳細抽出に適用し、順次抽出や抽出後の名寄せなどには適用しない。
 - Linux ではバッチの割り当て時にホストの空きメモリ（`MemAvailable`）を確認し、余裕が少なければ自動・手動とも新規割り当てを最大3並列に抑える。空きメモリを取得できない場合、自動は最大3並列とし、手動は指定上限を維持する。実行済みの割り当ては取り消さない。この制御はコンテナ単体の使用量や、本文の先読み・結果の集約・保存を含む総メモリの上限を保証しない。
 - 並列実行中のjob APIは、各workerの番号、batch番号、処理中の開始・終了話、名前の探索・抽出準備・詳細抽出・再開用データ保存の段階を`activeWorkers`で返す。本文画面は進行中のworkerを話数範囲つきで表示し、完了または失敗したworkerを一覧から除く。
@@ -51,7 +52,7 @@
 - `state/term_profiles/*.yaml`
 - `state/extraction_jobs/*.yaml`
 - `state/extraction_jobs/index/*.yaml`
-- `state/extraction_jobs/checkpoints/*.json`
+- `state/extraction_jobs/checkpoints/*.json`。並列抽出の新規完了分は1ファイルに1バッチを保存する。新しい viewer-api は従来の単一ファイルとバッチ単位ファイルを合わせて読み、どちらも同じ生成 fingerprint を要求する。
 
 character events と term profiles は生成正本、character profiles と job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
 
@@ -72,6 +73,7 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 - processorはcontext cancellation時にjobを`failed`へ上書きしない。pause/cancel APIが先に永続化した状態を正本とする。
 - serialはbatch完了checkpointから再開する。`parallel_identity` は成功した runtime batch の正規化済み delta を直ちにcheckpointへ保存し、同じgeneration fingerprintでの再開時は保存済みbatchをproviderへ再送せず、batch index順に決定的にreduceする。未commitの並列結果は人物event/profile、term historyへ公開せず、従来どおりcharacter frontier commit後だけ公開する。`discovery_parallel_correction` は現時点では生成単位で再実行する。
 - `parallel_identity` は1 batchが再試行上限または恒久errorで失敗しても共有contextをcancelせず、他batchを継続して成功分をcheckpointへ保存する。認証・課金・model設定など複数batchに共通する恒久errorでも残りのbatchが走り切る場合があるが、再開costを抑えるfail-nonfastを優先する。親jobのcancel / deadlineは全体を停止する。
+- 旧 viewer-api はバッチ単位の checkpoint を再開に使えない。未完了ジョブがある状態で旧版へ戻すと再送・再課金され得るため、並列ジョブを現行版で完了させてから戻すか、一時 state を退避して旧版では再開しない。
 - jobの人物・用語件数は、completedなら「反映済」、checkpoint再開対象のserial / `parallel_identity` がfailed / paused / interruptedなら「再開用保存済」、実行中なら「一時集計」と表示する。checkpoint再開対象外のstrategyやcanceled / incompatibleは「未反映」とし、canonical stateへの反映と混同しない。
 - 話 ID の数値順と掲載順が一致しない場合、チェックポイントの fingerprint に対象範囲の目次順を含める。並びが異なるチェックポイントは再利用せず、その実行ではproviderへ再送しない。
 - providerへ送信済みでusageを取得できたrequestは中断時もusage runへ記録する。送信前にcontext cancellationで開始されなかったrequestは記録しない。

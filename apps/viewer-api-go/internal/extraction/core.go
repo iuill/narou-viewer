@@ -429,20 +429,17 @@ func PlanRuntimeBatch(template Batch, chunks []Chunk, fits BatchFitFunc) (Batch,
 	if len(chunks) == 0 {
 		return RuntimeBatch(template, nil), nil, nil
 	}
-	current := []Chunk{}
 	for index, chunk := range chunks {
-		candidateChunks := append(append([]Chunk{}, current...), chunk)
-		candidate := RuntimeBatch(template, candidateChunks)
+		candidate := RuntimeBatch(template, chunks[:index+1])
 		ok, err := fits(candidate)
 		if err != nil {
 			return Batch{}, nil, err
 		}
 		if ok {
-			current = candidateChunks
 			continue
 		}
-		if len(current) > 0 {
-			return RuntimeBatch(template, current), chunks[index:], nil
+		if index > 0 {
+			return RuntimeBatch(template, chunks[:index]), chunks[index:], nil
 		}
 		split, err := SplitOversizedChunkBatch(RuntimeBatch(template, []Chunk{chunk}), fits)
 		if err != nil {
@@ -458,7 +455,7 @@ func PlanRuntimeBatch(template Batch, chunks []Chunk, fits BatchFitFunc) (Batch,
 		remaining = append(remaining, chunks[index+1:]...)
 		return split[0], remaining, nil
 	}
-	return RuntimeBatch(template, current), nil, nil
+	return RuntimeBatch(template, chunks), nil, nil
 }
 
 func PlanRuntimeBatches(batch Batch, fits BatchFitFunc) ([]Batch, error) {
@@ -644,6 +641,13 @@ func BuildPromptWithUnresolved(novelID string, upToEpisodeIndex string, knownCha
 }
 
 func BuildPromptWithContext(novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, batch Batch, unresolvedMentions []characters.GeneratedUnresolvedMention, systemPromptOverride *string) (string, string) {
+	raw, _ := json.MarshalIndent(BuildPromptPayload(novelID, upToEpisodeIndex, knownCharacters, knownTerms, batch, unresolvedMentions), "", "  ")
+	return ResolveSystemPrompt(systemPromptOverride), string(raw)
+}
+
+// BuildPromptPayload lets transports add their own episode-reference metadata
+// before encoding, without serializing and re-decoding the body text.
+func BuildPromptPayload(novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, batch Batch, unresolvedMentions []characters.GeneratedUnresolvedMention) map[string]any {
 	candidateCharacters := CandidateCards(knownCharacters, batch)
 	candidateTerms := TermCandidateCards(knownTerms, batch)
 	payload := map[string]any{
@@ -661,11 +665,13 @@ func BuildPromptWithContext(novelID string, upToEpisodeIndex string, knownCharac
 	if unresolved := unresolvedMentionPromptPayload(unresolvedMentions); len(unresolved) > 0 {
 		payload["unresolvedMentions"] = unresolved
 	}
-	raw, _ := json.MarshalIndent(payload, "", "  ")
-	return ResolveSystemPrompt(systemPromptOverride), string(raw)
+	return payload
 }
 
 func TermCandidateCards(values []terms.GeneratedTerm, batch Batch) []map[string]any {
+	if len(values) == 0 {
+		return []map[string]any{}
+	}
 	type scoredTerm struct {
 		value         terms.GeneratedTerm
 		latestEpisode string
@@ -824,17 +830,23 @@ func CandidateCards(values []characters.GeneratedCharacter, batch Batch) []map[s
 		return []map[string]any{}
 	}
 	batchText := strings.ToLower(batchTextForCandidateSearch(batch))
-	IdentityFrequency := IdentityFrequency(values)
+	keysByCandidate := make([][]string, len(values))
+	frequency := make(map[string]int)
+	for index, value := range values {
+		keys := GeneratedIdentityKeys(value)
+		addIdentityFrequency(frequency, keys)
+		keysByCandidate[index] = keys
+	}
 	scoredValues := []scored{}
 	for index, value := range values {
 		score := MaxInt(0, 1000-index)
 		exactMatch := false
 		matchedNames := []string{}
-		for _, name := range GeneratedIdentityKeys(value) {
+		for _, name := range keysByCandidate[index] {
 			normalized := strings.ToLower(strings.TrimSpace(name))
 			if normalized != "" && !isGenericCharacterAlias(name) && strings.Contains(batchText, normalized) {
 				matchedNames = append(matchedNames, strings.TrimSpace(name))
-				if ExactCandidateKey(normalized, IdentityFrequency) {
+				if ExactCandidateKey(normalized, frequency) {
 					exactMatch = true
 				}
 				score += 10000 + len([]rune(normalized))*20
@@ -877,17 +889,21 @@ func CandidateCards(values []characters.GeneratedCharacter, batch Batch) []map[s
 func IdentityFrequency(values []characters.GeneratedCharacter) map[string]int {
 	frequency := map[string]int{}
 	for _, value := range values {
-		seen := map[string]bool{}
-		for _, key := range GeneratedIdentityKeys(value) {
-			normalized := strings.ToLower(strings.TrimSpace(key))
-			if normalized == "" || strings.HasPrefix(normalized, "id:") || seen[normalized] {
-				continue
-			}
-			seen[normalized] = true
-			frequency[normalized]++
-		}
+		addIdentityFrequency(frequency, GeneratedIdentityKeys(value))
 	}
 	return frequency
+}
+
+func addIdentityFrequency(frequency map[string]int, keys []string) {
+	seen := map[string]bool{}
+	for _, key := range keys {
+		normalized := strings.ToLower(strings.TrimSpace(key))
+		if normalized == "" || strings.HasPrefix(normalized, "id:") || seen[normalized] {
+			continue
+		}
+		seen[normalized] = true
+		frequency[normalized]++
+	}
 }
 
 func ExactCandidateKey(normalized string, frequency map[string]int) bool {
