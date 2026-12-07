@@ -191,7 +191,6 @@ jobs:
 
       - name: Start E2E services
         env:
-          E2E_SKIP_PLAYWRIGHT_IMAGE: "1"
           E2E_SKIP_VIEWER_WEB: "1"
           E2E_SERVICE_USER: "0:0"
         run: bun run e2e:services:up
@@ -261,9 +260,6 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Setup Docker Buildx
-        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4
-
       - name: Install dependencies
         run: bun run install:locked
 
@@ -276,30 +272,8 @@ jobs:
       - name: Verify E2E build artifacts
         run: test -f apps/viewer-web/dist/index.html
 
-      - name: Prebuild E2E service images with cache write
-        if: ${{ matrix.job_label == 'pc-xga' }}
-        uses: docker/bake-action@82490499d2e5613fcead7e128237ef0b0ea210f7 # v7
-        with:
-          source: "{{defaultContext}}:.devcontainer"
-          files: docker-compose.yml
-          targets: playwright-e2e
-          load: true
-          set: |
-            playwright-e2e.tags=devcontainer-playwright-e2e:latest
-            playwright-e2e.cache-from=type=gha,scope=playwright-e2e
-            playwright-e2e.cache-to=type=gha,scope=playwright-e2e,mode=max
-
-      - name: Prebuild E2E service images with cache read-only
-        if: ${{ matrix.job_label != 'pc-xga' }}
-        uses: docker/bake-action@82490499d2e5613fcead7e128237ef0b0ea210f7 # v7
-        with:
-          source: "{{defaultContext}}:.devcontainer"
-          files: docker-compose.yml
-          targets: playwright-e2e
-          load: true
-          set: |
-            playwright-e2e.tags=devcontainer-playwright-e2e:latest
-            playwright-e2e.cache-from=type=gha,scope=playwright-e2e
+      - name: Pull Playwright E2E image
+        run: bash ./scripts/e2e-compose.sh --profile e2e pull playwright-e2e
 
       - name: Repair E2E fixture permissions
         run: bun run e2e:repair
