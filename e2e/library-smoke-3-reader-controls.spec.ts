@@ -68,6 +68,10 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(menu.getByText(/小説家になろう.*作者 テスト作者/)).toBeVisible();
   await expect(menu.getByText("全2話中 2話目", { exact: true })).toBeVisible();
   await expect(menu.getByRole("region", { name: "移動" }).getByRole("button")).toHaveText(["一覧へ戻る", "次の話", "前の話"]);
+  await expect(menu.getByRole("region", { name: "読書操作" }).getByRole("button"))
+    .toHaveText(["目次・検索", "栞一覧", "読み上げ"]);
+  await expect(menu.getByRole("region", { name: "読書の補助" }).getByRole("button"))
+    .toHaveText(["読書AI", "人物・用語", "作品メモ", "AI挿絵"]);
   await expect(menu.getByText(/1 \/ \d+ ページ/)).toBeVisible();
   await tapCenter();
   await expect(menu).toHaveCount(0);
@@ -178,6 +182,44 @@ test("読書メニューはカクヨムの話IDではなく目次順で進捗を
   await expect(menu.getByText(episodeIndex, { exact: true })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: sourceUrl, exact: true })).toHaveAttribute("href", sourceUrl);
   await expect(menu.getByRole("button", { name: "作品情報", exact: true })).toHaveCount(0);
+});
+
+test("本文の目次は一覧の下部からページを切り替えられる", async ({ page, request }) => {
+  const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+  const tocPath = `/api/library/novels/${encodeURIComponent(novelId)}/toc`;
+  const response = await request.get(tocPath);
+  expect(response.ok()).toBe(true);
+  const toc = await response.json() as { episodes: Record<string, unknown>[] };
+  const firstEpisode = toc.episodes[0];
+  expect(firstEpisode).toBeDefined();
+  const episodes = Array.from({ length: 51 }, (_, index) => ({
+    ...firstEpisode, episodeIndex: String(index + 1), title: `目次確認用の第${index + 1}話`
+  }));
+  await page.route(`**${tocPath}`, (route) => route.fulfill({ json: { ...toc, totalEpisodes: episodes.length, episodes } }));
+
+  await page.goto(`/?${new URLSearchParams({ novelId, episode: "1" })}`);
+  await clickReaderActionButton(page, "目次・検索");
+  const panel = page.getByLabel("本文画面の目次");
+  const top = panel.getByRole("navigation", { name: "本文画面の話一覧ページ切り替え", exact: true });
+  const bottom = panel.getByRole("navigation", { name: "本文画面の話一覧ページ切り替え（下部）", exact: true });
+  await expect(top).toContainText("1-50 / 51 件");
+  await expect(bottom).toContainText("1-50 / 51 件");
+  await expect(bottom.getByRole("button", { name: "前へ" })).toBeDisabled();
+  await bottom.scrollIntoViewIfNeeded();
+  expect(await bottom.evaluate((pager) => {
+    const lastItem = pager.previousElementSibling?.lastElementChild;
+    return lastItem && lastItem.getBoundingClientRect().bottom <= pager.getBoundingClientRect().top;
+  })).toBe(true);
+
+  await bottom.getByRole("button", { name: "次へ" }).click();
+  await expect(top).toContainText("51-51 / 51 件");
+  await expect(bottom).toContainText("51-51 / 51 件");
+  await expect(bottom.getByRole("button", { name: "次へ" })).toBeDisabled();
+  await expect(panel.locator('[data-episode-index="51"]')).toBeInViewport();
+
+  await bottom.getByRole("button", { name: "前へ" }).click();
+  await expect(top).toContainText("1-50 / 51 件");
+  await expect(panel.locator('[data-episode-index="1"]')).toBeInViewport();
 });
 
 test("本文の選択から用語の説明を確認し、読書AIの下書きに追記できる", async ({ page, request }) => {

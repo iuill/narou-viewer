@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
 import type { Illustration } from "../illustration/api";
 import { IllustrationDialog } from "../illustration/IllustrationDialog";
@@ -469,6 +469,16 @@ export function ReaderScreen(props: ReaderScreenProps) {
     visibleBookmarks,
     visibleTocEpisodes,
   } = flatProps;
+  const readerTocPagerTopRef = useRef<HTMLDivElement>(null);
+  const tocPagerProps = {
+    currentPage: tocPagination.currentPage,
+    endItemNumber: tocPagination.endItemNumber,
+    label: "本文画面の話一覧",
+    onPageChange: setTocPage,
+    startItemNumber: tocPagination.startItemNumber,
+    totalItems: tocPagination.totalItems,
+    totalPages: tocPagination.totalPages
+  };
   const illustrationEpisodeKey = JSON.stringify([selectedNovelId, selectedEpisodeIndex]);
   const episodeImagePath = imageViewer && episode && episode.novelId === selectedNovelId
     ? localEpisodeImagePath(imageViewer.src, episode.novelId)
@@ -572,53 +582,56 @@ export function ReaderScreen(props: ReaderScreenProps) {
                   readerCommands.openEpisode(match.episodeIndex, match.position);
                 }}
               >
-                {toc ? (
-                  <>
-                    <ListPaginationControls
-                  currentPage={tocPagination.currentPage}
-                  endItemNumber={tocPagination.endItemNumber}
-                  label="本文画面の話一覧"
-                  onPageChange={setTocPage}
-                  startItemNumber={tocPagination.startItemNumber}
-                  totalItems={tocPagination.totalItems}
-                  totalPages={tocPagination.totalPages}
-                    />
-                    {tocPagination.totalItems === 0 ? (
-                      <p className="message">話データがありません。</p>
-                    ) : (
-                      <div className="toc-list reader-toc-list">
-                    {visibleTocEpisodes.map((tocEpisode: (typeof visibleTocEpisodes)[number]) => {
-                      const isFetched = !tocEpisode.bodyStatus || tocEpisode.bodyStatus === "complete";
-                      const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
-
-                      return (
-                        <button
-                          data-reader-panel-item="toc-episode"
-                          data-episode-index={tocEpisode.episodeIndex}
-                          key={`${tocEpisode.episodeIndex}-${tocEpisode.contentEtag}`}
-                          className={`reader-panel-list-item reader-toc-entry ${
-                            selectedEpisodeIndex === tocEpisode.episodeIndex ? "selected" : ""
-                          } ${isFetched ? "" : "unfetched"}`}
-                          disabled={!isFetched}
-                          onClick={() => {
-                            closeReaderPanel();
-                            readerCommands.openEpisode(tocEpisode.episodeIndex);
-                          }}
-                          type="button"
-                        >
-                          <span className="reader-panel-list-item-meta reader-toc-index">
-                            {formatEpisodeIndexLabel(tocEpisode.episodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
-                          </span>
-                          <strong className="reader-panel-list-item-title">{buildEpisodeLabel(tocEpisode)}</strong>
-                          <span className="reader-panel-list-item-meta reader-toc-status">{statusLabel}</span>
-                        </button>
-                      );
-                    })}
-                      </div>
-                    )}
-                  </>
-                ) : (
+                {!toc ? (
                   <p className="message">目次を読み込み中...</p>
+                ) : tocPagination.totalItems === 0 ? (
+                  <p className="message">話データがありません。</p>
+                ) : (
+                  <>
+                    <div ref={readerTocPagerTopRef} tabIndex={-1}>
+                      <ListPaginationControls {...tocPagerProps} />
+                    </div>
+                    <div className="toc-list">
+                      {visibleTocEpisodes.map((tocEpisode: (typeof visibleTocEpisodes)[number]) => {
+                        const isFetched = !tocEpisode.bodyStatus || tocEpisode.bodyStatus === "complete";
+                        const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
+
+                        return (
+                          <button
+                            data-reader-panel-item="toc-episode"
+                            data-episode-index={tocEpisode.episodeIndex}
+                            key={`${tocEpisode.episodeIndex}-${tocEpisode.contentEtag}`}
+                            className={`reader-panel-list-item reader-toc-entry ${
+                              selectedEpisodeIndex === tocEpisode.episodeIndex ? "selected" : ""
+                            } ${isFetched ? "" : "unfetched"}`}
+                            disabled={!isFetched}
+                            onClick={() => {
+                              closeReaderPanel();
+                              readerCommands.openEpisode(tocEpisode.episodeIndex);
+                            }}
+                            type="button"
+                          >
+                            <span className="reader-panel-list-item-meta reader-toc-index">
+                              {formatEpisodeIndexLabel(tocEpisode.episodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
+                            </span>
+                            <strong className="reader-panel-list-item-title">{buildEpisodeLabel(tocEpisode)}</strong>
+                            <span className="reader-panel-list-item-meta reader-toc-status">{statusLabel}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {tocPagination.totalPages > 1 ? (
+                      <ListPaginationControls
+                        {...tocPagerProps}
+                        ariaLabel="本文画面の話一覧ページ切り替え（下部）"
+                        onPageChange={(page) => {
+                          setTocPage(page);
+                          readerTocPagerTopRef.current?.focus({ preventScroll: true });
+                          readerTocPagerTopRef.current?.scrollIntoView({ block: "start" });
+                        }}
+                      />
+                    ) : null}
+                  </>
                 )}
               </ReaderNovelSearch>
             ) : null}

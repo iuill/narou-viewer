@@ -319,12 +319,19 @@
   grid-template-columns: repeat(auto-fit, minmax(min(115px, 100%), 1fr));
 }
 
+.reader-center-menu-action-groups {
+  display: grid;
+  gap: 8px;
+}
+
 .reader-overlay-panel--center-menu .reader-overflow-item {
   min-height: 40px;
+  justify-content: center;
   gap: 4px;
   padding: 3px 4px;
   border: 1px solid var(--reader-surface-border);
   font-size: 0.82rem;
+  text-align: center;
 }
 
 .reader-overlay-panel--center-menu .reader-overflow-item-icon {
@@ -345,11 +352,6 @@
 .reader-overlay-panel--center-menu .reader-overflow-item:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-
-.reader-center-menu-navigation .reader-overflow-item,
-.reader-center-menu-tools .reader-overflow-item {
-  justify-content: center;
 }
 
 .reader-overlay-panel--character {
@@ -669,10 +671,6 @@
 .reader-panel-close:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 72%, white 28%);
   outline-offset: 2px;
-}
-
-.reader-toc-list {
-  min-height: 0;
 }
 
 .reader-overlay-panel .list-pagination-controls button {

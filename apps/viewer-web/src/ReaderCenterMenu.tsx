@@ -78,8 +78,13 @@ export function ReaderCenterMenu({
       <section aria-label="移動" className="reader-center-menu-navigation">
         {renderActions(navigationIds)}
       </section>
-      <section aria-label="読書ツール" className="reader-center-menu-actions">
-        {renderActions(["toc", "bookmark", "characters", "memo", "reader-ai", "illustration", "speech"])}
+      <section aria-label="読書ツール" className="reader-center-menu-action-groups">
+        <section aria-label="読書操作" className="reader-center-menu-actions">
+          {renderActions(["toc", "bookmark", "speech"])}
+        </section>
+        <section aria-label="読書の補助" className="reader-center-menu-actions">
+          {renderActions(["reader-ai", "characters", "memo", "illustration"])}
+        </section>
       </section>
     </ReaderFloatingPanel>
   );

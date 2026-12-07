@@ -69,12 +69,18 @@
 
 .reader-bookmark-panel-item-actions {
   display: inline-flex;
+  flex-wrap: nowrap;
   gap: 8px;
   align-items: center;
 }
 
 .reader-bookmark-panel-item-actions button {
   padding: 8px 12px;
+}
+
+.reader-bookmark-panel-item-actions .danger:not(:disabled) {
+  color: color-mix(in srgb, var(--text) 62%, var(--danger));
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--reader-surface-border));
 }
 
 .bookmark-list-toggle {
