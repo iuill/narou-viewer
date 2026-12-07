@@ -21,7 +21,7 @@ run_playwright_for_project() {
   printf '%s\n' "Running Playwright project: ${project_name}"
   PLAYWRIGHT_HTML_OUTPUT_DIR="${stage_report_dir}/${project_name}" \
     PLAYWRIGHT_RESULTS_ROOT_DIR="${stage_test_results_dir}" \
-    bun ./node_modules/@playwright/test/cli.js test --project="${project_name}" "${playwright_args[@]}"
+    run_playwright_cli test --project="${project_name}" "${playwright_args[@]}"
   local project_exit_code=$?
   printf '%s\n' "Finished Playwright project: ${project_name} (exit=${project_exit_code})"
   return "${project_exit_code}"
@@ -106,7 +106,7 @@ for project_name in "${project_filters[@]}"; do
 done
 
 if [[ ${#unique_project_filters[@]} -eq 0 ]]; then
-  bun ./node_modules/@playwright/test/cli.js test "${forward_args[@]}"
+  run_playwright_cli test "${forward_args[@]}"
   playwright_exit_code=$?
 else
   playwright_exit_code=0

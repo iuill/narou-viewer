@@ -135,7 +135,7 @@ Dev Container 内では、現在の worktree が `/workspaces/${localWorkspaceFo
 ## 高速テスト
 
 Playwright E2E の前段として、Vitest による高速なコードレベルテストを追加しています。日常的な変更確認では、まずこちらを回してください。
-`viewer-web` のコードレベルテストはBun 上でも Vitest の既定の `node` テスト環境を維持し、必要なテストだけ JSDOM を明示的に生成します。実ブラウザのレイアウト、Service Worker、ブラウザ固有挙動は Playwright E2E で担保します。
+`viewer-web` のコードレベルテストでは必要なテストだけ JSDOM を明示的に生成します。実ブラウザのレイアウト、Service Worker、ブラウザ固有挙動は Playwright E2E で担保します。
 
 ```bash
 bun run test:unit

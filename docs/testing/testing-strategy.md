@@ -32,7 +32,7 @@
 
 ### 3.2 フロントエンド補助
 
-- `viewer-web` のコードレベルテストはVitest の既定の `node` テスト環境を維持し、純粋関数、state hook、局所的な React コンポーネントを対象にする。
+- `viewer-web` のコードレベルテストは純粋関数、state hook、局所的な React コンポーネントを対象にする。Vitest の既定の `node` はテスト環境名であり、Node.js で起動する指定ではない。
 - DOM が必要なテストは対象ファイル内で JSDOM を明示的に生成し、suite 全体を DOM environment へ切り替えない。
 - 実ブラウザのレイアウト、Service Worker、ブラウザ固有挙動は Playwright E2E に寄せる。
 
@@ -209,7 +209,7 @@
 #### 5.3.3 React コンポーネントテストの扱い
 
 - model / hook だけでは確認しにくい表示分岐、入力、focus、イベント処理は、責務を限定したコンポーネントテストで確認する。
-- 短いフィードバックループを維持するため、既定の `test:unit` は Vitest の `node` テスト環境を使い、必要なテストだけ JSDOM を生成する。
+- 短いフィードバックループを維持するため、`test:unit` では必要なテストだけ JSDOM を生成する。
 - CSS layout、viewport 差、ブラウザ実装差はコンポーネントテストで代用せず、Playwright E2E と UI 画面確認で確認する。
 
 ## 6. 実行ルール
@@ -220,7 +220,6 @@
 - 高速テストが通ってから build を実行する。
 - `viewer-api` の公開 API、fetcher proxy、または `novel-fetcher` の HTTP 契約に触れた場合は、build 後かつ Playwright E2E の前に API contract を実行する。
 - build が通ってから Playwright E2E を実行する。
-- Vitest の `node` はテスト環境の設定名であり、実行ファイルとして Node.js を起動する指定ではない。
 
 推奨順序:
 
