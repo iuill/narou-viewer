@@ -43,10 +43,25 @@ const STAGE_LABELS: Record<string, string> = {
   canceled: "取消済み"
 };
 
-export function formatExtractionJobStage(job: Pick<ExtractionJobSummary, "status" | "progressStage">): string {
-  const { status, progressStage } = job;
+const STAGE_PROGRESS_UNITS: Record<string, string> = {
+  loadingEpisodes: "話",
+  planningBatches: "本文片",
+  dispatchingDiscovery: "バッチ",
+  discovery: "バッチ"
+};
+
+export function formatExtractionJobStage(
+  job: Pick<ExtractionJobSummary, "status" | "progressStage" | "stageProgress">
+): string {
+  const { status, progressStage, stageProgress } = job;
   if ((status === "queued" || status === "running") && progressStage && STAGE_LABELS[progressStage]) {
-    return STAGE_LABELS[progressStage];
+    const label = STAGE_LABELS[progressStage];
+    const unit = STAGE_PROGRESS_UNITS[progressStage];
+    if (status === "running" && unit && stageProgress && stageProgress.total > 0) {
+      const { completed, total } = stageProgress;
+      return `${label} · ${completed.toLocaleString("ja-JP")} / ${total.toLocaleString("ja-JP")} ${unit}`;
+    }
+    return label;
   }
   return STAGE_LABELS[status] ?? status;
 }

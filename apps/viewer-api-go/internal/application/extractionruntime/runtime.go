@@ -217,7 +217,7 @@ func (r *Runtime) Limits() (int, int) {
 	return extractionLimits()
 }
 
-func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeIndex string, maxChunkChars int, maxBatchChars int, afterEpisodeIndex string) (appextraction.Inputs, error) {
+func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeIndex string, maxChunkChars int, maxBatchChars int, afterEpisodeIndex string, progressSink func(appextraction.BatchProgress)) (appextraction.Inputs, error) {
 	startedAt := time.Now()
 	defer r.log("load_inputs", startedAt, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "afterEpisodeIndex", afterEpisodeIndex)
 	if r == nil || r.library == nil {
@@ -237,12 +237,16 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 	if !positions.Contains(upToEpisodeIndex) || (afterEpisodeIndex != "" && !positions.Contains(afterEpisodeIndex)) {
 		return appextraction.Inputs{}, episodeorder.ErrBoundary
 	}
+	report := stageCounter(progressSink, "loadingEpisodes", max(0, positions[upToEpisodeIndex]-positions[afterEpisodeIndex]))
 	for _, episodeSummary := range toc.Episodes {
 		if !positions.Within(episodeSummary.EpisodeIndex, upToEpisodeIndex) {
 			break
 		}
 		if afterEpisodeIndex != "" && positions.Within(episodeSummary.EpisodeIndex, afterEpisodeIndex) {
 			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return appextraction.Inputs{}, err
 		}
 		episode, err := r.library.GetEpisode(ctx, novelID, episodeSummary.EpisodeIndex)
 		if err != nil {
@@ -266,6 +270,9 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 			ContentEtag:  episode.ContentEtag,
 		})
 		chunks = append(chunks, createExtractionChunksFromText(input, text, maxChunkChars)...)
+		if report != nil {
+			report(len(episodes))
+		}
 	}
 	inputs := appextraction.Inputs{Episodes: episodes, TOCPositions: positions}
 	return inputs.WithBatches(createExtractionBatches(chunks, maxBatchChars)), nil
@@ -383,9 +390,9 @@ func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeInde
 	return filterGeneratedUnresolvedMentionsBeforeEpisode(pending, reprocessFromEpisodeIndex, order), nil
 }
 
-func (r *Runtime) RebatchInputs(ctx context.Context, inputs appextraction.Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int) appextraction.Inputs {
+func (r *Runtime) RebatchInputs(ctx context.Context, inputs appextraction.Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int, progressSink func(appextraction.BatchProgress)) appextraction.Inputs {
 	startedAt := time.Now()
-	result := rebatchExtractionInputs(ctx, inputs, config, fallbackMaxBatchChars)
+	result := rebatchExtractionInputs(ctx, inputs, config, fallbackMaxBatchChars, progressSink)
 	r.log("rebatch_inputs", startedAt, "episodeCount", len(result.Episodes), "batchCount", len(result.Batches), "chunkCount", countExtractionChunks(result.Batches))
 	return result
 }
@@ -530,7 +537,7 @@ func countExtractionChunks(batches []extractionBatch) int {
 	return count
 }
 
-func rebatchExtractionInputs(ctx context.Context, inputs appextraction.Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int) appextraction.Inputs {
+func rebatchExtractionInputs(ctx context.Context, inputs appextraction.Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int, progressSink func(appextraction.BatchProgress)) appextraction.Inputs {
 	if config == nil || len(inputs.Batches) == 0 {
 		return inputs
 	}
@@ -538,7 +545,28 @@ func rebatchExtractionInputs(ctx context.Context, inputs appextraction.Inputs, c
 	for _, batch := range inputs.Batches {
 		chunks = append(chunks, batch.Chunks...)
 	}
-	return inputs.WithBatches(createExtractionBatchesWithBudget(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars)))
+	report := stageCounter(progressSink, "planningBatches", len(chunks))
+	return inputs.WithBatches(core.CreateBatchesWithBudgetProgress(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars), report))
+}
+
+// Always report the start and finish, but avoid rewriting job state for every input.
+func stageCounter(sink func(appextraction.BatchProgress), stage string, total int) func(int) {
+	if sink == nil || total <= 0 {
+		return nil
+	}
+	var last time.Time
+	report := func(completed int) {
+		now := time.Now()
+		if completed != total && now.Sub(last) < time.Second {
+			return
+		}
+		last = now
+		sink(appextraction.BatchProgress{
+			Stage: stage, StageProgress: &core.StageProgress{Completed: completed, Total: total},
+		})
+	}
+	report(0)
+	return report
 }
 
 func buildGeneratedExtractionPreview(stateDir string, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, episodeIndexes []string, options characters.SaveGeneratedSummaryOptions) (characters.SummaryResponse, error) {

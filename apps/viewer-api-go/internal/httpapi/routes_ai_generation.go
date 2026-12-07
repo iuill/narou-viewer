@@ -649,6 +649,7 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 			Status:                    record.Job.Status,
 			Progress:                  record.Job.Progress,
 			ProgressStage:             record.Job.ProgressStage,
+			StageProgress:             (*ai.JobStageProgress)(record.Job.StageProgress),
 			CurrentBatchIndex:         record.Job.CurrentBatchIndex,
 			BatchCount:                record.Job.BatchCount,
 			CompletedBatchCount:       record.Job.CompletedBatchCount,
@@ -1339,7 +1340,7 @@ func (s *Server) loadExtractionInputs(ctx context.Context, novelID string, upToE
 	if len(afterEpisodeIndexes) > 0 {
 		afterEpisodeIndex = strings.TrimSpace(afterEpisodeIndexes[0])
 	}
-	return s.extractionRuntime().LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, afterEpisodeIndex)
+	return s.extractionRuntime().LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, afterEpisodeIndex, nil)
 }
 
 func (s *Server) loadExtractionGenerationSeed(novelID string, upToEpisodeIndex string) ([]characters.GeneratedCharacter, *string, bool, error) {

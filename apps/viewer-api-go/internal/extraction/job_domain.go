@@ -29,6 +29,12 @@ type ActiveWorker struct {
 	Phase             string `json:"phase" yaml:"phase"`
 }
 
+// StageProgress is a display-only count for the current operation.
+type StageProgress struct {
+	Completed int `json:"completed" yaml:"completed"`
+	Total     int `json:"total" yaml:"total"`
+}
+
 type Job struct {
 	JobID                     string         `json:"jobId"`
 	RequestedUpToEpisodeIndex string         `json:"requestedUpToEpisodeIndex"`
@@ -40,6 +46,7 @@ type Job struct {
 	Status                    string         `json:"status"`
 	Progress                  *int           `json:"progress,omitempty"`
 	ProgressStage             *string        `json:"progressStage,omitempty"`
+	StageProgress             *StageProgress `json:"stageProgress,omitempty"`
 	CurrentBatchIndex         *int           `json:"currentBatchIndex,omitempty"`
 	BatchCount                *int           `json:"batchCount,omitempty"`
 	CompletedBatchCount       *int           `json:"completedBatchCount,omitempty"`
@@ -66,6 +73,7 @@ type jobDocument struct {
 	Status                    string         `yaml:"status"`
 	Progress                  *int           `yaml:"progress,omitempty"`
 	ProgressStage             *string        `yaml:"progress_stage,omitempty"`
+	StageProgress             *StageProgress `yaml:"stage_progress,omitempty"`
 	CurrentBatchIndex         *int           `yaml:"current_batch_index,omitempty"`
 	BatchCount                *int           `yaml:"batch_count,omitempty"`
 	CompletedBatchCount       *int           `yaml:"completed_batch_count,omitempty"`

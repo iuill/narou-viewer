@@ -69,6 +69,17 @@ func (discoveryWorkflow) GenerateAndSave(_ context.Context, _ string, _ string, 
 	return appextraction.FinalCounts{}, nil
 }
 
+type stageCounterWorkflow struct{}
+
+func (stageCounterWorkflow) GenerateAndSave(_ context.Context, _, _ string, _ *store.ResolvedAIGenerationConfig, _ string, sink func(appextraction.BatchProgress)) (appextraction.FinalCounts, error) {
+	appextraction.ReportStage(sink, "loadingEpisodes")
+	for _, completed := range []int{0, 840} {
+		sink(appextraction.BatchProgress{Stage: "loadingEpisodes", StageProgress: &core.StageProgress{Completed: completed, Total: 2000}})
+	}
+	appextraction.ReportStage(sink, "planningBatches")
+	return appextraction.FinalCounts{}, nil
+}
+
 func (w fakeWorkflow) GenerateAndSave(ctx context.Context, novelID string, upToEpisodeIndex string, resolvedOverride *store.ResolvedAIGenerationConfig, strategy string, progressSink func(appextraction.BatchProgress)) (appextraction.FinalCounts, error) {
 	progressSink(appextraction.BatchProgress{
 		Phase: "start",
@@ -176,6 +187,27 @@ func TestProcessorTracksActiveParallelWorkers(t *testing.T) {
 	}
 }
 
+func TestProcessorPersistsUpdatesWithinStageAndClearsOnTransition(t *testing.T) {
+	jobStore := &fakeJobStore{}
+	processor := NewProcessor(Dependencies{Workflow: stageCounterWorkflow{}, JobStore: jobStore})
+	if !processor.Process(t.Context(), "novel", core.Job{Status: "queued", RequestedUpToEpisodeIndex: "2000"}) {
+		t.Fatal("processor should report success")
+	}
+	var completed []int
+	for _, job := range jobStore.jobs {
+		stage := ValueOrDefaultString(job.ProgressStage, "")
+		if job.StageProgress != nil {
+			if stage != "loadingEpisodes" || job.StageProgress.Total != 2000 || job.BatchCount != nil || ValueOrDefaultInt(job.Progress, 0) != 0 {
+				t.Fatalf("stage count leaked or changed extraction progress: %+v", job)
+			}
+			completed = append(completed, job.StageProgress.Completed)
+		}
+	}
+	if len(completed) != 2 || completed[0] != 0 || completed[1] != 840 {
+		t.Fatalf("same-stage updates not saved: %v", completed)
+	}
+}
+
 func TestProcessorPersistsDiscoveryProgress(t *testing.T) {
 	jobStore := &fakeJobStore{}
 	processor := NewProcessor(Dependencies{Workflow: discoveryWorkflow{}, JobStore: jobStore})
@@ -183,13 +215,17 @@ func TestProcessorPersistsDiscoveryProgress(t *testing.T) {
 		t.Fatal("processor should report success")
 	}
 	foundDiscoveryWorker := false
+	foundCompletedDiscoveryBatch := false
 	for _, job := range jobStore.jobs {
 		if job.ProgressStage != nil && *job.ProgressStage == "discovery" && len(job.ActiveWorkers) == 1 {
 			foundDiscoveryWorker = true
 		}
+		if job.StageProgress != nil && job.StageProgress.Completed == 1 && job.CompletedBatchCount == nil {
+			foundCompletedDiscoveryBatch = true
+		}
 	}
-	if !foundDiscoveryWorker {
-		t.Fatalf("discovery progress should expose its active worker: %+v", jobStore.jobs)
+	if !foundDiscoveryWorker || !foundCompletedDiscoveryBatch {
+		t.Fatalf("discovery progress should expose its active worker and separate count: %+v", jobStore.jobs)
 	}
 }
 

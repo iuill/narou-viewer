@@ -150,6 +150,7 @@ type Job struct {
 	Status                    string            `json:"status"`
 	Progress                  *int              `json:"progress,omitempty"`
 	ProgressStage             *string           `json:"progressStage,omitempty"`
+	StageProgress             *JobStageProgress `json:"stageProgress,omitempty"`
 	CurrentBatchIndex         *int              `json:"currentBatchIndex,omitempty"`
 	BatchCount                *int              `json:"batchCount,omitempty"`
 	CompletedBatchCount       *int              `json:"completedBatchCount,omitempty"`
@@ -160,6 +161,11 @@ type Job struct {
 	StartedAt                 *string           `json:"startedAt"`
 	FinishedAt                *string           `json:"finishedAt"`
 	ErrorMessage              *string           `json:"errorMessage"`
+}
+
+type JobStageProgress struct {
+	Completed int `json:"completed"`
+	Total     int `json:"total"`
 }
 
 type JobActiveWorker struct {

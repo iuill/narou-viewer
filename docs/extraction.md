@@ -61,6 +61,7 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 - 状態は `queued`、`running`、`pausing`、`paused`、`interrupted`、`canceled`、`completed`、`failed`、`incompatible` を区別する。
 - 抽出キューは作品をまたいで1件ずつ処理する。ジョブ一覧では `queued` に対して、別の抽出ジョブが実行中・停止処理中なら「別の生成の完了待ち」、該当ジョブがなければ「生成の開始待ち」、互換性のない履歴で実行がブロックされていれば「生成履歴の復旧待ち」と表示する。待機理由は一覧取得時の状態から導き、保存データや別作品の情報は変更・公開しない。
 - 実行中は `progressStage` で本文読み込み、バッチの準備・開始待ち、再開用データの保存、抽出結果の集約、名寄せ、人物の統合・補正、用語の統合、人物・用語一覧の保存など、方式と処理内容に応じた段階を表示する。表示上の段階が変わっても、一覧を公開する保存境界は従来どおり。
+- 総数が分かる段階では、任意の `stageProgress`（`completed` / `total`）を表示する。本文読み込みは今回の対象話、まとまりの準備は本文片、人物候補の探索はバッチを数える。本文と本文片の進捗は開始・完了時と処理中おおむね1秒間隔で更新する。既存の全体進捗率や抽出バッチ数、再開位置とは独立した表示用の値で、旧 job との互換性のため省略できる。
 - `pause` は queued job を直ちに `paused` にする。running job は `pausing` を永続化してから実行contextをcancelし、worker停止後に `paused` へ確定する。
 - pause時は実行中provider requestもcontext経由で停止する。完了済みの安全なcheckpointは保持し、resume時は同じjobを`queued`へ戻してcheckpointから再開する。
 - `cancel` は再開可能なjobを`canceled`へ確定してから実行contextをcancelする。以後は自動実行せず、resumeも受け付けない。

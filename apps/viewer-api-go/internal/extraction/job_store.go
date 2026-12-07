@@ -96,6 +96,7 @@ func setQueueProgress(records []JobWithNovel) {
 			stage = "waitingForOtherJob"
 		}
 		record.Job.ProgressStage = &stage
+		record.Job.StageProgress = nil
 	}
 }
 
@@ -520,6 +521,7 @@ func (d jobDocument) toJob() Job {
 		Status:                    d.Status,
 		Progress:                  d.Progress,
 		ProgressStage:             d.ProgressStage,
+		StageProgress:             d.StageProgress,
 		CurrentBatchIndex:         d.CurrentBatchIndex,
 		BatchCount:                d.BatchCount,
 		CompletedBatchCount:       d.CompletedBatchCount,
@@ -634,6 +636,7 @@ func ControlJob(stateDir string, novelID string, jobID string, action string) (J
 		default:
 			return Job{}, ErrInvalidJobAction
 		}
+		job.StageProgress = nil
 		if err := saveJobUnlocked(stateDir, novelID, job); err != nil {
 			return Job{}, err
 		}
@@ -656,6 +659,7 @@ func FinalizePausingJob(stateDir string, novelID string, jobID string) error {
 		job.Status = JobStatusPaused
 		stage := "paused"
 		job.ProgressStage = &stage
+		job.StageProgress = nil
 		job.ActiveWorkers = nil
 		return saveJobUnlocked(stateDir, novelID, job)
 	}
@@ -702,6 +706,7 @@ func RecoverRunningJobs(stateDir string) (int, error) {
 		job.ErrorMessage = &message
 		stage := "interrupted"
 		job.ProgressStage = &stage
+		job.StageProgress = nil
 		job.CurrentBatchIndex = nil
 		job.BatchCount = nil
 		job.CompletedBatchCount = nil
@@ -718,6 +723,7 @@ func RecoverRunningJobs(stateDir string) (int, error) {
 
 func failStopCheckpointIncompatibleJob(job Job) Job {
 	job.Status = JobStatusIncompatible
+	job.StageProgress = nil
 	message := "抽出チェックポイントが現在の build と互換性がないため自動再開を停止しました。内容を確認してから再実行してください。"
 	job.ErrorMessage = &message
 	job.ActiveWorkers = nil
@@ -739,6 +745,7 @@ func saveJobUnlocked(stateDir string, novelID string, job Job) error {
 		Status:                    job.Status,
 		Progress:                  job.Progress,
 		ProgressStage:             job.ProgressStage,
+		StageProgress:             job.StageProgress,
 		CurrentBatchIndex:         job.CurrentBatchIndex,
 		BatchCount:                job.BatchCount,
 		CompletedBatchCount:       job.CompletedBatchCount,

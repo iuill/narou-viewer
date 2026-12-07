@@ -61,6 +61,7 @@ created_at: 2026-01-02T00:00:00Z
 		t.Fatalf("unexpected job: %+v", jobs[0])
 	}
 	if jobs[0].Progress == nil || *jobs[0].Progress != 100 || jobs[0].ProgressStage == nil || *jobs[0].ProgressStage != "completed" ||
+		jobs[0].StageProgress != nil ||
 		jobs[0].CurrentBatchIndex == nil || *jobs[0].CurrentBatchIndex != 2 || jobs[0].BatchCount == nil || *jobs[0].BatchCount != 2 ||
 		jobs[0].CompletedBatchCount == nil || *jobs[0].CompletedBatchCount != 2 ||
 		jobs[0].GeneratedCharacterCount == nil || *jobs[0].GeneratedCharacterCount != 4 {
@@ -88,6 +89,7 @@ created_at: 2026-01-02T00:00:00Z
 		Status:                    "queued",
 		Progress:                  &progress,
 		ProgressStage:             &progressStage,
+		StageProgress:             &StageProgress{Completed: 840, Total: 2000},
 		CurrentBatchIndex:         &currentBatchIndex,
 		BatchCount:                &batchCount,
 		CompletedBatchCount:       &completedBatchCount,
@@ -105,6 +107,7 @@ created_at: 2026-01-02T00:00:00Z
 		t.Fatalf("saved job should be loaded first: %+v", jobs)
 	}
 	if jobs[0].Progress == nil || *jobs[0].Progress != progress || jobs[0].ProgressStage == nil || *jobs[0].ProgressStage != progressStage ||
+		jobs[0].StageProgress == nil || *jobs[0].StageProgress != (StageProgress{Completed: 840, Total: 2000}) ||
 		jobs[0].CurrentBatchIndex == nil || *jobs[0].CurrentBatchIndex != currentBatchIndex || jobs[0].BatchCount == nil || *jobs[0].BatchCount != batchCount ||
 		jobs[0].CompletedBatchCount == nil || *jobs[0].CompletedBatchCount != completedBatchCount ||
 		jobs[0].GeneratedCharacterCount == nil || *jobs[0].GeneratedCharacterCount != generatedCharacterCount ||

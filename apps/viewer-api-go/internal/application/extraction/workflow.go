@@ -81,11 +81,11 @@ func (w *Workflow) RunOpenRouterPreview(ctx context.Context, config *store.Resol
 
 func (w *Workflow) prepareInputs(ctx context.Context, novelID string, upToEpisodeIndex string, resolvedConfig *store.ResolvedAIGenerationConfig) (Inputs, error) {
 	maxChunkChars, maxBatchChars := w.ports.Limits()
-	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, "")
+	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, "", nil)
 	if err != nil {
 		return Inputs{}, err
 	}
-	return w.ports.RebatchInputs(ctx, inputs, resolvedConfig, maxBatchChars), nil
+	return w.ports.RebatchInputs(ctx, inputs, resolvedConfig, maxBatchChars, nil), nil
 }
 
 func buildPromptPreview(chunkBatches []core.Batch, resolvedConfig *store.ResolvedAIGenerationConfig) PromptPreview {
@@ -159,7 +159,7 @@ func (w *Workflow) GenerateAndSave(ctx context.Context, novelID string, upToEpis
 		return FinalCounts{}, errors.New("OpenRouter が設定されていないため、人物・用語を抽出できません。")
 	default:
 		ReportStage(progressSink, "loadingEpisodes")
-		inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, "")
+		inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, "", progressSink)
 		if err != nil {
 			return FinalCounts{}, err
 		}
@@ -273,7 +273,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 
 	ReportStage(progressSink, "loadingEpisodes")
 	afterEpisodeIndex := plan.Through
-	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, afterEpisodeIndex)
+	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, afterEpisodeIndex, progressSink)
 	if err != nil {
 		return FinalCounts{}, err
 	}
@@ -296,7 +296,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 		return FinalCounts{}, err
 	}
 	ReportStage(progressSink, "planningBatches")
-	inputs = w.ports.RebatchInputs(ctx, inputs, config, maxBatchChars)
+	inputs = w.ports.RebatchInputs(ctx, inputs, config, maxBatchChars, progressSink)
 	recorder.SetPlannedInputs(inputs)
 	var generated []characters.GeneratedCharacter
 	var generationState core.GenerationState
@@ -411,7 +411,7 @@ func (w *Workflow) generateOpenRouterPreview(ctx context.Context, recorder *usag
 	if err != nil {
 		return Result{}, err
 	}
-	inputs = w.ports.RebatchInputs(ctx, inputs, config, maxBatchChars)
+	inputs = w.ports.RebatchInputs(ctx, inputs, config, maxBatchChars, nil)
 	recorder.SetPlannedInputs(inputs)
 	var generated []characters.GeneratedCharacter
 	var generationState core.GenerationState
@@ -507,7 +507,7 @@ func (w *Workflow) previewInputs(ctx context.Context, novelID string, upToEpisod
 		}
 		return filterInputsAfter(inputs, retainedThrough), nil
 	}
-	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, retainedThrough)
+	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, retainedThrough, nil)
 	if err != nil {
 		return Inputs{}, err
 	}

@@ -95,7 +95,7 @@ func (p *workflowFakePorts) Limits() (int, int) {
 	return 4000, 12000
 }
 
-func (p *workflowFakePorts) LoadInputs(context.Context, string, string, int, int, string) (Inputs, error) {
+func (p *workflowFakePorts) LoadInputs(context.Context, string, string, int, int, string, func(BatchProgress)) (Inputs, error) {
 	if p.loadErr != nil {
 		return Inputs{}, p.loadErr
 	}
@@ -138,7 +138,7 @@ func (p *workflowFakePorts) LoadPendingUnresolved(string, string, episodeorder.O
 	return nil, nil
 }
 
-func (p *workflowFakePorts) RebatchInputs(_ context.Context, inputs Inputs, _ *store.ResolvedAIGenerationConfig, _ int) Inputs {
+func (p *workflowFakePorts) RebatchInputs(_ context.Context, inputs Inputs, _ *store.ResolvedAIGenerationConfig, _ int, _ func(BatchProgress)) Inputs {
 	p.rebatchCalls++
 	if p.rebatchOutput != nil {
 		return *p.rebatchOutput

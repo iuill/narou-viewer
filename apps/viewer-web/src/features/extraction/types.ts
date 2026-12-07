@@ -40,6 +40,7 @@ export type ExtractionJobSummary = {
     | "failed"
     | "recovered"
     | string;
+  stageProgress?: { completed: number; total: number };
   currentBatchIndex?: number;
   batchCount?: number;
   completedBatchCount?: number;
