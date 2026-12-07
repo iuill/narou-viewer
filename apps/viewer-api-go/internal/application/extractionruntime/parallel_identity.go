@@ -736,7 +736,7 @@ func discoveryParallelIdentityCandidates(discovered []characters.GeneratedCharac
 func (r *Runtime) resolveParallelIdentityClusters(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate, order episodeorder.Order) (clusters []parallelIdentityCluster, usage ai.UsageRequest, err error) {
 	timing := r.startReduceTiming("parallel_identity_resolution", novelID, upToEpisodeIndex, len(candidates))
 	defer func() { timing.finish(usage, err) }()
-	clusters, usage, err = r.resolveParallelIdentityClustersRequest(ctx, config, novelID, upToEpisodeIndex, candidates, order, timing)
+	clusters, usage, err = r.resolveParallelIdentityClustersRequest(ctx, config, novelID, upToEpisodeIndex, candidates, order, false, timing)
 	if err == nil || !isParallelIdentityOneShotTooLarge(err) {
 		return clusters, usage, err
 	}
@@ -744,7 +744,7 @@ func (r *Runtime) resolveParallelIdentityClusters(ctx context.Context, config *s
 	return clusters, aggregateParallelIdentityUsage("extraction_identity_resolution", []ai.UsageRequest{usage, groupedUsage}), err
 }
 
-func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate, order episodeorder.Order, timing *extractionReduceTiming, comparisonGroups ...[]parallelIdentityCandidate) ([]parallelIdentityCluster, ai.UsageRequest, error) {
+func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, candidates []parallelIdentityCandidate, order episodeorder.Order, recoveringOutput bool, timing *extractionReduceTiming, comparisonGroups ...[]parallelIdentityCandidate) ([]parallelIdentityCluster, ai.UsageRequest, error) {
 	if len(candidates) == 0 {
 		return nil, ai.UsageRequest{}, nil
 	}
@@ -805,6 +805,9 @@ func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, co
 	if maxTokens < extractionMinimumCompletionTokens {
 		timing.limit(&timing.contextLimits, "model_context_limit", len(candidates))
 		return nil, ai.UsageRequest{}, fmt.Errorf("%w: OpenRouter request has only %d output tokens available for character identity resolution; at least %d are required", errParallelIdentityOneShotTooLarge, maxTokens, extractionMinimumCompletionTokens)
+	}
+	if err := timing.admitRequest(recoveringOutput, len(candidates)); err != nil {
+		return nil, ai.UsageRequest{}, err
 	}
 	temperature := 0.1
 	var decoded struct {
@@ -892,8 +895,8 @@ func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Contex
 	groups := parallelIdentityCandidateNameGroups(candidates, maxItems)
 	clusters := []parallelIdentityCluster{}
 	usageParts := []ai.UsageRequest{}
-	var resolve func([][]parallelIdentityCandidate) error
-	resolve = func(batch [][]parallelIdentityCandidate) error {
+	var resolve func([][]parallelIdentityCandidate, bool) error
+	resolve = func(batch [][]parallelIdentityCandidate, recoveringOutput bool) error {
 		if len(batch) == 0 {
 			return nil
 		}
@@ -909,7 +912,7 @@ func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Contex
 		err := oneShotSizeError
 		// A single group containing all candidates would repeat the failed request.
 		if len(batch) > 1 || len(flat) != len(candidates) {
-			groupClusters, groupUsage, err = r.resolveParallelIdentityClustersRequest(ctx, config, novelID, upToEpisodeIndex, flat, order, timing, batch...)
+			groupClusters, groupUsage, err = r.resolveParallelIdentityClustersRequest(ctx, config, novelID, upToEpisodeIndex, flat, order, recoveringOutput, timing, batch...)
 		}
 		if groupUsage.Kind != "" {
 			usageParts = append(usageParts, groupUsage)
@@ -922,15 +925,20 @@ func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Contex
 			}
 			return nil
 		}
+		if errors.Is(err, errReduceOutputRecoveryLimit) {
+			timing.skippedComparisonGroups += len(batch)
+			return nil
+		}
 		if !isParallelIdentityOneShotTooLarge(err) {
 			return err
 		}
+		recoveringOutput = recoveringOutput || errors.Is(err, ai.ErrOpenRouterTruncatedResponse)
 		if len(batch) > 1 {
 			mid := len(batch) / 2
-			if err := resolve(batch[:mid]); err != nil {
+			if err := resolve(batch[:mid], recoveringOutput); err != nil {
 				return err
 			}
-			return resolve(batch[mid:])
+			return resolve(batch[mid:], recoveringOutput)
 		}
 		if len(flat) == 2 {
 			timing.skippedPairs++
@@ -939,16 +947,17 @@ func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Contex
 		// Keep a shared candidate across splits. It is evidence to compare,
 		// not a forced merge, so results can only connect through accepted clusters.
 		mid := (len(flat) + 1) / 2
-		if err := resolve([][]parallelIdentityCandidate{flat[:mid]}); err != nil {
+		if err := resolve([][]parallelIdentityCandidate{flat[:mid]}, recoveringOutput); err != nil {
 			return err
 		}
 		right := append([]parallelIdentityCandidate{flat[0]}, flat[mid:]...)
-		return resolve([][]parallelIdentityCandidate{right})
+		return resolve([][]parallelIdentityCandidate{right}, recoveringOutput)
 	}
 
 	// Pack disjoint groups up to the item ceiling, then enforce the exact
 	// prompt-token ceiling before sending each request.
 	batch := [][]parallelIdentityCandidate{}
+	recoveringOutput := errors.Is(oneShotSizeError, ai.ErrOpenRouterTruncatedResponse)
 	batchItems := 0
 	batchIDs := map[string]bool{}
 	for _, group := range groups {
@@ -963,7 +972,7 @@ func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Contex
 			}
 		}
 		if overlap || batchItems+len(group) > maxItems {
-			if err := resolve(batch); err != nil {
+			if err := resolve(batch, recoveringOutput); err != nil {
 				return nil, aggregateParallelIdentityUsage("extraction_identity_resolution", usageParts), err
 			}
 			batch, batchItems, batchIDs = nil, 0, map[string]bool{}
@@ -974,7 +983,7 @@ func (r *Runtime) resolveParallelIdentityClustersByNameGroups(ctx context.Contex
 			batchIDs[candidate.LocalID] = true
 		}
 	}
-	if err := resolve(batch); err != nil {
+	if err := resolve(batch, recoveringOutput); err != nil {
 		return nil, aggregateParallelIdentityUsage("extraction_identity_resolution", usageParts), err
 	}
 	return completeParallelIdentitySingletons(mergeOverlappingParallelIdentityClusters(clusters), candidates), aggregateParallelIdentityUsage("extraction_identity_resolution", usageParts), nil
@@ -1261,7 +1270,7 @@ type parallelIdentityCorrection struct {
 func (r *Runtime) correctParallelIdentityCharacters(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order) (corrected []characters.GeneratedCharacter, usage ai.UsageRequest, err error) {
 	timing := r.startReduceTiming("parallel_identity_correction", novelID, upToEpisodeIndex, len(generated))
 	defer func() { timing.finish(usage, err) }()
-	corrected, usage, err = r.correctParallelIdentityCharactersRequest(ctx, config, novelID, upToEpisodeIndex, generated, order, timing)
+	corrected, usage, err = r.correctParallelIdentityCharactersRequest(ctx, config, novelID, upToEpisodeIndex, generated, order, false, timing)
 	if err == nil || !isParallelIdentityOneShotTooLarge(err) {
 		return corrected, usage, err
 	}
@@ -1274,11 +1283,11 @@ func (r *Runtime) correctParallelIdentityCharacters(ctx context.Context, config 
 	if len(generated) <= chunkSize {
 		chunkSize = (len(generated) + 1) / 2
 	}
-	corrected, chunkUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, generated, order, chunkSize, timing)
+	corrected, chunkUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, generated, order, chunkSize, errors.Is(err, ai.ErrOpenRouterTruncatedResponse), timing)
 	return corrected, aggregateParallelIdentityUsage("extraction_correction", []ai.UsageRequest{usage, chunkUsage}), err
 }
 
-func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order, timing *extractionReduceTiming) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
+func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order, recoveringOutput bool, timing *extractionReduceTiming) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
 	if len(generated) == 0 {
 		return generated, ai.UsageRequest{}, nil
 	}
@@ -1320,6 +1329,9 @@ func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, 
 	if maxTokens < extractionMinimumCompletionTokens {
 		timing.limit(&timing.contextLimits, "model_context_limit", len(generated))
 		return nil, ai.UsageRequest{}, fmt.Errorf("%w: OpenRouter request has only %d output tokens available for correction; at least %d are required", errParallelIdentityOneShotTooLarge, maxTokens, extractionMinimumCompletionTokens)
+	}
+	if err := timing.admitRequest(recoveringOutput, len(generated)); err != nil {
+		return nil, ai.UsageRequest{}, err
 	}
 	temperature := 0.1
 	var decoded struct {
@@ -1385,7 +1397,7 @@ func parallelIdentityUsageFromChatResult(kind string, promptTokens int, outputAt
 	return usage
 }
 
-func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order, maxItems int, timing *extractionReduceTiming) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
+func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, order episodeorder.Order, maxItems int, recoveringOutput bool, timing *extractionReduceTiming) ([]characters.GeneratedCharacter, ai.UsageRequest, error) {
 	corrected := make([]characters.GeneratedCharacter, 0, len(generated))
 	usageParts := []ai.UsageRequest{}
 	for start := 0; start < len(generated); start += maxItems {
@@ -1397,11 +1409,16 @@ func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context,
 			end = len(generated)
 		}
 		chunk := generated[start:end]
-		chunkCorrected, chunkUsage, err := r.correctParallelIdentityCharactersRequest(ctx, config, novelID, upToEpisodeIndex, chunk, order, timing)
+		chunkCorrected, chunkUsage, err := r.correctParallelIdentityCharactersRequest(ctx, config, novelID, upToEpisodeIndex, chunk, order, recoveringOutput, timing)
 		if chunkUsage.Kind != "" {
 			usageParts = append(usageParts, chunkUsage)
 		}
 		if err != nil {
+			if errors.Is(err, errReduceOutputRecoveryLimit) {
+				timing.skipped += len(chunk)
+				corrected = append(corrected, chunk...)
+				continue
+			}
 			if !isParallelIdentityOneShotTooLarge(err) {
 				return nil, aggregateParallelIdentityUsage("extraction_correction", usageParts), err
 			}
@@ -1409,12 +1426,13 @@ func (r *Runtime) correctParallelIdentityCharactersInChunks(ctx context.Context,
 				timing.skipped++
 				chunkCorrected = chunk
 			} else {
-				left, leftUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[:len(chunk)/2], order, maxItems, timing)
+				recoveringChunk := recoveringOutput || errors.Is(err, ai.ErrOpenRouterTruncatedResponse)
+				left, leftUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[:len(chunk)/2], order, maxItems, recoveringChunk, timing)
 				usageParts = append(usageParts, leftUsage)
 				if err != nil {
 					return nil, aggregateParallelIdentityUsage("extraction_correction", usageParts), err
 				}
-				right, rightUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[len(chunk)/2:], order, maxItems, timing)
+				right, rightUsage, err := r.correctParallelIdentityCharactersInChunks(ctx, config, novelID, upToEpisodeIndex, chunk[len(chunk)/2:], order, maxItems, recoveringChunk, timing)
 				usageParts = append(usageParts, rightUsage)
 				if err != nil {
 					return nil, aggregateParallelIdentityUsage("extraction_correction", usageParts), err
@@ -1735,8 +1753,11 @@ func parallelIdentityCandidateComponentGroups(candidates []parallelIdentityCandi
 	}
 	if len(indexes) <= maxItems {
 		group := make([]parallelIdentityCandidate, 0, len(indexes))
+		group = append(group, candidates[anchorIndex])
 		for _, index := range indexes {
-			group = append(group, candidates[index])
+			if index != anchorIndex {
+				group = append(group, candidates[index])
+			}
 		}
 		return [][]parallelIdentityCandidate{group}
 	}

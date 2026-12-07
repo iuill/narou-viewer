@@ -9,6 +9,12 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 )
 
+// Only requests added after repeated output truncation share this phase-wide
+// budget. Splitting before sending a request does not spend it.
+const maxReduceOutputRecoveryRequests = 8
+
+var errReduceOutputRecoveryLimit = errors.New("extraction reduce output recovery request limit reached")
+
 // A reduce phase is sequential. Counters belong to that phase, not to the
 // runtime, so jobs for different targets can log independently.
 type extractionReduceTiming struct {
@@ -20,6 +26,9 @@ type extractionReduceTiming struct {
 	itemLimits, promptLimits int
 	contextLimits, truncated int
 	skippedPairs, skipped    int
+	recoveryRequests         int
+	recoveryLimitHits        int
+	skippedComparisonGroups  int
 }
 
 func (r *Runtime) startReduceTiming(stage, novelID, frontier string, inputItems int) *extractionReduceTiming {
@@ -45,7 +54,21 @@ func (t *extractionReduceTiming) counts() []any {
 		"itemLimitCount", t.itemLimits, "promptLimitCount", t.promptLimits,
 		"modelContextLimitCount", t.contextLimits, "truncatedOutputCount", t.truncated,
 		"skippedPairCount", t.skippedPairs, "skippedCorrectionCount", t.skipped,
+		"outputRecoveryRequestCount", t.recoveryRequests, "outputRecoveryLimitCount", t.recoveryLimitHits,
+		"skippedComparisonGroupCount", t.skippedComparisonGroups,
 	}
+}
+
+func (t *extractionReduceTiming) admitRequest(recoveringOutput bool, items int) error {
+	if !recoveringOutput {
+		return nil
+	}
+	if t.recoveryRequests >= maxReduceOutputRecoveryRequests {
+		t.limit(&t.recoveryLimitHits, "output_recovery_limit", items)
+		return errReduceOutputRecoveryLimit
+	}
+	t.recoveryRequests++
+	return nil
 }
 
 func (t *extractionReduceTiming) observeRequest(items, groups, promptTokens, maxOutputTokens int) func(int) {
@@ -73,8 +96,9 @@ func (t *extractionReduceTiming) limit(count *int, reason string, items int) {
 }
 
 func (t *extractionReduceTiming) finish(usage ai.UsageRequest, err error) {
-	if t.skippedPairs > 0 || t.skipped > 0 {
-		log.Printf("viewer-api-go: extraction %s skipped %d identity pairs and %d corrections at request limits (novel=%s upTo=%s)", t.stage, t.skippedPairs, t.skipped, t.novelID, t.frontier)
+	partial := t.skippedPairs > 0 || t.skipped > 0 || t.skippedComparisonGroups > 0
+	if partial {
+		log.Printf("viewer-api-go: extraction %s skipped %d identity pairs, %d comparison groups and %d corrections at request limits (novel=%s upTo=%s)", t.stage, t.skippedPairs, t.skippedComparisonGroups, t.skipped, t.novelID, t.frontier)
 	}
 	status := "ok"
 	switch {
@@ -84,7 +108,7 @@ func (t *extractionReduceTiming) finish(usage ai.UsageRequest, err error) {
 		status = "deadline"
 	case err != nil:
 		status = "error"
-	case t.skippedPairs > 0 || t.skipped > 0:
+	case partial:
 		status = "partial"
 	}
 	t.log("summary", append(t.counts(), "status", status, "inputTokens", usage.InputTokens, "outputTokens", usage.OutputTokens)...)

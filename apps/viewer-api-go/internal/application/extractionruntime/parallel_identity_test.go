@@ -996,13 +996,13 @@ func TestParallelIdentityReduceGuardsRejectLargeOneShotPayloads(t *testing.T) {
 		{CharacterID: "char_a", CanonicalName: "アリス"},
 		{CharacterID: "char_b", CanonicalName: "ボブ"},
 	}
-	if _, _, err := runtime.correctParallelIdentityCharactersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", generated, nil, &extractionReduceTiming{}); err == nil || !strings.Contains(err.Error(), "too large") {
+	if _, _, err := runtime.correctParallelIdentityCharactersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", generated, nil, false, &extractionReduceTiming{}); err == nil || !strings.Contains(err.Error(), "too large") {
 		t.Fatalf("correction guard err = %v", err)
 	}
 
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_ITEMS", "100")
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_TOKENS", "1")
-	if _, _, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil, &extractionReduceTiming{}); err == nil || !strings.Contains(err.Error(), "estimated prompt tokens") {
+	if _, _, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil, false, &extractionReduceTiming{}); err == nil || !strings.Contains(err.Error(), "estimated prompt tokens") {
 		t.Fatalf("resolve token guard err = %v", err)
 	}
 }
@@ -1191,6 +1191,108 @@ func TestParallelIdentityReduceTimingReportsSkippedItemsWithoutRequests(t *testi
 	}
 }
 
+func TestParallelIdentityReduceCapsOutputRecoveryAndKeepsSuccessfulResults(t *testing.T) {
+	for _, mode := range []string{"identity", "correction"} {
+		t.Run(mode, func(t *testing.T) {
+			var calls atomic.Int64
+			openrouter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/chat/completions" {
+					http.NotFound(w, r)
+					return
+				}
+				// The first split succeeds. All other requests repeatedly truncate,
+				// including requests split further from a previously charged request.
+				content, finish := "{", "length"
+				if calls.Add(1) == 3 {
+					finish = "stop"
+					if mode == "identity" {
+						content = `{"clusters":[{"localIds":["candidate-1","candidate-2"],"canonicalName":"旅人","confidence":1,"reason":"fixture match"}]}`
+					} else {
+						content = `{"characters":[{"characterId":"candidate-1","canonicalName":"旅人","aliases":[],"keep":false,"reason":"fixture removal"}]}`
+					}
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"choices": []map[string]any{{"message": map[string]string{"content": content}, "finish_reason": finish}},
+					"usage":   map[string]int{"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18},
+				})
+			}))
+			defer openrouter.Close()
+			t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
+			t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_ITEMS", "240")
+			t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_TOKENS", "60000")
+			summary := ""
+			runtime := NewRuntime(RuntimeDependencies{Logger: func(stage string, _ time.Time, fields ...any) {
+				if strings.HasSuffix(stage, "_summary") {
+					summary = formatTimingFields(fields...)
+				}
+			}})
+			config := &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "synthetic/reduce"}
+			candidates := makeReduceBenchmarkCandidates(64, 1, false)
+			var usage ai.UsageRequest
+			if mode == "identity" {
+				clusters, identityUsage, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "64", candidates, nil)
+				if err != nil || len(clusters) != 63 || !reflect.DeepEqual(clusters[0].LocalIDs, []string{"candidate-1", "candidate-2"}) {
+					t.Fatalf("successful cluster was not retained: got %d clusters, err=%v", len(clusters), err)
+				}
+				usage = identityUsage
+			} else {
+				input := []characters.GeneratedCharacter{}
+				for _, candidate := range candidates {
+					character := candidate.Character
+					character.CharacterID = candidate.LocalID
+					input = append(input, character)
+				}
+				corrected, correctionUsage, err := runtime.correctParallelIdentityCharacters(t.Context(), config, "novel-1", "64", input, nil)
+				if err != nil || !reflect.DeepEqual(corrected, input[1:]) {
+					t.Fatalf("successful removal or uncorrected characters were lost: got %d, err=%v", len(corrected), err)
+				}
+				usage = correctionUsage
+			}
+			wantAttempts := int64((1+maxReduceOutputRecoveryRequests)*2 - 1)
+			if calls.Load() != wantAttempts || usage.TotalTokens != int(wantAttempts)*18 {
+				t.Fatalf("calls=%d want=%d, usage=%+v", calls.Load(), wantAttempts, usage)
+			}
+			for _, field := range []string{"outputRecoveryRequestCount=8", "status=partial"} {
+				if !strings.Contains(summary, field) {
+					t.Errorf("summary missing %q: %s", field, summary)
+				}
+			}
+			if !strings.Contains(summary, "outputRecoveryLimitCount=") || strings.Contains(summary, "outputRecoveryLimitCount=0") {
+				t.Errorf("summary did not record the recovery limit: %s", summary)
+			}
+		})
+	}
+}
+
+func TestParallelIdentityNameGroupsPreferAnIDAsSplitAnchorAtAnySize(t *testing.T) {
+	candidates := makeReduceBenchmarkCandidates(5, 1, false)
+	candidates[2].Character.CharacterID = "synthetic-char"
+	for _, maxItems := range []int{3, 5} {
+		groups := parallelIdentityCandidateNameGroups(candidates, maxItems)
+		for _, group := range groups {
+			if group[0].LocalID != candidates[2].LocalID {
+				t.Fatalf("maxItems=%d: first candidate in the group is %q, want %q", maxItems, group[0].LocalID, candidates[2].LocalID)
+			}
+		}
+	}
+	if candidates[0].LocalID != "candidate-1" {
+		t.Fatal("grouping must not reorder its input")
+	}
+}
+
+func TestReduceTimingAllowsOrdinaryRequestsAfterRecoveryLimit(t *testing.T) {
+	timing := extractionReduceTiming{recoveryRequests: maxReduceOutputRecoveryRequests}
+	if err := timing.admitRequest(true, 3); !errors.Is(err, errReduceOutputRecoveryLimit) {
+		t.Fatalf("recovery request at limit: %v", err)
+	}
+	if err := timing.admitRequest(false, 3); err != nil {
+		t.Fatalf("ordinary request at recovery limit: %v", err)
+	}
+	if timing.recoveryRequests != maxReduceOutputRecoveryRequests || timing.recoveryLimitHits != 1 {
+		t.Fatalf("recoveryRequests=%d, hits=%d", timing.recoveryRequests, timing.recoveryLimitHits)
+	}
+}
+
 func TestResolveParallelIdentityClustersRetriesInvalidJSON(t *testing.T) {
 	openrouter := newExtractionOpenRouterTestServer(t, `{"clusters":[{"localIds":["b1-c1","b2-c1"],"canonicalName":"アリス","reason":"同一人物"}]}`, `{"clusters":[]}`)
 	defer openrouter.Close()
@@ -1200,7 +1302,7 @@ func TestResolveParallelIdentityClustersRetriesInvalidJSON(t *testing.T) {
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "ボブ"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, &extractionReduceTiming{})
+	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{})
 	if err != nil || len(clusters) != 2 {
 		t.Fatalf("identity resolution should recover from invalid JSON: clusters=%+v err=%v", clusters, err)
 	}
@@ -1223,7 +1325,7 @@ func TestResolveParallelIdentityClustersRetriesOutOfRangeConfidence(t *testing.T
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 	}
 
-	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, &extractionReduceTiming{})
+	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{})
 	if err != nil || len(clusters) != 1 || clusters[0].Confidence != 0.95 {
 		t.Fatalf("out-of-range confidence should be rejected and recovered by retry: clusters=%+v err=%v", clusters, err)
 	}
@@ -1575,7 +1677,7 @@ func TestIdentityAndCorrectionReturnUsageOnInvalidJSON(t *testing.T) {
 		t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 		runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
 		candidates := []parallelIdentityCandidate{{LocalID: "a", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}}, {LocalID: "b", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}}}
-		_, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, &extractionReduceTiming{})
+		_, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{})
 		if err == nil || usage.TotalTokens == 0 {
 			t.Fatalf("identity usage lost: usage=%+v err=%v", usage, err)
 		}
@@ -1585,7 +1687,7 @@ func TestIdentityAndCorrectionReturnUsageOnInvalidJSON(t *testing.T) {
 		defer openrouter.Close()
 		t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 		runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-		_, usage, err := runtime.correctParallelIdentityCharactersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", []characters.GeneratedCharacter{{CharacterID: "char_a", CanonicalName: "アリス"}}, nil, &extractionReduceTiming{})
+		_, usage, err := runtime.correctParallelIdentityCharactersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", []characters.GeneratedCharacter{{CharacterID: "char_a", CanonicalName: "アリス"}}, nil, false, &extractionReduceTiming{})
 		if err == nil || usage.TotalTokens == 0 {
 			t.Fatalf("correction usage lost: usage=%+v err=%v", usage, err)
 		}
