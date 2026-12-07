@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"fmt"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,9 +12,9 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/ai/usagemigration"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -71,7 +72,7 @@ func TestServicePrunesReaderBookmarksAndUsage(t *testing.T) {
 		t.Fatalf("SaveUsageRun returned error: %v", err)
 	}
 	stateDir := filepath.Join(dataDir, "state")
-	if err := characters.EnsureStateDirs(stateDir); err != nil {
+	if err := extractiontest.EnsureLegacyDirs(stateDir); err != nil {
 		t.Fatalf("EnsureStateDirs returned error: %v", err)
 	}
 	if err := extractdomain.EnsureStateDirs(stateDir); err != nil {
@@ -188,13 +189,23 @@ func TestServicePreflightsEveryNovelBeforeFirstMutation(t *testing.T) {
 			t.Fatalf("PutReadingState(%s): %v", novelID, err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(stateDir, "term_profiles"), 0o755); err != nil {
-		t.Fatalf("mkdir term profiles: %v", err)
+	futurePath := extractiondb.Path(stateDir, "novel-future")
+	if err := os.MkdirAll(filepath.Dir(futurePath), 0700); err != nil {
+		t.Fatal(err)
 	}
-	futurePath := filepath.Join(stateDir, "term_profiles", "novel-future.yaml")
-	futureBytes := []byte("schema_version: 99\nnovel_id: novel-future\nterms: []\n")
-	if err := os.WriteFile(futurePath, futureBytes, 0o644); err != nil {
-		t.Fatalf("write future term profile: %v", err)
+	db, err := sql.Open("sqlite", futurePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("PRAGMA user_version=99"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	futureBytes, err := os.ReadFile(futurePath)
+	if err != nil {
+		t.Fatal(err)
 	}
 	readingPath := filepath.Join(stateDir, "reading_state.yaml")
 	readingBefore, err := os.ReadFile(readingPath)
@@ -214,7 +225,7 @@ func TestServicePreflightsEveryNovelBeforeFirstMutation(t *testing.T) {
 		t.Fatal("the first novel was mutated before the second novel failed preflight")
 	}
 	if after, err := os.ReadFile(futurePath); err != nil || !bytes.Equal(after, futureBytes) {
-		t.Fatalf("future term profile changed: err=%v bytes=%q", err, after)
+		t.Fatalf("future extraction database changed: err=%v bytes=%q", err, after)
 	}
 }
 

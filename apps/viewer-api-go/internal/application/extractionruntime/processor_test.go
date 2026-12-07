@@ -141,8 +141,9 @@ func TestProcessorMeasuresWallTimeAcrossOverlappingWorkers(t *testing.T) {
 		w := timingWorkflow(func(sink func(appextraction.BatchProgress)) error {
 			appextraction.ReportStage(sink, "lockingTarget")
 			time.Sleep(2 * time.Second)
-			appextraction.ReportStage(sink, "loadingEpisodes")
+			sink(appextraction.BatchProgress{Stage: "loadingEpisodes", TargetEpisodeNumber: 2, StageProgress: &core.StageProgress{Total: 1}})
 			time.Sleep(3 * time.Second)
+			sink(appextraction.BatchProgress{Stage: "loadingEpisodes", TargetEpisodeNumber: 2, StageProgress: &core.StageProgress{Completed: 1, Total: 1}})
 			appextraction.ReportStage(sink, "planningBatches")
 			time.Sleep(time.Second)
 			appextraction.ReportStage(sink, "dispatchingDiscovery")
@@ -170,6 +171,9 @@ func TestProcessorMeasuresWallTimeAcrossOverlappingWorkers(t *testing.T) {
 			t.Fatal("expected successful processing")
 		}
 		last := store.jobs[len(store.jobs)-1]
+		if last.TargetEpisodeNumber != 2 || last.LoadedEpisodeCount == nil || *last.LoadedEpisodeCount != 1 {
+			t.Fatalf("completed job lost input progress: %+v", last)
+		}
 		want := map[string]int64{"targetWait": 2000, "loadingEpisodes": 3000, "planningBatches": 1000, "discovery": 2000, "extraction": 5000, "integration": 2000, "finalizing": 500}
 		if !maps.Equal(last.StageDurationsMs, want) {
 			t.Fatalf("durations = %v, want %v", last.StageDurationsMs, want)

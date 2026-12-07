@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,7 +10,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/fetchercommands"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
 	"narou-viewer/apps/viewer-api-go/internal/application/removedstate"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/config"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
 	"narou-viewer/apps/viewer-api-go/internal/library"
@@ -22,7 +22,7 @@ func newTestServerWithDataDir(dataDir string) (http.Handler, error) {
 	initErr := stateStore.Initialize()
 	publicationService := publications.NewService(filepath.Join(dataDir, "state"))
 	publicationInitErr := publicationService.Ensure()
-	characterInitErr := characters.EnsureStateDirs(filepath.Join(dataDir, "state"))
+	characterInitErr := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state"))
 	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
 	joinedErr := errors.Join(initErr, publicationInitErr, characterInitErr)
 	handler := newTestServerWithDependencies(dataDir, libraryService, publicationService, stateStore, joinedErr)

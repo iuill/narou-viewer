@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"strconv"
 	"strings"
 	"testing"
@@ -281,7 +282,7 @@ func TestExtractionPromptIncludesUnresolvedMentions(t *testing.T) {
 	}
 	stateDir := t.TempDir()
 	server := &Server{dataDir: stateDir}
-	if err := characters.SaveGeneratedSummaryWithEpisodes(server.stateDir(), "novel-unresolved-cutoff", "12", nil, nil, []characters.GeneratedUnresolvedMention{
+	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(server.stateDir(), "novel-unresolved-cutoff", "12", nil, nil, []characters.GeneratedUnresolvedMention{
 		{Mention: "残る影", EpisodeIndex: "10"},
 		{Mention: "消える影", EpisodeIndex: "12"},
 	}); err != nil {
@@ -323,41 +324,6 @@ func TestExtractionMergeProposalRetiresMergedGeneratedID(t *testing.T) {
 	}
 	if len(state.RetiredCharacterIDs) != 1 || state.RetiredCharacterIDs[0].CharacterID != sourceID || state.RetiredCharacterIDs[0].MergedInto != targetID {
 		t.Fatalf("merged generated id should be retained as retired state: %+v", state.RetiredCharacterIDs)
-	}
-}
-
-func TestGeneratedExtractionPreviewKeepsExistingEventMentions(t *testing.T) {
-	stateDir := t.TempDir()
-	if err := characters.SaveGeneratedSummaryWithEpisodes(stateDir, "novel-preview", "2", []characters.GeneratedCharacter{{
-		CharacterID:                 "char_alice",
-		CanonicalName:               "アリス",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-		Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
-	}}, []characters.HeuristicEpisode{
-		{EpisodeIndex: "1", Text: "アリスは走った。"},
-		{EpisodeIndex: "2", Text: "アリスは笑った。"},
-	}); err != nil {
-		t.Fatalf("seed SaveGeneratedSummaryWithEpisodes returned error: %v", err)
-	}
-	summary, err := buildGeneratedExtractionPreview(stateDir, "novel-preview", "3", []characters.GeneratedCharacter{{
-		CharacterID:                 "char_alice",
-		CanonicalName:               "アリス",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-		Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
-	}}, []characters.HeuristicEpisode{
-		{EpisodeIndex: "3", Text: "アリスは扉を開けた。"},
-	}, []string{"1", "2", "3"}, characters.SaveGeneratedSummaryOptions{})
-	if err != nil {
-		t.Fatalf("buildGeneratedExtractionPreview returned error: %v", err)
-	}
-	if len(summary.Characters) != 1 {
-		t.Fatalf("preview should include the existing character: %+v", summary)
-	}
-	importance, ok := summary.Characters[0].Importance.(map[string]any)
-	if !ok || importance["category"] != "main" {
-		t.Fatalf("preview should classify using previous and new mentions: %+v", summary.Characters[0].Importance)
 	}
 }
 

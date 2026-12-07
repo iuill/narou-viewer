@@ -412,7 +412,7 @@ func TestExtractionResponseValidationRejectsUnusableVariants(t *testing.T) {
 func TestGenerateOpenRouterBatchRetriesInvalidTermEpisodeIndex(t *testing.T) {
 	invalid := `{"processedUpToEpisodeIndex":"20","newCharacters":[],"characterUpdates":[],"mergeProposals":[],"unresolvedMentions":[],"terms":[{"term":"帝国評議会","reading":null,"category":{"value":"organization","episodeIndex":"20"},"descriptionHistory":[{"text":"評議会。","episodeIndex":"unknown"}]}]}`
 	valid := `{"processedUpToEpisodeIndex":"20","newCharacters":[],"characterUpdates":[],"mergeProposals":[],"unresolvedMentions":[],"terms":[{"term":"帝国評議会","reading":null,"category":{"value":"organization","episodeIndex":"20"},"descriptionHistory":[{"text":"評議会。","episodeIndex":"20"}]}]}`
-	openrouter := newExtractionOpenRouterTestServer(t, invalid, valid)
+	openrouter := newExtractionOpenRouterTestServer(t, invalid, invalid, valid)
 	defer openrouter.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
@@ -422,16 +422,16 @@ func TestGenerateOpenRouterBatchRetriesInvalidTermEpisodeIndex(t *testing.T) {
 	if err != nil || len(result.Delta.Terms) != 1 || result.Delta.Terms[0].DescriptionHistory[0].EpisodeIndex != "20" {
 		t.Fatalf("term contract retry should recover with valid episode: result=%+v err=%v", result, err)
 	}
-	if result.Usage.InputTokens != 22 || result.Usage.OutputTokens != 14 || result.Usage.TotalTokens != 36 {
-		t.Fatalf("term retry usage should include both responses: %+v", result.Usage)
+	if result.Usage.InputTokens != 33 || result.Usage.OutputTokens != 21 || result.Usage.TotalTokens != 54 {
+		t.Fatalf("term retry usage should include all three responses: %+v", result.Usage)
 	}
 
-	failedServer := newExtractionOpenRouterTestServer(t, invalid, invalid)
+	failedServer := newExtractionOpenRouterTestServer(t, invalid, invalid, invalid)
 	defer failedServer.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", failedServer.URL)
 	failed, err := runtime.generateOpenRouterBatch(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "20", nil, nil, batch)
-	if err == nil || failed.Usage.TotalTokens != 36 {
-		t.Fatalf("repeated invalid term output should fail with both usage records: result=%+v err=%v", failed, err)
+	if err == nil || !strings.Contains(err.Error(), "3回連続") || failed.Usage.TotalTokens != 54 {
+		t.Fatalf("repeated invalid term output should fail with all three usage records: result=%+v err=%v", failed, err)
 	}
 }
 

@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { ReaderExtractionControls } from "./ReaderExtractionControls";
+import { ReaderExtractionListPagination, useExtractionListPage } from "./ReaderExtractionListPagination";
 import { ReaderExtractionJobs } from "./ReaderExtractionJobs";
 import type { ExtractionGenerationStrategy, ExtractionJobSummary } from "./features/extraction/types";
 import type { TermCategory, TermsResponse } from "./features/terms/types";
 
 type Props = {
+  initialCategory?: "all" | "place";
   activeJobs: ExtractionJobSummary[];
   canClear: boolean;
   canGenerate: boolean;
@@ -42,6 +44,7 @@ const CATEGORY_ORDER: TermCategory[] = ["organization", "place", "item", "skill"
 
 export function ReaderTermListPanel({
   activeJobs,
+  initialCategory = "all",
   canClear,
   canGenerate,
   completedJobs,
@@ -64,7 +67,7 @@ export function ReaderTermListPanel({
   requestedGenerationStrategy,
   requestedUpToEpisodeIndex,
 }: Props) {
-  const [selectedCategory, setSelectedCategory] = useState<"all" | TermCategory>("all");
+  const [selectedCategory, setSelectedCategory] = useState<"all" | TermCategory>(initialCategory);
   const displayedBoundary =
     data?.status === "partial"
       ? (data.processedUpToEpisodeIndex ?? data.upToEpisodeIndex)
@@ -75,6 +78,7 @@ export function ReaderTermListPanel({
     }
     return data.terms.filter((term) => selectedCategory === "all" || term.category === selectedCategory);
   }, [data, selectedCategory]);
+  const page = useExtractionListPage(visibleTerms.length, `${displayedBoundary ?? ""}:${selectedCategory}`);
   return (
     <>
       <p className="message">{displayedBoundary
@@ -84,12 +88,6 @@ export function ReaderTermListPanel({
           : "抽出済みの用語を表示します。"}</p>
       {error ? <p className="message error">{error}</p> : null}
       {notice ? <p className="message">{notice}</p> : null}
-      <p
-        aria-live="polite"
-        className={`reader-character-status${isLoading ? " is-visible" : ""}`}
-      >
-        <span>{isLoading ? "用語情報を読み込み中..." : "読み込み完了"}</span>
-      </p>
       <ReaderExtractionControls
         canClear={canClear}
         canGenerate={canGenerate}
@@ -112,6 +110,9 @@ export function ReaderTermListPanel({
         formatEpisodeOrderLabel={formatEpisodeOrderLabel}
         onControlJob={onControlJob}
       />
+      {isLoading ? (
+        <p role="status" className="reader-panel-card reader-panel-card--compact">用語一覧を読み込み中…</p>
+      ) : null}
       {data?.status === "ready" || data?.status === "partial" ? (
         data.terms.length > 0 ? (
           <section className="reader-term-list">
@@ -121,6 +122,7 @@ export function ReaderTermListPanel({
                 <p className="reader-extraction-list-summary">
                   <span>第{formatEpisodeOrderLabel(displayedBoundary ?? data.upToEpisodeIndex)}話時点</span>
                   <span>用語 {visibleTerms.length} of {data.terms.length}</span>
+                  {page.count > 1 ? <span>{page.start + 1}〜{page.end}件を表示</span> : null}
                 </p>
               </div>
               <label className="reader-extraction-filter">
@@ -138,9 +140,10 @@ export function ReaderTermListPanel({
                 </select>
               </label>
             </div>
+            <ReaderExtractionListPagination page={page} />
             {visibleTerms.length > 0 ? (
               <div className="reader-term-cards">
-                {visibleTerms.map((term) => (
+                {visibleTerms.slice(page.start, page.end).map((term) => (
                   <article
                     className="reader-panel-card reader-term-card"
                     key={term.term}
@@ -169,13 +172,13 @@ export function ReaderTermListPanel({
             この話数までに表示できる固有用語はありません。
           </p>
         )
-      ) : (
+      ) : !isLoading && (defaultUpToEpisodeIndex === null || data?.status === "not_generated") ? (
         <p className="reader-panel-card reader-panel-card--compact">
           {defaultUpToEpisodeIndex === null && !includeCurrentEpisode
             ? "「現在話を含む」を有効にすると第1話を生成できます。"
             : "用語一覧はまだ生成されていません。"}
         </p>
-      )}
+      ) : null}
     </>
   );
 }

@@ -17,10 +17,12 @@ func (s *Server) handleWorldMap(w http.ResponseWriter, r *http.Request, novelID 
 			return
 		}
 		query := r.URL.Query()
-		result, err := s.worldMap.Preview(r.Context(), novelID, worldmap.Request{
-			Current: query.Get("currentEpisodeIndex"), Boundary: query.Get("spoilerBoundaryEpisodeIndex"),
-		})
+		result, err := s.worldMap.Preview(r.Context(), novelID, worldmap.Request{Current: query.Get("currentEpisodeIndex"), Boundary: query.Get("spoilerBoundaryEpisodeIndex")})
 		writeWorldMapResult(w, http.StatusOK, result, err)
+	case len(parts) == 1 && parts[0] == "image-pricing":
+		if methodOnly(w, r, http.MethodGet) {
+			writeJSON(w, http.StatusOK, s.worldMap.ImagePricing(r.Context()))
+		}
 	case len(parts) == 1 && parts[0] == "sessions":
 		switch r.Method {
 		case http.MethodGet:

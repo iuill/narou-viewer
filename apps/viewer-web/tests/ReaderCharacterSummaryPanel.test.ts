@@ -389,10 +389,11 @@ describe("ReaderCharacterSummaryPanel", () => {
       throw new Error("select not found");
     }
 
-    await changeSelect(select, "main", dom);
-
+    expect(select.value).toBe("main");
     expect(container.textContent).toContain("主人公");
     expect(container.textContent).not.toContain("同級生");
+    await changeSelect(select, "all", dom);
+    expect(container.textContent).toContain("同級生");
 
     await act(async () => {
       root.unmount();
@@ -432,7 +433,8 @@ describe("ReaderCharacterSummaryPanel", () => {
     });
     const { container, root } = await renderPanel(props);
 
-    expect(container.textContent).toContain("人物と用語の抽出情報を読み込み中...");
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("人物一覧を読み込み中…");
+    expect(container.textContent).not.toContain("人物一覧はまだ生成されていません。");
     expect(container.textContent).toContain("登録中...");
 
     await act(async () => {
@@ -457,7 +459,7 @@ describe("ReaderCharacterSummaryPanel", () => {
             appearance: null,
             personality: null,
             summary: "登場人物です。",
-            importance: null
+            importance: { category: "main", score: 0.8 }
           }
         ]
       },

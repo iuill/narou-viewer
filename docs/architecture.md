@@ -148,14 +148,9 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `state/world_map_sessions/<novelId>/<sessionId>/`
   - `session.yaml` に地理情報とプロンプトの版、画像候補の状態を保持する。候補の画像は `candidates/` に保存する。
   - 最終更新から30日経過したセッションと、削除した作品のセッションを pruning する。採用した画像は作品メモの添付先にコピーする。
-- `state/character_events/*.yaml`
-  - AI 生成キャラクター一覧の差分更新用正本。安定した character id、削除・merge 済み ID、名前・full name・gender を含む人物履歴、言及、未解決 mention、処理済み episode の `contentEtag` を保持し、長編作品では生成済み範囲以降だけを追加処理する。
-- `state/character_profiles/*.yaml`
-  - reader API/UI 向けの materialized view。削除や破損時は AI 生成分について `character_events` から再構築できる。
-  - 再構築は events の processed index が現在の profile 以上の場合だけ行い、より新しい heuristic profile を古い AI events で巻き戻さない。
-  - AI 生成分の保存、materialize、クリアは小説単位で直列化し、正本と materialized view の逆転を避ける。
-- `state/term_profiles/*.yaml`
-  - reader API/UI 向けの用語履歴。公開時は character commit frontier 以下に制限する。
+- `state/extraction_results/<novelId>.sqlite`
+  - 作品ごとの抽出結果の正本。人物イベント・人物プロフィール・用語を、処理済み境界と一緒に1つの SQLite transaction で確定する。
+  - 旧抽出 YAML は取り込まない。検出時は当該作品の生成と再開を止め、利用者によるクリアと再生成を待つ。
 - `state/extraction_jobs/*.yaml`
 - `state/extraction_jobs/index/*.yaml`
 - `state/extraction_jobs/checkpoints/*.json`

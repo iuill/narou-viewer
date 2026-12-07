@@ -27,12 +27,18 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
     prompts: [{ version: 1, text: "合成の港を描く" }]
   };
   let releasePreview = () => {};
+  let previewAvailable = false;
   const previewGate = new Promise<void>((resolve) => { releasePreview = resolve; });
   await page.route("**/world-maps/preview?*", async (route) => {
     const query = new URL(route.request().url()).searchParams;
+    expect(query.has("includeImageCost")).toBe(false);
     expect(query.get("currentEpisodeIndex")).toBe("2");
     expect(query.has("spoilerBoundaryEpisodeIndex")).toBe(false);
     await previewGate;
+    if (!previewAvailable) {
+      await route.fulfill({ status: 502, contentType: "text/html", body: "<html>502 Bad Gateway</html>" });
+      return;
+    }
     await route.fulfill({ json: {
       boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1, termsReady: false, termsProcessedThrough: 0, toolLimit: 20
     } });
@@ -70,6 +76,10 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   } finally {
     releasePreview();
   }
+  await expect(panel.getByText(/地図のサーバーに接続できませんでした（502）/)).toBeVisible();
+  await expect(panel.getByText(/<html>/)).toHaveCount(0);
+  previewAvailable = true;
+  await panel.getByRole("button", { name: "再読み込み" }).click();
   await expect(panel.getByText("第1話までを参照します。")).toBeVisible();
   const boundaryLabel = panel.locator("label").filter({ hasText: "現在話を含む" });
   const alignment = await boundaryLabel.evaluate((label) => {
@@ -181,8 +191,14 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   };
   await page.route("**/world-maps/preview?*", (route) => route.fulfill({ json: {
     boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1, termsReady: true, termsProcessedThrough: 1,
-    toolLimit: 20, imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.02
+    toolLimit: 20, imageModel: "fixture/images"
   } }));
+  let releasePricing = () => {};
+  const pricingGate = new Promise<void>((resolve) => { releasePricing = resolve; });
+  await page.route("**/world-maps/image-pricing", async (route) => {
+    await pricingGate;
+    await route.fulfill({ json: { imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.02 } });
+  });
   await page.route("**/world-maps/sessions", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: { sessions: [] } });
@@ -216,6 +232,9 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   await panel.getByLabel("画像の枚数").selectOption("1");
   await panel.getByRole("button", { name: "地図画像まで生成" }).click();
   const confirmation = panel.getByRole("region", { name: "送信内容と料金の確認" });
+  await expect(confirmation).toBeVisible();
+  await expect(panel.getByRole("button", { name: "生成を開始" })).toBeEnabled();
+  releasePricing();
   await expect(confirmation.getByText("画像の目安料金 $0.02", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "生成を開始" }).click();
   await panel.getByRole("button", { name: "地図候補 1" }).click();

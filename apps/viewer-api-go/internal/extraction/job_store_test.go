@@ -3,6 +3,7 @@ package extraction
 import (
 	"errors"
 	"fmt"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"os"
 	"path/filepath"
 	"strings"
@@ -128,6 +129,21 @@ created_at: 2026-01-02T00:00:00Z
 	indexText := string(indexRaw)
 	if !strings.Contains(indexText, "active_job_id: go-job-new") || !strings.Contains(indexText, "- go-job-new") {
 		t.Fatalf("saved job should update TS-compatible index: %s", indexText)
+	}
+}
+
+func TestPruneNovelStateRemovesOrphanedExtractionJournal(t *testing.T) {
+	dir := t.TempDir()
+	if err := extractiondb.EnsureStateDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	journal := extractiondb.Path(dir, "novel-1") + "-journal"
+	writeFile(t, journal, "orphaned rollback journal")
+	if _, err := PruneNovelState(dir, "novel-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(journal); !os.IsNotExist(err) {
+		t.Fatalf("expected journal to be removed, stat = %v", err)
 	}
 }
 

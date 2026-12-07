@@ -2,8 +2,9 @@
 package storyknowledge
 
 import (
+	"database/sql"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
-	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
@@ -13,13 +14,25 @@ func CharactersAt(stateDir, novelID string, toc []library.TocEpisodeSummary, bou
 }
 
 func TermsAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary string) (terms.TermsResponse, error) {
-	ids := episodeIndexes(toc)
-	// Terms cannot be ahead of the committed character frontier.
-	frontier, err := characters.LoadCommittedFrontierForEpisodes(stateDir, novelID, boundary, ids)
-	if err != nil {
-		return terms.TermsResponse{}, err
-	}
-	return terms.BuildResponse(stateDir, novelID, boundary, frontier, episodeorder.FromIDs(ids))
+	return TermsForEpisodes(stateDir, novelID, boundary, episodeIndexes(toc))
+}
+
+func TermsForEpisodes(stateDir, novelID, boundary string, ids []string) (result terms.TermsResponse, err error) {
+	return termsAt(stateDir, novelID, boundary, ids, true)
+}
+
+// PreviewTermsAt checks the same snapshot frontier without decoding term rows.
+func PreviewTermsAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary string) (terms.TermsResponse, error) {
+	return termsAt(stateDir, novelID, boundary, episodeIndexes(toc), false)
+}
+
+func termsAt(stateDir, novelID, boundary string, ids []string, includeRecords bool) (result terms.TermsResponse, err error) {
+	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var readErr error
+		result, readErr = terms.BuildResponseTx(tx, novelID, boundary, ids, includeRecords)
+		return readErr
+	})
+	return
 }
 
 func episodeIndexes(toc []library.TocEpisodeSummary) []string {

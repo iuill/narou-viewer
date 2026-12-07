@@ -1,21 +1,21 @@
 package terms
 
 import (
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
+	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguardtest"
 )
 
 func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := EnsureStateDirs(stateDir); err != nil {
-		t.Fatalf("EnsureStateDirs returned error: %v", err)
-	}
 	if _, _, ok, err := LoadGeneratedTerms(stateDir, "novel-1"); err != nil || ok {
 		t.Fatalf("missing state should return ok=false: ok=%v err=%v", ok, err)
 	}
@@ -36,12 +36,25 @@ func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 		t.Fatalf("roundtrip did not normalize the term: %+v", loaded[0])
 	}
 
+	if err := extractiondb.Snapshot(stateDir, "novel-1", func(tx *sql.Tx) error {
+		header, rows, exists, err := extractiondb.Read[map[string]any, map[string]json.RawMessage](tx, extractiondb.Terms, true)
+		if err != nil {
+			return err
+		}
+		if !exists || header["processed_up_to_episode_index"] != "42" || len(rows) != 1 {
+			t.Fatalf("unexpected SQLite payload: header=%v rows=%v", header, rows)
+		}
+		var readings []map[string]string
+		if err := json.Unmarshal(rows[0]["reading_history"], &readings); err != nil || len(readings) != 1 || readings[0]["episode_index"] != "12" {
+			t.Fatalf("SQLite reading history = %v, err=%v", readings, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := SaveGeneratedTerms(stateDir, "empty", "5", nil, nil, nil); err != nil {
 		t.Fatalf("save empty terms: %v", err)
-	}
-	raw, err := os.ReadFile(filepath.Join(stateDir, "term_profiles", "empty.yaml"))
-	if err != nil || !strings.Contains(string(raw), "schema_version: 1") || !strings.Contains(string(raw), "terms: []") {
-		t.Fatalf("empty generated state should persist terms: []: raw=%s err=%v", raw, err)
 	}
 	response, err := BuildResponse(stateDir, "empty", "5", "5", nil)
 	if err != nil || response.Status != "ready" || len(response.Terms) != 0 {
@@ -237,13 +250,12 @@ func TestMalformedGeneratedTermsPropagatesThroughReadAPIs(t *testing.T) {
 
 func TestTermProfilesSchemaGuardRejectsMutationWithoutTouchingFile(t *testing.T) {
 	tests := []struct {
-		name       string
-		document   string
-		wantStatus schemaguard.Status
+		name     string
+		document string
 	}{
-		{name: "future", document: "schema_version: 99\nnovel_id: guarded\nterms: []\n", wantStatus: schemaguard.StatusFutureUnknown},
-		{name: "missing", document: "novel_id: guarded\nterms: []\n", wantStatus: schemaguard.StatusUnsupportedLegacy},
-		{name: "malformed", document: "schema_version: 1\nterms: invalid\n", wantStatus: schemaguard.StatusMalformed},
+		{name: "future", document: "schema_version: 99\nnovel_id: guarded\nterms: []\n"},
+		{name: "missing", document: "novel_id: guarded\nterms: []\n"},
+		{name: "malformed", document: "schema_version: 1\nterms: invalid\n"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -261,9 +273,8 @@ func TestTermProfilesSchemaGuardRejectsMutationWithoutTouchingFile(t *testing.T)
 					DescriptionHistory: []HistoryVersion{{Text: "合成説明", EpisodeIndex: "1"}},
 				}}, nil, nil)
 			})
-			var guardError *schemaguard.GuardError
-			if !errors.As(err, &guardError) || guardError.Result.Status != test.wantStatus {
-				t.Fatalf("error = %#v, want GuardError status %s", err, test.wantStatus)
+			if !errors.Is(err, extractiondb.ErrLegacy) {
+				t.Fatalf("expected reset-required error: %v", err)
 			}
 		})
 	}
@@ -308,4 +319,20 @@ func TestBuildScopedResponseExcludesHistoryOutsideTOCPrefix(t *testing.T) {
 	if err != nil || len(result.Terms) != 1 || result.Terms[0].Description != "古い港" {
 		t.Fatalf("scoped terms: %+v %v", result, err)
 	}
+}
+
+func EnsureStateDirs(stateDir string) error {
+	return os.MkdirAll(filepath.Join(stateDir, "term_profiles"), 0o755)
+}
+
+func SaveGeneratedTerms(stateDir, novelID, boundary string, incoming []GeneratedTerm, replaceFrom *string, order episodeorder.Order) error {
+	return novelstate.WithLock(novelID, func() error {
+		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
+			return SaveGeneratedTermsTx(tx, boundary, incoming, replaceFrom, order)
+		})
+	})
+}
+
+func profilePath(stateDir string, novelID string) string {
+	return filepath.Join(stateDir, "term_profiles", novelID+".yaml")
 }

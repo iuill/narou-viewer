@@ -6168,6 +6168,8 @@ describe("App", () => {
     const generateButton = getButtonByText(container, "人物と用語を抽出");
     await click(generateButton, dom);
     await waitFor(() => container.textContent?.includes("人物と用語の抽出を依頼しました。") === true);
+    await waitFor(() => container.textContent?.includes("メインキャラとして分類された人物はいません。") === true);
+    await click(getButtonByText(container, "すべての人物を表示"), dom);
     await waitFor(() => container.textContent?.includes("主人公") === true);
     expect(container.textContent).toContain("過去の生成履歴");
 
@@ -6180,6 +6182,7 @@ describe("App", () => {
 
     await click(container.querySelector(".reader-extraction-tabs button") as Element, dom);
     await waitFor(() => Boolean(container.querySelector('[aria-label="作品ガイド"]')));
+    await click(getButtonByText(container, "すべての人物を表示"), dom);
     expect(container.textContent).toContain("主人公");
 
     await act(async () => {

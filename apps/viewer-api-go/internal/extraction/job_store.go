@@ -12,14 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"narou-viewer/apps/viewer-api-go/internal/state/filequarantine"
 	"narou-viewer/apps/viewer-api-go/internal/state/safefile"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
 	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
-	"narou-viewer/apps/viewer-api-go/internal/terms"
 
 	"gopkg.in/yaml.v3"
 )
@@ -172,10 +171,7 @@ func preflightPruneNovelStateUnlocked(stateDir string, novelID string) error {
 	if novelID == "" {
 		return nil
 	}
-	if err := characters.PreflightPruneNovelState(stateDir, novelID); err != nil {
-		return err
-	}
-	if err := terms.PreflightPruneNovelState(stateDir, novelID); err != nil {
+	if err := extractiondb.Preflight(stateDir, novelID); err != nil {
 		return err
 	}
 	if err := preflightJobDocumentsUnlocked(stateDir, novelID); err != nil {
@@ -234,27 +230,37 @@ func pruneNovelStateUnlocked(stateDir string, novelID string) (NovelStatePruneRe
 	if novelID == "" {
 		return NovelStatePruneResult{}, nil
 	}
-	result := NovelStatePruneResult{}
+	kinds, err := extractiondb.Kinds(stateDir, novelID)
+	if err != nil {
+		return NovelStatePruneResult{}, err
+	}
+	dbPath := extractiondb.Path(stateDir, novelID)
+	for _, path := range []string{dbPath + "-journal", dbPath} {
+		if _, err := removeIfExists(path); err != nil {
+			return NovelStatePruneResult{}, err
+		}
+	}
+	result := NovelStatePruneResult{ProfileDeleted: kinds[extractiondb.Profiles], EventsDeleted: kinds[extractiondb.Events], TermProfileDeleted: kinds[extractiondb.Terms]}
 
 	profilePath := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
 	if deleted, err := removeIfExists(profilePath); err != nil {
 		return NovelStatePruneResult{}, err
 	} else {
-		result.ProfileDeleted = deleted
+		result.ProfileDeleted = result.ProfileDeleted || deleted
 	}
 
 	eventsPath := filepath.Join(stateDir, "character_events", novelID+".yaml")
 	if deleted, err := removeIfExists(eventsPath); err != nil {
 		return NovelStatePruneResult{}, err
 	} else {
-		result.EventsDeleted = deleted
+		result.EventsDeleted = result.EventsDeleted || deleted
 	}
 
 	termProfilePath := filepath.Join(stateDir, "term_profiles", novelID+".yaml")
 	if deleted, err := removeIfExists(termProfilePath); err != nil {
 		return NovelStatePruneResult{}, err
 	} else {
-		result.TermProfileDeleted = deleted
+		result.TermProfileDeleted = result.TermProfileDeleted || deleted
 	}
 
 	jobsDir := filepath.Join(stateDir, "extraction_jobs")
@@ -521,6 +527,8 @@ func (d jobDocument) toJob() Job {
 	return Job{
 		JobID:                     d.JobID,
 		RequestedUpToEpisodeIndex: d.RequestedUpToEpisodeIndex,
+		TargetEpisodeNumber:       d.TargetEpisodeNumber,
+		LoadedEpisodeCount:        d.LoadedEpisodeCount,
 		ProfileID:                 d.ProfileID,
 		ProfileLabel:              d.ProfileLabel,
 		GenerationMode:            d.GenerationMode,
@@ -764,6 +772,8 @@ func saveJobUnlocked(stateDir string, novelID string, job Job) error {
 		JobID:                     job.JobID,
 		NovelID:                   novelID,
 		RequestedUpToEpisodeIndex: job.RequestedUpToEpisodeIndex,
+		TargetEpisodeNumber:       job.TargetEpisodeNumber,
+		LoadedEpisodeCount:        job.LoadedEpisodeCount,
 		ProfileID:                 job.ProfileID,
 		ProfileLabel:              job.ProfileLabel,
 		GenerationMode:            job.GenerationMode,

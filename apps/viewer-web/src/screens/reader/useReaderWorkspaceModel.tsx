@@ -529,7 +529,7 @@ export function useReaderWorkspaceModel({
     formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
     includeCurrentEpisode: spoilerIncludeCurrentEpisode,
     onIncludeCurrentEpisodeChange: setSharedIncludeCurrentEpisode,
-    isOpen: storyGuideTab === "characters" || storyGuideTab === "terms",
+    activeTab: storyGuideTab === "characters" || storyGuideTab === "terms" ? storyGuideTab : null,
     onClosePanel: closeExtractionPanel,
     onOpenPanel: openCharacterSummaryPanel,
     onOpenTermsPanel: openTermsPanel,

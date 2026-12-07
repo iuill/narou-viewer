@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -97,7 +99,7 @@ func TestEstimateOpenRouterChatRequestTokensIncludesToolSchema(t *testing.T) {
 func TestCharacterSnapshotReturnsPartialDataAtProcessedFrontier(t *testing.T) {
 	stateDir := t.TempDir()
 	const novelID = "novel-characters"
-	if err := characters.SaveGeneratedSummary(stateDir, novelID, "2", []characters.GeneratedCharacter{{
+	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "2", []characters.GeneratedCharacter{{
 		CanonicalName:               "アリス",
 		CanonicalEpisodeIndex:       "1",
 		FirstAppearanceEpisodeIndex: "1",
@@ -115,13 +117,50 @@ func TestCharacterSnapshotReturnsPartialDataAtProcessedFrontier(t *testing.T) {
 	}
 }
 
+func TestCharacterSnapshotSearchesOnlyBoundaryVisibleNames(t *testing.T) {
+	stateDir := t.TempDir()
+	const novelID = "fixture-lookup"
+	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "2", []characters.GeneratedCharacter{
+		{CharacterID: "char_a", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
+			Aliases: []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}, {Text: "王女", EpisodeIndex: "2"}}},
+		{CharacterID: "char_b", CanonicalName: "べス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
+			Aliases: []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(Dependencies{StateDir: stateDir})
+	context := readerAssistantContext{
+		NovelID: novelID, CurrentEpisodeIndex: "2", SpoilerBoundaryEpisodeIndex: "1",
+		TocEpisodes: []library.TocEpisodeSummary{{EpisodeIndex: "1"}, {EpisodeIndex: "2"}},
+	}
+	lookup := func(raw string) readerAssistantToolResult {
+		return service.executeReaderAssistantTool(t.Context(), context, "get_character_snapshot", raw)
+	}
+	if got, want := lookup(`{"name":null}`), lookup(`{}`); !reflect.DeepEqual(got, want) {
+		t.Fatalf("null name should be equivalent to omitting it: got %+v, want %+v", got, want)
+	}
+	if invalid := lookup(`{"name":1}`); invalid.Name != "tool_recovery" {
+		t.Fatalf("invalid name accepted: %+v", invalid)
+	}
+	if result := lookup(`{"name":"王女"}`).Result; result["matchStatus"] != "not_found" || result["fallbackTool"] != "search_full_text" {
+		t.Fatalf("future alias leaked or fallback missing: %+v", result)
+	}
+	if result := lookup(`{"name":" 案内人 "}`).Result; result["matchStatus"] != "ambiguous" || result["characterCount"] != 2 {
+		t.Fatalf("ambiguous names must preserve both characters: %+v", result)
+	}
+	context.SpoilerBoundaryEpisodeIndex = "2"
+	if result := lookup(`{"name":"王女"}`).Result; result["matchStatus"] != "found" || result["characterCount"] != 1 {
+		t.Fatalf("revealed alias is not searchable: %+v", result)
+	}
+}
+
 func TestTermSnapshotRespectsCurrentEpisodeAndCharacterCommitFrontier(t *testing.T) {
 	stateDir := t.TempDir()
 	const novelID = "novel-terms"
-	if err := characters.SaveGeneratedSummary(stateDir, novelID, "2", nil); err != nil {
+	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "2", nil); err != nil {
 		t.Fatalf("save character commit frontier: %v", err)
 	}
-	if err := terms.SaveGeneratedTerms(stateDir, novelID, "3", []terms.GeneratedTerm{
+	if err := extractiontest.SaveGeneratedTerms(stateDir, novelID, "3", []terms.GeneratedTerm{
 		{
 			Term:            "聖剣",
 			ReadingHistory:  []terms.TextVersion{{Text: "せいけん", EpisodeIndex: "1"}},
@@ -185,7 +224,7 @@ func TestReaderAssistantExposesTermSnapshotTool(t *testing.T) {
 func TestTermSnapshotReportsReadyResultTruncation(t *testing.T) {
 	stateDir := t.TempDir()
 	const novelID = "novel-many-terms"
-	if err := characters.SaveGeneratedSummary(stateDir, novelID, "1", nil); err != nil {
+	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "1", nil); err != nil {
 		t.Fatalf("save character commit frontier: %v", err)
 	}
 	generated := make([]terms.GeneratedTerm, 0, 31)
@@ -195,7 +234,7 @@ func TestTermSnapshotReportsReadyResultTruncation(t *testing.T) {
 			DescriptionHistory: []terms.HistoryVersion{{Text: "説明。", EpisodeIndex: "1"}},
 		})
 	}
-	if err := terms.SaveGeneratedTerms(stateDir, novelID, "1", generated, nil, nil); err != nil {
+	if err := extractiontest.SaveGeneratedTerms(stateDir, novelID, "1", generated, nil, nil); err != nil {
 		t.Fatalf("save generated terms: %v", err)
 	}
 

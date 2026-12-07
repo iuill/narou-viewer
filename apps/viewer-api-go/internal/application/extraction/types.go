@@ -27,6 +27,7 @@ type RequestOptions struct {
 type BatchProgress struct {
 	Stage                   string
 	StageProgress           *core.StageProgress
+	TargetEpisodeNumber     int
 	Phase                   string
 	Batch                   core.Batch
 	WorkerIndex             int
@@ -151,7 +152,6 @@ type WorkflowPorts interface {
 	LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error)
 	LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error)
 	PlanReprocess(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string, order episodeorder.Order) (ReprocessPlan, error)
-	MaterializeGeneratedSummary(novelID string) error
 	LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, order episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error)
 	RebatchInputs(ctx context.Context, inputs Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int, progressSink func(BatchProgress)) Inputs
 	LoadIDAllocator(novelID string, seed []characters.GeneratedCharacter) (*characters.GeneratedCharacterIDAllocator, error)
@@ -164,12 +164,19 @@ type WorkflowPorts interface {
 	SaveCheckpoint(novelID string, upToEpisodeIndex string, checkpoint checkpointstore.Checkpoint) error
 	SaveParallelCheckpointBatch(novelID, upToEpisodeIndex, fingerprint string, result checkpointstore.ParallelBatchResult) error
 	DeleteCheckpoint(novelID string, upToEpisodeIndex string) error
-	TrimGeneratedTail(novelID, boundary, cutoff string, order episodeorder.Order) error
-	SaveGeneratedSummary(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, options characters.SaveGeneratedSummaryOptions) error
-	SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string, order episodeorder.Order) error
+	CommitGenerated(novelID, boundary string, result CommitResult) error
+	CommitRemovedTail(novelID, boundary, cutoff string, order episodeorder.Order) error
+	CommitHeuristic(novelID, boundary string, inputs Inputs) error
 	BuildGeneratedPreview(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, episodeIndexes []string, options characters.SaveGeneratedSummaryOptions) (characters.SummaryResponse, error)
-	SaveHeuristicSummary(novelID string, upToEpisodeIndex string, episodes []characters.HeuristicEpisode) error
 	BuildHeuristicPreview(novelID string, upToEpisodeIndex string, episodes []characters.HeuristicEpisode, episodeIndexes []string) (characters.SummaryResponse, error)
 	LoadRequiredPreview(novelID string, upToEpisodeIndex string, episodeIndexes []string) (characters.SummaryResponse, error)
 	CheckpointExists(novelID string, upToEpisodeIndex string) bool
+}
+
+type CommitResult struct {
+	Characters       []characters.GeneratedCharacter
+	Terms            []terms.GeneratedTerm
+	Episodes         []characters.HeuristicEpisode
+	Options          characters.SaveGeneratedSummaryOptions
+	ReplaceTermsFrom string
 }

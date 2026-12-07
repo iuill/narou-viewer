@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +12,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 )
 
 func TestStorePersistsReaderStatePreferencesAndBookmarks(t *testing.T) {
@@ -520,7 +522,7 @@ func TestStoreReadsStateCompatibilityFixtures(t *testing.T) {
 	}
 }
 
-func TestStoreReadsCharacterCompatibilityFixtures(t *testing.T) {
+func TestStoreRetainsLegacyJobsWhileRefusingLegacyResults(t *testing.T) {
 	dataDir := copyStateCompatibilityFixture(t, "character-profiles-generated")
 	store := New(dataDir)
 	if err := store.Initialize(); err != nil {
@@ -528,16 +530,8 @@ func TestStoreReadsCharacterCompatibilityFixtures(t *testing.T) {
 	}
 	stateDir := filepath.Join(dataDir, "state")
 
-	summary, ok, err := characters.LoadSummary(stateDir, "novel-character", "3")
-	if err != nil {
-		t.Fatalf("LoadSummary returned error: %v", err)
-	}
-	if !ok || summary.ProcessedUpToEpisodeIndex == nil || *summary.ProcessedUpToEpisodeIndex != "3" || len(summary.Characters) != 1 {
-		t.Fatalf("unexpected character summary: ok=%v summary=%+v", ok, summary)
-	}
-	character := summary.Characters[0]
-	if character.CharacterID != "char_alice" || character.CanonicalName != "アリス" || character.FullName == nil || *character.FullName != "アリス・スミス" || character.Summary == nil || *character.Summary != "アリス・スミスは主人公の仲間だ。" {
-		t.Fatalf("unexpected character profile: %+v", character)
+	if _, _, err := characters.LoadSummary(stateDir, "novel-character", "3"); !errors.Is(err, extractiondb.ErrLegacy) {
+		t.Fatalf("expected explicit reset guidance: %v", err)
 	}
 
 	jobs, ok, err := extractdomain.LoadJobs(stateDir, "novel-character")
@@ -560,8 +554,11 @@ func TestStoreReadsCharacterCompatibilityFixtures(t *testing.T) {
 		t.Fatalf("unexpected failed job: %+v", failed)
 	}
 
-	if err := characters.SaveGeneratedSummary(stateDir, "novel-character", "4", nil); err != nil {
-		t.Fatalf("SaveGeneratedSummary returned error: %v", err)
+	if err := extractiontest.SaveGeneratedSummary(stateDir, "novel-character", "4", nil); !errors.Is(err, extractiondb.ErrLegacy) {
+		t.Fatalf("legacy work must not overwrite its saved results: %v", err)
+	}
+	if err := extractiontest.SaveGeneratedSummary(stateDir, "other-character", "4", nil); err != nil {
+		t.Fatalf("unrelated works should save normally: %v", err)
 	}
 	reloadedJobs, ok, err := extractdomain.LoadJobs(stateDir, "novel-character")
 	if err != nil {
@@ -700,7 +697,7 @@ func TestCharacterStateDirInitializationFailsForBlockedManagedDirectories(t *tes
 			if err := os.WriteFile(blockedPath, []byte("not a directory"), 0o644); err != nil {
 				t.Fatalf("write blocked path: %v", err)
 			}
-			if err := characters.EnsureStateDirs(stateDir); err == nil {
+			if err := extractiontest.EnsureLegacyDirs(stateDir); err == nil {
 				t.Fatal("EnsureStateDirs should fail when a managed directory is blocked by a file")
 			}
 		})

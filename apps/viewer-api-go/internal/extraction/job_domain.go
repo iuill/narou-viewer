@@ -41,6 +41,8 @@ type StageDurations map[string]int64
 type Job struct {
 	JobID                     string         `json:"jobId"`
 	RequestedUpToEpisodeIndex string         `json:"requestedUpToEpisodeIndex"`
+	TargetEpisodeNumber       int            `json:"targetEpisodeNumber,omitempty"`
+	LoadedEpisodeCount        *int           `json:"loadedEpisodeCount,omitempty"`
 	ProfileID                 *string        `json:"profileId"`
 	ProfileLabel              *string        `json:"profileLabel"`
 	GenerationMode            string         `json:"generationMode"`
@@ -69,6 +71,8 @@ type jobDocument struct {
 	JobID                     string         `yaml:"job_id"`
 	NovelID                   string         `yaml:"novel_id"`
 	RequestedUpToEpisodeIndex string         `yaml:"requested_up_to_episode_index"`
+	TargetEpisodeNumber       int            `yaml:"target_episode_number,omitempty"`
+	LoadedEpisodeCount        *int           `yaml:"loaded_episode_count,omitempty"`
 	ProfileID                 *string        `yaml:"profile_id"`
 	ProfileLabel              *string        `yaml:"profile_label"`
 	GenerationMode            string         `yaml:"generation_mode"`

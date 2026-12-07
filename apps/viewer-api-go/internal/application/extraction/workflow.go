@@ -17,8 +17,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
-var ErrLegacyExtractionStateIncomplete = errors.New("旧生成データには用語が含まれないため、抽出データをクリアして再生成してください。")
-
 type Workflow struct {
 	ports WorkflowPorts
 }
@@ -165,12 +163,8 @@ func (w *Workflow) GenerateAndSave(ctx context.Context, novelID string, upToEpis
 			return FinalCounts{}, err
 		}
 		recorder.Episodes = inputs.Episodes
-		ReportStage(progressSink, "savingTerms")
-		if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, []terms.GeneratedTerm{}, firstInputEpisode(inputs), inputs.TOCPositions); err != nil {
-			return FinalCounts{}, err
-		}
 		ReportStage(progressSink, "savingCharacters")
-		if err := w.ports.SaveHeuristicSummary(novelID, upToEpisodeIndex, inputs.Episodes); err != nil {
+		if err := w.ports.CommitHeuristic(novelID, upToEpisodeIndex, inputs); err != nil {
 			return FinalCounts{}, err
 		}
 		return FinalCounts{}, nil
@@ -257,10 +251,6 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex, order)
 	if hasExisting && processedIndex != nil {
 		if reprocessFromEpisodeIndex == "" && order.Within(upToEpisodeIndex, plan.Through) && plan.RemovedTail == "" {
-			ReportStage(progressSink, "refreshingList")
-			if err := w.ports.MaterializeGeneratedSummary(novelID); err != nil {
-				return FinalCounts{}, err
-			}
 			recorder.Enabled = false
 			return FinalCounts{CharacterCount: len(identityRegistry), TermCount: len(seedTerms)}, nil
 		}
@@ -332,25 +322,23 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	if !slices.Equal(order.Through(upToEpisodeIndex), currentOrder.Through(upToEpisodeIndex)) {
 		return FinalCounts{}, episodeorder.ErrChanged
 	}
-	ReportStage(progressSink, "savingTerms")
-	if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, generationState.Terms, replaceFromEpisodeIndex, order); err != nil {
-		return FinalCounts{}, err
-	}
 	persistenceCharacters := generated
 	if generationState.PersistenceCharacters != nil {
 		persistenceCharacters = generationState.PersistenceCharacters
 	}
 	ReportStage(progressSink, "savingCharacters")
-	err = w.ports.SaveGeneratedSummary(novelID, upToEpisodeIndex, persistenceCharacters, inputs.Episodes, characters.SaveGeneratedSummaryOptions{
-		ReplaceFromEpisodeIndex: reprocessFromEpisodeIndex,
-		TOCPositions:            order,
-		UnresolvedMentions:      generationState.UnresolvedMentions,
-		SetUnresolvedMentions:   true,
-		IssuedCharacterIDs:      generationState.IssuedCharacterIDs,
-		RetiredCharacterIDs:     generationState.RetiredCharacterIDs,
-		IdentityMergeEvents:     generationState.IdentityMergeEvents,
-		NextCharacterOrdinal:    generationState.NextOrdinal,
-	})
+	err = w.ports.CommitGenerated(novelID, upToEpisodeIndex, CommitResult{
+		Characters: persistenceCharacters, Terms: generationState.Terms, Episodes: inputs.Episodes, ReplaceTermsFrom: replaceFromEpisodeIndex,
+		Options: characters.SaveGeneratedSummaryOptions{
+			ReplaceFromEpisodeIndex: reprocessFromEpisodeIndex,
+			TOCPositions:            order,
+			UnresolvedMentions:      generationState.UnresolvedMentions,
+			SetUnresolvedMentions:   true,
+			IssuedCharacterIDs:      generationState.IssuedCharacterIDs,
+			RetiredCharacterIDs:     generationState.RetiredCharacterIDs,
+			IdentityMergeEvents:     generationState.IdentityMergeEvents,
+			NextCharacterOrdinal:    generationState.NextOrdinal,
+		}})
 	if err == nil {
 		ReportStage(progressSink, "cleaningCheckpoint")
 		_ = w.ports.DeleteCheckpoint(novelID, upToEpisodeIndex)
@@ -382,9 +370,6 @@ func (w *Workflow) generateOpenRouterPreview(ctx context.Context, recorder *usag
 	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex, order)
 	if hasExisting && processedIndex != nil {
 		if reprocessFromEpisodeIndex == "" && order.Within(upToEpisodeIndex, plan.Through) {
-			if err := w.ports.MaterializeGeneratedSummary(novelID); err != nil {
-				return Result{}, err
-			}
 			recorder.Enabled = false
 			summary, err := w.ports.LoadRequiredPreview(novelID, upToEpisodeIndex, episodeIndexes)
 			return workflowResult(summary, terms.ProjectTerms(seedTerms, upToEpisodeIndex, order), "openrouter", strategy, config, w.ports.NovelTitle(ctx, novelID)), err
@@ -460,17 +445,11 @@ func (w *Workflow) loadSeedTerms(novelID string, processed *string, plan Reproce
 		coverageOrder = plan.SavedOrder
 	}
 	seed, frontier, exists, err := w.ports.LoadGeneratedTermsAtOrBefore(novelID, plan.Through, coverageOrder)
-	// Term writes precede character writes, so a previous attempt may already
-	// have written a frontier that exists only in the new TOC.
-	if err == nil && exists && frontier != nil && !coverageOrder.Contains(*frontier) {
-		coverageOrder = order
-		seed, frontier, exists, err = w.ports.LoadGeneratedTermsAtOrBefore(novelID, plan.Through, coverageOrder)
-	}
 	if err != nil {
 		return nil, err
 	}
 	if !exists || frontier == nil || !coverageOrder.Within(plan.Through, *frontier) {
-		return nil, ErrLegacyExtractionStateIncomplete
+		return nil, errors.New("人物・用語の保存済み範囲が一致しません。「生成データをクリア」してから再生成してください。")
 	}
 	return seed, nil
 }
@@ -489,10 +468,7 @@ func (w *Workflow) trimRemovedTail(ctx context.Context, novelID, boundary, remov
 	if !maps.Equal(order, currentOrder) {
 		return FinalCounts{}, episodeorder.ErrChanged
 	}
-	if err := w.ports.SaveGeneratedTerms(novelID, boundary, nil, removed, cutoffOrder); err != nil {
-		return FinalCounts{}, err
-	}
-	err = w.ports.TrimGeneratedTail(novelID, boundary, removed, cutoffOrder)
+	err = w.ports.CommitRemovedTail(novelID, boundary, removed, cutoffOrder)
 	if err == nil {
 		_ = w.ports.DeleteCheckpoint(novelID, boundary)
 	}

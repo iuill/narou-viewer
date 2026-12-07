@@ -19,10 +19,11 @@ export async function clearExtraction(
 
 export async function fetchExtractionJobs(
   novelId: string,
+  signal?: AbortSignal,
 ): Promise<ExtractionJobsResponse> {
   return requestJson<ExtractionJobsResponse>(
     `/api/library/novels/${encodeURIComponent(novelId)}/extraction-jobs`,
-    undefined,
+    { signal },
     "抽出履歴の取得に失敗しました。",
   );
 }

@@ -7,8 +7,8 @@
 - 話 ID（`episodeIndex`）は識別子として照合する。抽出、処理済み範囲、人物・用語の表示境界は目次（掲載順）を使い、指定話と保存済み境界のうち目次上で先の位置へは進まない。
 - 本文画面では「現在話を含む」を既定で無効にし、直前話を生成・表示境界とする。有効にした場合だけ現在表示中の話を境界へ含める。第1話では、有効にするまで生成を実行できない。 「現在話を含む」は読書AIと地図でも共有し、作品を開き直すと既定値に戻る。
 - `GET /api/library/novels/{novelId}/characters` は人物一覧、`GET .../terms` は用語一覧を返す。
-- 両 API は character profile の committed frontier を共有する。term profile が先行しても、人物保存済み話より未来の用語は公開しない。
-- 用語 API は人物の表示一覧を組み立てず、保存済み境界と目次の一致範囲だけを使う。現行スキーマの人物 YAML は、以前のインデント付きの書き出しも含めて読み込み時のピークメモリを抑える。移行や再保存は不要。その他の形式は従来の読み込みにフォールバックする。
+- 両 API は人物と用語を同時に確定した SQLite の処理済み境界を使う。目次の変更があれば、現在の目次と保存済み目次が一致する範囲内だけを公開する。
+- 用語 API は人物の表示一覧を組み立てず、保存済み境界と目次の一致範囲だけを使う。SQLite の処理済み境界は人物履歴の行を展開せずに取得する。
 - 用語の `reading`、`category`、`description` は履歴として保持し、境界以下の最新 snapshot を選ぶ。読みは本文に明示された場合だけ保存する。
 - 生成済みで用語が0件の場合も `terms: []` の document を保存し、API は `ready` を返す。
 - 要求境界より committed frontier が手前の場合、人物・用語 API は `partial` と生成済み範囲の一覧を返す。`not_generated` は生成済み frontier 自体がない場合に限る。
@@ -29,33 +29,30 @@
 - 出力切れ後の分割によって追加するモデルリクエストは、名寄せ・最終補正それぞれの1回の実行につき最大8件とする。1件内の出力再試行と、送信前に件数・入力長の上限を判定して分割した通常リクエストは別に数える。上限に達した分だけ統合・補正を見送り、既に取得した判定は維持する。人物IDを持つ候補が比較グループ内にいれば、件数・トークンのどちらで分割する場合も共通候補として優先する。
 - 人物の同一性判明は `identity_merge_events` に source / target ID と有効話数を保存する。明示的な `mergeProposals` は返却した runtime batch の境界、identity resolver の判定は生成上限を有効話数とし、それより前の表示境界では別人物のまま投影する。
 - 並列バッチの用語説明は、そのバッチで新しく判明した事実差分として受け取り、`description_facts` に話単位で保存する。表示時だけ境界以下の事実を合成し、中間話ごとの累積 snapshot を重複保存しない。後続プロンプトへ渡す説明は長さを制限する。
-- term profile の `description_facts` は旧ビルドが無視する。新ビルドが保存した profile を旧ビルドへロールバックして再保存すると事実差分を失い得るため、ロールバック前にstateを退避する。現行 version と横断 rollback 方針は [`state-schema-policy.md`](state-schema-policy.md) を参照する。
 - character event / profile の `identity_merge_events` も旧ビルドでは無視される。旧ビルドで保存し直すと時系列identity情報を失うため、同じくロールバック前にstateを退避する。
 - snapshotを持たない用語は、表示境界以下の事実をすべて連結して説明を構築する。長編で説明が長くなる場合の表示要約・折りたたみはfollow-upとする。
 - serial は従来どおり直前までの用語 snapshot を次バッチへ渡し、LLM response 自体に自己完結型 snapshot を返させる。
 - AI provider に送る既存用語候補は最大16件です。バッチ本文に登場する用語を優先し、同じ優先度では目次上の最新履歴が後ろの用語を先に選びます。説明や読み・分類も目次順で組み立て、目次にない履歴は候補の評価と説明から除きます。目次の位置情報がない場合に限り、既存の用語履歴を話 ID の数値順で評価します。
 - response の `terms` は必須で、欠落または `null` は job failure とする。
 - 人物・用語の履歴や名前事前発見の話数が不正、または現在の runtime batch 外の場合は、項目を黙って捨てず job failure とする。structured output を保証しない provider でも、誤った話数を保存してネタバレ境界を壊さないことを優先する。
-- provider が応答した JSON のdecode、正規化、話数境界検証に失敗した場合や、空応答・`finish_reason` による切断の場合は、同じpromptで1回だけ再生成する。再生成後も契約不正ならjobを失敗させ、両attemptのtoken usageを記録する。通信・rate limit等のretryはprovider共通層で別に扱う。
+- provider が応答した JSON のdecode、正規化、話数境界検証に失敗した場合や、空応答・`finish_reason` による切断の場合は、元の指示に再生成のヒントを添えて最大2回再試行する（初回を含めて最大3回）。各回の token usage を合算し、すべて不正ならエラーにする。通信・rate limit 等の retry は provider 共通層で別に扱う。
 - OpenRouter の通信・rate limit・client timeout は provider 共通層で最大3attemptまで再試行する。既定client timeoutは1attemptあたり120秒で、環境変数による上書きを含めると最悪所要時間は概ね3attempt分と待機時間になる。親jobのcancel / deadlineは再試行しない。
 - HTTP 200受信後のresponse body読み取り失敗も、親jobが継続中なら一時的なtransport failureとして再試行する。provider側では生成・課金が完了している可能性があり、失敗attemptのusageをresponseから取得できない場合はusage履歴と実支出が一致しない。この重複課金リスクより、長時間jobを一時切断から完走・再開可能にすることを優先する。
 - 生成した範囲の話 ID は既存の `episode_etags` に目次順で保持する。処理済み範囲に挿入・削除・並べ替えがあった場合も、保存時と現在の目次が先頭から一致している範囲の人物・用語は表示する。再抽出時は、目次順か本文の識別値が最初に変わった話から、指定された話までを再処理する。末尾の削除だけなら、最後に残った話を対象にすることで、残った話を AI provider に再送せずに削除分の結果だけを取り除く。処理済み境界より後ろの追加は妨げない。並びの記録がない旧データは、保存済み境界までが話 ID の昇順の場合に限り従来の形式として扱う。
-- 保存順は term profile、character events/profile の順。character frontier を commit marker とし、両方の保存後だけ checkpoint を削除する。
-- 人物イベントと人物プロフィールは、既存スキーマの単一 YAML 文書へ人物ごとに順次出力し、完成した一時ファイルで原子的に置き換える。
+- 作品ごとの SQLite トランザクションで、人物イベント・人物プロフィール・用語履歴・処理済み境界を一緒に確定する。commit 後だけ checkpoint を削除する。
+- 旧 `character_events`・`character_profiles`・`term_profiles` の YAML が残る作品では、新規生成・再開を拒否する。旧ファイルは読み込まず、自動変換・自動削除・本文の自動再送もしない。必要ならバックアップし、進行中のジョブを取り消してから作品ガイドで「生成データをクリア」、その後に利用者が再生成する。クリアは作品の抽出ジョブ履歴とチェックポイントも削除する。
+- 旧版は新しい SQLite を読み取れない。旧版へ戻すには切り替え前のバックアップを対応する旧版と組み合わせる。取得済み本文・読書設定・メモ・AI利用履歴は抽出データのクリア対象外。
 - 成功した並列batchのcheckpoint保存に失敗した場合は、課金済みdeltaをメモリ上だけで続行せずjobを停止する。checkpointへ永続化されていないbatchを完了扱いにして再開保証を壊すことを避け、再実行時の重複requestがあり得る状態を明示的なfailureとして残す。
-- retry / reprocess は置換境界以降の人物・用語履歴を目次順で削除してから再適用する。 term だけ先行した partial write も character frontier で隠し、retry で収束させる。
-- 旧 character-only state は増分生成しない。`DELETE .../extraction` でクリアして再生成する必要がある。
+- retry / reprocess は置換境界以降の人物・用語履歴を目次順で削除してから再適用する。 保存の失敗では人物と用語を一緒にロールバックする。
 
 保存先:
 
-- `state/character_profiles/*.yaml`
-- `state/character_events/*.yaml`
-- `state/term_profiles/*.yaml`
+- `state/extraction_results/<novelId>.sqlite`
 - `state/extraction_jobs/*.yaml`
 - `state/extraction_jobs/index/*.yaml`
 - `state/extraction_jobs/checkpoints/*.json`。並列抽出の新規完了分は1ファイルに1バッチを保存する。新しい viewer-api は従来の単一ファイルとバッチ単位ファイルを合わせて読み、どちらも同じ生成 fingerprint を要求する。
 
-character events と term profiles は生成正本、character profiles と job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
+SQLite の人物イベントと用語履歴は生成正本で、行の JSON キーは API やチェックポイントの名前とは独立した snake_case の保存契約とする。人物の内部保存構造体はそのキーを直接定義し、用語はチェックポイントやモデル出力に用いる型と保存用の型を分ける。同じ DB の人物プロフィールと YAML の job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
 
@@ -64,15 +61,19 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 - 状態は `queued`、`running`、`pausing`、`paused`、`interrupted`、`canceled`、`completed`、`failed`、`incompatible` を区別する。
 - 抽出キューは作品をまたいで1件ずつ処理する。ジョブ一覧では `queued` に対して、別の抽出ジョブが実行中・停止処理中なら「別の生成の完了待ち」、該当ジョブがなければ「生成の開始待ち」、互換性のない履歴で実行がブロックされていれば「生成履歴の復旧待ち」と表示する。待機理由は一覧取得時の状態から導き、保存データや別作品の情報は変更・公開しない。
 - 実行中は `progressStage` で本文読み込み、バッチの準備・開始待ち、再開用データの保存、抽出結果の集約、名寄せ、人物の統合・補正、用語の統合、人物・用語一覧の保存など、方式と処理内容に応じた段階を表示する。表示上の段階が変わっても、一覧を公開する保存境界は従来どおり。
-- 総数が分かる段階では、任意の `stageProgress`（`completed` / `total`）を表示する。本文読み込みは今回の対象話、まとまりの準備は本文片、人物候補の探索はバッチを数える。モデル情報を確認している間は段階名だけを表示し、本文片の件数は振り分けを開始してから表示する。本文と本文片の進捗は開始・完了時と処理中おおむね1秒間隔で更新する。既存の全体進捗率や抽出バッチ数、再開位置とは独立した表示用の値で、旧 job との互換性のため省略できる。
-- 「AI処理の履歴」の完了・失敗ジョブでは「所要時間の内訳」を開ける。準備、本文読み込み、まとまり準備、人物候補の探索、人物・用語の抽出、統合・補正、保存・後処理のうち、記録がある工程を表示する。並列 worker の個別時間を足さず、各工程の実時間を集計する。対象ロック待ちは合計と別に表示し、キュー待ちと一時停止中は計測しない。
+- 総数が分かる段階では、任意の `stageProgress`（`completed` / `total`）を表示する。本文読み込みは今回の対象話、まとまりの準備は本文チャンク（本文を分割した単位）、人物候補の探索はバッチを数える。モデル情報を確認している間は段階名だけを表示し、チャンクの件数は振り分けを開始してから表示する。本文読み込みとチャンク振り分けの進捗は開始・完了時と処理中おおむね1秒間隔で更新する。既存の全体進捗率や抽出バッチ数、再開位置とは独立した表示用の値で、旧 job との互換性のため省略できる。
+- 「AI処理の履歴」の実行中・停止処理中・完了・失敗ジョブでは「所要時間の内訳」を開ける。実行中は最後に進捗を保存した時点までの途中経過を表示する。準備、本文読み込み、まとまり準備、人物候補の探索、人物・用語の抽出、統合・補正、保存・後処理のうち、記録がある工程を表示する。並列 worker の個別時間を足さず、各工程の実時間を集計する。対象ロック待ちは合計と別に表示し、キュー待ちと一時停止中は計測しない。
+- 本文画面の作品ガイドを開くと、人物・用語一覧とは別に、その作品の抽出ジョブを取得する。第1話の開始前など一覧の表示対象がない場合や、一覧取得に失敗した場合も、ジョブ状態を取得できれば進捗を表示する。
+- 一覧は開いたタブだけを読み込み、取得が終わるまでは「一覧を読み込み中」と表示する。人物・用語ごとに同じ作品・目次順・表示境界の直近の取得結果を再利用する。実行中も抽出ジョブの状態を別に確認し、生成結果の反映があったときは開いている一覧を更新する。同じ境界の取得済み一覧があれば更新中も表示し続ける。
+- 人物一覧の初期表示はメインキャラ、用語一覧は全カテゴリとする。地図タブから「用語タブを開く」で移動した場合だけ、用語一覧を「場所」で絞り込む。地図生成で使う用語のカテゴリには影響しない。どちらの一覧も表示は50件ずつとし、現行の一覧 API は保存済みの履歴を投影して全件を返す。
 - 工程別の時間は表示用の任意フィールド `stage_durations_ms`（API では `stageDurationsMs`）に保存し、再開後は保存済みの計測値に加算する。強制終了などでまだ保存されていない区間や、対応前のジョブの所要時間は推定しない。抽出結果・チェックポイントや外部送信の内容には影響しない。
+- 所要時間の内訳には、目次上の対象話数（どの話までか）、直近の実行で本文を読み込んだ話数、抽出バッチの完了数と総数を、記録がある場合に表示する。本文読み込み話数は最後に記録した進捗であり、AI に送った話数や再開前の実行との合算ではない。対象話数と本文読み込み話数は任意フィールド `target_episode_number` / `loaded_episode_count`（API では `targetEpisodeNumber` / `loadedEpisodeCount`）として保存する。
 - `pause` は queued job を直ちに `paused` にする。running job は `pausing` を永続化してから実行contextをcancelし、worker停止後に `paused` へ確定する。
 - pause時は実行中provider requestもcontext経由で停止する。完了済みの安全なcheckpointは保持し、resume時は同じjobを`queued`へ戻してcheckpointから再開する。
 - `cancel` は再開可能なjobを`canceled`へ確定してから実行contextをcancelする。以後は自動実行せず、resumeも受け付けない。
 - viewer-api起動時に残っている`running` / `pausing`は自動再実行せず`interrupted`へ確定し、利用者の明示resumeを待つ。
 - processorはcontext cancellation時にjobを`failed`へ上書きしない。pause/cancel APIが先に永続化した状態を正本とする。
-- serialはbatch完了checkpointから再開する。`parallel_identity` は成功した runtime batch の正規化済み delta を直ちにcheckpointへ保存し、同じgeneration fingerprintでの再開時は保存済みbatchをproviderへ再送せず、batch index順に決定的にreduceする。未commitの並列結果は人物event/profile、term historyへ公開せず、従来どおりcharacter frontier commit後だけ公開する。`discovery_parallel_correction` は現時点では生成単位で再実行する。
+- serialはbatch完了checkpointから再開する。`parallel_identity` は成功した runtime batch の正規化済み delta を直ちにcheckpointへ保存し、同じgeneration fingerprintでの再開時は保存済みbatchをproviderへ再送せず、batch index順に決定的にreduceする。未commitの並列結果は人物event/profile、term historyへ公開せず、SQLite の commit 後だけ公開する。`discovery_parallel_correction` は現時点では生成単位で再実行する。
 - `parallel_identity` は1 batchが再試行上限または恒久errorで失敗しても共有contextをcancelせず、他batchを継続して成功分をcheckpointへ保存する。認証・課金・model設定など複数batchに共通する恒久errorでも残りのbatchが走り切る場合があるが、再開costを抑えるfail-nonfastを優先する。親jobのcancel / deadlineは全体を停止する。
 - 旧 viewer-api はバッチ単位の checkpoint を再開に使えない。未完了ジョブがある状態で旧版へ戻すと再送・再課金され得るため、並列ジョブを現行版で完了させてから戻すか、一時 state を退避して旧版では再開しない。
 - jobの人物・用語件数は、completedなら「反映済」、checkpoint再開対象のserial / `parallel_identity` がfailed / paused / interruptedなら「再開用保存済」、実行中なら「一時集計」と表示する。checkpoint再開対象外のstrategyやcanceled / incompatibleは「未反映」とし、canonical stateへの反映と混同しない。
@@ -89,6 +90,8 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 VIEWER_EXTRACTION_TIMING_LOG=1 docker compose -p narou-viewer -f docker-compose.prod.yml up -d --build viewer-api
 docker compose -p narou-viewer -f docker-compose.prod.yml logs -f --tail=50 viewer-api
 ```
+
+長編の一覧読み込みを測る方法は [テスト方針](testing/testing-strategy.md#長編の人物用語一覧の計測) を参照する。
 
 ## API
 

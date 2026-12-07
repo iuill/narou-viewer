@@ -505,6 +505,11 @@ export function ReaderScreen(props: ReaderScreenProps) {
     }
   }, [closeActiveReaderPanel, isReaderSelectionOpen, selectionIsCurrent]);
 
+  const [termsInitialCategory, setTermsInitialCategory] = useState<"all" | "place">("all");
+  useEffect(() => {
+    if (storyGuideTab !== "terms") setTermsInitialCategory("all");
+  }, [storyGuideTab]);
+
   useEffect(() => {
     if (!storyGuideTab) return;
     const body = readerPanelRef.current?.querySelector(".reader-story-guide-body");
@@ -840,7 +845,10 @@ export function ReaderScreen(props: ReaderScreenProps) {
               onChange={(view) => {
                 if (view === storyGuideTab) return;
                 if (view === "characters") void handleOpenCharacterSummary();
-                else if (view === "terms") void handleOpenTerms();
+                else if (view === "terms") {
+                  setTermsInitialCategory("all");
+                  void handleOpenTerms();
+                }
                 else openWorldMap();
               }}
             />
@@ -871,6 +879,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
               />
             ) : storyGuideTab === "terms" ? (
               <ReaderTermListPanel
+                initialCategory={termsInitialCategory}
                 activeJobs={characterSummaryActiveJobs}
                 canClear={characterSummaryCanClear}
                 canGenerate={characterSummaryCanGenerate}
@@ -904,7 +913,10 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 novelId={selectedNovelId}
                 onDirtyChange={setWorldMapDirty}
                 onOpenImage={openImageViewer}
-                onOpenTerms={handleOpenTerms}
+                onOpenTerms={() => {
+                  setTermsInitialCategory("place");
+                  void handleOpenTerms();
+                }}
               />
             ) : <p className="message">地図の参照対象となる話がありません。</p>}
           </ReaderFloatingPanel>

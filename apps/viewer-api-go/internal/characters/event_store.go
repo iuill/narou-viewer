@@ -1,15 +1,16 @@
 package characters
 
 import (
+	"database/sql"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
-	"path/filepath"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-func assignGeneratedCharacterIDs(stateDir string, novelID string, processedUpToEpisodeIndex string, generated []GeneratedCharacter) ([]GeneratedCharacter, characterEventsDocument, error) {
-	doc, _, err := loadCharacterEventsDocument(stateDir, novelID)
+func assignGeneratedCharacterIDs(tx *sql.Tx, novelID string, processedUpToEpisodeIndex string, generated []GeneratedCharacter) ([]GeneratedCharacter, characterEventsDocument, error) {
+	doc, _, err := readCharacterEventsTx(tx, true)
 	if err != nil {
 		return nil, characterEventsDocument{}, err
 	}
@@ -59,37 +60,18 @@ func loadCharacterEventsDocument(stateDir string, novelID string) (characterEven
 	return loadCharacterEvents(stateDir, novelID, true)
 }
 
-func loadCharacterEvents(stateDir, novelID string, keepRecords bool) (characterEventsDocument, bool, error) {
-	path := filepath.Join(stateDir, "character_events", novelID+".yaml")
-	doc := characterEventsDocument{}
-	if ok, _, err := readCharacterEvents(path, &doc, keepRecords); err != nil || ok {
-		return doc, ok, err
-	}
-	profilePath := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
-	var profiles profilesDocument
-	ok, _, err := readCharacterProfiles(profilePath, &profiles, keepRecords)
-	if err != nil {
-		if quarantined, quarantineErr := quarantineCharacterProfile(profilePath, err); quarantined || quarantineErr != nil {
-			return emptyCharacterEventsDocument(novelID), false, quarantineErr
-		}
-	}
-	if err != nil || !ok {
-		return emptyCharacterEventsDocument(novelID), false, err
-	}
-	if keepRecords {
-		return migrateLegacyProfilesToEvents(novelID, profiles), false, nil
-	}
-	doc = emptyCharacterEventsDocument(novelID)
-	doc.ProcessedUpToEpisodeIndex = profiles.ProcessedUpToEpisodeIndex
-	return doc, false, nil
+func loadCharacterEvents(stateDir, novelID string, keepRecords bool) (doc characterEventsDocument, exists bool, err error) {
+	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var readErr error
+		doc, exists, readErr = readCharacterEventsTx(tx, keepRecords)
+		return readErr
+	})
+	return
 }
 
-func emptyCharacterEventsDocument(novelID string) characterEventsDocument {
-	return characterEventsDocument{characterEventsHeader: characterEventsHeader{
-		SchemaVersion:        characterEventsSchemaVersion,
-		NovelID:              novelID,
-		NextCharacterOrdinal: 1,
-	}}
+func readCharacterEventsTx(tx *sql.Tx, keepRecords bool) (characterEventsDocument, bool, error) {
+	header, records, exists, err := extractiondb.Read[characterEventsHeader, characterEventRecord](tx, extractiondb.Events, keepRecords)
+	return characterEventsDocument{characterEventsHeader: header, Characters: records}, exists, err
 }
 
 func loadCharacterEventsMetadata(stateDir, novelID string) (characterEventsHeader, bool, error) {
@@ -97,19 +79,8 @@ func loadCharacterEventsMetadata(stateDir, novelID string) (characterEventsHeade
 	return doc.characterEventsHeader, ok, err
 }
 
-func PreflightPruneNovelState(stateDir string, novelID string) error {
-	novelID = strings.TrimSpace(novelID)
-	if novelID == "" {
-		return nil
-	}
-	path := filepath.Join(stateDir, "character_events", novelID+".yaml")
-	var doc characterEventsDocument
-	_, _, err := readCharacterEventsIfExists(path, &doc)
-	return err
-}
-
 func LoadGeneratedUnresolvedMentions(stateDir string, novelID string) ([]GeneratedUnresolvedMention, error) {
-	doc, ok, err := loadCharacterEventsDocument(stateDir, novelID)
+	doc, ok, err := loadCharacterEvents(stateDir, novelID, false)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -130,8 +101,17 @@ func LoadGeneratedUnresolvedMentions(stateDir string, novelID string) ([]Generat
 	return result, nil
 }
 
-func LoadGeneratedEpisodeDigests(stateDir string, novelID string) ([]GeneratedEpisodeDigest, error) {
-	doc, ok, err := loadCharacterEventsDocument(stateDir, novelID)
+func LoadGeneratedEpisodeDigests(stateDir, novelID string) (result []GeneratedEpisodeDigest, err error) {
+	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var readErr error
+		result, readErr = GeneratedEpisodeDigestsTx(tx)
+		return readErr
+	})
+	return
+}
+
+func GeneratedEpisodeDigestsTx(tx *sql.Tx) ([]GeneratedEpisodeDigest, error) {
+	doc, ok, err := readCharacterEventsTx(tx, false)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -162,6 +142,10 @@ func LoadCommittedTOC(stateDir, novelID, boundary string, currentIDs []string, o
 	if err != nil {
 		return CommittedTOC{}, err
 	}
+	return committedTOC(doc, boundary, currentIDs, order)
+}
+
+func committedTOC(doc characterEventsHeader, boundary string, currentIDs []string, order episodeorder.Order) (CommittedTOC, error) {
 	if doc.ProcessedUpToEpisodeIndex != nil && *doc.ProcessedUpToEpisodeIndex != boundary {
 		return CommittedTOC{}, episodeorder.ErrStateBoundary
 	}

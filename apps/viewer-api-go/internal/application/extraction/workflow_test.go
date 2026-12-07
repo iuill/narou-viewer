@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
@@ -34,7 +35,6 @@ type workflowFakePorts struct {
 	reprocessFrom  string
 
 	locked                 bool
-	materialized           bool
 	saveHeuristic          bool
 	saveGenerated          bool
 	saveTerms              bool
@@ -127,11 +127,6 @@ func (p *workflowFakePorts) PlanReprocess(context.Context, string, *string, stri
 		plan.Through = *p.processedIndex
 	}
 	return plan, nil
-}
-
-func (p *workflowFakePorts) MaterializeGeneratedSummary(string) error {
-	p.materialized = true
-	return nil
 }
 
 func (p *workflowFakePorts) LoadPendingUnresolved(string, string, episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
@@ -361,8 +356,7 @@ func TestWorkflowGenerateAndSaveOpenRouterRecordsUsageAndSaves(t *testing.T) {
 		t.Fatalf("GenerateAndSave returned error: %v", err)
 	}
 	want := []string{"lockingTarget", "preparing", "checkingGenerationRange", "loadingEpisodes", "planningBatches", "loadingCheckpoint",
-		"planningBatches", "start", "applyingBatch", "savingCheckpoint", "complete", "checkingEpisodeOrder",
-		"savingTerms", "savingCharacters", "cleaningCheckpoint", "recordingUsage"}
+		"planningBatches", "start", "applyingBatch", "savingCheckpoint", "complete", "checkingEpisodeOrder", "savingCharacters", "cleaningCheckpoint", "recordingUsage"}
 	if !reflect.DeepEqual(operations, want) {
 		t.Fatalf("progress operations = %v, want %v", operations, want)
 	}
@@ -564,8 +558,8 @@ func TestWorkflowGeneratePreviewExistingSummaryLoadsPreviewWithoutUsage(t *testi
 	if err != nil {
 		t.Fatalf("GeneratePreview returned error: %v", err)
 	}
-	if summary.GenerationMode != "openrouter" || !ports.materialized || !ports.loadedPreview {
-		t.Fatalf("summary=%+v materialized=%v loadedPreview=%v, want loaded preview", summary, ports.materialized, ports.loadedPreview)
+	if summary.GenerationMode != "openrouter" || !ports.loadedPreview {
+		t.Fatalf("summary=%+v loadedPreview=%v, want loaded preview", summary, ports.loadedPreview)
 	}
 	if len(ports.recordedUsage) != 0 {
 		t.Fatalf("recordedUsage length = %d, want 0", len(ports.recordedUsage))
@@ -762,9 +756,6 @@ func TestWorkflowGenerateAndSaveSkipsUsageWhenExistingSummaryCoversRequest(t *te
 	if err != nil {
 		t.Fatalf("GenerateAndSave returned error: %v", err)
 	}
-	if !ports.materialized {
-		t.Fatal("existing covered summary should be materialized")
-	}
 	if len(ports.recordedUsage) != 0 {
 		t.Fatalf("recordedUsage length = %d, want 0", len(ports.recordedUsage))
 	}
@@ -791,10 +782,13 @@ func TestWorkflowGenerateAndSaveRecordsFailedUsage(t *testing.T) {
 	}
 }
 
-func TestLegacyExtractionStateErrorPromptsUserToClearData(t *testing.T) {
-	want := "旧生成データには用語が含まれないため、抽出データをクリアして再生成してください。"
-	if ErrLegacyExtractionStateIncomplete.Error() != want {
-		t.Fatalf("legacy extraction error = %q, want %q", ErrLegacyExtractionStateIncomplete, want)
+func TestWorkflowIncompleteTermsExplainsHowToRecover(t *testing.T) {
+	termFrontier := "1"
+	characterFrontier := "2"
+	workflow := NewWorkflow(&workflowFakePorts{processedIndex: &termFrontier})
+	_, err := workflow.loadSeedTerms("novel-a", &characterFrontier, ReprocessPlan{Through: "2"}, episodeorder.FromIDs([]string{"1", "2"}))
+	if err == nil || !strings.Contains(err.Error(), "「生成データをクリア」してから再生成") {
+		t.Fatalf("missing recovery guidance: %v", err)
 	}
 }
 
@@ -834,4 +828,25 @@ func TestWorkflowCharacterSaveFailureKeepsCheckpointAfterTermsSave(t *testing.T)
 
 func (*workflowFakePorts) EpisodeOrder(context.Context, string) (episodeorder.Order, error) {
 	return nil, nil
+}
+
+func (p *workflowFakePorts) CommitGenerated(novelID, boundary string, result CommitResult) error {
+	if err := p.SaveGeneratedTerms(novelID, boundary, result.Terms, result.ReplaceTermsFrom, result.Options.TOCPositions); err != nil {
+		return err
+	}
+	return p.SaveGeneratedSummary(novelID, boundary, result.Characters, result.Episodes, result.Options)
+}
+
+func (p *workflowFakePorts) CommitRemovedTail(novelID, boundary, cutoff string, order episodeorder.Order) error {
+	if err := p.SaveGeneratedTerms(novelID, boundary, nil, cutoff, order); err != nil {
+		return err
+	}
+	return p.TrimGeneratedTail(novelID, boundary, cutoff, order)
+}
+
+func (p *workflowFakePorts) CommitHeuristic(novelID, boundary string, inputs Inputs) error {
+	if err := p.SaveGeneratedTerms(novelID, boundary, []terms.GeneratedTerm{}, firstInputEpisode(inputs), inputs.TOCPositions); err != nil {
+		return err
+	}
+	return p.SaveHeuristicSummary(novelID, boundary, inputs.Episodes)
 }

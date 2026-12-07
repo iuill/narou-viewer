@@ -6,6 +6,7 @@ import { ApiResponseError } from "../../api/errors";
 import { listMemos, type Memo } from "../memos/api";
 import { displayMemoTitle } from "../memos/model";
 import {
+  type WorldMapImagePricing,
   type WorldMapPreview,
   type WorldMapSession,
   type WorldMapStyle,
@@ -14,6 +15,7 @@ import {
   candidateImageUrl,
   deleteWorldMap,
   getWorldMap,
+  getWorldMapImagePricing,
   listWorldMaps,
   previewWorldMap,
   saveWorldMapPrompt,
@@ -62,6 +64,8 @@ export function WorldMapPanel({
   const [style, setStyle] = useState<WorldMapStyle>("parchment");
   const [preview, setPreview] = useState<WorldMapPreview | null>(null);
   const [previewError, setPreviewError] = useState("");
+  const [previewAttempt, setPreviewAttempt] = useState(0);
+  const [pricing, setPricing] = useState<WorldMapImagePricing | null>(null);
   const [history, setHistory] = useState<WorldMapSession[]>([]);
   const [session, setSession] = useState<WorldMapSession | null>(null);
   const [draft, setDraft] = useState("");
@@ -102,16 +106,30 @@ export function WorldMapPanel({
     };
   }, [dirty, onDirtyChange]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the attempt counter explicitly requests the same preview again.
   useEffect(() => {
     const controller = new AbortController();
     setPreview(null);
     setPreviewError("");
+    if (isFirstEpisode && !includeCurrentEpisode) return;
     void previewWorldMap(novelId, episodeIndex, includeCurrentEpisode, controller.signal).then(
       (next) => { if (!controller.signal.aborted) setPreview(next); },
       (failure: unknown) => { if (!controller.signal.aborted) setPreviewError(message(failure)); }
     );
     return () => controller.abort();
-  }, [novelId, episodeIndex, includeCurrentEpisode]);
+  }, [novelId, episodeIndex, includeCurrentEpisode, isFirstEpisode, previewAttempt]);
+
+  const imageModel = preview?.imageModel;
+  useEffect(() => {
+    const controller = new AbortController();
+    if (imageModel) {
+      void getWorldMapImagePricing(novelId, controller.signal).then(
+        (result) => { if (!controller.signal.aborted) setPricing(result); },
+        () => { if (!controller.signal.aborted) setPricing(null); }
+      );
+    }
+    return () => controller.abort();
+  }, [novelId, imageModel]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -198,14 +216,17 @@ export function WorldMapPanel({
     if (mayReplaceDraft()) loadSession(next);
   }
 
-  const imageEstimate = estimateImageCost(preview, imageCount);
+  const imageEstimate = estimateImageCost(
+    pricing?.imageModel === imageModel ? pricing : null,
+    imageCount
+  );
 
   const boundary = resolveSpoilerBoundary(
     preview ? String(preview.boundaryEpisodeNumber) : null,
     isFirstEpisode && !includeCurrentEpisode,
     { message: previewError || "ネタバレ境界を確認中…", error: Boolean(previewError) }
   );
-  const canStart = boundary.canSubmit && preview !== null && (preview.termsReady || searchOnly) && !busy && !running;
+  const canStart = boundary.canSubmit && preview !== null && (preview.termsReady || preview.termsStatusUnknown || searchOnly) && !busy && !running;
 
   async function start(candidateCount?: number) {
     if (!preview || !canStart || !mayReplaceDraft()) return;
@@ -213,7 +234,7 @@ export function WorldMapPanel({
     setBusy(true);
     setError("");
     try {
-      const args = [novelId, episodeIndex, preview.boundaryEpisodeIndex, style, !preview.termsReady && searchOnly] as const;
+      const args = [novelId, episodeIndex, preview.boundaryEpisodeIndex, style, searchOnly] as const;
       const next = candidateCount === undefined ? await startWorldMap(...args) : await startWorldMap(...args, candidateCount);
       loadSession(next);
       setHistory((items) => [next, ...items]);
@@ -318,25 +339,32 @@ export function WorldMapPanel({
             onIncludeCurrentEpisodeChange(include);
           }}
         />
+        {previewError ? <div className="reader-actions"><button type="button" onClick={() => {
+          setPreviewError("");
+          setPreviewAttempt((attempt) => attempt + 1);
+        }}>再読み込み</button></div> : null}
         {preview && !preview.termsReady ? (
           <>
-            <p>{preview.termsProcessedThrough ? `用語抽出は第${preview.termsProcessedThrough}話までです。` : "この範囲の用語抽出はまだありません。"}</p>
+            <p>{preview.termsStatusUnknown ? "用語の抽出状況は生成開始時に確認します。本文検索だけで続けることもできます。" : preview.termsProcessedThrough ? `用語抽出は第${preview.termsProcessedThrough}話までです。` : "この範囲の用語抽出はまだありません。"}</p>
             <div className="reader-actions">
               <button type="button" onClick={() => void onOpenTerms()}>用語タブを開く</button>
             </div>
-            <label>
-              <span><input type="checkbox" checked={searchOnly} onChange={(event) => setSearchOnly(event.target.checked)} /> 本文検索だけで続ける</span>
-            </label>
-            <p>本文検索だけで進めると、地名や位置関係の精度が下がる場合があります。</p>
           </>
         ) : null}
+        {preview ? <label>
+          <span><input type="checkbox" checked={searchOnly} onChange={(event) => {
+            setSearchOnly(event.target.checked);
+            setImageConfirmation(null);
+          }} /> 本文検索だけで続ける</span>
+        </label> : null}
+        {preview && (!preview.termsReady || searchOnly) ? <p>本文検索だけで進めると、地名や位置関係の精度が下がる場合があります。</p> : null}
         <label>
           画風
           <select value={style} onChange={(event) => setStyle(event.target.value as WorldMapStyle)}>
             {Object.entries(worldMapStyles).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
           </select>
         </label>
-        <p>生成すると、境界内の本文の一部と用語が設定先の AI provider に送信されます。検索ツールは最大{preview?.toolLimit ?? 20}回使います。AI の利用料金が発生する場合があります。モデルの知識により、境界外の情報が混ざる可能性があります。</p>
+        <p>生成すると、境界内の本文の一部{searchOnly ? "" : "と用語"}が設定先の AI provider に送信されます。検索ツールは最大{preview?.toolLimit ?? 20}回使います。AI の利用料金が発生する場合があります。モデルの知識により、境界外の情報が混ざる可能性があります。</p>
         {preview?.imageModel ? (
           <label>
             画像の枚数（{preview.imageModel}）
@@ -358,7 +386,7 @@ export function WorldMapPanel({
           <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
             <AiSendConfirmation
               sends={[
-                { content: "境界内の本文の一部と用語", destination: "設定済みのAIプロバイダー" },
+                { content: searchOnly ? "境界内の本文の一部" : "境界内の本文の一部と用語", destination: "設定済みのAIプロバイダー" },
                 { content: "地図用プロンプト", destination: "OpenRouter" }
               ]}
               models={[{ kind: "text", modelId: preview.textModel }, { kind: "image", modelId: preview.imageModel }]}
@@ -488,10 +516,16 @@ export function WorldMapPanel({
 }
 
 function message(failure: unknown) {
+  if (failure instanceof ApiResponseError && (failure.status === 502 || failure.status === 503 || failure.status === 504)) {
+    return `地図のサーバーに接続できませんでした（${failure.status}）。時間をおいて再試行してください。`;
+  }
+  if (failure instanceof ApiResponseError && /^\s*</.test(failure.message)) {
+    return `地図の情報を取得できませんでした（${failure.status}）。`;
+  }
   return failure instanceof Error ? failure.message : "地図用プロンプトを取得できませんでした。";
 }
 
-function estimateImageCost(preview: WorldMapPreview | null, count: number): string {
+function estimateImageCost(preview: WorldMapImagePricing | null, count: number): string {
   if (preview?.imageCostMinUsd === undefined || preview.imageCostMaxUsd === undefined) return "";
   const usd = new Intl.NumberFormat("en-US", {
     style: "currency", currency: "USD", maximumFractionDigits: 4

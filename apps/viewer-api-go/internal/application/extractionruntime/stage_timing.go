@@ -58,7 +58,10 @@ func timingStage(phase, stage string) string {
 		return "extraction"
 	case "resolvingIdentities", "mergingCharacters", "correctingCharacters", "mergingTerms", "reusingCharacterIds":
 		return "integration"
-	case "checkingEpisodeOrder", "savingTerms", "savingCharacters", "recordingUsage", "cleaningCheckpoint", "refreshingList", "removingStaleEntries":
+	case "savingTerms", "refreshingList":
+		// These stages can still occur in saved jobs from before SQLite.
+		return "finalizing"
+	case "checkingEpisodeOrder", "savingCharacters", "recordingUsage", "cleaningCheckpoint", "removingStaleEntries":
 		return "finalizing"
 	default:
 		return "setup"

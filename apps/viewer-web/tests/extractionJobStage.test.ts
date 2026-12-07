@@ -15,7 +15,7 @@ describe("formatExtractionJobStage", () => {
 
   it.each([
     ["loadingEpisodes", 840, 2000, "対象話の本文を読み込み中 · 840 / 2,000 話"],
-    ["planningBatches", 0, 480, "抽出する本文のまとまりを準備中 · 0 / 480 本文片"],
+    ["planningBatches", 0, 480, "抽出する本文のまとまりを準備中 · 0 / 480 チャンク"],
     ["discovery", 12, 40, "人物候補を探索中 · 12 / 40 バッチ"]
   ])("実行中の段階 %s では処理の単位と件数を表示する", (progressStage, completed, total, label) => {
     expect(formatExtractionJobStage({ status: "running", progressStage, stageProgress: { completed, total } })).toBe(label);

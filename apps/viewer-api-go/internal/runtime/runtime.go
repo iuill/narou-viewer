@@ -16,15 +16,14 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/application/removedstate"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/config"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
 	"narou-viewer/apps/viewer-api-go/internal/httpapi"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
-	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
 type HandlerResult struct {
@@ -51,9 +50,8 @@ func NewHandler(dataDir string, allowedOrigins []string) HandlerResult {
 	usageInitErr := ai.EnsureUsageDB(usageDBPath)
 	publicationService := publications.NewService(stateDir)
 	publicationInitErr := publicationService.Ensure()
-	characterInitErr := characters.EnsureStateDirs(stateDir)
+	extractionResultInitErr := extractiondb.EnsureStateDir(stateDir)
 	extractionInitErr := extractdomain.EnsureStateDirs(stateDir)
-	termInitErr := terms.EnsureStateDirs(stateDir)
 	fetcherClient := fetcher.NewClient(config.FetcherAPIBaseURL())
 	libraryService := library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), fetcherClient)
 	textCache := readertextcache.New(stateDir)
@@ -79,7 +77,7 @@ func NewHandler(dataDir string, allowedOrigins []string) HandlerResult {
 	})
 	extractionJobsService := extractionjobs.NewService(stateDir, libraryService, stateStore)
 	characterJobCoordinator := appextraction.NewJobCoordinator(stateDir, extractionRuntime.ProcessJob)
-	joinedInitErr := errors.Join(initErr, usageInitErr, publicationInitErr, characterInitErr, extractionInitErr, termInitErr)
+	joinedInitErr := errors.Join(initErr, usageInitErr, publicationInitErr, extractionResultInitErr, extractionInitErr)
 	handler := httpapi.NewServerWithDependencies(httpapi.ServerDependencies{
 		DataDir:                  dataDir,
 		Library:                  libraryService,

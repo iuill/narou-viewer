@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	extractionOutputAttempts  = 2
+	extractionOutputAttempts  = 3
 	extractionOutputRetryWait = 250 * time.Millisecond
 )
 

@@ -11,6 +11,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
@@ -38,7 +39,8 @@ type SettingsPort interface {
 }
 
 type JobsResponse struct {
-	Jobs []extractdomain.Job `json:"jobs"`
+	Jobs       []extractdomain.Job `json:"jobs"`
+	LegacyYAML bool                `json:"legacyYaml,omitempty"`
 }
 
 type EnqueueInput struct {
@@ -100,7 +102,8 @@ func (s *Service) List(ctx context.Context, novelID string) (JobsResponse, error
 			loadedJobs = append(loadedJobs, record.Job)
 		}
 	}
-	return JobsResponse{Jobs: loadedJobs}, nil
+	legacy, err := extractiondb.Legacy(s.stateDir, novelID)
+	return JobsResponse{Jobs: loadedJobs, LegacyYAML: legacy}, err
 }
 
 func (s *Service) Enqueue(ctx context.Context, novelID string, input EnqueueInput) (EnqueueResponse, bool, error) {
@@ -109,6 +112,9 @@ func (s *Service) Enqueue(ctx context.Context, novelID string, input EnqueueInpu
 		return EnqueueResponse{}, false, ErrInvalidUpToEpisodeIndex
 	}
 	if err := s.ensureNovelExists(ctx, novelID); err != nil {
+		return EnqueueResponse{}, false, err
+	}
+	if err := extractiondb.CheckLegacy(s.stateDir, novelID); err != nil {
 		return EnqueueResponse{}, false, err
 	}
 	if err := s.ensureEpisodeExists(ctx, novelID, upToEpisodeIndex); err != nil {
@@ -173,6 +179,11 @@ func (s *Service) Clear(ctx context.Context, novelID string) (ClearResponse, err
 func (s *Service) Control(ctx context.Context, novelID string, jobID string, input ControlInput) (extractdomain.Job, error) {
 	if err := s.ensureNovelExists(ctx, novelID); err != nil {
 		return extractdomain.Job{}, err
+	}
+	if input.Action == "resume" {
+		if err := extractiondb.CheckLegacy(s.stateDir, novelID); err != nil {
+			return extractdomain.Job{}, err
+		}
 	}
 	job, err := extractdomain.ControlJob(s.stateDir, novelID, strings.TrimSpace(jobID), strings.TrimSpace(input.Action))
 	if errors.Is(err, extractdomain.ErrJobNotFound) {
