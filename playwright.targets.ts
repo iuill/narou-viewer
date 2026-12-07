@@ -6,7 +6,7 @@ type TargetEnvironment = {
   use: PlaywrightTestOptions;
 };
 
-const { defaultBrowserType: _unusedBrowserType, ...iPhone16eFallbackDevice } = devices["iPhone 14"];
+const { defaultBrowserType: _unusedBrowserType, ...iPhone16eDevice } = devices["iPhone 16e"];
 const playwrightResultsRootDir = process.env.PLAYWRIGHT_RESULTS_ROOT_DIR ?? "test-results";
 
 // Keep target definitions centralized here so new environments can be added with one small edit.
@@ -24,9 +24,7 @@ export const targetEnvironments: TargetEnvironment[] = [
   {
     name: "iphone-16e",
     use: {
-      // Playwright does not provide a built-in iPhone 16e preset yet.
-      // Reuse the closest built-in iPhone profile so mobile emulation stays enabled.
-      ...iPhone16eFallbackDevice,
+      ...iPhone16eDevice,
       browserName: "webkit"
     }
   }

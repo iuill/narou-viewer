@@ -8,11 +8,6 @@ services=(novel-fetcher-e2e viewer-api-e2e)
 if [[ "${E2E_SKIP_VIEWER_WEB:-0}" != "1" ]]; then
   services+=(viewer-web-e2e)
 fi
-playwright_service="playwright-e2e"
-playwright_image_version="${PLAYWRIGHT_IMAGE_VERSION:-1.63.0-node24-trixie-slim-chromium-headless-shell-webkit-curl-amd64}"
-playwright_base_image="${PLAYWRIGHT_BASE_IMAGE:-ghcr.io/iuill/narou-viewer-playwright:${playwright_image_version}}"
-playwright_image_version_label="io.narou-viewer.playwright-image-version"
-playwright_base_image_label="io.narou-viewer.playwright-base-image"
 fixture_refresh_flag="${script_dir}/../data_e2e/tmp/novel-fetcher-fixture-refreshed"
 fixture_refresh_requires_recreate=0
 compose_up_args=(--profile e2e up -d --no-build)
@@ -31,39 +26,6 @@ clear_fixture_refresh_flag() {
   if [[ "${fixture_refresh_requires_recreate}" == "1" ]]; then
     rm -f "${fixture_refresh_flag}"
   fi
-}
-
-ensure_playwright_e2e_image_version() {
-  local image_ref=""
-  if [[ -n "${e2e_compose_project_name:-}" ]]; then
-    image_ref="${e2e_compose_project_name}-${playwright_service}"
-  fi
-
-  if [[ -z "${image_ref}" ]]; then
-    return 0
-  fi
-
-  local actual_version
-  actual_version="$(
-    docker image inspect \
-      --format "{{ index .Config.Labels \"${playwright_image_version_label}\" }}" \
-      "${image_ref}" 2>/dev/null || true
-  )"
-
-  local actual_base_image
-  actual_base_image="$(
-    docker image inspect \
-      --format "{{ index .Config.Labels \"${playwright_base_image_label}\" }}" \
-      "${image_ref}" 2>/dev/null || true
-  )"
-
-  if [[ "${actual_version}" == "${playwright_image_version}" && "${actual_base_image}" == "${playwright_base_image}" ]]; then
-    return 0
-  fi
-
-  printf '%s\n' \
-    "Playwright E2E image is stale (version have: ${actual_version:-unknown}, want: ${playwright_image_version}; base image have: ${actual_base_image:-unknown}, want: ${playwright_base_image}). Rebuilding ${playwright_service}." >&2
-  run_e2e_compose --profile e2e build "${playwright_service}"
 }
 
 wait_for_service_http_ready() {
@@ -92,10 +54,6 @@ wait_for_e2e_services_ready() {
     wait_for_service_http_ready "viewer-web-e2e" "viewer-web" "http://127.0.0.1:15173/"
   fi
 }
-
-if [[ "${E2E_SKIP_PLAYWRIGHT_IMAGE:-0}" != "1" ]]; then
-  ensure_playwright_e2e_image_version
-fi
 
 if [[ "${CODESPACES:-}" == "true" ]]; then
   running_services="$(run_e2e_compose ps --services --status running 2>/dev/null || true)"

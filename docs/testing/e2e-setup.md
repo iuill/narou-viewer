@@ -9,7 +9,7 @@
 - `novel-fetcher-e2e`: テスト用 `novel-fetcher`
 - `viewer-api-e2e`: `data_e2e` を読む API
 - `viewer-web-e2e`: E2E 向け web
-- `playwright-e2e`: 公開 GHCR に置いた軽量 Playwright image をベースにするテストスイート実行用サービス
+- `playwright-e2e`: 公開 GHCR にある軽量 Playwright image をそのまま使うテストスイート実行用サービス
 
 `viewer-api-e2e` / `viewer-web-e2e` は `viewer-dev` の起動直後からコンテナとして常駐するが、workspace の Bun 依存関係が入るまでは待機し、`bun run install:locked` 完了後に dev server を開始する。これにより、VS Code Dev Container と GitHub Codespaces のどちらでも同じ構成を使える。
 
@@ -71,9 +71,11 @@ TTY なしのローカル実行環境では、`e2e:test:container` が `script` 
 
 `novel-fetcher-e2e` と `viewer-api-e2e` は既定では `golang:1.27.4-trixie` 上で dev 起動する。各 service の E2E binary path と image を指定すると、事前 build した binary を軽量 runtime image 上で起動できる。GitHub Actions の Playwright E2E job では、同じ workflow run で build した両 service の binary artifact と `busybox:1.37` を使い、Go toolchain image の pull を避ける。`Service API contract` job は web と Playwright を起動せず、既定の Go dev container で `viewer-api` と `novel-fetcher` だけを起動する。
 
-`playwright-e2e` は `ghcr.io/iuill/narou-viewer-playwright` の軽量 image を base にする。image は別リポジトリ [`iuill/narou-viewer-playwright-images`](https://github.com/iuill/narou-viewer-playwright-images) で管理し、Debian 13、Node 24系、固定版の Bun、Chromium headless shell / WebKit、curl、Noto CJK fonts を含める。full Chromium と Firefox は含めない。Node の patch は軽量 image の日次 rebuild で最新の24系へ追従し、アプリ用 `.node-version` との patch 一致は要求しない。`@playwright/test` と browser version は同じ版に揃え、image 側の更新・smoke test・新 tag の公開を先に完了してから、このリポジトリの `PLAYWRIGHT_IMAGE_VERSION` を更新する。
+`playwright-e2e` は [別リポジトリ](https://github.com/iuill/narou-viewer-playwright-images)で作成・公開された `ghcr.io/iuill/narou-viewer-playwright` をそのまま使う。Debian 13、Node 24系、固定版の Bun、Chromium headless shell / WebKit、curl、Noto CJK と IPAex ゴシック・明朝を含む。full Chromium、Firefox、`fonts-noto-cjk-extra` は含めない。CI は matrix job ごとに完成イメージを直接 pull し、Buildx での再ビルド、フォントの後付け、Actions build cache への書き出しは行わない。
 
-CI の build cache（`mode=max`）が有効な間、Dockerfile の `apt-get` layer も再利用される。キャッシュ付きの再buildだけでは OS 更新を保証しない。OS 更新時は軽量 base image を `--pull --no-cache` で再build・公開し、利用側も `bash ./scripts/e2e-compose.sh --profile e2e build --pull --no-cache playwright-e2e` で image を作り直す。同じ base image digest のままキャッシュを使う build では、`apt-get` の再実行を前提にしない。
+ローカルでは `e2e:test:container` の初回実行時にイメージを取得する。公開済みの同じ tag を手元で更新する場合は `bash ./scripts/e2e-compose.sh --profile e2e pull playwright-e2e` を実行する。`PLAYWRIGHT_BASE_IMAGE` で取得先全体を上書きできる。上書き先にはフォントを含む完成イメージを指定する。
+
+Node の patch と OS package は公開イメージの日次 rebuild で更新される。`@playwright/test` の版は `package.json` が既定で、ブラウザと同じ版に揃える。更新時はイメージ側の smoke test と新 tag の公開を先に完了し、このリポジトリの依存・lockfile と Compose の `PLAYWRIGHT_IMAGE_VERSION` 既定値を合わせて更新する。
 
 library smoke suite (`e2e/library-smoke-*.spec.ts`) では `viewer-api-e2e` の `data_e2e/state` を複数シナリオで共有するため、既定では reader の自動既読保存を無効にしている。既読位置そのものを検証するシナリオだけが明示的に自動保存を有効化し、他シナリオの遅延保存が `reading_state.yaml` を上書きして干渉するのを防ぐ。状態変更系の spec は専有 fixture 作品を使い、runner script 側は CI で workers を 2 に制限して同一 project 内の並列実行を許可する。GitHub Actions 側は `pc-xga` と `iphone-16e` の 2 job に分け、各 project の suite 全体を流す。
 
@@ -125,11 +127,11 @@ Playwright のターゲット環境定義は [`playwright.targets.ts`](../../pla
 - `pc-xga`: Chromium / `1024x768`
 - `iphone-16e`: WebKit によるモバイル端末エミュレーション
 
-現在採用している `@playwright/test` にも `iPhone 16e` の built-in preset がないため、`iphone-16e` は `iPhone 14` の device profile を土台にしている。後からターゲットを変更・追加する場合も、このファイルの配列を編集すれば反映される。
+`iphone-16e` は Playwright の `iPhone 16e` device profile を使う。後からターゲットを変更・追加する場合も、このファイルの配列を編集すれば反映される。
 
 縦書きスクリーンショットではブラウザエンジン差が残る。
 
-- `playwright-e2e` は Noto CJK fonts を含む軽量 Playwright image を使い、日本語の字形差を抑えている。
+- `playwright-e2e` は Noto CJK と IPAex を含む軽量 Playwright image を使い、日本語の字形差を抑えている。
 - それでも `pc-xga` の Chromium と `iphone-16e` の WebKit では、句読点、罫線記号、三点リーダなどの見え方が一致しないことがある。
 - 現在は reader 表示に限り、WebKit 系エンジンだけ `text-orientation: mixed` を使っている。
 

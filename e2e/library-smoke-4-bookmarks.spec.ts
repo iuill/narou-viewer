@@ -23,8 +23,6 @@ test("栞を作成すると一覧に反映され、栞位置へ移動できる",
   testInfo.setTimeout(60_000);
   const useTouch = testInfo.project.use.hasTouch === true;
 
-  await gotoLibrary(page);
-
   const novelId = await findNovelIdByTitle(request, bookmarksNarouTitle);
   const bookmarkEpisodeIndex = await getLongNarouEpisodeIndex(request, novelId);
 
