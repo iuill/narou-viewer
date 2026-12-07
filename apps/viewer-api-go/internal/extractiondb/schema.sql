@@ -36,6 +36,7 @@ CREATE TABLE character_versions (
     PRIMARY KEY (kind, character_ordinal, ordinal),
     FOREIGN KEY (kind, character_ordinal) REFERENCES character_records(kind, ordinal) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
+CREATE INDEX character_summary_by_episode ON character_versions(kind, episode_id, character_ordinal) WHERE field = 'summary';
 CREATE TABLE character_mentions (
     kind TEXT NOT NULL,
     character_ordinal INTEGER NOT NULL,
@@ -46,6 +47,7 @@ CREATE TABLE character_mentions (
     PRIMARY KEY (kind, character_ordinal, ordinal),
     FOREIGN KEY (kind, character_ordinal) REFERENCES character_records(kind, ordinal) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
+CREATE INDEX character_mentions_by_episode ON character_mentions(kind, episode_id, character_ordinal, count);
 CREATE TABLE character_merges (
     kind TEXT NOT NULL REFERENCES result_sets(kind) ON DELETE CASCADE,
     ordinal INTEGER NOT NULL,

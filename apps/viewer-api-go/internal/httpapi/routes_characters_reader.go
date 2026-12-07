@@ -19,7 +19,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
-	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
@@ -510,84 +509,13 @@ func (s *Server) handleCharacters(w http.ResponseWriter, r *http.Request, novelI
 }
 
 func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID string) {
-	if !methodOnly(w, r, http.MethodGet) {
-		return
+	if methodOnly(w, r, http.MethodGet) {
+		s.handleStoryGuideList(w, r, novelID, false)
 	}
-	upToEpisodeIndex := r.URL.Query().Get("upToEpisodeIndex")
-	if !isDigits(upToEpisodeIndex) {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is required and must be a non-negative integer string.")
-		return
-	}
-	novelFound, episodeFound, err := s.validateNovelEpisode(r.Context(), novelID, upToEpisodeIndex)
-	if err != nil {
-		writeLibraryLookupError(w, r, novelID, upToEpisodeIndex, err)
-		return
-	}
-	if !novelFound {
-		writeError(w, http.StatusNotFound, "Novel not found.")
-		return
-	}
-	if !episodeFound {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
-		return
-	}
-
-	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
-	if episodeIndexes == nil {
-		writeError(w, http.StatusBadGateway, "Library data could not be read.")
-		return
-	}
-	response, err := storyknowledge.TermsForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
-	if writeObsoleteExtractionError(w, err) {
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Term profiles could not be read.")
-		return
-	}
-	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleExtraction(w http.ResponseWriter, r *http.Request, novelID string) {
-	upToEpisodeIndex := r.URL.Query().Get("upToEpisodeIndex")
-	if !isDigits(upToEpisodeIndex) {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is required and must be a non-negative integer string.")
-		return
-	}
-	novelFound, episodeFound, err := s.validateNovelEpisode(r.Context(), novelID, upToEpisodeIndex)
-	if err != nil {
-		writeLibraryLookupError(w, r, novelID, upToEpisodeIndex, err)
-		return
-	}
-	if !novelFound {
-		writeError(w, http.StatusNotFound, "Novel not found.")
-		return
-	}
-	if !episodeFound {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
-		return
-	}
-	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
-	if episodeIndexes == nil {
-		writeError(w, http.StatusBadGateway, "Library data could not be read.")
-		return
-	}
-	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); writeObsoleteExtractionError(w, err) {
-		return
-	} else if err != nil {
-		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
-		return
-	} else if ok {
-		writeJSON(w, http.StatusOK, summary)
-		return
-	}
-	writeJSON(w, http.StatusOK, characters.SummaryResponse{
-		Status:                    "not_generated",
-		NovelID:                   novelID,
-		UpToEpisodeIndex:          upToEpisodeIndex,
-		ProcessedUpToEpisodeIndex: nil,
-		Characters:                []characters.Character{},
-	})
+	s.handleStoryGuideList(w, r, novelID, true)
 }
 
 func (s *Server) handleExtractionClear(w http.ResponseWriter, r *http.Request, novelID string) {

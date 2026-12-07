@@ -1,15 +1,15 @@
-import { useMemo, useState } from "react";
 import { ReaderExtractionControls } from "./ReaderExtractionControls";
-import { ReaderExtractionListPagination, useExtractionListPage } from "./ReaderExtractionListPagination";
+import { ReaderExtractionListPagination } from "./ReaderExtractionListPagination";
 import { ReaderExtractionJobs } from "./ReaderExtractionJobs";
-import type { CharacterSummaryEntry, CharacterSummaryResponse } from "./features/characters/types";
+import type { CharacterSummaryEntry, CharacterSummaryResponsePage } from "./features/characters/types";
+import type { ExtractionListControls } from "./features/extraction/listPage";
 import type { ExtractionGenerationStrategy, ExtractionJobSummary } from "./features/extraction/types";
 
 type CharacterImportanceCategory = NonNullable<CharacterSummaryEntry["importance"]>["category"];
 
-type CharacterSummaryResponseLike = Pick<
-  CharacterSummaryResponse,
-  "status" | "upToEpisodeIndex" | "processedUpToEpisodeIndex" | "characters"
+type CharacterSummaryResponsePageLike = Pick<
+  CharacterSummaryResponsePage,
+  "status" | "upToEpisodeIndex" | "processedUpToEpisodeIndex" | "characters" | "page"
 >;
 
 type Props = {
@@ -25,7 +25,8 @@ type Props = {
   isSubmitting: boolean;
   isClearing: boolean;
   includeCurrentEpisode: boolean;
-  data: CharacterSummaryResponseLike | null;
+  data: CharacterSummaryResponsePageLike | null;
+  listControls: ExtractionListControls;
   activeJobs: ExtractionJobSummary[];
   completedJobs: ExtractionJobSummary[];
   controllingJobId: string | null;
@@ -57,6 +58,7 @@ export function ReaderCharacterSummaryPanel({
   isClearing,
   includeCurrentEpisode,
   data,
+  listControls,
   activeJobs,
   completedJobs,
   controllingJobId,
@@ -67,21 +69,11 @@ export function ReaderCharacterSummaryPanel({
   onRequestedUpToEpisodeIndexChange,
   onSubmit
 }: Props) {
-  const [selectedCategory, setSelectedCategory] = useState<"all" | CharacterImportanceCategory>("main");
+  const { category: selectedCategory, pending, changeCategory, changePage } = listControls;
   const displayedBoundary =
     data?.status === "partial"
       ? (data.processedUpToEpisodeIndex ?? data.upToEpisodeIndex)
       : (data?.upToEpisodeIndex ?? null);
-  const visibleCharacters = useMemo(() => {
-    if (data?.status !== "ready" && data?.status !== "partial") {
-      return [];
-    }
-
-    return data.characters.filter((character) =>
-      selectedCategory === "all" ? true : character.importance?.category === selectedCategory
-    );
-  }, [data, selectedCategory]);
-  const page = useExtractionListPage(visibleCharacters.length, `${displayedBoundary ?? ""}:${selectedCategory}`);
 
   return (
     <>
@@ -119,21 +111,21 @@ export function ReaderCharacterSummaryPanel({
         <p role="status" className="reader-panel-card reader-panel-card--compact">人物一覧を読み込み中…</p>
       ) : null}
       {data?.status === "ready" || data?.status === "partial" ? (
-        data.characters.length > 0 ? (
+        data.page.totalCount > 0 ? (
           <section className="reader-character-list">
             <div className="panel-header compact reader-extraction-list-header">
               <div>
                 <h3>一覧</h3>
                 <p className="reader-extraction-list-summary">
                   <span>第{formatEpisodeOrderLabel(displayedBoundary ?? data.upToEpisodeIndex)}話時点</span>
-                  <span>人物 {visibleCharacters.length} of {data.characters.length}</span>
-                  {page.count > 1 ? <span>{page.start + 1}〜{page.end}件を表示</span> : null}
+                  {!pending ? <span>人物 {data.page.filteredCount} of {data.page.totalCount}</span> : null}
+                  {!pending && data.page.filteredCount > data.page.limit ? <span>{data.page.offset + 1}〜{data.page.offset + data.characters.length}件を表示</span> : null}
                 </p>
               </div>
               <label className="reader-extraction-filter">
                 <span>カテゴリ</span>
                 <select
-                  onChange={(event) => setSelectedCategory(event.target.value as "all" | CharacterImportanceCategory)}
+                  onChange={(event) => changeCategory(event.target.value)}
                   value={selectedCategory}
                 >
                   <option value="all">すべて</option>
@@ -145,10 +137,10 @@ export function ReaderCharacterSummaryPanel({
                 </select>
               </label>
             </div>
-            <ReaderExtractionListPagination page={page} />
-            {visibleCharacters.length > 0 ? (
+            <ReaderExtractionListPagination page={data.page} pending={pending} onPage={changePage} />
+            {pending ? null : data.characters.length > 0 ? (
               <div className="reader-character-cards">
-                {visibleCharacters.slice(page.start, page.end).map((character) => (
+                {data.characters.map((character) => (
                   <article className="reader-panel-card reader-character-card" key={character.characterId}>
                     <header>
                       <div className="reader-character-title">
@@ -205,7 +197,7 @@ export function ReaderCharacterSummaryPanel({
                   ? "この範囲にメインキャラとして分類された人物はいません。"
                   : "このカテゴリに一致するキャラクターはいません。"}</p>
                 <div className="reader-actions">
-                  <button type="button" onClick={() => setSelectedCategory("all")}>すべての人物を表示</button>
+                  <button type="button" onClick={() => changeCategory("all")}>すべての人物を表示</button>
                 </div>
               </>
             )}

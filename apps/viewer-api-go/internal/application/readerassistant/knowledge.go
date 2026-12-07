@@ -8,6 +8,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/listpage"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
@@ -42,10 +43,10 @@ func (s *Service) executeKnowledgeTool(scope readerAssistantContext, tool string
 		}
 		if tool == "lookup_character" {
 			found, err := storyknowledge.LookupCharacterAt(s.stateDir, scope.NovelID, scope.TocEpisodes, boundary, name)
-			result = characterKnowledgeResult(found, err, true)
+			result = characterKnowledgeResult(found, err, true, len(found.Characters))
 		} else {
 			found, err := storyknowledge.LookupTermAt(s.stateDir, scope.NovelID, scope.TocEpisodes, boundary, name)
-			result = termKnowledgeResult(found, err, true)
+			result = termKnowledgeResult(found, err, true, len(found.Terms))
 		}
 	} else {
 		if len(args) != 0 {
@@ -61,17 +62,17 @@ func (s *Service) executeKnowledgeTool(scope readerAssistantContext, tool string
 }
 
 func (s *Service) listCharactersResult(novelID, boundary string, toc []library.TocEpisodeSummary) map[string]any {
-	data, _, err := storyknowledge.CharactersAt(s.stateDir, novelID, toc, boundary)
-	return characterKnowledgeResult(data, err, false)
+	data, err := storyknowledge.CharacterPageAt(s.stateDir, novelID, boundary, toc, listpage.Request{Limit: characterListLimit})
+	return characterKnowledgeResult(data.SummaryResponse, err, false, data.Page.TotalCount)
 }
 
 func (s *Service) listTermsResult(novelID, boundary string, toc []library.TocEpisodeSummary) map[string]any {
-	data, err := storyknowledge.TermsAt(s.stateDir, novelID, toc, boundary)
-	return termKnowledgeResult(data, err, false)
+	data, err := storyknowledge.TermPageAt(s.stateDir, novelID, boundary, toc, listpage.Request{Limit: termListLimit})
+	return termKnowledgeResult(data.TermsResponse, err, false, data.Page.TotalCount)
 }
 
-func characterKnowledgeResult(data characters.SummaryResponse, err error, lookup bool) map[string]any {
-	return knowledgeResult(data.Status, data.ProcessedUpToEpisodeIndex, err, data.Characters, "characters", "lookup_character", characterListLimit, lookup, func(c characters.Character) map[string]any {
+func characterKnowledgeResult(data characters.SummaryResponse, err error, lookup bool, count int) map[string]any {
+	return knowledgeResult(data.Status, data.ProcessedUpToEpisodeIndex, err, data.Characters, "characters", "lookup_character", characterListLimit, count, lookup, func(c characters.Character) map[string]any {
 		item := map[string]any{"canonicalName": c.CanonicalName, "aliases": c.Aliases, "summary": c.Summary}
 		if lookup {
 			item["fullName"] = c.FullName
@@ -81,20 +82,19 @@ func characterKnowledgeResult(data characters.SummaryResponse, err error, lookup
 	})
 }
 
-func termKnowledgeResult(data terms.TermsResponse, err error, lookup bool) map[string]any {
-	return knowledgeResult(data.Status, data.ProcessedUpToEpisodeIndex, err, data.Terms, "terms", "lookup_term", termListLimit, lookup, func(term terms.Term) map[string]any {
+func termKnowledgeResult(data terms.TermsResponse, err error, lookup bool, count int) map[string]any {
+	return knowledgeResult(data.Status, data.ProcessedUpToEpisodeIndex, err, data.Terms, "terms", "lookup_term", termListLimit, count, lookup, func(term terms.Term) map[string]any {
 		return map[string]any{"term": term.Term, "reading": term.Reading, "category": term.Category, "description": term.Description}
 	})
 }
 
-func knowledgeResult[T any](status string, frontier *string, readErr error, values []T, key, lookupTool string, limit int, lookup bool, project func(T) map[string]any) map[string]any {
+func knowledgeResult[T any](status string, frontier *string, readErr error, values []T, key, lookupTool string, limit, count int, lookup bool, project func(T) map[string]any) map[string]any {
 	if readErr != nil {
-		status, frontier, values = "unavailable", nil, nil
+		status, frontier, values, count = "unavailable", nil, nil, 0
 	} else if status == "" {
 		status = "not_generated"
 	}
-	count := len(values)
-	returned := min(count, limit)
+	returned := min(len(values), limit)
 	items := make([]map[string]any, 0, returned)
 	for _, v := range values[:returned] {
 		items = append(items, project(v))

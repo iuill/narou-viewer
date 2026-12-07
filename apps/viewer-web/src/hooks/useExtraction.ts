@@ -10,7 +10,7 @@ import {
 } from "react";
 import { ApiResponseError } from "../api/errors";
 import { fetchCharacterSummary } from "../features/characters/api";
-import type { CharacterSummaryResponse } from "../features/characters/types";
+import type { CharacterSummaryResponsePage } from "../features/characters/types";
 import {
   clearExtraction,
   controlExtractionJob,
@@ -22,7 +22,8 @@ import type {
   ExtractionJobsResponse,
 } from "../features/extraction/types";
 import { fetchTerms } from "../features/terms/api";
-import type { TermsResponse } from "../features/terms/types";
+import type { TermsResponsePage } from "../features/terms/types";
+import type { ExtractionListControls, ExtractionListRequest } from "../features/extraction/listPage";
 import type { EpisodeIndex, TocResponse } from "../features/reader/types";
 import { compareEpisodeIndex } from "../features/reader/episodeIndex";
 import {
@@ -34,12 +35,13 @@ import {
 } from "../characterSummaryUtils";
 
 type ExtractionTab = "characters" | "terms";
-type ListResponse = CharacterSummaryResponse | TermsResponse;
+type ListResponse = CharacterSummaryResponsePage | TermsResponsePage;
 type ListSnapshot = {
   scope: ExtractionSelectionScope;
   boundary: EpisodeIndex;
   tocOrder: string;
   version: number;
+  request: ExtractionListRequest;
   response: ListResponse | null;
   error: string | null;
   legacyMessage?: string;
@@ -69,15 +71,16 @@ type UseExtractionResult = {
   canClear: boolean;
   completedJobs: NonNullable<ExtractionJobsResponse["jobs"]>;
   controllingJobId: string | null;
-  data: CharacterSummaryResponse | null;
-  termsData: TermsResponse | null;
+  data: CharacterSummaryResponsePage | null;
+  termsData: TermsResponsePage | null;
+  extractionListControls: Record<ExtractionTab, ExtractionListControls>;
   defaultUpToEpisodeIndex: string | null;
   error: string | null;
   handleClear: () => Promise<void>;
   handleControlJob: (jobId: string, action: "pause" | "resume" | "cancel") => Promise<void>;
   handleGenerate: () => Promise<void>;
   handleOpen: () => void;
-  handleOpenTerms: () => void;
+  handleOpenTerms: (initialCategory?: "all" | "place") => void;
   isClearing: boolean;
   isLoading: boolean;
   isSubmitting: boolean;
@@ -115,6 +118,9 @@ export function useExtraction({
     useState("");
   const [requestedGenerationStrategy, setRequestedGenerationStrategy] =
     useState<ExtractionGenerationStrategy>("parallel_identity");
+  const [requests, setRequests] = useState<Partial<Record<ExtractionTab, {
+    scope: ExtractionSelectionScope; boundary: EpisodeIndex | null; tocOrder: string; request: ExtractionListRequest;
+  }>>>({});
   const [lists, setLists] = useState<Partial<Record<ExtractionTab, ListSnapshot>>>({});
   const [jobs, setJobs] = useState<{ scope: ExtractionSelectionScope; response: ExtractionJobsResponse } | null>(null);
   const [listVersion, setListVersion] = useState(0);
@@ -174,16 +180,49 @@ export function useExtraction({
   const activeJobs = scopedJobs?.jobs.filter((job) => isCharacterSummaryActiveJob(job.status)) ?? [];
   const completedJobs = scopedJobs?.jobs.filter((job) => isCharacterSummaryCompletedJob(job.status)) ?? [];
 
-  function matchingList(tab: ExtractionTab) {
+  function listRequest(tab: ExtractionTab): ExtractionListRequest {
+    const entry = requests[tab];
+    if (entry?.scope !== selectionScope) {
+      return { category: tab === "characters" ? "main" : "all", page: 1 };
+    }
+    return {
+      category: entry.request.category,
+      page: entry.boundary === currentBoundary && entry.tocOrder === tocOrder ? entry.request.page : 1
+    };
+  }
+
+  function changeListRequest(tab: ExtractionTab, request: ExtractionListRequest) {
+    setRequests((current) => ({
+      ...current,
+      [tab]: { scope: selectionScope, boundary: currentBoundary, tocOrder, request }
+    }));
+  }
+
+  function matchingList(tab: ExtractionTab, request?: ExtractionListRequest) {
     const entry = lists[tab];
-    return entry?.scope === selectionScope && entry.boundary === currentBoundary && entry.tocOrder === tocOrder ? entry : null;
+    if (entry?.scope !== selectionScope || entry.boundary !== currentBoundary || entry.tocOrder !== tocOrder) return null;
+    if (request && (entry.request.category !== request.category || entry.request.page !== request.page)) return null;
+    return entry;
+  }
+
+  function listControls(tab: ExtractionTab): ExtractionListControls {
+    const request = listRequest(tab);
+    return {
+      category: request.category,
+      pending: matchingList(tab, request) === null,
+      changeCategory: (category) => changeListRequest(tab, { category, page: 1 }),
+      changePage: (page) => changeListRequest(tab, { category: request.category, page })
+    };
   }
 
   const characterList = matchingList("characters");
   const termList = matchingList("terms");
   const data = characterList?.response && "characters" in characterList.response ? characterList.response : null;
   const termsData = termList?.response && "terms" in termList.response ? termList.response : null;
-  const visibleList = activeTab === "characters" ? characterList : activeTab === "terms" ? termList : null;
+  const activeRequest = activeTab ? listRequest(activeTab) : null;
+  const activeCategory = activeRequest?.category;
+  const activePage = activeRequest?.page;
+  const visibleList = activeTab && activeRequest ? matchingList(activeTab, activeRequest) : null;
   const legacyMessage = characterList?.legacyMessage ?? termList?.legacyMessage;
   const legacyYaml = scopedJobs?.legacyYaml === true || legacyMessage !== undefined;
   const canGenerate = !legacyYaml && isCharacterSummaryRequestAllowed({
@@ -213,18 +252,18 @@ export function useExtraction({
   }
 
   const loadVisibleList = useEffectEvent(async (
-    tab: ExtractionTab, scope: ExtractionSelectionScope, target: EpisodeIndex, order: string, version: number, signal: AbortSignal,
+    tab: ExtractionTab, scope: ExtractionSelectionScope, target: EpisodeIndex, order: string, version: number, request: ExtractionListRequest, signal: AbortSignal,
   ) => {
-    const previous = matchingList(tab);
+    const previous = matchingList(tab, request);
     if (!scope.novelId || (previous?.version === version && previous.error === null)) return;
     const setSnapshot = (response: ListResponse | null, error: string | null, legacyMessage?: string) => {
       if (signal.aborted || scope.token !== selectionScopeRef.current.token) return;
-      setLists((current) => ({ ...current, [tab]: { scope, boundary: target, tocOrder: order, version, response, error, legacyMessage } }));
+      setLists((current) => ({ ...current, [tab]: { scope, boundary: target, tocOrder: order, version, request, response, error, legacyMessage } }));
     };
     try {
       const response = tab === "characters"
-        ? await fetchCharacterSummary(scope.novelId, target, signal)
-        : await fetchTerms(scope.novelId, target, signal);
+        ? await fetchCharacterSummary(scope.novelId, target, request, signal)
+        : await fetchTerms(scope.novelId, target, request, signal);
       setSnapshot(response, null);
     } catch (error) {
       if (error instanceof ApiResponseError && (error.code === "EXTRACTION_LEGACY_YAML" || error.code === "EXTRACTION_OBSOLETE_SQLITE")) {
@@ -238,11 +277,11 @@ export function useExtraction({
   });
 
   useEffect(() => {
-    if (!open || !activeTab || legacyYaml || !selectionScope.novelId || currentBoundary === null) return;
+    if (!open || !activeTab || legacyYaml || !selectionScope.novelId || currentBoundary === null || activeCategory === undefined || activePage === undefined) return;
     const controller = new AbortController();
-    void loadVisibleList(activeTab, selectionScope, currentBoundary, tocOrder, listVersion, controller.signal);
+    void loadVisibleList(activeTab, selectionScope, currentBoundary, tocOrder, listVersion, { category: activeCategory, page: activePage }, controller.signal);
     return () => controller.abort();
-  }, [activeTab, currentBoundary, legacyYaml, listVersion, open, selectionScope, tocOrder]);
+  }, [activeCategory, activePage, activeTab, currentBoundary, legacyYaml, listVersion, open, selectionScope, tocOrder]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the refresh counter requests an immediate status check after a mutation.
   useEffect(() => {
@@ -289,6 +328,7 @@ export function useExtraction({
   useEffect(() => {
     onClosePanel();
     setLists({});
+    setRequests({});
     setJobs(null);
     setError(null);
     setJobPollError(null);
@@ -320,8 +360,9 @@ export function useExtraction({
     setError(null);
   }
 
-  function handleOpenTerms() {
+  function handleOpenTerms(initialCategory?: "all" | "place") {
     if (!onOpenTermsPanel()) return;
+    if (initialCategory) changeListRequest("terms", { category: initialCategory, page: 1 });
     if (!open) setRequestedUpToEpisodeIndex(defaultUpToEpisodeIndex ?? "");
     setError(null);
   }
@@ -431,6 +472,7 @@ export function useExtraction({
     controllingJobId,
     data,
     termsData,
+    extractionListControls: { characters: listControls("characters"), terms: listControls("terms") },
     defaultUpToEpisodeIndex,
     error: actionError ?? (legacyYaml ? null : visibleList?.error) ?? jobPollError,
     handleClear,

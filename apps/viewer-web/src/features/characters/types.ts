@@ -1,3 +1,4 @@
+import type { ExtractionPageInfo } from "../extraction/listPage";
 import type { EpisodeIndex } from "../reader/types";
 
 export type CharacterSummaryEntry = {
@@ -23,3 +24,5 @@ export type CharacterSummaryResponse = {
   processedUpToEpisodeIndex: EpisodeIndex | null;
   characters: CharacterSummaryEntry[];
 };
+
+export type CharacterSummaryResponsePage = CharacterSummaryResponse & { page: ExtractionPageInfo };

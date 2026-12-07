@@ -14,6 +14,7 @@ type CharacterSummaryResponse = {
   upToEpisodeIndex: string;
   processedUpToEpisodeIndex: string | null;
   characters: unknown[];
+  page: { totalCount: number; filteredCount: number; offset: number; limit: number };
 };
 
 function expectCharacterSummaryResponseShape(
@@ -26,6 +27,7 @@ function expectCharacterSummaryResponseShape(
       novelId: fixtureEpisode.novelId,
       upToEpisodeIndex: fixtureEpisode.episodeIndex,
       characters: expect.any(Array),
+      page: { totalCount: expect.any(Number), filteredCount: expect.any(Number), offset: 0, limit: 50 },
     }),
   );
   const record = value as Record<string, unknown>;
@@ -67,6 +69,9 @@ describe("character summaries contract", () => {
     );
     expectJsonResponse(response);
     expectCharacterSummaryResponseShape(response.json, fixtureEpisode);
+
+    expect(response.json.page.totalCount).toBe(response.json.page.filteredCount);
+    expect(response.json.characters.length).toBe(Math.min(50, response.json.page.filteredCount));
 
     if (REQUIRE_CONTRACT_FIXTURE) {
       expect(response.json.status).toBe("ready");

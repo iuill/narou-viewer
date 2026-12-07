@@ -11,6 +11,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
@@ -112,7 +113,11 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 	if toc, err := s.library.GetToc(ctx, novel); err == nil && toc != nil {
 		tocEpisodes = toc.Episodes
 	}
-	summary, _, _ := storyknowledge.CharactersAt(s.dir, novel, tocEpisodes, episode)
+	names := make([]string, 0, len(subjects))
+	for _, subject := range subjects {
+		names = append(names, subject.Name)
+	}
+	profiles, _ := storyknowledge.LookupCharactersAt(s.dir, novel, tocEpisodes, episode, names)
 	searchScope := readerassistant.Context{NovelID: novel, CurrentEpisodeIndex: episode, TocEpisodes: scope[:olderCount],
 		HitRegistry: readerassistant.NewHitRegistry()}
 	var candidates []appearanceCandidate
@@ -121,7 +126,7 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 			break
 		}
 		query := subject.Name
-		profile := matchingProfile(subject.Name, summary.Characters)
+		profile := matchingProfile(subject.Name, profiles[extractiondb.LookupName(subject.Name)])
 		if profile != nil {
 			query = appearanceQuery(query, *profile)
 			if profile.Appearance != nil {

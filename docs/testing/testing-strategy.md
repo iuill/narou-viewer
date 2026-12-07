@@ -294,7 +294,7 @@ bun run e2e:test:container
 
 ## 長編の人物・用語一覧の計測
 
-`BenchmarkExtractionListRead` は合成の2000話・5000話を使い、人物一覧と用語一覧の実際の API ハンドラを単独・同時に実行する。人物の履歴は1人120話分、用語の事実は1件24話分とする。AIや取得先サイトへのリクエストは行わない。ハンドラが JSON を生成するまでの時間と、プロセスのピーク RSS を分けて記録する。ブラウザーの JSON 解析・描画時間は含まない。
+`BenchmarkExtractionListRead` は合成の2000話・5000話を使い、人物・用語一覧の先頭ページを返す実際の API ハンドラを単独・同時に実行する。人物の履歴は1人120話分、用語の事実は1件24話分とする。AIや取得先サイトへのリクエストは行わない。ハンドラが JSON を生成するまでの時間と、プロセスのピーク RSS を分けて記録する。ブラウザーの JSON 解析・描画時間は含まない。
 
 ```sh
 cd apps/viewer-api-go
@@ -303,7 +303,7 @@ go test -c -o /tmp/narou-extraction-list-bench ./internal/httpapi
   -test.run='^$' -test.bench='^BenchmarkExtractionListRead$/^5000$/^characters$' -test.benchtime=1x
 ```
 
-RSS を比較する場合は、ベンチマーク名の末尾を `characters`、`terms`、`both` と変え、それぞれ別プロセスで実行する。
+RSS を比較する場合は、ベンチマーク名の末尾を `characters`、`terms`、`both`、`lookup` と変え、それぞれ別プロセスで実行する。
 
 ## 長編の人物・用語の保存時間
 

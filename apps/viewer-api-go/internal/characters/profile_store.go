@@ -55,18 +55,7 @@ func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []
 				characters = append(characters, character)
 			}
 		}
-		sort.SliceStable(characters, func(i, j int) bool {
-			leftOrder := importanceOrder(characters[i].Importance)
-			rightOrder := importanceOrder(characters[j].Importance)
-			if leftOrder != rightOrder {
-				return leftOrder < rightOrder
-			}
-			episodeDiff := order.Compare(characters[i].FirstAppearanceEpisodeIndex, characters[j].FirstAppearanceEpisodeIndex)
-			if episodeDiff != 0 {
-				return episodeDiff < 0
-			}
-			return characters[i].CanonicalName < characters[j].CanonicalName
-		})
+		sort.SliceStable(characters, func(i, j int) bool { return characterListLess(characters[i], characters[j], order) })
 	}
 	return SummaryResponse{
 		Status:                    status,

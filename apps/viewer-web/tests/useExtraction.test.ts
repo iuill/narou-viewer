@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { JSDOM } from "jsdom";
 
 import { fetchCharacterSummary } from "../src/features/characters/api";
-import type { CharacterSummaryResponse } from "../src/features/characters/types";
+import type { CharacterSummaryResponsePage } from "../src/features/characters/types";
 import {
   clearExtraction,
   fetchExtractionJobs,
@@ -14,7 +14,7 @@ import {
 import type { ExtractionJobsResponse } from "../src/features/extraction/types";
 import type { TocResponse } from "../src/features/reader/types";
 import { fetchTerms } from "../src/features/terms/api";
-import type { TermsResponse } from "../src/features/terms/types";
+import type { TermsResponsePage } from "../src/features/terms/types";
 import { useExtraction } from "../src/hooks/useExtraction";
 
 vi.mock("../src/features/characters/api", () => ({
@@ -149,22 +149,24 @@ function renderSwitchableHookHarness(onRender: (result: HookResult) => void, not
 
 function createReadySummary(
   upToEpisodeIndex: string,
-): CharacterSummaryResponse {
+): CharacterSummaryResponsePage {
   return {
     status: "ready",
     novelId: "novel-a",
     upToEpisodeIndex,
     processedUpToEpisodeIndex: upToEpisodeIndex,
+    page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 },
     characters: [],
   };
 }
 
-function createReadyTerms(upToEpisodeIndex: string): TermsResponse {
+function createReadyTerms(upToEpisodeIndex: string): TermsResponsePage {
   return {
     status: "ready",
     novelId: "novel-a",
     upToEpisodeIndex,
     processedUpToEpisodeIndex: upToEpisodeIndex,
+    page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 },
     terms: [],
   };
 }
@@ -288,7 +290,7 @@ describe("useExtraction", () => {
 
   it("loads only the active tab, preserves its cache, and shows jobs independently of list failures", async () => {
     installDom();
-    const terms = deferred<TermsResponse>();
+    const terms = deferred<TermsResponsePage>();
     vi.mocked(fetchExtractionJobs).mockResolvedValue({ jobs: [runningJob] });
     vi.mocked(fetchCharacterSummary).mockResolvedValue(createReadySummary("2"));
     vi.mocked(fetchTerms).mockReturnValue(terms.promise);
@@ -407,7 +409,7 @@ describe("useExtraction", () => {
         inFlightJobRequests -= 1;
       }
     });
-    const delayedCompletionSummary = deferred<CharacterSummaryResponse>();
+    const delayedCompletionSummary = deferred<CharacterSummaryResponsePage>();
     let summaryRequestCount = 0;
     vi.mocked(fetchCharacterSummary).mockImplementation(async () => {
       summaryRequestCount += 1;
@@ -529,6 +531,7 @@ describe("useExtraction", () => {
       novelId: "novel-a",
       upToEpisodeIndex: "2",
       processedUpToEpisodeIndex: "1",
+      page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 },
       characters: [],
     });
 
@@ -552,7 +555,7 @@ describe("useExtraction", () => {
     });
 
     expect(openCalls).toBe(1);
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2", expect.any(AbortSignal));
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2", { category: "main", page: 1 }, expect.any(AbortSignal));
     expect(fetchCharacterSummary).toHaveBeenCalledTimes(1);
     expect(latest?.data?.status).toBe("partial");
     expect(latest?.notice).toContain(
@@ -647,7 +650,7 @@ describe("useExtraction", () => {
       generationStrategy: "parallel_identity",
       upToEpisodeIndex: "2",
     });
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2", expect.any(AbortSignal));
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2", { category: "main", page: 1 }, expect.any(AbortSignal));
     expect(latestNotices).toContain("生成を開始しました。");
 
     await act(async () => {
@@ -664,6 +667,7 @@ describe("useExtraction", () => {
       novelId: "novel-a",
       upToEpisodeIndex: "2",
       processedUpToEpisodeIndex: "1",
+      page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 },
       terms: [],
     });
 
@@ -750,7 +754,7 @@ describe("useExtraction", () => {
     expect(latest?.includeCurrentEpisode).toBe(true);
     expect(latest?.defaultUpToEpisodeIndex).toBe("3");
     expect(latest?.requestedUpToEpisodeIndex).toBe("3");
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "3", expect.any(AbortSignal));
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "3", { category: "main", page: 1 }, expect.any(AbortSignal));
 
     await act(async () => root?.unmount());
   });

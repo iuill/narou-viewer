@@ -20,6 +20,7 @@ describe("ReaderTermListPanel", () => {
     const container = dom.window.document.getElementById("root");
     if (!container) throw new Error("root container not found");
     const root = createRoot(container);
+    const changeCategory = vi.fn();
     await act(async () => {
       root.render(
         createElement(ReaderTermListPanel, {
@@ -27,11 +28,15 @@ describe("ReaderTermListPanel", () => {
           canClear: true,
           canGenerate: true,
           completedJobs: [],
+          controllingJobId: null,
+          onControlJob: vi.fn(),
+          listControls: { category: "all", pending: false, changeCategory, changePage: vi.fn() },
           data: {
             status: "ready",
             novelId: "novel-a",
             upToEpisodeIndex: "2",
             processedUpToEpisodeIndex: "20",
+            page: { totalCount: 2, filteredCount: 2, offset: 0, limit: 50 },
             terms: [
               {
                 term: "聖剣",
@@ -86,8 +91,8 @@ describe("ReaderTermListPanel", () => {
       categorySelect.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     });
     expect(container.textContent).toContain("第2話時点");
-    expect(container.textContent).toContain("用語 1 of 2");
-    expect(container.textContent).not.toContain("北の塔");
+    expect(changeCategory).toHaveBeenCalledWith("item");
+    expect(container.textContent).toContain("用語 2 of 2");
     await act(async () => root.unmount());
   });
 });

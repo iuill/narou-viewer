@@ -1,3 +1,4 @@
+import type { ExtractionPageInfo } from "../extraction/listPage";
 import type { EpisodeIndex } from "../reader/types";
 
 export type TermCategory =
@@ -23,3 +24,5 @@ export type TermsResponse = {
   processedUpToEpisodeIndex: EpisodeIndex | null;
   terms: TermEntry[];
 };
+
+export type TermsResponsePage = TermsResponse & { page: ExtractionPageInfo };

@@ -299,12 +299,12 @@ func buildResponse(stateDir string, novelID string, requestedBoundary string, co
 	return
 }
 
-func BuildResponseTx(tx *sql.Tx, novelID, boundary string, ids []string, includeRecords bool) (TermsResponse, error) {
+func PreviewTx(tx *sql.Tx, novelID, boundary string, ids []string) (TermsResponse, error) {
 	frontier, err := characters.CommittedFrontier(tx, ids)
 	if err != nil {
 		return TermsResponse{}, err
 	}
-	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), includeRecords, nil)
+	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), false, nil)
 }
 
 // LookupTx reads term candidates under the caller's verified character frontier.

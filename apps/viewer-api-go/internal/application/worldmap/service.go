@@ -19,6 +19,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/listpage"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -108,15 +109,14 @@ func (s *Service) prepare(ctx context.Context, novelID string, input Request) (s
 	if err != nil || input.SearchOnly {
 		return prepared, err
 	}
-	snapshot, err := storyknowledge.TermsAt(s.stateDir, novelID, toc, prepared.Boundary)
+	snapshot, err := storyknowledge.TermPageAt(s.stateDir, novelID, prepared.Boundary, toc, listpage.Request{
+		Limit: 80, Categories: []string{terms.CategoryPlace, terms.CategoryOrganization, terms.CategoryRace},
+	})
 	if err != nil {
 		return scope{}, err
 	}
-	mapTerms := slices.DeleteFunc(snapshot.Terms, func(term terms.Term) bool {
-		return term.Category != terms.CategoryPlace && term.Category != terms.CategoryOrganization && term.Category != terms.CategoryRace
-	})
-	prepared.terms = mapTerms[:min(len(mapTerms), 80)]
-	prepared.setTermsAvailability(toc, snapshot)
+	prepared.terms = snapshot.Terms
+	prepared.setTermsAvailability(toc, snapshot.TermsResponse)
 	return prepared, nil
 }
 

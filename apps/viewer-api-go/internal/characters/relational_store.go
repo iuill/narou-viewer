@@ -2,6 +2,7 @@ package characters
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -61,17 +62,27 @@ func storeCharacterRows(w *extractiondb.Writer, kind string, ordinal int, value 
 // A lookup passes only the ordinals of candidates and their visible merge
 // relatives. Each detail query uses the same owner filter.
 func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool) ([]storedCharacter, error) {
+	return queryCharacterRows(tx, kind, owners, keepMentions, false)
+}
+
+func queryCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions, rankingOnly bool) ([]storedCharacter, error) {
+	var ownerSet []byte
+	if owners != nil {
+		var err error
+		ownerSet, err = json.Marshal(owners)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var result []storedCharacter
 	scan := func(selectFrom, ownerColumn, order string, fn func(*sql.Rows) error) error {
-		if owners == nil {
-			return extractiondb.Rows(tx, selectFrom+" WHERE kind=? ORDER BY "+order, fn, kind)
+		where := " WHERE kind=?"
+		args := []any{kind}
+		if owners != nil {
+			where += " AND " + ownerColumn + " IN (SELECT value FROM json_each(?))"
+			args = append(args, string(ownerSet))
 		}
-		for _, owner := range owners {
-			if err := extractiondb.Rows(tx, selectFrom+" WHERE kind=? AND "+ownerColumn+"=? ORDER BY "+order, fn, kind, owner); err != nil {
-				return err
-			}
-		}
-		return nil
+		return extractiondb.Rows(tx, selectFrom+where+" ORDER BY "+order, fn, args...)
 	}
 	positions := map[int]int{}
 	err := scan("SELECT ordinal,character_id,first_episode_id FROM character_records", "ordinal", "ordinal", func(rows *sql.Rows) error {
@@ -114,6 +125,9 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if rankingOnly {
+		return result, nil
 	}
 	err = scan("SELECT character_ordinal,field,episode_id,value FROM character_versions", "character_ordinal", "character_ordinal,ordinal", func(rows *sql.Rows) error {
 		var owner int
