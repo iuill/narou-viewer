@@ -252,7 +252,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                                                 <td>
                                                   <div className="ai-usage-request-kind">
                                                     <span>{formatRequestKind(request.kind)}</span>
-                                                    {request.parentRequestIndex ? (
+                                                    {request.parentRequestIndex != null ? (
                                                       <small>parent #{request.parentRequestIndex}</small>
                                                     ) : null}
                                                     {toolSummaries.length > 0 ? (
@@ -337,6 +337,16 @@ function getRatioPercent(value: number, max: number): number {
 
 function formatRequestKind(kind: AiUsageRequestSummary["kind"]): string {
   switch (kind) {
+    case "extraction_batch":
+      return "詳細抽出";
+    case "extraction_batch_json_mode":
+      return "詳細抽出 (JSON mode)";
+    case "extraction_batch_retry":
+      return "主モデル再試行";
+    case "extraction_batch_fallback":
+      return "予備モデル1";
+    case "extraction_batch_fallback_2":
+      return "予備モデル2";
     case "tool_call":
       return "tool call";
     case "handoff":

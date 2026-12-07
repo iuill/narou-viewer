@@ -11,16 +11,14 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
-type extractionBatchResult struct {
-	Delta extractionDelta
-	Usage ai.UsageRequest
-}
+type extractionBatchResult = appextraction.BatchResult
 
 func (r *Runtime) nextRuntimeBatch(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, template extractionBatch, chunks []extractionChunk, unresolvedMentions []characters.GeneratedUnresolvedMention, identityMergeEventSets ...[]characters.GeneratedIdentityMergeEvent) (extractionBatch, []extractionChunk, error) {
 	return r.nextRuntimeBatchForFocus(ctx, config, novelID, upToEpisodeIndex, knownCharacters, knownTerms, template, chunks, "", unresolvedMentions, identityMergeEventSets...)
@@ -101,12 +99,11 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 		return extractionBatchResult{}, fmt.Errorf("OpenRouter request has only %d output tokens available for extraction; at least %d are required.", maxTokens, extractionMinimumCompletionTokens)
 	}
 	stageStartedAt = time.Now()
-	var delta extractionDelta
 	fallbackEpisodeIndex := upToEpisodeIndex
 	if len(batch.EpisodeIndexes) > 0 {
 		fallbackEpisodeIndex = batch.EpisodeIndexes[len(batch.EpisodeIndexes)-1]
 	}
-	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, ai.OpenRouterConfig{
+	requestConfig := ai.OpenRouterConfig{
 		APIKey:            config.APIKey,
 		ModelID:           config.ModelID,
 		ProviderOrder:     config.ProviderOrder,
@@ -116,19 +113,26 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 		Temperature:       &temperature,
 		MaxTokens:         maxTokens,
 		ResponseFormat:    prepared.ResponseFormat,
-	}, prepared.Messages, func(result ai.ChatResult) error {
+	}
+	decode := func(result ai.ChatResult) (extractionDelta, error) {
 		normalizedAnswer, scalarErr := normalizeExtractionEpisodeIndexScalars([]byte(result.Answer), fallbackEpisodeIndex, prepared.ModelToActualEpisodeIndex)
 		if scalarErr != nil {
-			return scalarErr
+			return extractionDelta{}, scalarErr
 		}
 		if contractErr := validateExtractionOutputContract(normalizedAnswer); contractErr != nil {
-			return contractErr
+			return extractionDelta{}, contractErr
 		}
-		normalized, normalizeErr := normalizeExtractionOpenRouterResponseForEpisodes(normalizedAnswer, novelID, fallbackEpisodeIndex, batch.EpisodeIndexes)
-		if normalizeErr == nil {
-			delta = normalized
-		}
-		return normalizeErr
+		return normalizeExtractionOpenRouterResponseForEpisodes(normalizedAnswer, novelID, fallbackEpisodeIndex, batch.EpisodeIndexes)
+	}
+	fallbackModels := [2]string{config.ExtractionFallbackModelID, config.ExtractionFallbackModel2ID}
+	if fallbackModels[0] != "" || fallbackModels[1] != "" {
+		return r.generateExtractionBatchWithFallback(ctx, requestConfig, fallbackModels, prepared.Messages, batch, decode)
+	}
+	var delta extractionDelta
+	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, requestConfig, prepared.Messages, func(result ai.ChatResult) error {
+		var err error
+		delta, err = decode(result)
+		return err
 	})
 	usage := extractionUsageRequestForBatch(batch.BatchIndex-1, batch)
 	usedInputFallback := result.InputTokens <= 0

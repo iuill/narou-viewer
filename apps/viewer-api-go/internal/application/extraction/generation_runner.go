@@ -128,9 +128,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 			}
 			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
 			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
-			if result.Usage.Kind != "" {
-				usageRequests = append(usageRequests, result.Usage)
-			}
+			usageRequests = result.AppendUsage(usageRequests)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
@@ -209,9 +207,7 @@ func (r generationRunner) GeneratePreview(ctx context.Context, config *store.Res
 			}
 			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
 			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
-			if result.Usage.Kind != "" {
-				usageRequests = append(usageRequests, result.Usage)
-			}
+			usageRequests = result.AppendUsage(usageRequests)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
@@ -342,6 +338,8 @@ func CheckpointHasSnapshot(checkpoint checkpointstore.Checkpoint) bool {
 }
 
 func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) string {
+	// Alternate models are retry policy only. They do not change the batch
+	// inputs or the contract every saved delta has already passed.
 	input := struct {
 		ProfileID         string   `json:"profileId"`
 		ModelID           string   `json:"modelId"`

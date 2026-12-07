@@ -62,8 +62,16 @@ func (inputs Inputs) WithBatches(batches []core.Batch) Inputs {
 }
 
 type BatchResult struct {
-	Delta core.Delta
-	Usage ai.UsageRequest
+	Delta      core.Delta
+	Usage      ai.UsageRequest
+	RetryUsage []ai.UsageRequest
+}
+
+func (r BatchResult) AppendUsage(requests []ai.UsageRequest) []ai.UsageRequest {
+	if r.Usage.Kind != "" {
+		requests = append(requests, r.Usage)
+	}
+	return append(requests, r.RetryUsage...)
 }
 
 type ParallelCheckpointSession struct {

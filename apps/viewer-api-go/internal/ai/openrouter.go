@@ -75,6 +75,7 @@ type ChatResult struct {
 	OutputTokens     int
 	TotalTokens      int
 	Cost             float64
+	CostReported     bool
 	FinishReason     string
 	ToolCalls        []ToolCall
 	Reasoning        json.RawMessage
@@ -142,9 +143,42 @@ func IsOpenRouterOutputError(err error) bool {
 	return errors.Is(err, ErrOpenRouterEmptyResponse) || errors.Is(err, ErrOpenRouterTruncatedResponse)
 }
 
+// IsOpenRouterConcreteModelID excludes presets and auto routing for settings
+// that must name a specific alternate model.
+func IsOpenRouterConcreteModelID(value string) bool {
+	provider, model, ok := strings.Cut(value, "/")
+	return ok && provider != "" && model != "" && !strings.ContainsAny(model, "/@") &&
+		!strings.HasPrefix(provider, "@") && len(strings.Fields(value)) == 1 && value != "openrouter/auto"
+}
+
 func GenerateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messages []ChatMessage) (ChatResult, error) {
+	result, _, err := generateOpenRouterChat(ctx, config, messages, false)
+	return result, err
+}
+
+// GenerateOpenRouterChatAttempt makes one completion request without transport
+// retries or a JSON-mode downgrade. Its retry flag is the transport layer's
+// recommendation, which a caller with its own attempt budget may act on.
+func GenerateOpenRouterChatAttempt(ctx context.Context, config OpenRouterConfig, messages []ChatMessage) (ChatResult, bool, error) {
+	return generateOpenRouterChat(ctx, config, messages, true)
+}
+
+func IsOpenRouterRequestTimeout(err error) bool {
+	var httpErr openRouterHTTPError
+	var netErr net.Error
+	return errors.Is(err, context.DeadlineExceeded) ||
+		(errors.As(err, &netErr) && netErr.Timeout()) ||
+		(errors.As(err, &httpErr) && (httpErr.statusCode == http.StatusRequestTimeout || httpErr.statusCode == http.StatusGatewayTimeout))
+}
+
+func IsOpenRouterRateLimit(err error) bool {
+	var httpErr openRouterHTTPError
+	return errors.As(err, &httpErr) && httpErr.statusCode == http.StatusTooManyRequests
+}
+
+func generateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messages []ChatMessage, singleAttempt bool) (ChatResult, bool, error) {
 	if strings.TrimSpace(config.APIKey) == "" || strings.TrimSpace(config.ModelID) == "" {
-		return ChatResult{}, errors.New("OpenRouter API key and modelId are required")
+		return ChatResult{}, false, errors.New("OpenRouter API key and modelId are required")
 	}
 	body := map[string]any{
 		"model":    strings.TrimSpace(config.ModelID),
@@ -164,7 +198,7 @@ func GenerateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messag
 	}
 	reasoningRequest, err := applyOpenRouterReasoning(body, config)
 	if err != nil {
-		return ChatResult{}, err
+		return ChatResult{}, false, err
 	}
 	requireParameters := reasoningRequest.RequireParameters || openRouterResponseFormatRequiresParameters(config.ResponseFormat)
 	if len(config.ProviderOrder) > 0 || !config.AllowFallbacks || requireParameters {
@@ -176,31 +210,31 @@ func GenerateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messag
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
-		return ChatResult{}, err
+		return ChatResult{}, false, err
 	}
 	client := &http.Client{Timeout: openRouterRequestTimeout()}
 	var lastErr error
 	var accumulated ChatResult
 	for attempt := 0; attempt < 3; attempt++ {
 		result, retry, err := doOpenRouterChatRequest(ctx, client, config, raw)
+		if singleAttempt {
+			return result, retry, err
+		}
 		accumulated.InputTokens += result.InputTokens
 		accumulated.OutputTokens += result.OutputTokens
 		accumulated.TotalTokens += result.TotalTokens
-		if err != nil && openRouterResponseFormatRequiresParameters(config.ResponseFormat) && isOpenRouterUnsupportedParameterRoutingError(err) {
-			fallbackConfig := config
-			fallbackConfig.ResponseFormat = map[string]any{"type": "json_object"}
-			fallbackMessages := openRouterJSONSchemaFallbackMessages(messages, config.ResponseFormat)
+		if fallbackConfig, fallbackMessages, ok := OpenRouterJSONModeFallback(config, messages, err); ok {
 			fallbackResult, fallbackErr := GenerateOpenRouterChat(ctx, fallbackConfig, fallbackMessages)
 			fallbackResult.InputTokens += accumulated.InputTokens
 			fallbackResult.OutputTokens += accumulated.OutputTokens
 			fallbackResult.TotalTokens += accumulated.TotalTokens
-			return fallbackResult, fallbackErr
+			return fallbackResult, false, fallbackErr
 		}
 		if !retry || err == nil {
 			result.InputTokens = accumulated.InputTokens
 			result.OutputTokens = accumulated.OutputTokens
 			result.TotalTokens = accumulated.TotalTokens
-			return result, err
+			return result, retry, err
 		}
 		lastErr = err
 		if attempt == 2 {
@@ -208,11 +242,22 @@ func GenerateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messag
 		}
 		select {
 		case <-ctx.Done():
-			return accumulated, ctx.Err()
+			return accumulated, false, ctx.Err()
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	return accumulated, lastErr
+	return accumulated, true, lastErr
+}
+
+// OpenRouterJSONModeFallback changes the request format only for a routing
+// rejection of JSON Schema. The caller still has to validate the response.
+func OpenRouterJSONModeFallback(config OpenRouterConfig, messages []ChatMessage, err error) (OpenRouterConfig, []ChatMessage, bool) {
+	if !openRouterResponseFormatRequiresParameters(config.ResponseFormat) || !isOpenRouterUnsupportedParameterRoutingError(err) {
+		return config, messages, false
+	}
+	fallback := config
+	fallback.ResponseFormat = map[string]any{"type": "json_object"}
+	return fallback, openRouterJSONSchemaFallbackMessages(messages, config.ResponseFormat), true
 }
 
 func openRouterJSONSchemaFallbackMessages(messages []ChatMessage, responseFormat any) []ChatMessage {
@@ -387,10 +432,10 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage struct {
-			PromptTokens     int     `json:"prompt_tokens"`
-			CompletionTokens int     `json:"completion_tokens"`
-			TotalTokens      int     `json:"total_tokens"`
-			Cost             float64 `json:"cost"`
+			PromptTokens     int      `json:"prompt_tokens"`
+			CompletionTokens int      `json:"completion_tokens"`
+			TotalTokens      int      `json:"total_tokens"`
+			Cost             *float64 `json:"cost"`
 		} `json:"usage"`
 		Error *struct {
 			Message string `json:"message"`
@@ -406,7 +451,10 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 		InputTokens:  decoded.Usage.PromptTokens,
 		OutputTokens: decoded.Usage.CompletionTokens,
 		TotalTokens:  totalTokens(decoded.Usage.TotalTokens, decoded.Usage.PromptTokens, decoded.Usage.CompletionTokens),
-		Cost:         decoded.Usage.Cost,
+	}
+	if decoded.Usage.Cost != nil {
+		result.Cost = *decoded.Usage.Cost
+		result.CostReported = true
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if decoded.Error != nil && strings.TrimSpace(decoded.Error.Message) != "" {

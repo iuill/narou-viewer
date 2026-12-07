@@ -539,8 +539,17 @@ func (r *usageRecorder) UseActualRequests(requests []ai.UsageRequest) {
 		return
 	}
 	r.Requests = append([]ai.UsageRequest{}, requests...)
+	var initialRequestIndex *int
 	for index := range r.Requests {
-		r.Requests[index].RequestIndex = index
+		request := &r.Requests[index]
+		request.RequestIndex = index
+		if request.ExtractionAttempt == nil {
+			initialRequestIndex = nil
+		} else if request.Kind == "extraction_batch" {
+			initialRequestIndex = &request.RequestIndex
+		} else {
+			request.ParentRequestIndex = initialRequestIndex
+		}
 	}
 }
 
@@ -567,10 +576,33 @@ func (r *usageRecorder) Finish(err error) {
 	if strategyModels := resolvedStrategyModels(r.GenerationStrategy, r.ActiveProfile); strategyModels != nil {
 		snapshot["strategyModels"] = strategyModels
 	}
+	if r.ActiveProfile != nil {
+		if model := r.ActiveProfile.ExtractionFallbackModelID; model != "" {
+			snapshot["fallbackModelId"] = model
+		}
+		if model := r.ActiveProfile.ExtractionFallbackModel2ID; model != "" {
+			snapshot["fallbackModel2Id"] = model
+		}
+	}
 	if r.PreviewOnly {
 		snapshot["previewOnly"] = true
 	} else {
 		snapshot["checkpointRemainingExists"] = r.ports.CheckpointExists(r.NovelID, r.UpToEpisodeIndex)
+	}
+	type attemptRecord struct {
+		RequestIndex int `json:"requestIndex"`
+		ai.ExtractionAttemptUsage
+	}
+	var attempts []attemptRecord
+	totalCost := 0.0
+	for _, request := range r.Requests {
+		totalCost += request.Cost
+		if request.ExtractionAttempt != nil {
+			attempts = append(attempts, attemptRecord{RequestIndex: request.RequestIndex, ExtractionAttemptUsage: *request.ExtractionAttempt})
+		}
+	}
+	if len(attempts) > 0 {
+		snapshot["extractionAttempts"] = attempts
 	}
 	_ = r.ports.RecordUsage(ai.UsageRun{
 		RunID:               r.runPrefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36),
@@ -591,6 +623,7 @@ func (r *usageRecorder) Finish(err error) {
 		InputTokens:         usageRequestsInputTokens(r.Requests),
 		OutputTokens:        usageRequestsOutputTokens(r.Requests),
 		TotalTokens:         usageRequestsTotalTokens(r.Requests),
+		TotalCost:           totalCost,
 		ErrorMessage:        errorMessage,
 		Requests:            r.Requests,
 		Snapshot:            snapshot,

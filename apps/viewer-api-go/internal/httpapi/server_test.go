@@ -2756,6 +2756,14 @@ func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
 		t.Fatalf("write checkpoint: %v", err)
 	}
 
+	const usageRunID = "extraction-clear-retained-usage"
+	if err := ai.SaveUsageRun(server.aiUsageDBPath(), ai.UsageRun{
+		RunID: usageRunID, Feature: ai.FeatureExtraction, Status: "completed", NovelID: &novelID,
+		Snapshot: map[string]any{"extractionAttempts": []map[string]any{{"modelId": "test/alternate", "outcome": "adopted"}}},
+	}); err != nil {
+		t.Fatalf("save usage for generated extraction: %v", err)
+	}
+
 	before := requestJSON(t, handler, http.MethodGet, "/api/library/novels/"+novelID+"/characters?upToEpisodeIndex="+episodeIndex, nil, http.StatusOK)
 	if before["status"] != "ready" {
 		t.Fatalf("precondition generated summary should be ready: %+v", before)
@@ -2779,6 +2787,11 @@ func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
 	if _, err := os.Stat(checkpointPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("clear should delete checkpoints, err=%v", err)
 	}
+	usage := requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage/"+usageRunID, nil, http.StatusOK)
+	if snapshot, ok := usage["snapshot"].(map[string]any); !ok || snapshot["extractionAttempts"] == nil {
+		t.Fatalf("clear should preserve usage attempt records: %+v", usage)
+	}
+
 }
 
 func TestExtractionClearEndpointRejectsActiveJob(t *testing.T) {

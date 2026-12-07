@@ -31,10 +31,7 @@ func generateOpenRouterChatWithOutputRetry(
 	for attempt := 1; attempt <= extractionOutputAttempts; attempt++ {
 		requestMessages := messages
 		if lastValidationErr != nil {
-			requestMessages = append(append([]ai.ChatMessage{}, messages...), ai.ChatMessage{
-				Role:    "user",
-				Content: "直前の応答は抽出契約に適合しませんでした。元の指示とresponse formatに厳密に従って、JSON全体を最初から再生成してください。必須fieldと空配列を省略せず、episodeIndexは入力に記載された現在の抽出バッチの短い参照値だけを、そのまま使用してください。",
-			})
+			requestMessages = extractionOutputRetryMessages(messages)
 		}
 		if len(onAttempt) > 0 && onAttempt[0] != nil {
 			onAttempt[0](attempt)
@@ -75,6 +72,13 @@ func generateOpenRouterChatWithOutputRetry(
 		}
 	}
 	return accumulated, reachedAttempts, fmt.Errorf("モデル出力が%d回連続で抽出契約に適合しませんでした: %w", extractionOutputAttempts, lastValidationErr)
+}
+
+func extractionOutputRetryMessages(messages []ai.ChatMessage) []ai.ChatMessage {
+	return append(append([]ai.ChatMessage{}, messages...), ai.ChatMessage{
+		Role:    "user",
+		Content: "直前の応答は抽出契約に適合しませんでした。元の指示とresponse formatに厳密に従って、JSON全体を最初から再生成してください。必須fieldと空配列を省略せず、episodeIndexは入力に記載された現在の抽出バッチの短い参照値だけを、そのまま使用してください。",
+	})
 }
 
 func decodeRequiredJSONArray(answer string, field string, target any) error {

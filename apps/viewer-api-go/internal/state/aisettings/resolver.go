@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"strings"
+
+	"narou-viewer/apps/viewer-api-go/internal/ai"
 )
 
 var ErrAIGenerationProfileNotFound = errors.New("AI生成プロファイルが見つかりません")
@@ -20,6 +22,8 @@ type ResolvedAIGenerationConfig struct {
 	ReasoningEffort                string
 	SystemPrompt                   *string
 	ExtractionNameDiscoveryModelID string
+	ExtractionFallbackModelID      string
+	ExtractionFallbackModel2ID     string
 	ExtractionParallelConcurrency  int
 }
 
@@ -140,6 +144,11 @@ func resolveAIGenerationConfigFromDocument(doc aiGenerationSettingsDocument, pro
 	if strings.TrimSpace(apiKey) == "" || modelID == nil || strings.TrimSpace(*modelID) == "" {
 		return nil, nil
 	}
+	fallback := extractionFallbackModelID(*modelID, stringValue(doc.ExtractionStrategyModels.FallbackModelID))
+	fallback2 := extractionFallbackModelID(*modelID, stringValue(doc.ExtractionStrategyModels.FallbackModel2ID))
+	if fallback2 == fallback {
+		fallback2 = ""
+	}
 	return &ResolvedAIGenerationConfig{
 		ProfileID:                      profile.ID,
 		ProfileLabel:                   profile.Label,
@@ -152,8 +161,17 @@ func resolveAIGenerationConfigFromDocument(doc aiGenerationSettingsDocument, pro
 		ReasoningEffort:                reasoningEffort,
 		SystemPrompt:                   systemPrompt,
 		ExtractionNameDiscoveryModelID: stringValue(doc.ExtractionStrategyModels.NameDiscoveryModelID),
+		ExtractionFallbackModelID:      fallback,
+		ExtractionFallbackModel2ID:     fallback2,
 		ExtractionParallelConcurrency:  normalizeParallelRequestConcurrency(doc.ExtractionRuntime.ParallelRequestConcurrency),
 	}, nil
+}
+
+func extractionFallbackModelID(primary, fallback string) string {
+	if fallback == primary || !ai.IsOpenRouterConcreteModelID(fallback) {
+		return ""
+	}
+	return fallback
 }
 
 func resolveAIProfile(doc aiGenerationSettingsDocument, profileID *string) aiGenerationProfileRecord {

@@ -8,6 +8,7 @@ import {
   fetchAiGenerationSettings,
   fetchAiUsage,
   putAiGenerationPreferredMode,
+  putAiGenerationSettings,
   readAiGenerationPlaygroundStream
 } from "../src/features/ai-generation/api";
 import type { NovelSummary } from "../src/features/library/types";
@@ -109,7 +110,9 @@ function createSettings(): AiGenerationSettingsResponse {
         }
       ],
       extractionStrategyModels: {
-        nameDiscoveryModelId: "openai/gpt-5-nano"
+        nameDiscoveryModelId: "openai/gpt-5-nano",
+        fallbackModelId: "example/alternate",
+        fallbackModel2Id: "example/alternate-2"
       },
       extractionRuntime: {
         parallelRequestConcurrency: 4
@@ -228,10 +231,37 @@ describe("useAiGeneration", () => {
     expect(latest?.selectedProfileId).toBe("profile-a");
     expect(latest?.profileDrafts).toHaveLength(1);
     expect(latest?.extractionStrategyModelsDraft.nameDiscoveryModelId).toBe("openai/gpt-5-nano");
+    expect(latest?.extractionStrategyModelsDraft.fallbackModelId).toBe("example/alternate");
+    expect(latest?.extractionStrategyModelsDraft.fallbackModel2Id).toBe("example/alternate-2");
     expect(latest?.extractionRuntimeDraft.parallelRequestConcurrency).toBe(4);
     expect(latest?.activeJobs).toHaveLength(1);
     expect(latest?.playgroundNovelId).toBe("novel-a");
 
+  });
+
+  it("saves and clears the extraction fallback model", async () => {
+    installDom();
+    const settings = createSettings();
+    vi.mocked(fetchAiGenerationSettings).mockResolvedValue(settings);
+    vi.mocked(fetchAiGenerationJobs).mockResolvedValue({ jobs: [] });
+    vi.mocked(putAiGenerationSettings).mockResolvedValue(settings);
+
+    let latest: HookResult | null = null;
+    await act(async () => {
+      root = renderHookHarness({ onRender: (result) => { latest = result; } });
+      await flushAsyncWork();
+    });
+    for (const fallbackModel2Id of [" example/other ", " "]) {
+      await act(async () => {
+        latest?.setExtractionStrategyModelsDraft({ nameDiscoveryModelId: "openai/gpt-5-nano", fallbackModelId: "example/alternate", fallbackModel2Id });
+      });
+      await act(async () => {
+        await latest?.saveSettings();
+      });
+      expect(putAiGenerationSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+        extractionStrategyModels: { nameDiscoveryModelId: "openai/gpt-5-nano", fallbackModelId: "example/alternate", fallbackModel2Id: fallbackModel2Id.trim() || null }
+      }));
+    }
   });
 
   it("does not poll while only paused jobs remain and the jobs view is closed", async () => {
