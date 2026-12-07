@@ -74,7 +74,6 @@ func (r *Runtime) generateOpenRouterBatch(ctx context.Context, config *store.Res
 }
 
 func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, batch extractionBatch, focus string, unresolvedMentions ...[]characters.GeneratedUnresolvedMention) (extractionBatchResult, error) {
-	temperature := 0.2
 	stageStartedAt := time.Now()
 	pending := []characters.GeneratedUnresolvedMention(nil)
 	if len(unresolvedMentions) > 0 {
@@ -86,7 +85,7 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 	promptTokens := prepared.PromptTokens
 	r.log("batch_token_estimate", stageStartedAt, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "batch", batch.BatchIndex, "promptTokens", promptTokens)
 	stageStartedAt = time.Now()
-	maxTokens, err := resolveOpenRouterMaxOutputTokens(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens)
+	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.2)
 	status := "ok"
 	if err != nil {
 		status = "error"
@@ -110,7 +109,7 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 		AllowFallbacks:    config.AllowFallbacks,
 		RequireParameters: config.RequireParameters,
 		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       &temperature,
+		Temperature:       temperature,
 		MaxTokens:         maxTokens,
 		ResponseFormat:    prepared.ResponseFormat,
 	}

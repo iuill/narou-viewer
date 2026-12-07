@@ -792,7 +792,7 @@ func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, co
 		timing.limit(&timing.promptLimits, "prompt_limit", len(candidates))
 		return nil, ai.UsageRequest{}, fmt.Errorf("%w for one-shot identity resolution: estimated prompt tokens %d exceeds limit %d; use serial or reduce target episodes.", errParallelIdentityOneShotTooLarge, promptTokens, maxTokens)
 	}
-	maxTokens, err := resolveOpenRouterMaxOutputTokens(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens)
+	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.1)
 	if err != nil {
 		if errors.Is(err, errOpenRouterContextTooLarge) {
 			timing.limit(&timing.contextLimits, "model_context_limit", len(candidates))
@@ -810,7 +810,6 @@ func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, co
 	if onRequest != nil {
 		onRequest()
 	}
-	temperature := 0.1
 	var decoded struct {
 		Clusters []parallelIdentityCluster `json:"clusters"`
 	}
@@ -821,7 +820,7 @@ func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, co
 		AllowFallbacks:    config.AllowFallbacks,
 		RequireParameters: config.RequireParameters,
 		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       &temperature,
+		Temperature:       temperature,
 		MaxTokens:         maxTokens,
 		ResponseFormat:    responseFormat,
 	}, []ai.ChatMessage{
@@ -1117,11 +1116,10 @@ func (r *Runtime) discoverParallelIdentityNamesForBatch(ctx context.Context, con
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}, nil, responseFormat)
-	maxTokens, err := resolveOpenRouterMaxOutputTokens(ctx, config.APIKey, config.ModelID, config.ProviderOrder, 2048, promptTokens)
+	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, 2048, promptTokens, 0.1)
 	if err != nil {
 		return nil, ai.UsageRequest{}, err
 	}
-	temperature := 0.1
 	var normalized []parallelIdentityDiscoveredName
 	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, ai.OpenRouterConfig{
 		APIKey:            config.APIKey,
@@ -1130,7 +1128,7 @@ func (r *Runtime) discoverParallelIdentityNamesForBatch(ctx context.Context, con
 		AllowFallbacks:    config.AllowFallbacks,
 		RequireParameters: config.RequireParameters,
 		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       &temperature,
+		Temperature:       temperature,
 		MaxTokens:         maxTokens,
 		ResponseFormat:    responseFormat,
 	}, []ai.ChatMessage{
@@ -1342,7 +1340,7 @@ func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, 
 		timing.limit(&timing.promptLimits, "prompt_limit", len(generated))
 		return nil, ai.UsageRequest{}, fmt.Errorf("%w for one-shot correction: estimated prompt tokens %d exceeds limit %d; use serial or reduce target episodes.", errParallelIdentityOneShotTooLarge, promptTokens, maxTokens)
 	}
-	maxTokens, err := resolveOpenRouterMaxOutputTokens(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens)
+	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.1)
 	if err != nil {
 		if errors.Is(err, errOpenRouterContextTooLarge) {
 			timing.limit(&timing.contextLimits, "model_context_limit", len(generated))
@@ -1357,7 +1355,6 @@ func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, 
 	if err := timing.admitRequest(recoveringOutput, len(generated)); err != nil {
 		return nil, ai.UsageRequest{}, err
 	}
-	temperature := 0.1
 	var decoded struct {
 		Characters []parallelIdentityCorrection `json:"characters"`
 	}
@@ -1368,7 +1365,7 @@ func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, 
 		AllowFallbacks:    config.AllowFallbacks,
 		RequireParameters: config.RequireParameters,
 		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       &temperature,
+		Temperature:       temperature,
 		MaxTokens:         maxTokens,
 		ResponseFormat:    responseFormat,
 	}, []ai.ChatMessage{

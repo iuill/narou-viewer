@@ -73,6 +73,23 @@ func estimateOpenRouterChatRequestTokens(messages []ai.ChatMessage, tools []ai.T
 }
 
 func resolveOpenRouterMaxOutputTokens(ctx context.Context, apiKey string, modelID string, providerOrder []string, fallback int, promptTokens int) (int, error) {
+	maxTokens, _, err := resolveOpenRouterOutputLimits(ctx, apiKey, modelID, providerOrder, fallback, promptTokens)
+	return maxTokens, err
+}
+
+func resolveOpenRouterGenerationOptions(ctx context.Context, apiKey string, modelID string, providerOrder []string, fallback int, promptTokens int, temperature float64) (int, *float64, error) {
+	maxTokens, info, err := resolveOpenRouterOutputLimits(ctx, apiKey, modelID, providerOrder, fallback, promptTokens)
+	if err != nil {
+		return 0, nil, err
+	}
+	// A missing list is unknown, unlike a list that explicitly omits temperature.
+	if info.SupportedParameters != nil && !info.SupportsParameter("temperature") {
+		return maxTokens, nil, nil
+	}
+	return maxTokens, &temperature, nil
+}
+
+func resolveOpenRouterOutputLimits(ctx context.Context, apiKey string, modelID string, providerOrder []string, fallback int, promptTokens int) (int, ai.OpenRouterModelInfo, error) {
 	if fallback <= 0 {
 		fallback = 4096
 	}
@@ -87,7 +104,7 @@ func resolveOpenRouterMaxOutputTokens(ctx context.Context, apiKey string, modelI
 		if info.ContextLength > 0 && promptTokens > 0 {
 			available := info.ContextLength - promptTokens - 256
 			if available <= 0 {
-				return 0, fmt.Errorf("%w: prompt estimate %d tokens is too large for context length %d. Reduce conversation history, tool results, or target text.", errOpenRouterContextTooLarge, promptTokens, info.ContextLength)
+				return 0, info, fmt.Errorf("%w: prompt estimate %d tokens is too large for context length %d. Reduce conversation history, tool results, or target text.", errOpenRouterContextTooLarge, promptTokens, info.ContextLength)
 			}
 			if available < maxTokens {
 				maxTokens = available
@@ -95,9 +112,9 @@ func resolveOpenRouterMaxOutputTokens(ctx context.Context, apiKey string, modelI
 		}
 	}
 	if maxTokens < 1 {
-		return 0, errors.New("OpenRouter max_tokens could not be resolved.")
+		return 0, info, errors.New("OpenRouter max_tokens could not be resolved.")
 	}
-	return maxTokens, nil
+	return maxTokens, info, nil
 }
 
 func positiveEnvInt(name string, fallback int) int {

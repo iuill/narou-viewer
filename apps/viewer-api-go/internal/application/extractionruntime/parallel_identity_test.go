@@ -1840,6 +1840,90 @@ func TestParallelIdentityDiscoveryResponseFormatFallsBackForUnsupportedAuxiliary
 	}
 }
 
+func TestParallelIdentityGenerationOmitsUnsupportedTemperature(t *testing.T) {
+	const (
+		mainModel      = "test/identity-no-temperature"
+		discoveryModel = "test/discovery-no-temperature"
+		samplingModel  = "test/discovery-with-temperature"
+	)
+	var completions atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/models" {
+			model := r.URL.Query().Get("q")
+			parameters := []string{"structured_outputs"}
+			if model == samplingModel {
+				parameters = append(parameters, "temperature")
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{{"id": model, "supported_parameters": parameters}}})
+			return
+		}
+		var request struct {
+			Model          string          `json:"model"`
+			Temperature    json.RawMessage `json:"temperature"`
+			ResponseFormat struct {
+				Type   string `json:"type"`
+				Schema struct {
+					Name   string `json:"name"`
+					Strict bool   `json:"strict"`
+				} `json:"json_schema"`
+			} `json:"response_format"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		format := request.ResponseFormat
+		if format.Type != "json_schema" || !format.Schema.Strict {
+			t.Errorf("model %s did not request strict JSON Schema", request.Model)
+		}
+		wantTemperature := ""
+		if request.Model == samplingModel {
+			wantTemperature = "0.1"
+		}
+		if string(request.Temperature) != wantTemperature {
+			t.Errorf("model %s temperature = %q, want %q", request.Model, request.Temperature, wantTemperature)
+		}
+		completions.Add(1)
+		switch format.Schema.Name {
+		case "parallel_identity_clusters":
+			writeFallbackTestOutput(w, `{"clusters":[]}`)
+		case "parallel_identity_discovery":
+			if request.Model != discoveryModel && request.Model != samplingModel {
+				t.Errorf("unexpected discovery model: %s", request.Model)
+			}
+			writeFallbackTestOutput(w, `{"characters":[]}`)
+		case "parallel_identity_correction":
+			writeFallbackTestOutput(w, `{"characters":[]}`)
+		default:
+			t.Errorf("unexpected schema: %s", format.Schema.Name)
+			http.Error(w, "invalid schema", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
+	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
+	config := &store.ResolvedAIGenerationConfig{APIKey: "synthetic-model-metadata-key", ModelID: mainModel}
+	batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"1"}, Chunks: []extractionChunk{{EpisodeIndex: "1", Text: "合成本文"}}}
+	for _, model := range []string{discoveryModel, samplingModel} {
+		config.ExtractionNameDiscoveryModelID = model
+		if _, _, err := runtime.discoverParallelIdentityNamesForBatch(t.Context(), extractionNameDiscoveryConfig(config), "novel-1", "1", 0, batch); err != nil {
+			t.Fatalf("discover names using %s: %v", model, err)
+		}
+	}
+	character := characters.GeneratedCharacter{CharacterID: "char_a", CanonicalName: "合成人物", CanonicalEpisodeIndex: "1"}
+	candidates := []parallelIdentityCandidate{{LocalID: "a", Character: character}, {LocalID: "b", Character: character}}
+	if _, _, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "1", candidates, nil, nil); err != nil {
+		t.Fatalf("resolve clusters: %v", err)
+	}
+	if _, _, err := runtime.correctParallelIdentityCharacters(t.Context(), config, "novel-1", "1", []characters.GeneratedCharacter{character}, nil); err != nil {
+		t.Fatalf("correct characters: %v", err)
+	}
+	if got := completions.Load(); got != 4 {
+		t.Fatalf("completion requests = %d, want 4", got)
+	}
+}
+
 func TestDiscoveredNamesKeepSameRoleCandidatesSeparate(t *testing.T) {
 	discovered := discoveredNamesToGeneratedCharacters([]parallelIdentityDiscoveredName{
 		{Name: "先生", EpisodeIndex: "3", Reason: "王都の教師"},
