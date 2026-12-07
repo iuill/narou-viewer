@@ -327,41 +327,6 @@ func TestExtractionMergeProposalRetiresMergedGeneratedID(t *testing.T) {
 	}
 }
 
-func TestGeneratedExtractionPreviewKeepsExistingEventMentions(t *testing.T) {
-	stateDir := t.TempDir()
-	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(stateDir, "novel-preview", "2", []characters.GeneratedCharacter{{
-		CharacterID:                 "char_alice",
-		CanonicalName:               "アリス",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-		Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
-	}}, []characters.HeuristicEpisode{
-		{EpisodeIndex: "1", Text: "アリスは走った。"},
-		{EpisodeIndex: "2", Text: "アリスは笑った。"},
-	}); err != nil {
-		t.Fatalf("seed SaveGeneratedSummaryWithEpisodes returned error: %v", err)
-	}
-	summary, err := buildGeneratedExtractionPreview(stateDir, "novel-preview", "3", []characters.GeneratedCharacter{{
-		CharacterID:                 "char_alice",
-		CanonicalName:               "アリス",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-		Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
-	}}, []characters.HeuristicEpisode{
-		{EpisodeIndex: "3", Text: "アリスは扉を開けた。"},
-	}, []string{"1", "2", "3"}, characters.SaveGeneratedSummaryOptions{})
-	if err != nil {
-		t.Fatalf("buildGeneratedExtractionPreview returned error: %v", err)
-	}
-	if len(summary.Characters) != 1 {
-		t.Fatalf("preview should include the existing character: %+v", summary)
-	}
-	importance, ok := summary.Characters[0].Importance.(map[string]any)
-	if !ok || importance["category"] != "main" {
-		t.Fatalf("preview should classify using previous and new mentions: %+v", summary.Characters[0].Importance)
-	}
-}
-
 func TestExtractionCandidateCardsUseFullNameHistory(t *testing.T) {
 	oldFullName := "ラビット家の令嬢"
 	currentFullName := "アリス・リデル"

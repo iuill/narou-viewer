@@ -3,7 +3,6 @@ package extractionruntime
 import (
 	"context"
 	"encoding/json"
-	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -16,6 +15,7 @@ import (
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -321,5 +321,52 @@ func TestLoadedTOCPositionsSurviveRebuildingEmptyBatches(t *testing.T) {
 	rebuilt := inputs.WithBatches(batches)
 	if got := rebuilt.Batches[0].TOCPositions; got["1"] != 1 || got["2"] != 2 {
 		t.Fatalf("lost the TOC after rebuilding batches: %+v", got)
+	}
+}
+
+func TestGeneratedExtractionPreviewKeepsExistingEventMentions(t *testing.T) {
+	stateDir := t.TempDir()
+	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(stateDir, "novel-preview", "2", []characters.GeneratedCharacter{{
+		CharacterID:                 "char_alice",
+		CanonicalName:               "アリス",
+		CanonicalEpisodeIndex:       "1",
+		FirstAppearanceEpisodeIndex: "1",
+		Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
+	}}, []characters.HeuristicEpisode{
+		{EpisodeIndex: "1", Text: "アリスは走った。"},
+		{EpisodeIndex: "2", Text: "アリスは笑った。"},
+	}); err != nil {
+		t.Fatalf("seed SaveGeneratedSummaryWithEpisodes returned error: %v", err)
+	}
+	runtime := NewRuntime(RuntimeDependencies{StateDir: stateDir})
+	summary, err := runtime.BuildGeneratedPreview("novel-preview", "3", []characters.GeneratedCharacter{{
+		CharacterID:                 "char_alice",
+		CanonicalName:               "アリス",
+		CanonicalEpisodeIndex:       "1",
+		FirstAppearanceEpisodeIndex: "1",
+		Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
+	}}, []characters.HeuristicEpisode{
+		{EpisodeIndex: "3", Text: "アリスは扉を開けた。"},
+	}, []string{"1", "2", "3"}, characters.SaveGeneratedSummaryOptions{})
+	if err != nil {
+		t.Fatalf("BuildGeneratedPreview returned error: %v", err)
+	}
+	if len(summary.Characters) != 1 {
+		t.Fatalf("preview should include the existing character: %+v", summary)
+	}
+	saved, err := runtime.LoadRequiredPreview("novel-preview", "3", []string{"1", "2", "3"})
+	if err != nil || saved.ProcessedUpToEpisodeIndex == nil || *saved.ProcessedUpToEpisodeIndex != "2" {
+		t.Fatalf("preview changed committed extraction: %+v, %v", saved, err)
+	}
+	importance, ok := summary.Characters[0].Importance.(map[string]any)
+	if !ok || importance["category"] != "main" {
+		t.Fatalf("preview should classify using previous and new mentions: %+v", summary.Characters[0].Importance)
+	}
+}
+
+func TestLoadRequiredPreviewRejectsMissingSummary(t *testing.T) {
+	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
+	if _, err := runtime.LoadRequiredPreview("novel-1", "1", nil); err == nil {
+		t.Fatal("LoadRequiredPreview should fail when the summary is missing")
 	}
 }

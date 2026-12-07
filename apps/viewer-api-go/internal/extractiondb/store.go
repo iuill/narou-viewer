@@ -16,6 +16,9 @@ import (
 )
 
 const (
+	readBusyTimeoutMS  = 5000
+	writeBusyTimeoutMS = 30000
+
 	Events   = "character_events"
 	Profiles = "character_profiles"
 	Terms    = "term_profiles"
@@ -97,7 +100,13 @@ func open(dir, id string, create bool) (*sql.DB, error) {
 	}
 	// Open existing DB files without creating them. SQLite can roll
 	// back a hot journal left by an interrupted writer before reading.
-	dsn := (&url.URL{Scheme: "file", Path: absolute}).String() + "?mode=rw&_pragma=busy_timeout(5000)"
+	busyTimeout := readBusyTimeoutMS
+	if create {
+		// A rollback-journal commit may need to wait for list readers. Give
+		// paid generation more time to save, without extending reader waits.
+		busyTimeout = writeBusyTimeoutMS
+	}
+	dsn := (&url.URL{Scheme: "file", Path: absolute}).String() + fmt.Sprintf("?mode=rw&_pragma=busy_timeout(%d)", busyTimeout)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

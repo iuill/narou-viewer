@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
@@ -778,6 +779,16 @@ func TestWorkflowGenerateAndSaveRecordsFailedUsage(t *testing.T) {
 	run := ports.recordedUsage[0]
 	if run.Status != "failed" || run.ErrorMessage == nil || *run.ErrorMessage != "provider failed" {
 		t.Fatalf("failed usage run = %+v", run)
+	}
+}
+
+func TestWorkflowIncompleteTermsExplainsHowToRecover(t *testing.T) {
+	termFrontier := "1"
+	characterFrontier := "2"
+	workflow := NewWorkflow(&workflowFakePorts{processedIndex: &termFrontier})
+	_, err := workflow.loadSeedTerms("novel-a", &characterFrontier, ReprocessPlan{Through: "2"}, episodeorder.FromIDs([]string{"1", "2"}))
+	if err == nil || !strings.Contains(err.Error(), "「生成データをクリア」してから再生成") {
+		t.Fatalf("missing recovery guidance: %v", err)
 	}
 }
 

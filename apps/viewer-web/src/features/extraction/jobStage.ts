@@ -27,11 +27,12 @@ const STAGE_LABELS: Record<string, string> = {
   mergingTerms: "重複する用語と説明を統合中",
   reusingCharacterIds: "再生成した人物を既存の人物と照合中",
   checkingEpisodeOrder: "保存前に目次を再確認中",
+  // SQLite 切り替え前のジョブ履歴の表示用。
   savingTerms: "用語一覧を保存中",
+  refreshingList: "生成済みの人物一覧を再構築中",
   savingCharacters: "人物・用語を保存中",
   recordingUsage: "AIの利用履歴を記録中",
   cleaningCheckpoint: "再開用データを片付け中",
-  refreshingList: "生成済みの人物一覧を再構築中",
   removingStaleEntries: "削除された話の抽出結果を整理中",
   completed: "完了",
   failed: "失敗",

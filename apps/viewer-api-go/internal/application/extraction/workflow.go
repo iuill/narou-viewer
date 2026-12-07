@@ -449,7 +449,7 @@ func (w *Workflow) loadSeedTerms(novelID string, processed *string, plan Reproce
 		return nil, err
 	}
 	if !exists || frontier == nil || !coverageOrder.Within(plan.Through, *frontier) {
-		return nil, errors.New("人物・用語の保存済み範囲が一致しません。抽出データを確認してください。")
+		return nil, errors.New("人物・用語の保存済み範囲が一致しません。「生成データをクリア」してから再生成してください。")
 	}
 	return seed, nil
 }

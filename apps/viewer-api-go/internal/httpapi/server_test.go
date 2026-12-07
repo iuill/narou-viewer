@@ -862,9 +862,6 @@ func TestGenerateAndSaveExtractionDirectBranches(t *testing.T) {
 	if err != nil || heuristicPreview.Status != "ready" || heuristicPreview.ProcessedUpToEpisodeIndex == nil {
 		t.Fatalf("heuristic preview should be built without touching state profiles: preview=%+v err=%v", heuristicPreview, err)
 	}
-	if _, err := loadRequiredExtractionPreview(t.TempDir(), "novel-1", "1", nil); err == nil {
-		t.Fatal("loadRequiredExtractionPreview should fail when the temporary summary is missing")
-	}
 
 	if _, err := stateStore.PutAIGenerationPreferredMode("llm"); err != nil {
 		t.Fatalf("PutAIGenerationPreferredMode returned error: %v", err)

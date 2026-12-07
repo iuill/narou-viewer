@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,7 +20,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -1130,29 +1128,6 @@ func rebatchExtractionInputs(ctx context.Context, inputs extractionInputs, confi
 	return inputs.WithBatches(extraction.CreateBatchesWithBudget(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars)))
 }
 
-func buildGeneratedExtractionPreview(stateDir string, novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, episodeIndexes []string, options characters.SaveGeneratedSummaryOptions) (characters.SummaryResponse, error) {
-	return buildExtractionPreview(novelID, upToEpisodeIndex, episodeIndexes, func(tempDir string) error {
-		if err := copyExtractionPreviewEvents(stateDir, tempDir, novelID); err != nil {
-			return err
-		}
-		return extractiondb.Update(tempDir, novelID, func(tx *sql.Tx) error {
-			return characters.SaveGeneratedSummaryTx(tx, novelID, upToEpisodeIndex, generated, episodes, options)
-		})
-	})
-}
-
-func buildExtractionPreview(novelID string, upToEpisodeIndex string, episodeIndexes []string, writeSummary func(string) error) (characters.SummaryResponse, error) {
-	tempDir, err := os.MkdirTemp("", "narou-viewer-extraction-preview-*")
-	if err != nil {
-		return characters.SummaryResponse{}, err
-	}
-	defer os.RemoveAll(tempDir)
-	if err := writeSummary(tempDir); err != nil {
-		return characters.SummaryResponse{}, err
-	}
-	return loadRequiredExtractionPreview(tempDir, novelID, upToEpisodeIndex, episodeIndexes)
-}
-
 func (s *Server) loadExtractionPendingUnresolved(novelID string, reprocessFromEpisodeIndex string) ([]characters.GeneratedUnresolvedMention, error) {
 	pending, err := characters.LoadGeneratedUnresolvedMentions(s.stateDir(), novelID)
 	if err != nil {
@@ -1176,24 +1151,6 @@ func filterGeneratedUnresolvedMentionsBeforeEpisode(values []characters.Generate
 		}
 	}
 	return result
-}
-
-func copyExtractionPreviewEvents(sourceStateDir, targetStateDir, novelID string) error {
-	if strings.TrimSpace(sourceStateDir) == "" || strings.TrimSpace(targetStateDir) == "" || strings.TrimSpace(novelID) == "" {
-		return nil
-	}
-	return extractiondb.Copy(sourceStateDir, targetStateDir, novelID)
-}
-
-func loadRequiredExtractionPreview(stateDir string, novelID string, upToEpisodeIndex string, episodeIndexes []string) (characters.SummaryResponse, error) {
-	summary, ok, err := characters.LoadSummaryForEpisodes(stateDir, novelID, upToEpisodeIndex, episodeIndexes)
-	if err != nil {
-		return characters.SummaryResponse{}, err
-	}
-	if !ok {
-		return characters.SummaryResponse{}, errors.New("extraction preview could not be built")
-	}
-	return summary, nil
 }
 
 func (s *Server) generateOpenRouterExtractionWithCheckpoint(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, batches []extractionBatch, progressSink func(extractionBatchProgress), initialUnresolved ...[]characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, extractionGenerationState, []ai.UsageRequest, error) {

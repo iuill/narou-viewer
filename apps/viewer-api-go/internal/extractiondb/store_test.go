@@ -9,6 +9,27 @@ import (
 	"testing"
 )
 
+func TestBusyTimeoutDiffersForReadsAndSaves(t *testing.T) {
+	dir := t.TempDir()
+	assertTimeout := func(tx *sql.Tx, want int) error {
+		t.Helper()
+		var timeout int
+		if err := tx.QueryRow("PRAGMA busy_timeout").Scan(&timeout); err != nil {
+			return err
+		}
+		if timeout != want {
+			t.Fatalf("busy_timeout = %d ms, want %d ms", timeout, want)
+		}
+		return nil
+	}
+	if err := Update(dir, "work", func(tx *sql.Tx) error { return assertTimeout(tx, 30000) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := Snapshot(dir, "work", func(tx *sql.Tx) error { return assertTimeout(tx, 5000) }); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 	dir := t.TempDir()
 	novel := "work"
