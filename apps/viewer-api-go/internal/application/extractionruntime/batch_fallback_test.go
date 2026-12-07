@@ -27,6 +27,7 @@ func runFallbackTestBatch(t *testing.T, ctx context.Context, complete func(http.
 		}
 		var payload struct {
 			Model          string         `json:"model"`
+			Temperature    *float64       `json:"temperature"`
 			ResponseFormat map[string]any `json:"response_format"`
 			Provider       map[string]any `json:"provider"`
 		}
@@ -34,6 +35,9 @@ func runFallbackTestBatch(t *testing.T, ctx context.Context, complete func(http.
 			t.Error("completion request did not require JSON schema")
 			http.Error(w, "invalid request", http.StatusBadRequest)
 			return
+		}
+		if payload.Temperature == nil || *payload.Temperature != 0.2 {
+			t.Errorf("model %s must use temperature 0.2, got %v", payload.Model, payload.Temperature)
 		}
 		complete(w, r, payload.Model)
 	}))
