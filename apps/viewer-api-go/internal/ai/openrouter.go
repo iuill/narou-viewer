@@ -692,7 +692,7 @@ func fetchOpenRouterModelInfo(ctx context.Context, apiKey string, modelID string
 			ID:                  model.ID,
 			ContextLength:       contextLength,
 			MaxCompletionTokens: maxCompletionTokens,
-			SupportedParameters: append([]string{}, model.SupportedParameters...),
+			SupportedParameters: model.SupportedParameters,
 		}, true, nil
 	}
 	return OpenRouterModelInfo{}, false, nil

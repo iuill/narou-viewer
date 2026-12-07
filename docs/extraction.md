@@ -34,6 +34,7 @@
 - serial は従来どおり直前までの用語 snapshot を次バッチへ渡し、LLM response 自体に自己完結型 snapshot を返させる。
 - AI provider に送る既存用語候補は最大16件です。バッチ本文に登場する用語を優先し、同じ優先度では目次上の最新履歴が後ろの用語を先に選びます。説明や読み・分類も目次順で組み立て、目次にない履歴は候補の評価と説明から除きます。目次の位置情報がない場合に限り、既存の用語履歴を話 ID の数値順で評価します。
 - response の `terms` は必須で、欠落または `null` は job failure とする。
+- OpenRouter の詳細抽出では、主モデル・予備モデルそれぞれの `supported_parameters` に `temperature` が含まれないことをモデル情報で確認できた場合、`temperature` を送らない。対応している場合やモデル情報・対応一覧が取得できない場合は、従来どおり `0.2` を指定する。
 - 人物・用語の履歴や名前事前発見の話数が不正、または現在の runtime batch 外の場合は、項目を黙って捨てず job failure とする。structured output を保証しない provider でも、誤った話数を保存してネタバレ境界を壊さないことを優先する。
 - 予備モデル未設定時は、provider が応答した JSON のdecode、正規化、話数境界検証に失敗した場合や、空応答・`finish_reason` による切断の場合は、元の指示に再生成のヒントを添えて最大2回再試行する（初回を含めて最大3回）。各回の token usage を合算し、すべて不正ならエラーにする。通信・rate limit 等の retry は provider 共通層で別に扱う。
 - OpenRouter の通信・rate limit・client timeout は provider 共通層で最大3attemptまで再試行する。既定client timeoutは1attemptあたり120秒で、環境変数による上書きを含めると最悪所要時間は概ね3attempt分と待機時間になる。親jobのcancel / deadlineは再試行しない。
@@ -67,7 +68,7 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 設定は全プロファイルで共通で、既存の AI 設定 YAML の `extraction_strategy_models.fallback_model_id` と `fallback_model_2_id` に保存する。既存 YAML にキーがなければ未指定として扱う。設定 API の `extractionStrategyModels.fallbackModelId` と `fallbackModel2Id` は、それぞれ `null` で解除し、省略した場合は現在値を維持する。
 
 - 初回は主モデルに1送信する。モデル出力の契約違反や1回目のリクエストタイムアウトで、主モデルの再試行と有効な予備モデルへの送信を並列で始める。各モデルの再試行は1送信で、初回分を含めてバッチあたり最大4件の生成リクエスト。主モデルの JSON Schema 非対応によるルーティング拒否が先にあった場合は、モデル生成を伴わない送信が1件加わる。429 やその他の一時的な通信失敗では主モデルだけを直列で再試行し、認証・課金エラーやジョブ取消では予備モデルに送らない。
-- 全モデルで最初は strict JSON Schema を要求する。主モデルの接続先が JSON Schema 非対応で OpenRouter がルーティングを拒否した場合は、従来どおり主モデルだけ JSON mode に切り替える。切り替え後もアプリの出力検証は同じで、予備モデルは引き続き strict JSON Schema を使う。予備モデルは主モデルと同じ OpenRouter API key と temperature（0.2）を使うが、provider 順序・推論設定は引き継がない。予備モデルには strict JSON Schema と temperature の両方に対応する接続先が必要。予備モデルのコンテキストに収まらないバッチは再送しない。名前の事前探索、名寄せ、最終補正は従来どおり。
+- 全モデルで最初は strict JSON Schema を要求する。主モデルの strict JSON Schema リクエストを OpenRouter が対応パラメータ不足でルーティング拒否した場合は、従来どおり主モデルだけ JSON mode に切り替える。切り替え後もアプリの出力検証は同じで、予備モデルは引き続き strict JSON Schema を使う。予備モデルは主モデルと同じ OpenRouter API key を使うが、provider 順序・推論設定は引き継がない。予備モデルのコンテキストに収まらないバッチは再送しない。名前の事前探索、名寄せ、最終補正は従来どおり。
 - 先に既存の出力契約と話数境界の検証を通った結果だけを採用し、残りのリクエストをキャンセルする。成功済みバッチの保存方法は変わらない。予備モデルの追加・変更・解除は再試行の方針だけを変更する。バッチの入力や検証契約は変わらないため、成功済みの checkpoint を引き継ぎ、未完了バッチに新しい予備モデル設定を適用する。主モデル・プロンプト・入力等が変わった場合の再開制限は維持する。
 - 並行再試行する場合、同じ本文や抽出候補が別の外部 provider にも送信される。1 worker あたりの送信が一時的に最大3本になり、キャンセルした側も課金され得る。
 

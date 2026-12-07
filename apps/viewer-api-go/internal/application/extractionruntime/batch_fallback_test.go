@@ -320,3 +320,101 @@ func TestExtractionFallbackPreservesPrimaryJSONMode(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractionDetailTemperatureUsesEachModelMetadata(t *testing.T) {
+	metadata := map[string]string{
+		"test/primary-options":        `,"supported_parameters":["structured_outputs"]`,
+		"test/fallback-options":       `,"supported_parameters":["structured_outputs","temperature"]`,
+		"test/fallback-empty-options": `,"supported_parameters":[]`,
+		"test/unknown-options":        "",
+	}
+	wantTemperature := map[string]bool{
+		"test/primary-options":        false,
+		"test/fallback-options":       true,
+		"test/fallback-empty-options": false,
+		"test/unknown-options":        true,
+	}
+	for model, want := range wantTemperature {
+		t.Run(model, func(t *testing.T) {
+			var primaryCalls, successfulCalls atomic.Int32
+			primaryRetried := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					id := r.URL.Query().Get("q")
+					if id == "test/retry-primary-options" {
+						_, _ = fmt.Fprintf(w, `{"data":[{"id":%q,"supported_parameters":["structured_outputs"]}]}`, id)
+						return
+					}
+					if id == "test/primary-options" && r.URL.Query().Get("providers") != "example-provider" {
+						t.Error("primary metadata lookup must use the configured provider order")
+					}
+					_, _ = fmt.Fprintf(w, `{"data":[{"id":%q%s}]}`, id, metadata[id])
+					return
+				}
+				var body struct {
+					Model          string          `json:"model"`
+					Temperature    json.RawMessage `json:"temperature"`
+					ResponseFormat struct {
+						Type   string `json:"type"`
+						Schema struct {
+							Strict bool `json:"strict"`
+						} `json:"json_schema"`
+					} `json:"response_format"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+					http.Error(w, "invalid request", http.StatusBadRequest)
+					return
+				}
+				if body.ResponseFormat.Type != "json_schema" || !body.ResponseFormat.Schema.Strict {
+					t.Error("completion request must use strict JSON Schema")
+				}
+				if body.Model == "test/retry-primary-options" {
+					if len(body.Temperature) != 0 {
+						t.Errorf("primary sent unexpected temperature: %s", body.Temperature)
+					}
+					if primaryCalls.Add(1) == 1 {
+						writeFallbackTestOutput(w, "invalid")
+					} else {
+						close(primaryRetried)
+						<-r.Context().Done()
+					}
+					return
+				}
+				if body.Model != model {
+					t.Errorf("unexpected model: %s", body.Model)
+				}
+				wantValue := ""
+				if want {
+					wantValue = "0.2"
+				}
+				if string(body.Temperature) != wantValue {
+					t.Errorf("temperature = %q, want %q", body.Temperature, wantValue)
+				}
+				if model != "test/primary-options" {
+					select {
+					case <-primaryRetried:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				successfulCalls.Add(1)
+				writeFallbackTestOutput(w, validFallbackBatchOutput)
+			}))
+			defer server.Close()
+			t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
+			runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
+			config := &store.ResolvedAIGenerationConfig{APIKey: "synthetic-model-metadata-key", ModelID: "test/retry-primary-options", ExtractionFallbackModelID: model}
+			if model == "test/primary-options" {
+				config.ModelID, config.ExtractionFallbackModelID = model, ""
+				config.ProviderOrder = []string{"example-provider"}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"1"}, Chunks: []extractionChunk{{EpisodeIndex: "1", Text: "合成本文"}}}
+			if _, err := runtime.GenerateBatch(ctx, config, "novel-a", "1", nil, nil, batch, nil); err != nil || successfulCalls.Load() != 1 {
+				t.Fatalf("successful requests=%d, err=%v", successfulCalls.Load(), err)
+			}
+		})
+	}
+}
