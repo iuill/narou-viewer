@@ -17,6 +17,7 @@
 
 - serial、parallel identity、discovery + parallel correction の3戦略が、detail extraction 1 response から人物と用語を同時生成する。抽出方式は人物・用語を含む抽出ジョブ全体へ適用する。
 - parallel identity と discovery + parallel correction の detail extraction は、各本文バッチを人物用・用語用に二重送信せず、1回の並列リクエストで人物差分と用語の事実差分を同時抽出する。
+- 抽出用の本文読み込みは、対象範囲を決めた目次の内部IDで取得 sidecar に本文を要求する。話ごとに目次を取り直さず、本文応答の掲載位置がその目次と食い違う場合は生成を中断する。本文の識別値は本文応答から取得する。
 - 並列方式の同時LLMリクエスト数は「AI生成 > 設定 > 人物・用語抽出」で「自動（最大20）」または手動の1〜20を選べる。未設定時は自動とし、保存済みの1〜20は手動設定として維持する。API / YAML の値 `0` は自動を表す。自動は各段階で実際に残っている話を重複抜きで数え、3並列を基準に、100話につき1枠（端数切り上げ）を目安として増やす。ただし、残りバッチ数と20は超えない。1600話なら最大16枠、2000話なら最大20枠が目安で、再開時は保存済みバッチを除く。名前の事前探索と詳細抽出に適用し、順次抽出や抽出後の名寄せなどには適用しない。
 - Linux ではバッチの割り当て時にホストの空きメモリ（`MemAvailable`）を確認し、余裕が少なければ自動・手動とも新規割り当てを最大3並列に抑える。空きメモリを取得できない場合、自動は最大3並列とし、手動は指定上限を維持する。実行済みの割り当ては取り消さない。この制御はコンテナ単体の使用量や、本文の先読み・結果の集約・保存を含む総メモリの上限を保証しない。
 - 並列実行中のjob APIは、各workerの番号、batch番号、処理中の開始・終了話、名前の探索・抽出準備・詳細抽出・再開用データ保存の段階を`activeWorkers`で返す。本文画面は進行中のworkerを話数範囲つきで表示し、完了または失敗したworkerを一覧から除く。
@@ -24,6 +25,8 @@
 - 作品ガイドの「人物」「用語」タブは、進行中jobがある間は前回の取得完了から2秒後にjob状態だけを逐次取得し、完了を検知した時点で人物・用語・job状態を一度まとめて再取得する。進行中jobがない間は、前回の取得完了から4秒後に人物・用語・job状態を逐次再取得する。全体取得が実行中の場合は重複して開始しない。
 - `characterUpdates` は現在バッチの差分だけを受け取り、既存人物の初登場話は更新 response で変更しない。
 - discovery の人物名候補は response の話数を当該バッチで検証し、最終補正では既存の名前・別名の話数を維持する。補正理由は物語上の人物履歴へ保存しない。
+- 人物の名寄せは、一括リクエストが件数やコンテキストの上限に収まらない場合、または再試行後も出力が途中で切れる場合に、名前・別名などの一致で比較グループに分ける。互いに独立した小グループは1リクエストに同梱できるが、グループをまたぐ判定は採用しない。大きなグループは共通候補を含む小グループへ分割する。共通候補との同一性はモデルの判定に従い、2候補でも収まらない組は自動統合しない。最終補正も上限に応じて分割し、1候補でも収まらない場合は補正せずに残す。
+- 出力切れ後の分割によって追加するモデルリクエストは、名寄せ・最終補正それぞれの1回の実行につき最大8件とする。1件内の出力再試行と、送信前に件数・入力長の上限を判定して分割した通常リクエストは別に数える。上限に達した分だけ統合・補正を見送り、既に取得した判定は維持する。人物IDを持つ候補が比較グループ内にいれば、件数・トークンのどちらで分割する場合も共通候補として優先する。
 - 人物の同一性判明は `identity_merge_events` に source / target ID と有効話数を保存する。明示的な `mergeProposals` は返却した runtime batch の境界、identity resolver の判定は生成上限を有効話数とし、それより前の表示境界では別人物のまま投影する。
 - 並列バッチの用語説明は、そのバッチで新しく判明した事実差分として受け取り、`description_facts` に話単位で保存する。表示時だけ境界以下の事実を合成し、中間話ごとの累積 snapshot を重複保存しない。後続プロンプトへ渡す説明は長さを制限する。
 - term profile の `description_facts` は旧ビルドが無視する。新ビルドが保存した profile を旧ビルドへロールバックして再保存すると事実差分を失い得るため、ロールバック前にstateを退避する。現行 version と横断 rollback 方針は [`state-schema-policy.md`](state-schema-policy.md) を参照する。
@@ -50,7 +53,7 @@
 - `state/term_profiles/*.yaml`
 - `state/extraction_jobs/*.yaml`
 - `state/extraction_jobs/index/*.yaml`
-- `state/extraction_jobs/checkpoints/*.json`
+- `state/extraction_jobs/checkpoints/*.json`。並列抽出の新規完了分は1ファイルに1バッチを保存する。新しい viewer-api は従来の単一ファイルとバッチ単位ファイルを合わせて読み、どちらも同じ生成 fingerprint を要求する。
 
 character events と term profiles は生成正本、character profiles と job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
 
@@ -71,9 +74,21 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 - processorはcontext cancellation時にjobを`failed`へ上書きしない。pause/cancel APIが先に永続化した状態を正本とする。
 - serialはbatch完了checkpointから再開する。`parallel_identity` は成功した runtime batch の正規化済み delta を直ちにcheckpointへ保存し、同じgeneration fingerprintでの再開時は保存済みbatchをproviderへ再送せず、batch index順に決定的にreduceする。未commitの並列結果は人物event/profile、term historyへ公開せず、従来どおりcharacter frontier commit後だけ公開する。`discovery_parallel_correction` は現時点では生成単位で再実行する。
 - `parallel_identity` は1 batchが再試行上限または恒久errorで失敗しても共有contextをcancelせず、他batchを継続して成功分をcheckpointへ保存する。認証・課金・model設定など複数batchに共通する恒久errorでも残りのbatchが走り切る場合があるが、再開costを抑えるfail-nonfastを優先する。親jobのcancel / deadlineは全体を停止する。
+- 旧 viewer-api はバッチ単位の checkpoint を再開に使えない。未完了ジョブがある状態で旧版へ戻すと再送・再課金され得るため、並列ジョブを現行版で完了させてから戻すか、一時 state を退避して旧版では再開しない。
 - jobの人物・用語件数は、completedなら「反映済」、checkpoint再開対象のserial / `parallel_identity` がfailed / paused / interruptedなら「再開用保存済」、実行中なら「一時集計」と表示する。checkpoint再開対象外のstrategyやcanceled / incompatibleは「未反映」とし、canonical stateへの反映と混同しない。
 - 話 ID の数値順と掲載順が一致しない場合、チェックポイントの fingerprint に対象範囲の目次順を含める。並びが異なるチェックポイントは再利用せず、その実行ではproviderへ再送しない。
 - providerへ送信済みでusageを取得できたrequestは中断時もusage runへ記録する。送信前にcontext cancellationで開始されなかったrequestは記録しない。
+
+### 名寄せ・最終補正のログ
+
+実行中の名寄せ・最終補正を追うには、viewer-api の起動時に `VIEWER_EXTRACTION_TIMING_LOG=1` を指定する。サーバーログには段階開始、各モデル試行の直前、リクエストの終了、上限の種類ごとの初回到達、段階終了時の集計が出る。集計には対象候補数、論理リクエスト数、抽出側の出力再試行数、上限に達した回数、比較・補正を見送った件数、トークン数と所要時間を含む。通信層の再送は試行数に含めない。ログには本文・プロンプト・人物名を含めない。
+
+本番用 Compose では既存のプロジェクト名で viewer-api に設定を反映し、別の端末からログを追尾できる。ローカル開発では `VIEWER_EXTRACTION_TIMING_LOG=1 bun run dev:api-go` を起動した端末にログが出る。
+
+```bash
+VIEWER_EXTRACTION_TIMING_LOG=1 docker compose -p narou-viewer -f docker-compose.prod.yml up -d --build viewer-api
+docker compose -p narou-viewer -f docker-compose.prod.yml logs -f --tail=50 viewer-api
+```
 
 ## API
 

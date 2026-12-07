@@ -131,6 +131,24 @@ created_at: 2026-01-02T00:00:00Z
 	}
 }
 
+func TestPruneNovelStateCountsParallelCheckpointAsOneTarget(t *testing.T) {
+	stateDir := t.TempDir()
+	store := checkpointstore.NewFileStore(stateDir)
+	for _, novel := range []string{"target", "other"} {
+		for _, batch := range []int{1, 2} {
+			if err := store.SaveParallelBatch(novel, "3", "synthetic", "parallel_identity", checkpointstore.ParallelBatchResult{
+				Stage: "parallel_entities", BatchIndex: batch,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	result, err := PruneNovelState(stateDir, "target")
+	if err != nil || result.CheckpointsDeleted != 1 || store.Exists("target", "3") || !store.Exists("other", "3") {
+		t.Fatalf("prune result = %+v, err = %v", result, err)
+	}
+}
+
 func TestPruneNovelStateDeletesProfilesJobsIndexesAndCheckpoints(t *testing.T) {
 	stateDir := t.TempDir()
 	profileDir := filepath.Join(stateDir, "character_profiles")

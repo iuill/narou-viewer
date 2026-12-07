@@ -32,6 +32,10 @@ type Library interface {
 	FindWork(novelID string) (library.Work, bool, error)
 }
 
+type tocEpisodeReader interface {
+	GetEpisodeFromToc(context.Context, string, *library.TocResponse, library.TocEpisodeSummary) (*library.EpisodeResponse, error)
+}
+
 type SettingsProvider interface {
 	GetAIGenerationSettings() (ai.SettingsResponse, error)
 	ResolveActiveAIGenerationConfig() (*store.ResolvedAIGenerationConfig, error)
@@ -238,6 +242,7 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 		return appextraction.Inputs{}, episodeorder.ErrBoundary
 	}
 	report := stageCounter(progressSink, "loadingEpisodes", max(0, positions[upToEpisodeIndex]-positions[afterEpisodeIndex]))
+	tocReader, canReuseToc := r.library.(tocEpisodeReader)
 	for _, episodeSummary := range toc.Episodes {
 		if !positions.Within(episodeSummary.EpisodeIndex, upToEpisodeIndex) {
 			break
@@ -248,7 +253,12 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 		if err := ctx.Err(); err != nil {
 			return appextraction.Inputs{}, err
 		}
-		episode, err := r.library.GetEpisode(ctx, novelID, episodeSummary.EpisodeIndex)
+		var episode *library.EpisodeResponse
+		if canReuseToc {
+			episode, err = tocReader.GetEpisodeFromToc(ctx, novelID, toc, episodeSummary)
+		} else {
+			episode, err = r.library.GetEpisode(ctx, novelID, episodeSummary.EpisodeIndex)
+		}
 		if err != nil {
 			return appextraction.Inputs{}, err
 		}
@@ -447,6 +457,17 @@ func (r *Runtime) SaveCheckpoint(novelID string, upToEpisodeIndex string, checkp
 		status = "error"
 	}
 	r.log("save_checkpoint", startedAt, "status", status, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "characterCount", len(checkpoint.Characters), "processedBatchCount", len(checkpoint.ProcessedBatchIndexes))
+	return err
+}
+
+func (r *Runtime) SaveParallelCheckpointBatch(novelID, upToEpisodeIndex, fingerprint string, result checkpointstore.ParallelBatchResult) error {
+	startedAt := time.Now()
+	err := checkpointstore.NewFileStore(r.stateDir).SaveParallelBatch(novelID, upToEpisodeIndex, fingerprint, appextraction.GenerationStrategyParallelIdentity, result)
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	r.log("save_parallel_checkpoint_batch", startedAt, "status", status, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "batchIndex", result.BatchIndex)
 	return err
 }
 

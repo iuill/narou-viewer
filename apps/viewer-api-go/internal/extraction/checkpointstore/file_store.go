@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
@@ -116,6 +117,56 @@ func (s FileStore) Path(novelID string, upToEpisodeIndex string) string {
 
 func (s FileStore) Load(novelID string, upToEpisodeIndex string) (Checkpoint, error) {
 	path := s.Path(novelID, upToEpisodeIndex)
+	checkpoint, err := readCheckpointFile(path)
+	found := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Checkpoint{}, err
+	}
+	batches, err := parallelBatchPaths(path)
+	if err != nil {
+		return Checkpoint{}, err
+	}
+	for _, batchPath := range batches {
+		shard, err := readCheckpointFile(batchPath)
+		if err != nil {
+			// Do not report an absent checkpoint if a discovered shard disappears.
+			if errors.Is(err, os.ErrNotExist) {
+				return Checkpoint{}, malformedParallelBatch()
+			}
+			return Checkpoint{}, fmt.Errorf("read parallel checkpoint shard %s: %w", batchPath, err)
+		}
+		if len(shard.ParallelBatchResults) != 1 || shard.ParallelStrategy == "" || shard.GenerationFingerprint == "" ||
+			shard.NovelID != novelID || shard.UpToEpisodeIndex != upToEpisodeIndex ||
+			batchPath != parallelBatchPath(path, shard.ParallelBatchResults[0].BatchIndex) {
+			return Checkpoint{}, malformedParallelBatch()
+		}
+		result := shard.ParallelBatchResults[0]
+		if !found {
+			checkpoint = shard
+			checkpoint.ParallelBatchResults = nil
+			found = true
+		}
+		if shard.ParallelStrategy != checkpoint.ParallelStrategy || shard.GenerationFingerprint != checkpoint.GenerationFingerprint ||
+			shard.NovelID != checkpoint.NovelID || shard.UpToEpisodeIndex != checkpoint.UpToEpisodeIndex {
+			return Checkpoint{}, malformedParallelBatch()
+		}
+		if shard.UpdatedAt > checkpoint.UpdatedAt {
+			checkpoint.UpdatedAt = shard.UpdatedAt
+		}
+		checkpoint.ParallelBatchResults = append(checkpoint.ParallelBatchResults, result)
+	}
+	if !found {
+		return Checkpoint{}, os.ErrNotExist
+	}
+	return checkpoint, nil
+}
+
+func malformedParallelBatch() error {
+	_, err := schemaguard.Malformed(SchemaContract, errors.New("inconsistent parallel checkpoint shard"))
+	return err
+}
+
+func readCheckpointFile(path string) (Checkpoint, error) {
 	raw, err := safefile.ReadRegular(path, safefile.MaxCanonicalStateBytes)
 	if err != nil {
 		return Checkpoint{}, err
@@ -131,10 +182,60 @@ func (s FileStore) Load(novelID string, upToEpisodeIndex string) (Checkpoint, er
 	return checkpoint, nil
 }
 
+func parallelBatchPaths(path string) ([]string, error) {
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	prefix := strings.TrimSuffix(filepath.Base(path), ".json") + "-batch-"
+	var paths []string
+	for _, entry := range entries {
+		if name := entry.Name(); strings.HasPrefix(name, prefix) && strings.HasSuffix(name, ".json") {
+			paths = append(paths, filepath.Join(dir, name))
+		}
+	}
+	return paths, nil
+}
+
+func parallelBatchPath(path string, index int) string {
+	return strings.TrimSuffix(path, ".json") + fmt.Sprintf("-batch-%09d.json", index)
+}
+
+// SaveParallelBatch writes only the new delta. Each shard carries the target
+// and fingerprint so recovery and pruning never depend on a separate manifest.
+func (s FileStore) SaveParallelBatch(novelID, upToEpisodeIndex, fingerprint, strategy string, result ParallelBatchResult) error {
+	if fingerprint == "" || strategy == "" || result.BatchIndex < 1 || result.Stage == "" {
+		return malformedParallelBatch()
+	}
+	checkpoint := Checkpoint{
+		SchemaVersion: SchemaVersion, NovelID: novelID, UpToEpisodeIndex: upToEpisodeIndex,
+		GenerationFingerprint: fingerprint, ParallelStrategy: strategy,
+		ParallelBatchResults: []ParallelBatchResult{result}, UpdatedAt: result.CompletedAt,
+	}
+	path := parallelBatchPath(s.Path(novelID, upToEpisodeIndex), result.BatchIndex)
+	if _, err := os.Lstat(path); err == nil {
+		return fmt.Errorf("parallel checkpoint batch %d already exists", result.BatchIndex)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(checkpoint)
+	if err != nil {
+		return err
+	}
+	return fsatomic.WriteFile(path, raw, 0o600)
+}
+
 func (s FileStore) Save(novelID string, upToEpisodeIndex string, checkpoint Checkpoint) error {
 	path := s.Path(novelID, upToEpisodeIndex)
 	if _, err := os.Stat(path); err == nil {
-		if _, err := s.Load(novelID, upToEpisodeIndex); err != nil {
+		if _, err := readCheckpointFile(path); err != nil {
 			return err
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -155,9 +256,22 @@ func (s FileStore) Save(novelID string, upToEpisodeIndex string, checkpoint Chec
 
 func (s FileStore) Quarantine(novelID string, upToEpisodeIndex string, reason string, cause error) error {
 	path := s.Path(novelID, upToEpisodeIndex)
-	quarantinedPath, err := filequarantine.Move(path, "unsupported")
+	paths, err := checkpointPaths(path)
 	if err != nil {
 		return err
+	}
+	if len(paths) == 0 {
+		return os.ErrNotExist
+	}
+	var quarantinedPath string
+	for _, current := range paths {
+		moved, err := filequarantine.Move(current, "unsupported")
+		if err != nil {
+			return err
+		}
+		if quarantinedPath == "" {
+			quarantinedPath = moved
+		}
 	}
 	return &IncompatibleError{
 		Path:            path,
@@ -168,10 +282,39 @@ func (s FileStore) Quarantine(novelID string, upToEpisodeIndex string, reason st
 }
 
 func (s FileStore) Delete(novelID string, upToEpisodeIndex string) error {
-	return os.Remove(s.Path(novelID, upToEpisodeIndex))
+	paths, err := checkpointPaths(s.Path(novelID, upToEpisodeIndex))
+	if err != nil {
+		return err
+	}
+	if len(paths) == 0 {
+		return os.ErrNotExist
+	}
+	for _, path := range paths {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s FileStore) Exists(novelID string, upToEpisodeIndex string) bool {
-	_, err := os.Stat(s.Path(novelID, upToEpisodeIndex))
-	return err == nil
+	path := s.Path(novelID, upToEpisodeIndex)
+	if _, err := os.Lstat(path); err == nil {
+		return true
+	}
+	paths, err := parallelBatchPaths(path)
+	return err == nil && len(paths) > 0
+}
+
+func checkpointPaths(path string) ([]string, error) {
+	batches, err := parallelBatchPaths(path)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return append([]string{path}, batches...), nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return batches, nil
 }

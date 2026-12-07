@@ -169,7 +169,7 @@ path は `data/` からの相対 path を表す。
 | `VA-WORLD-MAP-SESSIONS` | `state/world_map_sessions/*/*/session.yaml` と `candidates/` | viewer-api / 実装済み | AI 生成正本と利用者の編集版 | 再生成は有償・非決定的 | 作品単位で削除、最終更新から30日間保存 | 作品由来の地名・位置関係、プロンプト、候補画像 |
 | `VA-EXTRACTION-JOBS` | `state/extraction_jobs/*.yaml` | viewer-api / 実装済み | 運用正本・job 履歴 | 再構築不能。破棄・再投入は重複課金や重複適用の判断が必要 | 作品単位で削除 | model / profile、error、進捗 |
 | `VA-EXTRACTION-INDEX` | `state/extraction_jobs/index/*.yaml` | viewer-api / 実装済み | 派生 index | job file から rebuild 可 | 作品単位で削除 | job ID、進捗 |
-| `VA-EXTRACTION-CHECKPOINT` | `state/extraction_jobs/checkpoints/*.json` | viewer-api / 実装済み | 一時 state | 再実行できるが provider request と料金が再発生し得る | commit 後と作品削除時に削除 | 未commit model output |
+| `VA-EXTRACTION-CHECKPOINT` | `state/extraction_jobs/checkpoints/*.json` | viewer-api / 実装済み | 一時 state | 再実行できるが provider request と料金が再発生し得る。並列方式の旧単一ファイルと同じ対象・fingerprint のバッチ単位ファイルを合わせて読む | commit 後と作品削除時に対象の全ファイルを削除 | 未commit model output |
 | `VA-AI-USAGE` | `state/ai_usage.sqlite` | viewer-api / 実装済み | 監査・利用履歴 | 再構築不能。消失しても現在の reader / generation state は壊れないが履歴を失う | 作品紐づき run を削除 | 利用 metadata、会話件数・文字数、転記されたユーザー文言、本文 excerpt / snippet / passage を含み得る制限付き tool I/O |
 | `VA-READER-AI-PROOFREAD` | `state/reader_ai_proofreads/**/*.json` | viewer-api / 実装済み | 派生 view | 原文とLLM設定から再生成可能。消失・不整合時は原文表示へ戻る | 利用者操作では話単位、作品削除時は作品単位で削除 | 第三者作品由来のAI校正版 |
 | `VA-READER-SEARCH` | `state/reader_search.sqlite` | viewer-api / 実装済み | 再生成可能 cache | canonical episode と reader document から lazy rebuild 可 | 作品行を削除 | 第三者作品本文の plain text |

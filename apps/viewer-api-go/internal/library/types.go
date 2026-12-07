@@ -33,6 +33,7 @@ type NovelListResult struct {
 }
 
 type TocEpisodeSummary struct {
+	episodeID      string
 	EpisodeIndex   string  `json:"episodeIndex"`
 	Title          string  `json:"title"`
 	Chapter        *string `json:"chapter"`

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"net/url"
 	"os"
@@ -354,12 +355,37 @@ func (s *Service) getFetcherEpisode(ctx context.Context, novelID string, episode
 	if err != nil || !ok || episode.BodyStatus != "complete" {
 		return nil, err
 	}
-	payload, err := s.fetcherReader.GetLibraryEpisode(ctx, work.ID, episode.EpisodeID)
+	return s.getFetcherEpisodeBody(ctx, novelID, episodeIndex, episode, false)
+}
+
+// GetEpisodeFromToc reuses the private sidecar episode ID resolved when loading
+// this TOC. The body response still supplies current metadata and content hash.
+func (s *Service) GetEpisodeFromToc(ctx context.Context, novelID string, toc *TocResponse, summary TocEpisodeSummary) (*EpisodeResponse, error) {
+	workID, err := strconv.Atoi(toc.FetcherWorkID)
+	if s.fetcherReader == nil || err != nil || workID <= 0 || summary.episodeID == "" {
+		return s.GetEpisode(ctx, novelID, summary.EpisodeIndex)
+	}
+	return s.getFetcherEpisodeBody(ctx, novelID, summary.EpisodeIndex, Episode{
+		WorkID: workID, EpisodeID: summary.episodeID,
+	}, true)
+}
+
+func (s *Service) getFetcherEpisodeBody(ctx context.Context, novelID, episodeIndex string, episode Episode, fromToc bool) (*EpisodeResponse, error) {
+	payload, err := s.fetcherReader.GetLibraryEpisode(ctx, episode.WorkID, episode.EpisodeID)
 	if err != nil {
 		if isFetcherNotFound(err) {
 			return nil, nil
 		}
 		return nil, err
+	}
+	if fromToc {
+		if payload.Episode.EpisodeID != episode.EpisodeID || payload.Episode.DisplayIndex != episodeIndex {
+			return nil, fmt.Errorf("episode %q changed position or identity while loading the table of contents", episodeIndex)
+		}
+		episode = episodeFromFetcher(episode.WorkID, payload.Episode)
+		if episode.BodyStatus != "complete" {
+			return nil, nil
+		}
 	}
 	var canonical CanonicalEpisode
 	if err := json.Unmarshal(payload.Canonical, &canonical); err != nil {
@@ -588,6 +614,7 @@ func (w Work) toSummary() NovelSummary {
 func (e Episode) toSummary() TocEpisodeSummary {
 	updatedAt := firstNonEmpty(e.UpdatedAt, e.PublishedAt, e.FetchedAt)
 	return TocEpisodeSummary{
+		episodeID:      e.EpisodeID,
 		EpisodeIndex:   e.DisplayIndex,
 		Title:          firstNonEmpty(e.Title, "Episode "+e.DisplayIndex),
 		Chapter:        stringPtr(e.Chapter),

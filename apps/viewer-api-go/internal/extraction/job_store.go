@@ -286,6 +286,7 @@ func pruneNovelStateUnlocked(stateDir string, novelID string) (NovelStatePruneRe
 	if err != nil {
 		return NovelStatePruneResult{}, err
 	}
+	removedTargets := map[string]bool{}
 	for _, path := range checkpointPaths {
 		raw, err := safefile.ReadRegular(path, safefile.MaxCanonicalStateBytes)
 		if errors.Is(err, os.ErrNotExist) {
@@ -295,7 +296,8 @@ func pruneNovelStateUnlocked(stateDir string, novelID string) (NovelStatePruneRe
 			return NovelStatePruneResult{}, err
 		}
 		var checkpoint struct {
-			NovelID string `json:"novelId"`
+			NovelID          string `json:"novelId"`
+			UpToEpisodeIndex string `json:"upToEpisodeIndex"`
 		}
 		if err := json.Unmarshal(raw, &checkpoint); err != nil || checkpoint.NovelID != novelID {
 			continue
@@ -303,7 +305,13 @@ func pruneNovelStateUnlocked(stateDir string, novelID string) (NovelStatePruneRe
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return NovelStatePruneResult{}, err
 		}
-		result.CheckpointsDeleted++
+		if checkpoint.UpToEpisodeIndex == "" {
+			// A legacy file without a frontier was counted individually.
+			result.CheckpointsDeleted++
+		} else if !removedTargets[checkpoint.UpToEpisodeIndex] {
+			removedTargets[checkpoint.UpToEpisodeIndex] = true
+			result.CheckpointsDeleted++
+		}
 	}
 	return result, nil
 }

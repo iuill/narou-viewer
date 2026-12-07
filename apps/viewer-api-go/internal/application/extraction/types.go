@@ -162,6 +162,7 @@ type WorkflowPorts interface {
 	LoadCheckpoint(novelID string, upToEpisodeIndex string) (checkpointstore.Checkpoint, error)
 	QuarantineCheckpoint(novelID string, upToEpisodeIndex string, reason string, cause error) error
 	SaveCheckpoint(novelID string, upToEpisodeIndex string, checkpoint checkpointstore.Checkpoint) error
+	SaveParallelCheckpointBatch(novelID, upToEpisodeIndex, fingerprint string, result checkpointstore.ParallelBatchResult) error
 	DeleteCheckpoint(novelID string, upToEpisodeIndex string) error
 	TrimGeneratedTail(novelID, boundary, cutoff string, order episodeorder.Order) error
 	SaveGeneratedSummary(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, options characters.SaveGeneratedSummaryOptions) error

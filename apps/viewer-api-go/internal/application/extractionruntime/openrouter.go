@@ -453,19 +453,15 @@ func prepareExtractionRequest(config *store.ResolvedAIGenerationConfig, novelID 
 		systemPromptOverride = config.SystemPrompt
 	}
 	modelBatch, modelUpToEpisodeIndex, modelToActualEpisodeIndex := extractionBatchWithModelEpisodeReferences(batch, upToEpisodeIndex)
-	systemPrompt, userPrompt := buildExtractionPromptWithUnresolved(novelID, modelUpToEpisodeIndex, knownCharacters, knownTerms, modelBatch, unresolved, systemPromptOverride)
-	var promptPayload map[string]any
-	if json.Unmarshal([]byte(userPrompt), &promptPayload) == nil {
-		removeOpaqueEpisodeMetadataFromExtractionPrompt(promptPayload)
-		promptPayload["episodeIndexContract"] = "episodeIndexにはepisodes内の短い参照値（ep1、ep2など）だけを使用してください。元の長いIDや推測した値は出力しないでください。"
-		if encoded, err := json.MarshalIndent(promptPayload, "", "  "); err == nil {
-			userPrompt = string(encoded)
-		}
-	}
+	systemPrompt := core.ResolveSystemPrompt(systemPromptOverride)
+	promptPayload := core.BuildPromptPayload(novelID, modelUpToEpisodeIndex, knownCharacters, knownTerms, modelBatch, unresolved)
+	removeOpaqueEpisodeMetadataFromExtractionPrompt(promptPayload)
+	promptPayload["episodeIndexContract"] = "episodeIndexにはepisodes内の短い参照値（ep1、ep2など）だけを使用してください。元の長いIDや推測した値は出力しないでください。"
+	encoded, _ := json.MarshalIndent(promptPayload, "", "  ")
 	if len(focus) > 0 && focus[0] == "parallel_entities" {
 		systemPrompt += "\n並列抽出では人物と用語を同じレスポンスで必ず抽出してください。この場合だけ、term の descriptionHistory は累積 snapshot ではなく、今回の episodes で新しく明示された事実だけを書いてください。過去や未来の本文から補完しないでください。"
 	}
-	messages := []ai.ChatMessage{{Role: "system", Content: systemPrompt}, {Role: "user", Content: userPrompt}}
+	messages := []ai.ChatMessage{{Role: "system", Content: systemPrompt}, {Role: "user", Content: string(encoded)}}
 	responseFormat := extractionOpenRouterResponseFormat(modelBatch.EpisodeIndexes...)
 	return preparedExtractionRequest{
 		Messages:                  messages,
@@ -477,9 +473,8 @@ func prepareExtractionRequest(config *store.ResolvedAIGenerationConfig, novelID 
 
 func removeOpaqueEpisodeMetadataFromExtractionPrompt(payload map[string]any) {
 	for _, field := range []string{"candidateCharacters", "knownTerms", "unresolvedMentions"} {
-		items, _ := payload[field].([]any)
-		for _, rawItem := range items {
-			item, _ := rawItem.(map[string]any)
+		items, _ := payload[field].([]map[string]any)
+		for _, item := range items {
 			switch field {
 			case "candidateCharacters":
 				removeOpaqueEpisodeMetadataField(item, "firstAppearance")
