@@ -2667,24 +2667,16 @@ describe("App", () => {
     await click(getButtonByLabel(container, "読書メニューを開く"), dom);
     expect(Array.from(container.querySelectorAll(".reader-center-menu-navigation button"), (button) => button.textContent))
       .toEqual(["一覧へ戻る", "次の話", "前の話"]);
+    expect(container.querySelector(".reader-center-menu-summary")?.textContent).toContain("小説家になろう");
+    expect(container.querySelector(".reader-center-menu-summary")?.textContent).toContain("ページ");
+    expect(container.querySelector(".reader-center-menu-source")?.textContent).toBe("https://example.com/n1/1/");
     await clickReaderMenuAction(container, "読書設定", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-settings-panel")));
-    expect(container.querySelector(".reader-info-panel")).toBeNull();
     expect(container.querySelector(".reader-toc-panel")).toBeNull();
-
-    await click(getReaderSettingsSwitch(container, "情報"), dom);
-    await click(getButtonByLabel(container, "情報"), dom);
-    await waitFor(() => Boolean(container.querySelector(".reader-info-panel")));
-    expect(container.querySelector(".reader-settings-panel")).toBeNull();
-    expect(container.querySelector(".reader-toc-panel")).toBeNull();
-    expect(container.querySelector(".reader-info-panel")?.textContent).toContain("小説家になろう");
-    expect(container.querySelector(".reader-info-panel")?.textContent).toContain("ページ");
-    expect(container.querySelector(".reader-info-panel")?.textContent).toContain("https://example.com/n1/1/");
 
     await clickReaderMenuAction(container, "目次・検索", dom);
     await waitFor(() => Boolean(container.querySelector(".reader-toc-panel")));
     expect(container.querySelector(".reader-settings-panel")).toBeNull();
-    expect(container.querySelector(".reader-info-panel")).toBeNull();
     const unfetchedTocButton = container.querySelector(
       '.reader-toc-panel button[data-reader-panel-item="toc-episode"][data-episode-index="2"]'
     );

@@ -225,6 +225,7 @@ export function useReaderWorkspaceModel({
 
   const {
     activeReaderPanel,
+    animateReaderMenuEntrance,
     closeActiveReaderPanel,
     closeExtractionPanel,
     closeReaderPanel,
@@ -236,7 +237,6 @@ export function useReaderWorkspaceModel({
     isReaderMemoOpen,
     isReaderBookmarksOpen,
     isReaderExperimentalFontOpen,
-    isReaderInfoOpen,
     isReaderSettingsOpen,
     isReaderSpeechOpen,
     isReaderTocOpen,
@@ -339,7 +339,6 @@ export function useReaderWorkspaceModel({
     readerInfoEpisodeTitle,
     readerInfoPageLabel,
     readerInfoSourceUrl,
-    readerInfoUpdatedAtLabel,
     readerLoadingEpisodeTitle,
     readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
@@ -658,7 +657,6 @@ export function useReaderWorkspaceModel({
     isReaderBookmarksOpen,
     isReaderExperimentalFontOpen,
     isReaderFullscreen,
-    isReaderInfoOpen,
     isReaderKeyboardPagingBlocked,
     isReaderModalOpen,
     isReaderSettingsOpen,
@@ -695,6 +693,7 @@ export function useReaderWorkspaceModel({
 
   const displayedPageNumber = currentPageIndex + 1;
   const model: ReaderScreenModel = useReaderScreenModel({
+    animateReaderMenuEntrance,
     bottomButtons: selectedBottomButtons,
     handleBottomButtonChange,
     isReaderCenterMenuOpen,
@@ -746,7 +745,6 @@ export function useReaderWorkspaceModel({
     isShowingReaderAIProofread,
     isReaderExperimentalFontOpen,
     isReaderFullscreen,
-    isReaderInfoOpen,
     isReaderLoadingOverlayVisible,
     isReaderOverflowOpen,
     isReaderPseudoFullscreen,
@@ -775,7 +773,6 @@ export function useReaderWorkspaceModel({
     readerInfoEpisodeTitle,
     readerInfoPageLabel,
     readerInfoSourceUrl,
-    readerInfoUpdatedAtLabel,
     readerLetterSpacingEm,
     readerLoadingEpisodeTitle,
     readerNotice,

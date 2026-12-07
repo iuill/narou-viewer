@@ -7,7 +7,6 @@ type Props = {
   children: ReactNode;
   className?: string;
   description?: string;
-  headerActions?: ReactNode;
   onBeforeBack?: () => boolean;
   onClose?: () => void;
   role?: AriaRole;
@@ -15,7 +14,7 @@ type Props = {
 };
 
 export const ReaderFloatingPanel = forwardRef<HTMLElement, Props>(function ReaderFloatingPanel(
-  { ariaLabel, bodyClassName, children, className, description, headerActions, onBeforeBack, onClose, role = "dialog", title },
+  { ariaLabel, bodyClassName, children, className, description, onBeforeBack, onClose, role = "dialog", title },
   ref
 ) {
   const workspace = useContext(ReaderPanelWorkspaceContext);
@@ -57,14 +56,11 @@ export const ReaderFloatingPanel = forwardRef<HTMLElement, Props>(function Reade
           </div>
           {description ? <p>{description}</p> : null}
         </div>
-        {headerActions || onClose ? (
+        {onClose ? (
           <div className="reader-panel-header-actions">
-            {headerActions}
-            {onClose ? (
-              <button aria-label={`${title}を閉じる`} className="reader-overlay-panel-close reader-panel-close" onClick={onClose} ref={closeRef} type="button">
-                ×
-              </button>
-            ) : null}
+            <button aria-label={`${title}を閉じる`} className="reader-overlay-panel-close reader-panel-close" onClick={onClose} ref={closeRef} type="button">
+              ×
+            </button>
           </div>
         ) : null}
       </div>

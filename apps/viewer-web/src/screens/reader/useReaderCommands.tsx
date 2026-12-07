@@ -66,7 +66,6 @@ type UseReaderCommandsOptions = {
   isReaderBookmarksOpen: boolean;
   isReaderExperimentalFontOpen: boolean;
   isReaderFullscreen: boolean;
-  isReaderInfoOpen: boolean;
   isReaderKeyboardPagingBlocked: boolean;
   isReaderModalOpen: boolean;
   isReaderSettingsOpen: boolean;
@@ -131,7 +130,6 @@ export function useReaderCommands({
   isReaderBookmarksOpen,
   isReaderExperimentalFontOpen,
   isReaderFullscreen,
-  isReaderInfoOpen,
   isReaderKeyboardPagingBlocked,
   isReaderModalOpen,
   isReaderSettingsOpen,
@@ -551,7 +549,6 @@ export function useReaderCommands({
     isReaderBookmarksOpen,
     isReaderExperimentalFontOpen,
     isReaderFullscreen,
-    isReaderInfoOpen,
     isReaderModalOpen,
     isReaderSettingsOpen,
     isReaderSpeechOpen,

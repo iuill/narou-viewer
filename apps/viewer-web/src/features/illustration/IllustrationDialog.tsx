@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { ReaderPanelWorkspaceContext } from "../reader/readerPanelWorkspace";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
+import { useDialogBackdropDismiss } from "../../hooks/useDialogBackdropDismiss";
 import { memoAssetUrl } from "../memos/api";
 import { notifyEpisodeIllustrationChanged } from "../memos/illustrationEvents";
 import { generateIllustration, type Illustration, type IllustrationPlan, type IllustrationStyle, illustrationStyles, prepareIllustration } from "./api";
@@ -25,6 +26,7 @@ export function IllustrationDialog({
   const [error, setError] = useState("");
   const [generated, setGenerated] = useState<Illustration | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const backdropEvents = useDialogBackdropDismiss(close);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -77,6 +79,7 @@ export function IllustrationDialog({
       aria-label="AI挿絵"
       className={`memo-dialog illustration-dialog${inReaderWorkspace ? " reader-panel-native" : ""}`}
       data-reader-panel-interactive
+      {...backdropEvents}
       onCancel={(event) => { event.preventDefault(); close(); }}
       ref={dialogRef}
     >

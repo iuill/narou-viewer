@@ -65,7 +65,7 @@ describe("readerPreferences", () => {
 
     saveReaderLocalPreferences(
         {
-          bottomButtons: ["info", "home", "info"],
+          bottomButtons: ["toc", "home", "toc"],
           fontSizePx: 13.4,
           letterSpacingEm: 0.236,
           reverseTapPageNavigation: true,
@@ -83,7 +83,7 @@ describe("readerPreferences", () => {
 
     expect(savedKey).toBe("narou-viewer.reader-local-preferences.v1");
     expect(JSON.parse(savedValue)).toEqual({
-      bottomButtons: ["home", "info"],
+      bottomButtons: ["home", "toc"],
       fontSizePx: 14,
       letterSpacingEm: 0.24,
       reverseTapPageNavigation: true,
@@ -138,7 +138,8 @@ describe("readerPreferences", () => {
     ]);
     expect(resolveReaderBottomButtons(load([]), true)).toEqual([]);
     expect(resolveReaderBottomButtons(load(["info", "home", "center-menu", "unknown", "home", 8]), false))
-      .toEqual(["home", "info"]);
+      .toEqual(["home"]);
+    expect(resolveReaderBottomButtons(load(["info"]), false)).toEqual([]);
   });
 
   it("places next on the reading side and mirrors the navigation order in vertical mode", () => {

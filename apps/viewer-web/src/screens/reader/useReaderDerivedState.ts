@@ -24,7 +24,6 @@ import type { ReaderSyncConflict } from "../../hooks/useReaderState";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { renderReaderDocumentHtml } from "../../readerDocument";
 import type { ReadingMode } from "../../readerPreferences";
-import { formatDate } from "../../shared/date";
 
 const NOVEL_STORY_PREVIEW_LENGTH = 120;
 const TOC_PAGE_SIZE = 50;
@@ -206,7 +205,6 @@ export function useReaderDerivedState({
       ? `#${selectedEpisodeIndex}`
       : "未取得";
   const readerInfoPageLabel = totalPages > 0 ? `${currentPageIndex + 1} / ${totalPages}` : "未取得";
-  const readerInfoUpdatedAtLabel = currentNovel?.updatedAt ? formatDate(currentNovel.updatedAt) : "未取得";
   const readerInfoSourceUrl = currentTocEpisode?.sourceUrl ?? episode?.sourceUrl ?? currentNovel?.tocUrl ?? null;
 
   return {
@@ -233,7 +231,6 @@ export function useReaderDerivedState({
     readerInfoEpisodeTitle,
     readerInfoPageLabel,
     readerInfoSourceUrl,
-    readerInfoUpdatedAtLabel,
     readerLoadingEpisodeTitle,
     readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,

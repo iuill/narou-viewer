@@ -124,7 +124,7 @@ export const ReaderBookmarkPanel = forwardRef<HTMLElement, Props>(function Reade
                         {formatBookmarkPanelTimestamp(bookmark.createdAt)} / 位置 {bookmark.position}
                       </span>
                     </div>
-                    <div className="reader-bookmark-panel-item-actions">
+                    <div className="reader-actions reader-bookmark-panel-item-actions">
                       <button onClick={() => onOpenBookmark(bookmark)} type="button">
                         開く
                       </button>

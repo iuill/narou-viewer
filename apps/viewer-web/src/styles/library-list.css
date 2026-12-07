@@ -569,8 +569,4 @@
   .reader-overlay-panel--toc {
     --reader-panel-height-limit: min(68vh, 620px);
   }
-
-  .reader-info-summary-grid {
-    grid-template-columns: 1fr;
-  }
 }

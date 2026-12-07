@@ -47,11 +47,11 @@ test("栞を作成すると一覧に反映され、栞位置へ移動できる",
 
     await clickReaderActionButton(page, "読書メニューを開く");
     const menu = page.getByRole("dialog", { name: "読書メニュー", exact: true });
-    await menu.getByRole("button", { name: "ここに栞を追加" }).click();
-    await expect(menu.getByText(/に栞を保存しました/)).toContainText(`#${bookmarkEpisodeIndex}`);
-    await expect(page.getByLabel("本文画面の栞")).toHaveCount(0);
+    await expect(menu.getByRole("button", { name: "ここに栞を追加" })).toHaveCount(0);
     await menu.getByRole("button", { name: "栞一覧", exact: true }).click();
-    await expect(page.locator(".bookmark-item").first()).toContainText(`#${bookmarkEpisodeIndex}`);
+    const bookmarkPanel = page.getByRole("dialog", { name: "本文画面の栞" });
+    await bookmarkPanel.getByRole("button", { name: "この位置に栞を追加" }).click();
+    await expect(bookmarkPanel.locator(".bookmark-item").first()).toContainText(`#${bookmarkEpisodeIndex}`);
 
     await expect.poll(async () => (await listBookmarks(request, novelId)).length).toBe(1);
     const bookmarks = await listBookmarks(request, novelId);

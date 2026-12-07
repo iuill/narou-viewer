@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useState, type RefObject, type SetStateAction } from "react";
 import type { ScreenMode } from "./useReaderState";
 
 export type ReaderPanelView =
@@ -8,7 +8,6 @@ export type ReaderPanelView =
   | "speech"
   | "settings"
   | "experimental-font"
-  | "info"
   | "characters"
   | "terms"
   | "selection"
@@ -24,6 +23,11 @@ type UseReaderPanelsParams = {
   screenMode: ScreenMode;
 };
 
+type ReaderPanelState = {
+  activeReaderPanel: ReaderPanelView | null;
+  animateReaderMenuEntrance: boolean;
+};
+
 export function useReaderPanels({
   closeImageViewer,
   readerControlsRef,
@@ -31,51 +35,65 @@ export function useReaderPanels({
   readerPanelRef,
   screenMode
 }: UseReaderPanelsParams) {
-  const [activeReaderPanel, setActiveReaderPanel] = useState<ReaderPanelView | null>(null);
+  const [{ activeReaderPanel, animateReaderMenuEntrance }, setPanelState] = useState<ReaderPanelState>({
+    activeReaderPanel: null,
+    animateReaderMenuEntrance: false
+  });
   const [isReaderOverflowOpen, setIsReaderOverflowOpen] = useState(false);
+
+  const setActiveReaderPanel = useCallback((next: SetStateAction<ReaderPanelView | null>) => {
+    setPanelState((current) => {
+      const previous = current.activeReaderPanel;
+      const view = typeof next === "function" ? next(previous) : next;
+      return view === previous ? current : {
+        activeReaderPanel: view,
+        animateReaderMenuEntrance: view === "center-menu" && (previous === null || previous === "selection")
+      };
+    });
+  }, []);
 
   const closeReaderPanel = useCallback(() => {
     setActiveReaderPanel(null);
     setIsReaderOverflowOpen(false);
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const showReaderMenu = useCallback(() => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel("center-menu");
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const closeActiveReaderPanel = useCallback(() => {
     setActiveReaderPanel(null);
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const closeExtractionPanel = useCallback(() => {
     setActiveReaderPanel((current) => (current === "characters" || current === "terms" ? null : current));
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const openCharacterSummaryPanel = useCallback(() => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel("characters");
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const openTermsPanel = useCallback(() => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel("terms");
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const openReaderSelectionPanel = useCallback(() => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel("selection");
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const openReaderAiAssistantPanel = useCallback(() => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel("reader-ai");
-  }, []);
+  }, [setActiveReaderPanel]);
 
   const toggleReaderPanel = useCallback((panel: Exclude<ReaderPanelView, "characters">) => {
     setIsReaderOverflowOpen(false);
     setActiveReaderPanel((current) => (current === panel ? null : panel));
-  }, []);
+  }, [setActiveReaderPanel]);
 
   useEffect(() => {
     if (!isReaderOverflowOpen) {
@@ -129,7 +147,7 @@ export function useReaderPanels({
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activeReaderPanel, readerControlsRef, readerPanelRef, screenMode]);
+  }, [activeReaderPanel, readerControlsRef, readerPanelRef, screenMode, setActiveReaderPanel]);
 
   useEffect(() => {
     if (screenMode === "reader") {
@@ -139,10 +157,11 @@ export function useReaderPanels({
     setActiveReaderPanel(null);
     setIsReaderOverflowOpen(false);
     closeImageViewer();
-  }, [closeImageViewer, screenMode]);
+  }, [closeImageViewer, screenMode, setActiveReaderPanel]);
 
   return {
     activeReaderPanel,
+    animateReaderMenuEntrance,
     closeActiveReaderPanel,
     closeExtractionPanel,
     closeReaderPanel,
@@ -154,7 +173,6 @@ export function useReaderPanels({
     isReaderMemoOpen: activeReaderPanel === "memo",
     isReaderBookmarksOpen: activeReaderPanel === "bookmarks",
     isReaderExperimentalFontOpen: activeReaderPanel === "experimental-font",
-    isReaderInfoOpen: activeReaderPanel === "info",
     isReaderOverflowOpen,
     isReaderSettingsOpen: activeReaderPanel === "settings",
     isReaderSpeechOpen: activeReaderPanel === "speech",
@@ -163,7 +181,6 @@ export function useReaderPanels({
     openReaderAiAssistantPanel,
     openReaderSelectionPanel,
     openTermsPanel,
-    setActiveReaderPanel,
     setIsReaderOverflowOpen,
     showReaderMenu,
     toggleReaderPanel
