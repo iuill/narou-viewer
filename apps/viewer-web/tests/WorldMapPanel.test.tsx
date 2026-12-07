@@ -1,5 +1,5 @@
 import { JSDOM } from "jsdom";
-import { act } from "react";
+import { act, useState } from "react";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiResponseError } from "../src/api/errors";
@@ -48,9 +48,11 @@ async function render(extra: Partial<React.ComponentProps<typeof WorldMapPanel>>
   const onOpenTerms = vi.fn();
   const onDirtyChange = vi.fn();
   listMemos.mockResolvedValue({ memos: [] });
-  await act(async () => root?.render(
-    <WorldMapPanel novelId="fixture" episodeIndex="3" onOpenImage={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} {...extra} />
-  ));
+  function Harness() {
+    const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
+    return <WorldMapPanel novelId="fixture" episodeIndex="3" isFirstEpisode={false} includeCurrentEpisode={includeCurrentEpisode} onIncludeCurrentEpisodeChange={onIncludeCurrentEpisodeChange} onOpenImage={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} {...extra} />;
+  }
+  await act(async () => root?.render(<Harness />));
   return { container, onOpenTerms, onDirtyChange };
 }
 
@@ -162,11 +164,13 @@ describe("地図用プロンプト", () => {
     api.deleteWorldMap.mockResolvedValue(undefined);
     listMemos.mockResolvedValueOnce({ memos: [memo] });
     const { container } = await render({ onOpenImage });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     await click(container, "地図画像まで生成");
     expect(api.startWorldMap).not.toHaveBeenCalled();
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("$0.08〜$0.16"));
+    expect(container.textContent).toContain("$0.08〜$0.16");
+    await click(container, "取り消す");
     await click(container, "地図画像まで生成");
+    await click(container, "生成を開始");
     expect(api.startWorldMap).toHaveBeenCalledWith("fixture", "3", "2", "parchment", false, 4);
     expect(container.textContent).toContain("地図候補 2・失敗");
     expect(container.textContent).toContain("最終更新から30日で削除されます");
@@ -189,6 +193,7 @@ describe("地図用プロンプト", () => {
     expect(api.adoptWorldMapCandidate).toHaveBeenLastCalledWith("fixture", images.sessionId, "map_image", { ...memo, version: 3 }, true);
     expect(container.textContent).toContain("「無題のメモ」に追加しました。");
     await click(container, "もう一回画像を生成");
+    await click(container, "生成を開始");
     expect(api.startWorldMapCandidates).toHaveBeenCalledWith("fixture", images.sessionId, 4, 1);
     confirm.mockReturnValueOnce(false);
     await click(container, "生成履歴を削除");
@@ -219,9 +224,9 @@ describe("地図用プロンプト", () => {
     await click(container, "生成を停止");
     expect(api.cancelWorldMap).toHaveBeenCalledWith("fixture", active.sessionId);
     expect(container.textContent).toContain("地図候補 1・停止");
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     await click(container, "もう一回画像を生成");
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("目安料金は $0.08 です"));
+    expect(container.textContent).toContain("画像の目安料金 $0.08");
+    await click(container, "生成を開始");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("開始できませんでした");
   });
 

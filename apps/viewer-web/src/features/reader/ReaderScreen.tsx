@@ -897,6 +897,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
             ) : selectedNovelId && selectedEpisodeIndex ? (
               <WorldMapPanel
                 episodeIndex={selectedEpisodeIndex}
+                isFirstEpisode={selectedTocEpisodePosition === 0}
+                includeCurrentEpisode={characterSummaryIncludeCurrentEpisode}
+                onIncludeCurrentEpisodeChange={setCharacterSummaryIncludeCurrentEpisode}
                 key={selectedNovelId}
                 novelId={selectedNovelId}
                 onDirtyChange={setWorldMapDirty}

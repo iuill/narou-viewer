@@ -1,3 +1,4 @@
+import { resolveSpoilerBoundary, SpoilerBoundaryControl } from "./features/reader/SpoilerBoundaryControl";
 import { Fragment, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { postReaderAiAssistantChatStream, readReaderAiAssistantStream } from "./features/reader/api";
 import type {
@@ -92,10 +93,10 @@ export function ReaderAiAssistantPanel({
   const updateAssistantState = onAssistantStateChange ?? setLocalAssistantState;
   const { draft, error, includeCurrentEpisode, isSubmitting, lastResponse, messages, progressEvents } = assistantState;
   const spoilerBoundaryEpisodeIndex = includeCurrentEpisode ? currentEpisodeIndex : previousEpisodeIndex;
-  const boundaryUnavailableReason =
-    !includeCurrentEpisode && currentEpisodeIndex && !previousEpisodeIndex
-      ? "第1話より前には参照できる話がありません。"
-      : null;
+  const boundary = resolveSpoilerBoundary(
+    spoilerBoundaryEpisodeIndex ? formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex) : null,
+    !includeCurrentEpisode && currentEpisodeIndex !== null && previousEpisodeIndex === null
+  );
   const progressEventSequenceRef = useRef(0);
   const activeRequestRef = useRef<{
     controller: AbortController;
@@ -185,7 +186,7 @@ export function ReaderAiAssistantPanel({
     const trimmed = message.trim();
     if (
       disabledReason ||
-      boundaryUnavailableReason ||
+      !boundary.canSubmit ||
       !novelId ||
       !currentEpisodeIndex ||
       !spoilerBoundaryEpisodeIndex ||
@@ -381,19 +382,13 @@ export function ReaderAiAssistantPanel({
 
   const hasConversationState = messages.length > 0 || progressEvents.length > 0 || lastResponse !== null || error !== null || draft.length > 0;
   const isInputDisabled =
-    Boolean(disabledReason) || Boolean(boundaryUnavailableReason) || !novelId || !spoilerBoundaryEpisodeIndex || isSubmitting;
+    Boolean(disabledReason) || !novelId || !boundary.canSubmit || isSubmitting;
 
   return (
     <ReaderFloatingPanel
       ariaLabel="読書AI"
       className="reader-ai-panel reader-overlay-panel--ai"
-      description={
-        disabledReason
-          ? disabledReason
-          : spoilerBoundaryEpisodeIndex
-            ? `新しい質問では第${formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex)}話までを参照します。`
-            : boundaryUnavailableReason ?? "本文を開くと利用できます。"
-      }
+      description={disabledReason ?? undefined}
       onClose={onClose}
       title="読書AI"
     >
@@ -403,17 +398,12 @@ export function ReaderAiAssistantPanel({
           <span className="reader-panel-chip">{disabledReason ? "LLM未設定" : lastResponse ? "AI応答" : "待機中"}</span>
         </div>
 
-        <label className="reader-panel-card reader-panel-card--compact reader-extraction-boundary-toggle reader-ai-boundary-toggle">
-          <input
-            checked={includeCurrentEpisode}
-            disabled={isSubmitting}
-            onChange={(event) => handleIncludeCurrentEpisodeChange(event.target.checked)}
-            type="checkbox"
-          />
-          <span>現在話を含む</span>
-        </label>
-
-        {boundaryUnavailableReason ? <p className="message">{boundaryUnavailableReason}</p> : null}
+        <SpoilerBoundaryControl
+          boundary={boundary}
+          disabled={isSubmitting}
+          includeCurrentEpisode={includeCurrentEpisode}
+          onChange={handleIncludeCurrentEpisodeChange}
+        />
 
         {disabledReason ? (
           <section className="reader-panel-card reader-panel-card--compact reader-ai-unavailable-card">

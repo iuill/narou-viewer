@@ -16,6 +16,7 @@ export type WorldMapPreview = {
   termsReady: boolean;
   termsProcessedThrough: number;
   toolLimit: number;
+  textModel?: string;
   imageModel?: string;
   imageCostMinUsd?: number;
   imageCostMaxUsd?: number;

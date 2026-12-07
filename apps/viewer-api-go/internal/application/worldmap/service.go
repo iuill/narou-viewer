@@ -49,6 +49,7 @@ type Preview struct {
 	TermsReady            bool     `json:"termsReady"`
 	TermsProcessedThrough int      `json:"termsProcessedThrough"`
 	ToolLimit             int      `json:"toolLimit"`
+	TextModel             string   `json:"textModel,omitempty"`
 	ImageModel            string   `json:"imageModel,omitempty"`
 	ImageCostMinUSD       *float64 `json:"imageCostMinUsd,omitempty"`
 	ImageCostMaxUSD       *float64 `json:"imageCostMaxUsd,omitempty"`
@@ -117,6 +118,7 @@ func (s *Service) Preview(ctx context.Context, novelID string, input Request) (P
 	if err == nil {
 		config, _ := s.assistant.ResolveConfig()
 		if config != nil {
+			prepared.TextModel = config.ModelID
 			prepared.ImageModel = config.ImageModel
 			if config.ImageModel != "" {
 				low, high, ok := ai.EstimateOpenRouterImageUSD(ctx, config.ImageModel)

@@ -1694,6 +1694,18 @@
   align-items: end;
 }
 
+.reader-spoiler-boundary {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.reader-spoiler-boundary p {
+  margin: 0;
+}
+
 .reader-extraction-boundary-toggle {
   grid-column: 1 / -1;
   display: inline-flex;
@@ -1709,10 +1721,6 @@
   height: 1.1rem;
   margin: 0;
   accent-color: var(--accent);
-}
-
-.reader-ai-boundary-toggle {
-  margin: 0;
 }
 
 .reader-extraction-tabs {
@@ -2255,7 +2263,7 @@ label.memo-editor {
   background: var(--accent-soft);
 }
 
-.memo-editor label {
+.memo-editor label:not(.reader-extraction-boundary-toggle) {
   display: grid;
   gap: 4px;
   min-width: 0;

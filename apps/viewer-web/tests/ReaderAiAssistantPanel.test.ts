@@ -321,7 +321,7 @@ describe("ReaderAiAssistantPanel", () => {
     );
 
     try {
-      expect(container.textContent).toContain("第1話より前には参照できる話がありません。");
+      expect(container.textContent).toContain("第1話では「現在話を含む」を有効にしてください。");
       expect(container.querySelector("textarea")?.hasAttribute("disabled")).toBe(true);
     } finally {
       await act(async () => root.unmount());

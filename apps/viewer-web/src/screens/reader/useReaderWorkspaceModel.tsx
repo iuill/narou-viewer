@@ -110,6 +110,17 @@ export function useReaderWorkspaceModel({
   const [readerAiAssistantState, setReaderAiAssistantState] = useState<ReaderAiAssistantState>(() =>
     createEmptyReaderAiAssistantState()
   );
+  const characterSummaryIncludeCurrentEpisode = readerAiAssistantState.includeCurrentEpisode;
+  function setSharedIncludeCurrentEpisode(include: boolean) {
+    setReaderAiAssistantState((current) => ({ ...current, includeCurrentEpisode: include }));
+  }
+
+  useEffect(() => {
+    if (screenMode !== "reader") {
+      setReaderAiAssistantState((current) => current.includeCurrentEpisode ? { ...current, includeCurrentEpisode: false } : current);
+    }
+  }, [screenMode]);
+
   const [readerNotice, setReaderNotice] = useAutoClearedNotice(2400);
   const {
     displayedEpisode,
@@ -511,7 +522,6 @@ export function useReaderWorkspaceModel({
     isClearing: isCharacterSummaryClearing,
     isLoading: isCharacterSummaryLoading,
     isSubmitting: isCharacterSummarySubmitting,
-    includeCurrentEpisode: characterSummaryIncludeCurrentEpisode,
     notice: characterSummaryNotice,
     requestedGenerationStrategy: characterSummaryGenerationStrategy,
     requestedUpToEpisodeIndex: characterSummaryUpToEpisodeIndex,
@@ -521,6 +531,8 @@ export function useReaderWorkspaceModel({
   } = useExtraction({
     currentTocEpisodeIndex,
     formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
+    includeCurrentEpisode: characterSummaryIncludeCurrentEpisode,
+    onIncludeCurrentEpisodeChange: setSharedIncludeCurrentEpisode,
     isOpen: storyGuideTab === "characters" || storyGuideTab === "terms",
     onClosePanel: closeExtractionPanel,
     onOpenPanel: openCharacterSummaryPanel,

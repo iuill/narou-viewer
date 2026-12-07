@@ -61,7 +61,17 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   await clickReaderActionButton(page, "作品ガイド");
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
   await panel.getByRole("button", { name: "地図", exact: true }).click();
-  await expect(panel.getByText("ネタバレ境界は第1話までです。")).toBeVisible();
+  await expect(panel.getByText("第1話までを参照します。")).toBeVisible();
+  const boundaryLabel = panel.locator("label").filter({ hasText: "現在話を含む" });
+  const alignment = await boundaryLabel.evaluate((label) => {
+    const checkbox = label.querySelector("input")?.getBoundingClientRect();
+    const text = label.querySelector("span")?.getBoundingClientRect();
+    return checkbox && text
+      ? { sideBySide: checkbox.right <= text.left, centersDiff: Math.abs((checkbox.top + checkbox.bottom - text.top - text.bottom) / 2) }
+      : null;
+  });
+  expect(alignment?.sideBySide).toBe(true);
+  expect(alignment?.centersDiff).toBeLessThanOrEqual(1);
   const reader = page.locator(".reader-shell");
   await expect(reader).toHaveClass(/reader-theme-midnight/);
   const readerSurface = await reader.evaluate((element) => getComputedStyle(element).getPropertyValue("--reader-surface"));
@@ -198,11 +208,10 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
   await panel.getByRole("button", { name: "地図", exact: true }).click();
   await panel.getByLabel("画像の枚数").selectOption("1");
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toContain("$0.02");
-    await dialog.accept();
-  });
   await panel.getByRole("button", { name: "地図画像まで生成" }).click();
+  const confirmation = panel.getByRole("region", { name: "送信内容と料金の確認" });
+  await expect(confirmation.getByText("画像の目安料金 $0.02", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "生成を開始" }).click();
   await panel.getByRole("button", { name: "地図候補 1" }).click();
   await expect(page.locator(".reader-image-viewer")).toBeVisible();
   await page.keyboard.press("Escape");

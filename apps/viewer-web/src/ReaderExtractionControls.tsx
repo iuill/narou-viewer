@@ -1,3 +1,4 @@
+import { resolveSpoilerBoundary, SpoilerBoundaryControl } from "./features/reader/SpoilerBoundaryControl";
 import type { ExtractionGenerationStrategy } from "./features/extraction/types";
 
 type Props = {
@@ -37,6 +38,7 @@ export function ReaderExtractionControls({
   requestedGenerationStrategy,
   requestedUpToEpisodeIndex
 }: Props) {
+  const boundary = resolveSpoilerBoundary(defaultUpToEpisodeIndex, !includeCurrentEpisode && defaultUpToEpisodeIndex === null);
   return (
     <form
       className="reader-panel-card reader-panel-card--compact reader-character-form"
@@ -45,15 +47,12 @@ export function ReaderExtractionControls({
         void onSubmit();
       }}
     >
-      <label className="reader-extraction-boundary-toggle">
-        <input
-          checked={includeCurrentEpisode}
-          disabled={isSubmitting}
-          onChange={(event) => onIncludeCurrentEpisodeChange(event.target.checked)}
-          type="checkbox"
-        />
-        <span>現在話を含む</span>
-      </label>
+      <SpoilerBoundaryControl
+        boundary={boundary}
+        disabled={isSubmitting}
+        includeCurrentEpisode={includeCurrentEpisode}
+        onChange={onIncludeCurrentEpisodeChange}
+      />
       <label className="reader-character-field">
         <span>生成対象話数</span>
         <input
@@ -93,7 +92,7 @@ export function ReaderExtractionControls({
         >
           {isClearing ? "クリア中..." : "生成データをクリア"}
         </button>
-        <button disabled={!canGenerate || isSubmitting} type="submit">
+        <button disabled={!boundary.canSubmit || !canGenerate || isSubmitting} type="submit">
           {isSubmitting ? "登録中..." : "人物と用語を抽出"}
         </button>
       </div>

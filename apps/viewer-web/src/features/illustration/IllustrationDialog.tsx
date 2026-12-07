@@ -1,3 +1,4 @@
+import { AiSendConfirmation } from "../ai-generation/AiSendConfirmation";
 import { useContext, useEffect, useRef, useState } from "react";
 import { ReaderPanelWorkspaceContext } from "../reader/readerPanelWorkspace";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
@@ -68,7 +69,7 @@ export function IllustrationDialog({
     ? [...illustrations, generated]
     : illustrations;
   const preview = items.find((item) => item.memoId === previewId) ?? items[0];
-  const planNotice = "場面の提案には現在話と直前最大2話を使います。人物を描く場合は、容姿の手がかりとして、人物一覧にある容姿と、検索した以前の話の抜粋も AI 生成設定の送信先に送ることがあります。挿絵には現在話の後半の内容が含まれることがあります。";
+  const planNotice = "場面の提案には現在話と直前最大2話を使います。人物を描く場合は、容姿の手がかりとして、人物一覧にある容姿と、検索した以前の話の抜粋も AI 生成設定の送信先に送ることがあります。";
 
   function close() {
     if (!pending.current) onClose();
@@ -84,6 +85,7 @@ export function IllustrationDialog({
       ref={dialogRef}
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !pending.current} onClose={busy ? undefined : close} role="region" title="AI挿絵">
+        <p className="reader-spoiler-boundary">挿絵にはこの話の後半の内容が含まれることがあります。</p>
         {error && (!preview || plan) ? <p role="alert">{error}</p> : null}
         {busy ? (
           <p className="reader-panel-progress" role="status">
@@ -166,7 +168,13 @@ export function IllustrationDialog({
                 </label>
               </div>
             ))}
-            <p>容姿を空欄にすると指定しません。画風・構図・容姿の指定を OpenRouter に送り、画像を1枚生成します。料金がかかる場合があります。</p>
+            <AiSendConfirmation
+              destination="OpenRouter"
+              sends={["画風・構図・容姿の指定"]}
+              models={[{ kind: "image", modelId: plan.imageModel }]}
+              imageCount={1}
+              note="容姿を空欄にすると指定しません。"
+            />
             <div className="reader-actions">
               <button disabled={!!busy || !plan.prompt.trim()} onClick={() => void run("image")} type="button">画像を生成して保存</button>
               {preview ? <button disabled={!!busy} onClick={() => { setPlan(null); setError(""); }} type="button">保存した場面へ戻る</button> : null}

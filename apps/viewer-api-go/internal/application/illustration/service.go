@@ -48,6 +48,7 @@ type Character struct {
 }
 
 type Plan struct {
+	ImageModel string      `json:"imageModel,omitempty"`
 	Scene      string      `json:"scene"`
 	SceneKey   string      `json:"sceneKey,omitempty"`
 	Prompt     string      `json:"prompt"`
@@ -284,6 +285,7 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 		return Plan{}, parseErr
 	}
 	s.enrichAppearances(ctx, novel, episode, scope, recentStart, textConfig, &plan)
+	plan.ImageModel = config.ImageModel
 	return plan, nil
 }
 

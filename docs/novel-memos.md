@@ -51,7 +51,7 @@
 | メソッド | パス | 内容 |
 | --- | --- | --- |
 | GET | （なし） | 先頭の `assetId` と `illustrations`（`assetId`、`memoId`、任意の `scene`）を返す。未作成の場合は空のオブジェクト |
-| POST | `/plan` | `scene`（場面名）、`sceneKey`（場面照合用の識別子）、`prompt`（構図）、`characters`（`name`、`appearance`、任意の `evidence`）を返す |
+| POST | `/plan` | `scene`（場面名）、`sceneKey`（場面照合用の識別子）、`prompt`（構図）、`characters`（`name`、`appearance`、任意の `evidence`）、確認用の `imageModel` を返す |
 | POST | （なし） | 確認後の `scene`、`prompt`、`characters` と任意の `sceneKey`、 `stylePreset`（`light_novel` が既定、ほかに `monochrome`、`watercolor`）を送り、生成・保存した画像の `assetId`、`memoId`、`scene` を返す |
 
 作品メモの任意の `source` で `kind: episode_illustration`、`episode_index`、`asset_id`、任意の `scene` と `scene_key` を保持します。場面の根拠に用いた引用そのものはメモに保存しません。画像の保存先、削除・回収、バックアップは他のメモ添付と共通です。
