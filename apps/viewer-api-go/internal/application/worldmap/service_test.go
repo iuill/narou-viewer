@@ -178,6 +178,11 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 			if !strings.Contains(string(payload), "抽出済みの合成地名") {
 				t.Error("saved terms were not included in the geography prompt")
 			}
+			if !strings.Contains(string(payload), "用語の候補（第1話までの抽出結果）") ||
+				!strings.Contains(string(payload), "第1話より後、第2話までの地名や位置関係") ||
+				!strings.Contains(string(payload), "search_full_text で本文を確認") {
+				t.Error("the prompt must distinguish the extracted range from the newer episode to search")
+			}
 			select {
 			case <-release:
 			case <-r.Context().Done():

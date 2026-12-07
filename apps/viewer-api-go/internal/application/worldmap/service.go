@@ -352,8 +352,16 @@ func (s *Service) generate(workerCtx context.Context, doc Session, prepared scop
 	ctx, cancel := context.WithTimeout(workerCtx, 5*time.Minute)
 	defer cancel()
 
-	termsJSON, _ := json.Marshal(prepared.terms)
-	input := fmt.Sprintf("境界の episodeIndex は %q、目次の先頭から第%d話まで。用語の候補: %s", doc.Boundary, doc.BoundaryNumber, termsJSON)
+	input := fmt.Sprintf("境界の episodeIndex は %q、目次の先頭から第%d話まで。", doc.Boundary, doc.BoundaryNumber)
+	if through := min(prepared.TermsProcessedThrough, doc.BoundaryNumber); through > 0 {
+		termsJSON, _ := json.Marshal(prepared.terms)
+		input += fmt.Sprintf("用語の候補（第%d話までの抽出結果）: %s", through, termsJSON)
+		if through < doc.BoundaryNumber {
+			input += fmt.Sprintf("\n第%d話より後、第%d話までの地名や位置関係は、用語候補にないことを理由に除外せず、search_full_text で本文を確認してください。", through, doc.BoundaryNumber)
+		}
+	} else {
+		input += "抽出済み用語は使いません。地名や位置関係は search_full_text で本文を確認してください。"
+	}
 	messages := []ai.ChatMessage{{Role: "system", Content: specInstructions}, {Role: "user", Content: input}}
 	spec, usage, err := s.extract(ctx, doc, prepared.episodes, model, messages)
 	if err != nil {

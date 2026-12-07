@@ -21,6 +21,7 @@ const STAGE_LABELS: Record<string, string> = {
   batchComplete: "抽出バッチを完了",
   savingCheckpoint: "再開用データを保存中",
   collectingBatches: "各バッチの抽出結果を集約中",
+  // 名寄せの進捗を細分化する前のジョブ履歴の表示用。
   resolvingIdentities: "同じ人物か確認中（名寄せ）",
   preparingIdentityResolution: "名寄せの判定を準備中",
   awaitingIdentityResolution: "名寄せのAI応答待ち（一括判定）",
