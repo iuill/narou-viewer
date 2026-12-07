@@ -33,11 +33,11 @@ export function AiJobsView({
 }: AiJobsViewProps) {
   return <div className="ai-workspace-body">
           {aiGenerationJobsError ? <p className="message error">{aiGenerationJobsError}</p> : null}
-          {isAiGenerationJobsLoading && !hasAiGenerationJobs ? <p className="message">キャラ生成履歴を読み込み中...</p> : null}
+          {isAiGenerationJobsLoading && !hasAiGenerationJobs ? <p className="message">AI処理の履歴を読み込み中...</p> : null}
           <div className="panel-header compact">
             <div>
-              <h3>キャラ生成履歴</h3>
-              <p>人物と用語の抽出状況と失敗履歴を確認できます。</p>
+              <h3>AI処理の履歴</h3>
+              <p>人物・用語の抽出、地図、挿絵などの処理状況と失敗を確認します。挿絵は画像生成の最近の実行結果のみ表示します。</p>
             </div>
             <div className="mode-toggle ai-job-filter-tabs">
               <button className={aiGenerationJobFilter === "active" ? "active" : ""} onClick={() => onSetAiGenerationJobFilter("active")} type="button">
@@ -58,20 +58,23 @@ export function AiJobsView({
           {visibleAiGenerationJobs.length > 0 ? (
             <div className="ai-job-list ai-job-list-limited">
               {visibleAiGenerationJobs.map((job) => (
-                <article className="library-queue-card ai-job-card" key={job.jobId}>
+                <article className="library-queue-card ai-job-card" key={`${job.kind ?? "extraction"}:${job.novelId}:${job.jobId}`}>
                   <div className="library-queue-card-heading">
                     <div className="library-queue-card-copy">
                       <strong>{job.novelTitle ?? job.novelId}</strong>
                       <p>
+                        {job.kind === "world_map" ? "地図" : job.kind === "illustration" ? "AI挿絵" : "人物・用語の抽出"} /{" "}
                         {job.profileLabel ? `${job.profileLabel} / ` : ""}
-                        {formatAiGenerationJobTarget(job.requestedUpToEpisodeIndex)} /{" "}
-                        {getAiGenerationModeLabel(job.generationMode)} / {formatAiGenerationJobStrategy(job)}
+                        {job.kind === "illustration"
+                          ? (job.targetEpisodeNumber ? `第${job.targetEpisodeNumber}話` : "対象話不明")
+                          : formatAiGenerationJobTarget(job.targetEpisodeNumber ? String(job.targetEpisodeNumber) : job.requestedUpToEpisodeIndex)}
+                        {isExtractionJob(job) ? ` / ${getAiGenerationModeLabel(job.generationMode)} / ${formatAiGenerationJobStrategy(job)}` : ""}
                         {job.modelId ? ` / ${job.modelId}` : ""}
                       </p>
                     </div>
                     <div className="library-queue-card-badges">
                       <span className={`queue-task-badge status-${job.status}`}>
-                        {formatAiGenerationJobStatus(job.status)}
+                        {formatAiGenerationJobStatus(job)}
                       </span>
                     </div>
                   </div>
@@ -85,17 +88,17 @@ export function AiJobsView({
                     <button onClick={() => onOpenNovelFromJob(job.novelId)} type="button">
                       作品を開く
                     </button>
-                    {job.status === "queued" || job.status === "running" ? (
+                    {isExtractionJob(job) && (job.status === "queued" || job.status === "running") ? (
                       <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "pause")} type="button">
                         一時停止
                       </button>
                     ) : null}
-                    {job.status === "paused" || job.status === "interrupted" ? (
+                    {isExtractionJob(job) && (job.status === "paused" || job.status === "interrupted") ? (
                       <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "resume")} type="button">
                         再開
                       </button>
                     ) : null}
-                    {["queued", "running", "pausing", "paused", "interrupted"].includes(job.status) ? (
+                    {isExtractionJob(job) && ["queued", "running", "pausing", "paused", "interrupted"].includes(job.status) ? (
                       <button className="danger-button" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "cancel")} type="button">
                         取消
                       </button>
@@ -107,17 +110,32 @@ export function AiJobsView({
           ) : (
             <p className="message">
               {aiGenerationJobFilter === "active"
-                ? "進行中のキャラ生成はありません。"
+                ? "進行中のAI処理はありません。"
                 : aiGenerationJobFilter === "failed"
-                  ? "失敗したキャラ生成はありません。"
-                  : "完了済みのキャラ生成はまだありません。"}
+                  ? "失敗したAI処理はありません。"
+                  : "完了済みのAI処理はまだありません。"}
             </p>
           )}
 
   </div>;
 }
 
-function formatAiGenerationJobStatus(status: AiGenerationJobSummary["status"]): string {
+function isExtractionJob(job: AiGenerationJobSummary) {
+  return job.kind === undefined || job.kind === "extraction";
+}
+
+function formatAiGenerationJobStatus(job: AiGenerationJobSummary): string {
+  if (job.kind === "world_map") {
+    switch (job.progressStage) {
+      case "spec_running": return "地理情報を生成中";
+      case "prompt_running": return "プロンプトを生成中";
+      case "images_running": return "画像を生成中";
+      case "prompt_ready": return "プロンプト作成済み";
+      case "ready": return "地図画像作成済み";
+      case "interrupted": return "中断";
+    }
+  }
+  const { status } = job;
   return ({
     queued: "待機中",
     running: "実行中",

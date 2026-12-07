@@ -291,6 +291,12 @@ test("本文の選択から用語の説明を確認し、読書AIの下書きに
 
   await openSelection();
   await expect(draft).toHaveValue(`作品内での意味を教えて。\n${selectedText}ってなに？`);
+  await assistant.getByRole("checkbox", { name: "現在話を含む" }).check();
+  await assistant.getByRole("button", { name: "読書AIを閉じる" }).click();
+  await clickReaderActionButton(page, "作品ガイド");
+  const guide = page.getByRole("dialog", { name: "作品ガイド", exact: true });
+  await expect(guide.getByRole("checkbox", { name: "現在話を含む" })).toBeChecked();
+  await expect(guide.getByText("第2話までを参照します。")).toBeVisible();
   expect(aiRequests).toHaveLength(0);
 });
 

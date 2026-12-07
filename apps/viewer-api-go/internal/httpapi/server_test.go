@@ -3551,7 +3551,7 @@ func TestAIGenerationEnabledRoutesUseSettingsEndpointAndFakeOpenRouter(t *testin
 		run := rawRun.(map[string]any)
 		features[run["feature"].(string)] = true
 	}
-	if !features["reader-assistant"] || !features["extraction"] {
+	if !features[ai.FeatureReaderAssistant] || !features["extraction"] {
 		t.Fatalf("usage should include reader assistant and character summary runs: %+v", usage)
 	}
 	if providerCalls < 2 {
@@ -5357,6 +5357,12 @@ func TestServerAIUsageStoreErrors(t *testing.T) {
 	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage", nil, http.StatusInternalServerError)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage/run-http", nil, http.StatusInternalServerError)
+	jobs := requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, http.StatusOK)
+	rows := jobs["jobs"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["kind"] != "extraction" {
+		t.Fatalf("expected extraction history with an unreadable usage store, got %+v", jobs)
+	}
+	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage?"+strings.Repeat("feature=extraction&", 17), nil, http.StatusBadRequest)
 }
 
 func TestServerAIGenerationSettingsStoreErrors(t *testing.T) {

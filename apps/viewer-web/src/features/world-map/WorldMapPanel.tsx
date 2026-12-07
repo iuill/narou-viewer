@@ -1,3 +1,5 @@
+import { AiSendConfirmation } from "../ai-generation/AiSendConfirmation";
+import { resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
 import { useEffect, useRef, useState } from "react";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
@@ -39,17 +41,23 @@ const relationLabels: Record<string, string> = {
 export function WorldMapPanel({
   novelId,
   episodeIndex,
+  isFirstEpisode,
+  includeCurrentEpisode,
+  onIncludeCurrentEpisodeChange,
   onOpenTerms,
   onDirtyChange,
   onOpenImage
 }: {
   novelId: string;
   episodeIndex: string;
+  isFirstEpisode: boolean;
+  includeCurrentEpisode: boolean;
+  onIncludeCurrentEpisodeChange: (include: boolean) => void;
   onOpenTerms: () => void | Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
   onOpenImage: (image: ImageViewerState) => void;
 }) {
-  const [includeCurrent, setIncludeCurrent] = useState(false);
+  const [imageConfirmation, setImageConfirmation] = useState<"full" | "additional" | null>(null);
   const [searchOnly, setSearchOnly] = useState(false);
   const [style, setStyle] = useState<WorldMapStyle>("parchment");
   const [preview, setPreview] = useState<WorldMapPreview | null>(null);
@@ -68,9 +76,17 @@ export function WorldMapPanel({
   const [includePlaces, setIncludePlaces] = useState(false);
   const [adoptionNotice, setAdoptionNotice] = useState("");
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const imageConfirmationRef = useRef<HTMLDivElement>(null);
   const latestPrompt = session?.prompts.at(-1);
   const dirty = latestPrompt !== undefined && draft !== latestPrompt.text;
   const running = session?.status === "spec_running" || session?.status === "prompt_running" || session?.status === "images_running";
+
+  useEffect(() => {
+    if (!imageConfirmation) return;
+    const confirmation = imageConfirmationRef.current;
+    confirmation?.focus({ preventScroll: true });
+    confirmation?.scrollIntoView?.({ block: "nearest" });
+  }, [imageConfirmation]);
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -90,12 +106,12 @@ export function WorldMapPanel({
     const controller = new AbortController();
     setPreview(null);
     setPreviewError("");
-    void previewWorldMap(novelId, episodeIndex, includeCurrent, controller.signal).then(
+    void previewWorldMap(novelId, episodeIndex, includeCurrentEpisode, controller.signal).then(
       (next) => { if (!controller.signal.aborted) setPreview(next); },
       (failure: unknown) => { if (!controller.signal.aborted) setPreviewError(message(failure)); }
     );
     return () => controller.abort();
-  }, [novelId, episodeIndex, includeCurrent]);
+  }, [novelId, episodeIndex, includeCurrentEpisode]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -151,6 +167,7 @@ export function WorldMapPanel({
   ));
 
   function loadSession(next: WorldMapSession | null) {
+    setImageConfirmation(null);
     setSession(next);
     setDraft(next?.prompts.at(-1)?.text ?? "");
     setCopyNotice("");
@@ -183,12 +200,16 @@ export function WorldMapPanel({
 
   const imageEstimate = estimateImageCost(preview, imageCount);
 
-  function confirmImages() {
-    return window.confirm(`画像を ${imageCount} 枚生成します。${imageEstimate ? `画像の目安料金は ${imageEstimate} です。` : ""}地図用プロンプトが OpenRouter に送信され、利用料金がかかる場合があります。生成を開始しますか？`);
-  }
+  const boundary = resolveSpoilerBoundary(
+    preview ? String(preview.boundaryEpisodeNumber) : null,
+    isFirstEpisode && !includeCurrentEpisode,
+    { message: previewError || "ネタバレ境界を確認中…", error: Boolean(previewError) }
+  );
+  const canStart = boundary.canSubmit && preview !== null && (preview.termsReady || searchOnly) && !busy && !running;
 
   async function start(candidateCount?: number) {
-    if (!preview || !mayReplaceDraft() || (candidateCount !== undefined && !confirmImages())) return;
+    if (!preview || !canStart || !mayReplaceDraft()) return;
+    setImageConfirmation(null);
     setBusy(true);
     setError("");
     try {
@@ -220,8 +241,9 @@ export function WorldMapPanel({
 
   async function manageSession(action: "images" | "cancel" | "delete") {
     if (!session || !mayReplaceDraft()) return;
-    if (action === "images" && (!latestPrompt || !confirmImages())) return;
+    if (action === "images" && (!latestPrompt || !preview?.imageModel || busy || running || dirty)) return;
     if (action === "delete" && !window.confirm("この生成履歴と候補画像を削除しますか？")) return;
+    setImageConfirmation(null);
     setBusy(true);
     setError("");
     try {
@@ -285,12 +307,17 @@ export function WorldMapPanel({
     <>
       <section className="reader-panel-card memo-editor">
         <h3>地図用プロンプトを作る</h3>
-        <label>
-          <span><input type="checkbox" checked={includeCurrent} onChange={(event) => { setIncludeCurrent(event.target.checked); setSearchOnly(false); }} /> 現在話を含める</span>
-        </label>
-        {preview ? <p>ネタバレ境界は第{preview.boundaryEpisodeNumber}話までです。</p> : (
-          <p role={previewError ? "alert" : "status"}>{previewError || "ネタバレ境界を確認中…"}</p>
-        )}
+        <SpoilerBoundaryControl
+          boundary={boundary}
+          includeCurrentEpisode={includeCurrentEpisode}
+          onChange={(include) => {
+            setPreview(null);
+            setPreviewError("");
+            setImageConfirmation(null);
+            setSearchOnly(false);
+            onIncludeCurrentEpisodeChange(include);
+          }}
+        />
         {preview && !preview.termsReady ? (
           <>
             <p>{preview.termsProcessedThrough ? `用語抽出は第${preview.termsProcessedThrough}話までです。` : "この範囲の用語抽出はまだありません。"}</p>
@@ -320,13 +347,31 @@ export function WorldMapPanel({
           </label>
         ) : null}
         <div className="reader-actions">
-          {preview?.imageModel ? <button type="button" disabled={busy || running || (!preview.termsReady && !searchOnly)} onClick={() => void start(imageCount)}>
+          {preview?.imageModel ? <button type="button" disabled={!canStart} onClick={() => setImageConfirmation("full")}>
             地図画像まで生成
           </button> : null}
-          <button type="button" disabled={busy || running || !preview || (!preview.termsReady && !searchOnly)} onClick={() => void start()}>
+          <button type="button" disabled={!canStart} onClick={() => void start()}>
             地理情報とプロンプトを生成
           </button>
         </div>
+        {imageConfirmation === "full" && canStart && preview?.imageModel ? (
+          <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
+            <AiSendConfirmation
+              sends={[
+                { content: "境界内の本文の一部と用語", destination: "設定済みのAIプロバイダー" },
+                { content: "地図用プロンプト", destination: "OpenRouter" }
+              ]}
+              models={[{ kind: "text", modelId: preview.textModel }, { kind: "image", modelId: preview.imageModel }]}
+              imageCount={imageCount}
+              estimatedImageCost={imageEstimate}
+              note="テキスト生成の料金は画像の目安に含みません。"
+            />
+            <div className="reader-actions">
+              <button type="button" onClick={() => void start(imageCount)}>生成を開始</button>
+              <button type="button" onClick={() => setImageConfirmation(null)}>取り消す</button>
+            </div>
+          </div>
+        ) : null}
       </section>
       {history.length ? (
         <label className="reader-panel-card memo-editor">
@@ -415,13 +460,27 @@ export function WorldMapPanel({
           <div className="reader-actions">
             {running ? <button type="button" disabled={busy} onClick={() => void manageSession("cancel")}>生成を停止</button> : (
               <>
-                {preview?.imageModel && latestPrompt ? <button type="button" disabled={busy || dirty} onClick={() => void manageSession("images")}>
+                {preview?.imageModel && latestPrompt ? <button type="button" disabled={busy || dirty} onClick={() => setImageConfirmation("additional")}>
                   {session.candidates?.length ? "もう一回画像を生成" : "画像を生成"}
                 </button> : null}
                 <button type="button" disabled={busy} onClick={() => void manageSession("delete")}>生成履歴を削除</button>
               </>
             )}
           </div>
+          {imageConfirmation === "additional" && preview?.imageModel && latestPrompt && !running && !busy && !dirty ? (
+            <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
+              <AiSendConfirmation
+                sends={[{ content: "地図用プロンプト", destination: "OpenRouter" }]}
+                models={[{ kind: "image", modelId: preview.imageModel }]}
+                imageCount={imageCount}
+                estimatedImageCost={imageEstimate}
+              />
+              <div className="reader-actions">
+                <button type="button" onClick={() => void manageSession("images")}>生成を開始</button>
+                <button type="button" onClick={() => setImageConfirmation(null)}>取り消す</button>
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </>

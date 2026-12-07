@@ -580,7 +580,7 @@ func (r *usageRecorder) Finish(err error) {
 	}
 	_ = r.ports.RecordUsage(ai.UsageRun{
 		RunID:               r.runPrefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36),
-		Feature:             "extraction",
+		Feature:             ai.FeatureExtraction,
 		WorkflowName:        "extraction",
 		Status:              status,
 		StartedAt:           r.startedAt,

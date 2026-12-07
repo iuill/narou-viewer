@@ -700,7 +700,7 @@ func (s *Service) recordUsage(started time.Time, novelID string, episodeIndex st
 		errorMessage = &message
 	}
 	modelID, profileID, profileLabel := config.ModelID, config.ProfileID, config.ProfileLabel
-	feature, workflow, runID := "reader_proofread", "reader_proofread", fmt.Sprintf("reader-proofread-%d", started.UnixNano())
+	feature, workflow, runID := ai.FeatureReaderProofread, "reader_proofread", fmt.Sprintf("reader-proofread-%d", started.UnixNano())
 	answerChars, inputTokens, outputTokens, totalTokens := 0, 0, 0, 0
 	requests := make([]ai.UsageRequest, 0, len(results))
 	for index, result := range results {

@@ -9,6 +9,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
@@ -111,11 +112,7 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 	if toc, err := s.library.GetToc(ctx, novel); err == nil && toc != nil {
 		tocEpisodes = toc.Episodes
 	}
-	indexes := make([]string, 0, len(tocEpisodes))
-	for _, item := range tocEpisodes {
-		indexes = append(indexes, item.EpisodeIndex)
-	}
-	summary, _, _ := characters.LoadSummaryForEpisodes(s.dir, novel, episode, indexes)
+	summary, _, _ := storyknowledge.CharactersAt(s.dir, novel, tocEpisodes, episode)
 	searchScope := readerassistant.Context{NovelID: novel, CurrentEpisodeIndex: episode, TocEpisodes: scope[:olderCount],
 		HitRegistry: readerassistant.NewHitRegistry()}
 	var candidates []appearanceCandidate

@@ -24,19 +24,19 @@ export function AiGenerationNavList({
   return (
     <div className="ai-generation-nav-list">
       <button className="ai-generation-nav-button" onClick={() => void onOpenView("jobs")} type="button">
-        <strong>キャラ生成履歴</strong>
-        <span>人物と用語の抽出状況と失敗履歴を確認します。</span>
+        <strong>AI処理の履歴</strong>
+        <span>人物・用語の抽出、地図、挿絵などの処理状況と失敗を確認します。</span>
       </button>
       <button className="ai-generation-nav-button" onClick={() => void onOpenView("usage")} type="button">
-        <strong>読書AI利用統計</strong>
-        <span>読書AIのリクエスト数、トークン数、tool 呼び出しを確認します。</span>
+        <strong>利用状況</strong>
+        <span>機能ごとのリクエスト数、トークン数、料金を確認します。</span>
       </button>
       <button className="ai-generation-nav-button" onClick={() => void onOpenView("settings")} type="button">
         <strong>設定</strong>
         <span>APIキー、モデル、provider order を保存します。</span>
       </button>
       <button className="ai-generation-nav-button" onClick={() => void onOpenView("playground")} type="button">
-        <strong>生成テスト</strong>
+        <strong>生成テスト（開発者向け）</strong>
         <span>作品と話数を選んで人物・用語の抽出を試します。</span>
       </button>
     </div>
@@ -95,7 +95,7 @@ export function AiGenerationMenu({ aiGeneration, formatDate, onToggle }: AiGener
           </header>
           <div className="queue-card-metrics">
             <span className={`queue-chip ${activeJobsCount > 0 ? "active" : ""}`}>進行中: {activeJobsCount} 件</span>
-            <span className="queue-chip">失敗: {failedJobsCount} 件</span>
+            <span className="queue-chip">抽出の失敗: {failedJobsCount} 件</span>
           </div>
           {settingsError ? <p className="queue-card-message">{settingsError}</p> : null}
           {runtimeErrorDetail ? <p className="queue-card-message">{runtimeErrorDetail}</p> : null}

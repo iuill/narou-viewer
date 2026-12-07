@@ -280,8 +280,11 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
   - 読書AIの非 streaming 応答。現在話、ユーザー発話、直近会話履歴を受け取り、`viewer-api` 内の agent loop で必要な読書文脈 tool を実行して最終回答を返す
 - `POST /api/library/novels/{novelId}/reader-assistant/chat/stream`
   - 読書AIの streaming 応答。`application/x-ndjson` で `status` / `tool_call` / `tool_result` / `result` / `error` を返し、クライアントの実行ログ表示に使う
+- `GET /api/ai-generation/jobs`
+  - 人物・用語の抽出、保存期間内の地図セッション、最近の挿絵の画像生成結果を返す。行の `kind` はそれぞれ `extraction` / `world_map` / `illustration`。挿絵の実行中状態は返さない。
+  - 読み出せない地図セッションや挿絵の利用台帳はログに記録して除外し、取得できたほかの履歴は返す。
 - `GET /api/ai-generation/usage`
-  - 読書AIなどの保存済み AI 利用統計を返す。schema は run / request ごとの token、cost、request kind、親 request、tool 名・概要を表現できるが、producer が取得しない値は `0` または未設定となる。現行の読書AI producer は `tool_call` / `final_answer`、input / output / total tokens、tool 名・概要を保存し、cost、cached / reasoning tokens、親子 request は投入しない
+  - 読書AIなどの保存済み AI 利用統計を返す。読書AIの `feature` は `reader_assistant` に統一し、既存の `reader-assistant` は DB を書き換えず一覧・詳細の読み出し時に正規化する。 `byFeature` は台帳全期間の機能別合計。任意の `feature` クエリを繰り返すと直近 run の一覧だけを指定機能に絞り込める。schema は run / request ごとの token、cost、request kind、親 request、tool 名・概要を表現できるが、producer が取得しない値は `0` または未設定となる。現行の読書AI producer は `tool_call` / `final_answer`、input / output / total tokens、tool 名・概要を保存し、cost、cached / reasoning tokens、親子 request は投入しない
 - `GET /api/ai-generation/usage/:runId`
   - 指定 run の統計詳細と producer 定義の分析用 JSON snapshot を返す。現行の読書AI snapshot は会話本文を専用 field としては保存しないが、上限付き tool request / result に転記されたユーザー文言や作品本文の excerpt / snippet / passage が含まれ得る。provider の raw response body や `finish_reason` は snapshot に保存しない一方、失敗 run の `errorMessage` には provider 由来の error 文言が含まれ得る。usage store に key 名・内容ベースの汎用 redaction はない
 

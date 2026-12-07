@@ -38,16 +38,16 @@ export function AiGenerationWorkspace({
         <div className="panel-header-actions">
           <div className="mode-toggle ai-workspace-toggle">
             <button className={activeView === "jobs" ? "active" : ""} onClick={() => void onOpenView("jobs")} type="button">
-              キャラ生成履歴
+              AI処理の履歴
             </button>
             <button className={activeView === "usage" ? "active" : ""} onClick={() => void onOpenView("usage")} type="button">
-              読書AI利用統計
+              利用状況
             </button>
             <button className={activeView === "settings" ? "active" : ""} onClick={() => void onOpenView("settings")} type="button">
               設定
             </button>
-            <button className={activeView === "playground" ? "active" : ""} onClick={() => void onOpenView("playground")} type="button">
-              生成テスト
+            <button className={activeView === "playground" ? "active" : "ai-playground-tab"} onClick={() => void onOpenView("playground")} type="button">
+              生成テスト（開発者向け）
             </button>
           </div>
           <button className="download-cancel-button ai-workspace-close" onClick={onClose} type="button">

@@ -34,7 +34,7 @@ func TestLoadUsageReadsSQLiteRunsAndRequests(t *testing.T) {
 		t.Fatalf("expected one run, got %d", len(usage.Runs))
 	}
 	run := usage.Runs[0]
-	if run.RunID != "run-1" || run.Feature != "reader-assistant" || len(run.Requests) != 1 {
+	if run.RunID != "run-1" || run.Feature != FeatureReaderAssistant || len(run.Requests) != 1 {
 		t.Fatalf("unexpected run: %+v", run)
 	}
 	if run.StartedAt != "2026-01-01T00:00:00Z" || run.FinishedAt != "2026-01-01T00:00:02Z" || run.ElapsedMs != 2000 || run.GenerationMode != "openrouter" || !run.HasSnapshot {
@@ -57,12 +57,46 @@ func TestLoadUsageReadsSQLiteRunsAndRequests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadUsageRun returned error: %v", err)
 	}
-	if !ok || detail.RunID != "run-1" || len(detail.Requests) != 1 {
+	if !ok || detail.RunID != "run-1" || detail.Feature != FeatureReaderAssistant || len(detail.Requests) != 1 {
 		t.Fatalf("unexpected detail: ok=%v detail=%+v", ok, detail)
 	}
 	snapshot, ok := detail.Snapshot.(map[string]any)
 	if !ok || snapshot["runId"] != "run-1" {
 		t.Fatalf("unexpected snapshot: %#v", detail.Snapshot)
+	}
+}
+
+func TestLoadUsageFiltersRecentRunsAndGroupsLegacyFeatures(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "ai_usage.sqlite")
+	db := openTestUsageDB(t, dbPath)
+	insertUsageRun(t, db)
+	db.Close()
+
+	for _, run := range []UsageRun{
+		{RunID: "reader-new", Feature: FeatureReaderAssistant, Status: "completed", TotalTokens: 10},
+		{RunID: "map", Feature: FeatureWorldMapImage, Status: "completed", RequestCount: 1, TotalTokens: 20},
+		{RunID: "illustration", Feature: FeatureEpisodeIllustrationImage, Status: "failed"},
+		{RunID: "plan", Feature: FeatureEpisodeIllustrationPlan, Status: "completed"},
+	} {
+		if err := SaveUsageRun(dbPath, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usage, ok, err := LoadUsageForFeatures(dbPath, []string{FeatureReaderAssistant})
+	if err != nil || !ok || len(usage.Runs) != 2 || usage.Summary.RunCount != 5 {
+		t.Fatalf("filtered usage = %+v, %v, %v", usage, ok, err)
+	}
+	total := usage.ByFeature[FeatureReaderAssistant]
+	if total.RunCount != 2 || total.TotalTokens != 40 || usage.ByFeature[FeatureWorldMapImage].RequestCount != 1 {
+		t.Fatalf("feature totals = %+v", usage.ByFeature)
+	}
+	empty, ok, err := LoadUsageForFeatures(dbPath, []string{"no-matching-feature"})
+	if !ok || err != nil || len(empty.Runs) != 0 || empty.Summary.RunCount != 5 {
+		t.Fatalf("empty feature filter lost totals: %+v, %v, %v", empty, ok, err)
+	}
+	illustrations, err := LoadRecentIllustrationRuns(dbPath)
+	if err != nil || len(illustrations) != 1 || illustrations[0].RunID != "illustration" {
+		t.Fatalf("illustration history = %+v, %v", illustrations, err)
 	}
 }
 

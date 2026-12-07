@@ -47,7 +47,7 @@ export async function putAiGenerationSettings(payload: AiGenerationSettingsReque
 }
 
 export async function fetchAiGenerationJobs(): Promise<AiGenerationJobsResponse> {
-  return requestJson<AiGenerationJobsResponse>("/api/ai-generation/jobs", undefined, "キャラ生成履歴の取得に失敗しました。");
+  return requestJson<AiGenerationJobsResponse>("/api/ai-generation/jobs", undefined, "AI処理の履歴の取得に失敗しました。");
 }
 
 export async function controlAiGenerationJob(
@@ -66,8 +66,10 @@ export async function controlAiGenerationJob(
   );
 }
 
-export async function fetchAiUsage(): Promise<AiUsageResponse> {
-  return requestJson<AiUsageResponse>("/api/ai-generation/usage", undefined, "AI使用量の取得に失敗しました。");
+export async function fetchAiUsage(features: readonly string[] = [], signal?: AbortSignal): Promise<AiUsageResponse> {
+  const query = new URLSearchParams();
+  for (const feature of features) query.append("feature", feature);
+  return requestJson<AiUsageResponse>(`/api/ai-generation/usage${query.size ? `?${query}` : ""}`, signal ? { signal } : undefined, "AI使用量の取得に失敗しました。");
 }
 
 export async function fetchAiUsageRunJson(runId: string): Promise<Record<string, unknown>> {

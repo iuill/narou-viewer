@@ -165,7 +165,7 @@ func (s *Service) finishImage(doc Session, candidate Candidate, started time.Tim
 		}
 		stopped = current.Status != imagesRunning
 		doc.ModelID = candidate.ModelID
-		usage := stageUsage(doc, "world_map_image", started, image.Usage, 0)
+		usage := stageUsage(doc, ai.FeatureWorldMapImage, started, image.Usage, 0)
 		usage.RunID = candidate.ID
 		usage.Status = failed
 		usage.RequestCount = 1

@@ -39,6 +39,8 @@ type UseExtractionOptions = {
   currentTocEpisodeIndex: number;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   isOpen: boolean;
+  includeCurrentEpisode: boolean;
+  onIncludeCurrentEpisodeChange: (include: boolean) => void;
   onClosePanel: () => void;
   onOpenPanel: () => boolean;
   onOpenTermsPanel: () => boolean;
@@ -86,6 +88,8 @@ export function useExtraction({
   currentTocEpisodeIndex,
   formatEpisodeOrderLabel,
   isOpen,
+  includeCurrentEpisode,
+  onIncludeCurrentEpisodeChange,
   onClosePanel,
   onOpenPanel,
   onOpenTermsPanel,
@@ -98,7 +102,6 @@ export function useExtraction({
     useState("");
   const [requestedGenerationStrategy, setRequestedGenerationStrategy] =
     useState<ExtractionGenerationStrategy>("parallel_identity");
-  const [includeCurrentEpisode, setIncludeCurrentEpisodeState] = useState(false);
   const [data, setData] = useState<CharacterSummaryResponse | null>(null);
   const [termsData, setTermsData] = useState<TermsResponse | null>(null);
   const [jobs, setJobs] = useState<ExtractionJobsResponse | null>(null);
@@ -176,7 +179,7 @@ export function useExtraction({
       completedJobs.length > 0);
 
   function setIncludeCurrentEpisode(include: boolean) {
-    setIncludeCurrentEpisodeState(include);
+    onIncludeCurrentEpisodeChange(include);
     const nextEpisodeOrder = currentTocEpisodeIndex + (include ? 1 : 0);
     setRequestedUpToEpisodeIndex(nextEpisodeOrder > 0 ? String(nextEpisodeOrder) : "");
 
@@ -354,7 +357,6 @@ export function useExtraction({
     setNotice(null);
     setRequestedUpToEpisodeIndex("");
     setRequestedGenerationStrategy("parallel_identity");
-    setIncludeCurrentEpisodeState(false);
     setIsLoading(false);
     setIsSubmitting(false);
     setIsClearing(false);

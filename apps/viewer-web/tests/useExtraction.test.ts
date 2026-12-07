@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { JSDOM } from "jsdom";
 
@@ -117,7 +117,10 @@ function renderSwitchableHookHarness(onRender: (result: HookResult) => void, not
   }
   const root = createRoot(rootElement);
   function Harness({ novelId }: { novelId: string }) {
+    const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
     const result = useExtraction({
+      includeCurrentEpisode,
+      onIncludeCurrentEpisodeChange,
       currentTocEpisodeIndex: 2,
       formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
       isOpen: true,
@@ -177,7 +180,10 @@ function renderHookHarness(props: {
   let openCalls = 0;
 
   function Harness() {
+    const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
     const result = useExtraction({
+      includeCurrentEpisode,
+      onIncludeCurrentEpisodeChange,
       currentTocEpisodeIndex: props.currentTocEpisodeIndex ?? 1,
       formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
       isOpen: true,

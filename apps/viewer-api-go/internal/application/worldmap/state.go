@@ -101,6 +101,10 @@ func writeSession(stateDir string, doc Session) error {
 }
 
 func listSessions(stateDir, novelID string) ([]Session, error) {
+	return readSessions(stateDir, novelID, nil)
+}
+
+func readSessions(stateDir, novelID string, onUnreadable func(sessionID string)) ([]Session, error) {
 	docs := []Session{}
 	if !memos.ValidNovelID(novelID) {
 		return nil, os.ErrNotExist
@@ -121,6 +125,10 @@ func listSessions(stateDir, novelID string) ([]Session, error) {
 			continue
 		}
 		if err != nil {
+			if onUnreadable != nil {
+				onUnreadable(item.Name())
+				continue
+			}
 			return nil, err
 		}
 		docs = append(docs, doc)

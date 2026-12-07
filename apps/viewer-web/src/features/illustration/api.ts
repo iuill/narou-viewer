@@ -3,6 +3,7 @@ import { requestJson } from "../../api/http";
 type Character = { name: string; appearance: string; evidence?: string; evidenceEpisodeNumber?: number; profileAppearance?: string };
 
 export type IllustrationPlan = {
+  imageModel?: string;
   scene: string;
   sceneKey?: string;
   prompt: string;
@@ -48,7 +49,9 @@ export function generateIllustration(novelId: string, episodeIndex: string, plan
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        ...plan,
+        scene: plan.scene,
+        sceneKey: plan.sceneKey,
+        prompt: plan.prompt,
         stylePreset,
         characters: plan.characters.map(({ name, appearance }) => ({ name, appearance }))
       }),

@@ -114,7 +114,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 			tool.ID, tool.Type = "search", "function"
 			tool.Function.Name = "search_full_text"
 			tool.Function.Arguments = `{"query":"北の山"}`
-			for i := 1; i <= readerassistant.WorldMapToolLimit+1; i++ {
+			for i := 1; i <= worldMapToolLimit+1; i++ {
 				tool.ID = "search-" + strconv.Itoa(i)
 				toolCalls = append(toolCalls, tool)
 			}
@@ -128,7 +128,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 					replies = append(replies, message)
 				}
 			}
-			if len(replies) != readerassistant.WorldMapToolLimit+1 ||
+			if len(replies) != worldMapToolLimit+1 ||
 				replies[len(replies)-1].ToolCallID != "search-21" ||
 				!strings.Contains(replies[len(replies)-1].Content.(string), "上限に達しました") {
 				t.Error("expected matching rejection for the last tool call")
@@ -212,7 +212,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 		if err != nil || !found || run.HasSnapshot || run.Snapshot != nil || run.TotalCost <= 0 || run.TotalTokens <= 0 {
 			t.Fatalf("usage record %+v %v %v", run, found, err)
 		}
-		if feature == "world_map_spec" && (run.ToolCallCount != readerassistant.WorldMapToolLimit || run.TotalTokens != 45) {
+		if feature == "world_map_spec" && (run.ToolCallCount != worldMapToolLimit || run.TotalTokens != 45) {
 			t.Fatalf("expected only executed tools and all three model responses: %+v", run)
 		}
 	}
@@ -438,5 +438,48 @@ func TestCanceledTextStagesKeepReportedUsage(t *testing.T) {
 				t.Fatalf("unexpected canceled usage: %+v %v %v", record, found, err)
 			}
 		})
+	}
+}
+
+func TestListForHistoryReadsOnlyRetainedSessions(t *testing.T) {
+	dir := t.TempDir()
+	service := NewService(nil, nil, dir, "")
+	if rows, err := service.ListForHistory(context.Background()); err != nil || len(rows) != 0 {
+		t.Fatalf("missing history = %+v, %v", rows, err)
+	}
+	now := time.Now().UTC()
+	novel := "fixture"
+	active := Session{SchemaVersion: 2, ID: "map_" + strings.Repeat("A", 26), NovelID: novel, Status: imagesRunning, UpdatedAt: now}
+	expired := Session{SchemaVersion: 2, ID: "map_" + strings.Repeat("B", 26), NovelID: novel, Status: ready, UpdatedAt: now.Add(-sessionRetention - time.Hour)}
+	for _, doc := range []Session{active, expired} {
+		if err := writeSession(dir, doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.active.Store(novel, active.ID)
+	rows, err := service.ListForHistory(context.Background())
+	if err != nil || len(rows) != 1 || rows[0].Status != imagesRunning {
+		t.Fatalf("retained history = %+v, %v", rows, err)
+	}
+	if _, err := os.Stat(sessionPath(dir, novel, expired.ID)); err != nil {
+		t.Fatalf("history removed expired row: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := service.ListForHistory(ctx); err != context.Canceled {
+		t.Fatalf("canceled history = %v", err)
+	}
+	broken := Session{SchemaVersion: 2, ID: "map_" + strings.Repeat("C", 26), NovelID: novel, UpdatedAt: now}
+	if err := writeSession(dir, broken); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sessionPath(dir, novel, broken.ID), []byte("invalid YAML: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := service.ListForHistory(context.Background()); err != nil || len(rows) != 1 || rows[0].ID != active.ID {
+		t.Fatalf("history with a malformed session = %+v, %v", rows, err)
+	}
+	if _, err := listSessions(dir, novel); err == nil {
+		t.Fatal("strict per-work listing accepted malformed session")
 	}
 }

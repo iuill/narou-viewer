@@ -2,10 +2,10 @@ package httpapi
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"image"
 	"image/png"
-	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,13 +14,27 @@ import (
 	"testing"
 	"time"
 
+	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
 func TestWorldMapBoundaryAndRoutes(t *testing.T) {
 	dir := newHTTPAPITestData(t)
+	const secondEpisodeID = "987654321012345"
+	db, err := sql.Open("sqlite", filepath.Join(dir, "novel-fetcher", "library.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO episodes
+		SELECT work_id, ?, ?, source_url, 1, ?, 'Episode 2', chapter, subchapter,
+		       published_at, updated_at, body_path, raw_path, 'hash-2', fetched_at, body_status, last_fetch_error
+		FROM episodes WHERE work_id = 1 AND episode_id = '1'`, secondEpisodeID, secondEpisodeID, secondEpisodeID)
+	if closeErr := db.Close(); err != nil || closeErr != nil {
+		t.Fatalf("add second TOC episode: %v, %v", err, closeErr)
+	}
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
@@ -55,12 +69,54 @@ func TestWorldMapBoundaryAndRoutes(t *testing.T) {
 	root := filepath.Join(dir, "state", "world_map_sessions", id, sessionID)
 	imagePath := path + "/sessions/" + sessionID + "/candidates/" + imageID
 	doc := worldmap.Session{SchemaVersion: 2, ID: sessionID, NovelID: id, Boundary: "1", BoundaryNumber: 1,
-		Status: "ready", UpdatedAt: time.Now(), Candidates: []worldmap.Candidate{
+		Status: "ready", Error: "合成の履歴メッセージ", UpdatedAt: time.Now(), Candidates: []worldmap.Candidate{
 			{ID: imageID, Status: "ready", MIME: "image/png", ModelID: "fixture/images", CreatedAt: time.Now()},
 		}}
 	if err := yamlfile.WriteAtomicMode(filepath.Join(root, "session.yaml"), doc, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	server := handler.(*Server)
+	if err := ai.SaveUsageRun(server.aiUsageDBPath(), ai.UsageRun{
+		RunID: "illustration-fixture", Feature: ai.FeatureEpisodeIllustrationImage, Status: "failed",
+		NovelID: &id, CurrentEpisodeIndex: stringPointer(secondEpisodeID), StartedAt: ai.NowISO(), FinishedAt: ai.NowISO(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	brokenDir := filepath.Join(dir, "state", "world_map_sessions", id, "map_"+strings.Repeat("C", 26))
+	if err := os.Mkdir(brokenDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(brokenDir, "session.yaml"), []byte("invalid YAML: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	jobs := requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, 200)
+	statusByKind := map[string]any{}
+	for _, row := range jobs["jobs"].([]any) {
+		job := row.(map[string]any)
+		statusByKind[job["kind"].(string)] = job["status"]
+		if job["kind"] == "illustration" && job["targetEpisodeNumber"] != float64(2) {
+			t.Fatalf("illustration history should use the TOC number: %+v", job)
+		}
+	}
+	if len(jobs["jobs"].([]any)) != 3 || statusByKind["world_map"] != "completed" || statusByKind["extraction"] != "completed" ||
+		statusByKind["illustration"] != "failed" {
+		t.Fatalf("expected mixed AI processing history, got %+v", jobs)
+	}
+	if err := os.RemoveAll(brokenDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(server.aiUsageDBPath(), []byte("not sqlite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	jobs = requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, 200)
+	remaining := map[string]bool{}
+	for _, row := range jobs["jobs"].([]any) {
+		remaining[row.(map[string]any)["kind"].(string)] = true
+	}
+	if len(jobs["jobs"].([]any)) != 2 || !remaining["world_map"] || !remaining["extraction"] {
+		t.Fatalf("the unavailable usage store should not hide other history: %+v", jobs)
+	}
+
 	var fixture bytes.Buffer
 	if err := png.Encode(&fixture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)

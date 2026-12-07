@@ -20,6 +20,11 @@ var usageWriteMu sync.Mutex
 var usageMigrationMu sync.Mutex
 
 func LoadUsage(dbPath string) (UsageResponse, bool, error) {
+	return LoadUsageForFeatures(dbPath, nil)
+}
+
+// LoadUsageForFeatures filters the recent run list while retaining ledger-wide totals.
+func LoadUsageForFeatures(dbPath string, features []string) (UsageResponse, bool, error) {
 	db, ok, err := openUsageDB(dbPath)
 	if err != nil || !ok {
 		return UsageResponse{}, ok, err
@@ -30,38 +35,12 @@ func LoadUsage(dbPath string) (UsageResponse, bool, error) {
 	if err != nil {
 		return UsageResponse{}, false, err
 	}
-	response.Runs = []UsageRun{}
-
-	rows, err := db.Query(`
-		SELECT
-			r.run_id, r.feature, r.workflow_name, r.status, r.started_at, r.finished_at, r.elapsed_ms,
-			r.novel_id, r.novel_title, r.current_episode_index, r.model_id, r.profile_id, r.profile_label,
-			r.generation_mode, r.answer_chars, r.request_count, r.input_tokens, r.output_tokens, r.total_tokens,
-			r.cached_input_tokens, r.reasoning_output_tokens, r.total_cost, r.tool_call_count, r.tool_result_count,
-			CASE WHEN s.run_id IS NULL THEN 0 ELSE 1 END AS has_snapshot,
-			r.error_message
-		FROM ai_usage_runs r
-		LEFT JOIN ai_usage_run_snapshots s ON s.run_id = r.run_id
-		ORDER BY r.started_at DESC
-		LIMIT ?
-	`, usageRunListLimit)
+	response.ByFeature, err = loadUsageByFeature(db)
 	if err != nil {
 		return UsageResponse{}, false, err
 	}
-	runs := []UsageRun{}
-	for rows.Next() {
-		run, err := scanUsageRun(rows)
-		if err != nil {
-			_ = rows.Close()
-			return UsageResponse{}, false, err
-		}
-		runs = append(runs, run)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return UsageResponse{}, false, err
-	}
-	if err := rows.Close(); err != nil {
+	runs, err := queryRecentUsageRuns(db, features, false)
+	if err != nil {
 		return UsageResponse{}, false, err
 	}
 	// VA-AI-USAGE intentionally uses one SQLite connection. Release the run
@@ -75,7 +54,101 @@ func LoadUsage(dbPath string) (UsageResponse, bool, error) {
 		run.Requests = requests
 		response.Runs = append(response.Runs, run)
 	}
-	return response, len(response.Runs) > 0, nil
+	return response, response.Summary.RunCount > 0, nil
+}
+
+// LoadRecentIllustrationRuns reads completed or failed image calls without loading request details.
+func LoadRecentIllustrationRuns(dbPath string) ([]UsageRun, error) {
+	db, ok, err := openUsageDB(dbPath)
+	if err != nil || !ok {
+		return nil, err
+	}
+	defer db.Close()
+	return queryRecentUsageRuns(db, []string{FeatureEpisodeIllustrationImage}, true)
+}
+
+func queryRecentUsageRuns(db *sql.DB, features []string, finishedOnly bool) ([]UsageRun, error) {
+	var conditions []string
+	var args []any
+	if len(features) > 0 {
+		for _, feature := range features {
+			feature = normalizeUsageFeature(feature)
+			args = append(args, feature)
+			if feature == FeatureReaderAssistant {
+				args = append(args, "reader-assistant")
+			}
+		}
+		conditions = append(conditions, "r.feature IN ("+strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")+")")
+	}
+	if finishedOnly {
+		conditions = append(conditions, "r.status IN ('completed', 'failed')")
+	}
+	where := ""
+	if len(conditions) > 0 {
+		where = "WHERE " + strings.Join(conditions, " AND ")
+	}
+	args = append(args, usageRunListLimit)
+	rows, err := db.Query(`
+		SELECT
+			r.run_id, r.feature, r.workflow_name, r.status, r.started_at, r.finished_at, r.elapsed_ms,
+			r.novel_id, r.novel_title, r.current_episode_index, r.model_id, r.profile_id, r.profile_label,
+			r.generation_mode, r.answer_chars, r.request_count, r.input_tokens, r.output_tokens, r.total_tokens,
+			r.cached_input_tokens, r.reasoning_output_tokens, r.total_cost, r.tool_call_count, r.tool_result_count,
+			CASE WHEN s.run_id IS NULL THEN 0 ELSE 1 END AS has_snapshot,
+			r.error_message
+		FROM ai_usage_runs r
+		LEFT JOIN ai_usage_run_snapshots s ON s.run_id = r.run_id
+		`+where+`
+		ORDER BY r.started_at DESC
+		LIMIT ?
+	`, args...)
+	if err != nil {
+		return nil, err
+	}
+	runs := []UsageRun{}
+	for rows.Next() {
+		run, err := scanUsageRun(rows)
+		if err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	return runs, nil
+}
+
+func loadUsageByFeature(db *sql.DB) (map[string]UsageFeatureSummary, error) {
+	rows, err := db.Query(`
+		SELECT feature, COUNT(*), COALESCE(SUM(request_count), 0), COALESCE(SUM(total_tokens), 0), COALESCE(SUM(total_cost), 0)
+		FROM ai_usage_runs GROUP BY feature
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	totals := map[string]UsageFeatureSummary{}
+	for rows.Next() {
+		var feature string
+		var item UsageFeatureSummary
+		if err := rows.Scan(&feature, &item.RunCount, &item.RequestCount, &item.TotalTokens, &item.TotalCost); err != nil {
+			return nil, err
+		}
+		feature = normalizeUsageFeature(feature)
+		total := totals[feature]
+		total.RunCount += item.RunCount
+		total.RequestCount += item.RequestCount
+		total.TotalTokens += item.TotalTokens
+		total.TotalCost += item.TotalCost
+		totals[feature] = total
+	}
+	return totals, rows.Err()
 }
 
 func SaveUsageRun(dbPath string, run UsageRun) error {
@@ -103,7 +176,7 @@ func SaveUsageRun(dbPath string, run UsageRun) error {
 			error_message
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
-		run.RunID, run.Feature, run.WorkflowName, run.Status, run.StartedAt, run.FinishedAt, run.ElapsedMs,
+		run.RunID, normalizeUsageFeature(run.Feature), run.WorkflowName, run.Status, run.StartedAt, run.FinishedAt, run.ElapsedMs,
 		run.NovelID, run.NovelTitle, run.CurrentEpisodeIndex, run.ModelID, run.ProfileID, run.ProfileLabel,
 		run.GenerationMode, run.AnswerChars, run.RequestCount, run.InputTokens, run.OutputTokens, run.TotalTokens,
 		run.CachedInputTokens, run.ReasoningOutputTokens, run.TotalCost, run.ToolCallCount, run.ToolResultCount,
@@ -466,6 +539,7 @@ func scanUsageRun(scanner usageRunScanner) (UsageRun, error) {
 	); err != nil {
 		return UsageRun{}, err
 	}
+	run.Feature = normalizeUsageFeature(run.Feature)
 	run.NovelID = nullStringPtr(novelID)
 	run.NovelTitle = nullStringPtr(novelTitle)
 	run.CurrentEpisodeIndex = nullStringPtr(currentEpisodeIndex)

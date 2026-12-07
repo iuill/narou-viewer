@@ -79,7 +79,7 @@ export type ReaderScreenState = {
   characterSummaryError: string | null;
   characterSummaryNotice: string | null;
   characterSummaryGenerationStrategy: ExtractionGenerationStrategy;
-  characterSummaryIncludeCurrentEpisode: boolean;
+  spoilerIncludeCurrentEpisode: boolean;
   characterSummaryUpToEpisodeIndex: string;
   clientUpdateRequired: ApiClientUpdateRequiredEventDetail | null;
   currentNovel: NovelSummary | null;
@@ -224,7 +224,7 @@ export type ReaderScreenCommands = {
   readerCommands: ReaderSelectionCommands;
   readerSessionCommands: ReaderStateCommands;
   setCharacterSummaryGenerationStrategy: Dispatch<SetStateAction<ExtractionGenerationStrategy>>;
-  setCharacterSummaryIncludeCurrentEpisode: (include: boolean) => void;
+  setSpoilerIncludeCurrentEpisode: (include: boolean) => void;
   setCharacterSummaryUpToEpisodeIndex: Dispatch<SetStateAction<string>>;
   setDebugPageOverflow: Dispatch<SetStateAction<boolean>>;
   setError: Dispatch<SetStateAction<string | null>>;
@@ -297,7 +297,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     characterSummaryDefaultUpToEpisodeIndex,
     characterSummaryError,
     characterSummaryGenerationStrategy,
-    characterSummaryIncludeCurrentEpisode,
+    spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,
     clientUpdateRequired,
@@ -440,7 +440,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     selectedNovelId,
     selectedPositionRef,
     setCharacterSummaryGenerationStrategy,
-    setCharacterSummaryIncludeCurrentEpisode,
+    setSpoilerIncludeCurrentEpisode,
     setCharacterSummaryUpToEpisodeIndex,
     setDebugPageOverflow,
     setError,
@@ -497,7 +497,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     selectedTocEpisodePosition > 0 ? selectedToc?.episodes[selectedTocEpisodePosition - 1]?.episodeIndex ?? null : null;
   const selectionIsCurrent = selection !== null && selection.episode === episode &&
     selection.page === displayedPageNumber && hasStableReaderEpisode;
-  const selectionBoundary = characterSummaryIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
+  const selectionBoundary = spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
 
   useEffect(() => {
     if (isReaderSelectionOpen && !selectionIsCurrent) {
@@ -856,13 +856,13 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}
-                includeCurrentEpisode={characterSummaryIncludeCurrentEpisode}
+                includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 isLoading={isCharacterSummaryLoading}
                 isSubmitting={isCharacterSummarySubmitting}
                 notice={characterSummaryNotice}
                 onClear={handleClearCharacterSummary}
                 onControlJob={handleControlCharacterSummaryJob}
-                onIncludeCurrentEpisodeChange={setCharacterSummaryIncludeCurrentEpisode}
+                onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
                 onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
                 onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
                 onSubmit={handleGenerateCharacterSummary}
@@ -881,13 +881,13 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}
-                includeCurrentEpisode={characterSummaryIncludeCurrentEpisode}
+                includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 isLoading={isCharacterSummaryLoading}
                 isSubmitting={isCharacterSummarySubmitting}
                 notice={characterSummaryNotice}
                 onClear={handleClearCharacterSummary}
                 onControlJob={handleControlCharacterSummaryJob}
-                onIncludeCurrentEpisodeChange={setCharacterSummaryIncludeCurrentEpisode}
+                onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
                 onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
                 onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
                 onSubmit={handleGenerateCharacterSummary}
@@ -897,6 +897,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
             ) : selectedNovelId && selectedEpisodeIndex ? (
               <WorldMapPanel
                 episodeIndex={selectedEpisodeIndex}
+                isFirstEpisode={selectedTocEpisodePosition === 0}
+                includeCurrentEpisode={spoilerIncludeCurrentEpisode}
+                onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
                 key={selectedNovelId}
                 novelId={selectedNovelId}
                 onDirtyChange={setWorldMapDirty}
@@ -936,8 +939,10 @@ export function ReaderScreen(props: ReaderScreenProps) {
               disabledReason={readerAiAssistantUnavailableMessage}
               formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
               getCurrentPosition={() => getCurrentReaderViewportPosition() ?? selectedPositionRef.current ?? 0}
+              includeCurrentEpisode={spoilerIncludeCurrentEpisode}
               novelId={selectedNovelId}
               onAssistantStateChange={setReaderAiAssistantState}
+              onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
               onClose={closeReaderPanel}
             />
           </section>

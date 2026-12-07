@@ -65,8 +65,16 @@ type ProfileCredentials struct {
 }
 
 type UsageResponse struct {
-	Summary UsageSummary `json:"summary"`
-	Runs    []UsageRun   `json:"runs"`
+	Summary   UsageSummary                   `json:"summary"`
+	ByFeature map[string]UsageFeatureSummary `json:"byFeature"`
+	Runs      []UsageRun                     `json:"runs"`
+}
+
+type UsageFeatureSummary struct {
+	RunCount     int     `json:"runCount"`
+	RequestCount int     `json:"requestCount"`
+	TotalTokens  int     `json:"totalTokens"`
+	TotalCost    float64 `json:"totalCost"`
 }
 
 type UsageSummary struct {
@@ -127,6 +135,8 @@ type UsageRequest struct {
 }
 
 type Job struct {
+	Kind                      string            `json:"kind"`
+	TargetEpisodeNumber       int               `json:"targetEpisodeNumber,omitempty"`
 	JobID                     string            `json:"jobId"`
 	NovelID                   string            `json:"novelId"`
 	NovelTitle                *string           `json:"novelTitle"`
@@ -208,8 +218,9 @@ func DefaultSettings(preferredMode string) SettingsResponse {
 
 func EmptyUsage() UsageResponse {
 	return UsageResponse{
-		Summary: UsageSummary{},
-		Runs:    []UsageRun{},
+		Summary:   UsageSummary{},
+		ByFeature: map[string]UsageFeatureSummary{},
+		Runs:      []UsageRun{},
 	}
 }
 

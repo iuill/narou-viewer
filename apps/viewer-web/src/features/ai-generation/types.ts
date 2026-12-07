@@ -95,6 +95,8 @@ export type AiGenerationPreferredModeResponse = {
 };
 
 export type AiGenerationJobSummary = CharacterJobSummary & {
+  kind?: "extraction" | "world_map" | "illustration";
+  targetEpisodeNumber?: number;
   novelId: string;
   novelTitle: string | null;
   novelAuthor: string | null;
@@ -196,7 +198,7 @@ export type AiUsageSummary = {
 
 export type AiUsageRunSummary = {
   runId: string;
-  feature: "reader-assistant" | "extraction" | string;
+  feature: string;
   workflowName: string;
   status: "completed" | "failed";
   startedAt: string;
@@ -237,7 +239,10 @@ export type AiUsageRequestSummary = {
   cost: number;
 };
 
+export type AiUsageFeatureSummary = Pick<AiUsageSummary, "runCount" | "requestCount" | "totalTokens" | "totalCost">;
+
 export type AiUsageResponse = {
+  byFeature?: Record<string, AiUsageFeatureSummary>;
   summary: AiUsageSummary;
   runs: AiUsageRunSummary[];
 };

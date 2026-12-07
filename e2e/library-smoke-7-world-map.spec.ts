@@ -26,10 +26,13 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
     },
     prompts: [{ version: 1, text: "合成の港を描く" }]
   };
+  let releasePreview = () => {};
+  const previewGate = new Promise<void>((resolve) => { releasePreview = resolve; });
   await page.route("**/world-maps/preview?*", async (route) => {
     const query = new URL(route.request().url()).searchParams;
     expect(query.get("currentEpisodeIndex")).toBe("2");
     expect(query.has("spoilerBoundaryEpisodeIndex")).toBe(false);
+    await previewGate;
     await route.fulfill({ json: {
       boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1, termsReady: false, termsProcessedThrough: 0, toolLimit: 20
     } });
@@ -61,7 +64,20 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   await clickReaderActionButton(page, "作品ガイド");
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
   await panel.getByRole("button", { name: "地図", exact: true }).click();
-  await expect(panel.getByText("ネタバレ境界は第1話までです。")).toBeVisible();
+  try {
+    await expect(panel.getByText("ネタバレ境界を確認中…")).toBeVisible();
+    await expect(panel.getByText("参照できる話を確認できません。")).toHaveCount(0);
+  } finally {
+    releasePreview();
+  }
+  await expect(panel.getByText("第1話までを参照します。")).toBeVisible();
+  const boundaryLabel = panel.locator("label").filter({ hasText: "現在話を含む" });
+  const alignment = await boundaryLabel.evaluate((label) => {
+    const checkbox = label.querySelector("input")?.getBoundingClientRect();
+    const text = label.querySelector("span")?.getBoundingClientRect();
+    return Boolean(checkbox && text && checkbox.right <= text.left && checkbox.top < text.bottom && text.top < checkbox.bottom);
+  });
+  expect(alignment).toBe(true);
   const reader = page.locator(".reader-shell");
   await expect(reader).toHaveClass(/reader-theme-midnight/);
   const readerSurface = await reader.evaluate((element) => getComputedStyle(element).getPropertyValue("--reader-surface"));
@@ -198,11 +214,10 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
   await panel.getByRole("button", { name: "地図", exact: true }).click();
   await panel.getByLabel("画像の枚数").selectOption("1");
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toContain("$0.02");
-    await dialog.accept();
-  });
   await panel.getByRole("button", { name: "地図画像まで生成" }).click();
+  const confirmation = panel.getByRole("region", { name: "送信内容と料金の確認" });
+  await expect(confirmation.getByText("画像の目安料金 $0.02", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "生成を開始" }).click();
   await panel.getByRole("button", { name: "地図候補 1" }).click();
   await expect(page.locator(".reader-image-viewer")).toBeVisible();
   await page.keyboard.press("Escape");
