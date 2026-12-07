@@ -112,9 +112,12 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();
   await expect(controls.getByRole("button", { name: "読書AI", exact: true })).toHaveCount(0);
   await expect(openMenu).toBeVisible();
+  const expectedWithoutAi = useTouch
+    ? ["一覧へ戻る", "次の話へ進む", "前の話へ戻る", "読書メニューを開く", "目次・検索"]
+    : ["一覧へ戻る", "次の話へ進む", "次のページへ進む", "前のページへ戻る", "前の話へ戻る", "読書メニューを開く", "目次・検索"];
+  await expect.poll(fabLabels).toEqual(expectedWithoutAi);
   await page.reload();
-  await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();
-  await expect(controls.getByRole("button", { name: "読書AI", exact: true })).toHaveCount(0);
+  await expect.poll(fabLabels).toEqual(expectedWithoutAi);
 
   await clickMenuButton();
   await expect(menu.getByRole("button", { name: "読書AI", exact: true })).toBeVisible();

@@ -363,15 +363,7 @@ export function useReaderControlActions({
       </svg>
     )
   };
-  const readerControlActions: ReaderControlAction[] = [];
-  for (const id of buttonOrder) {
-    if (id === "reader-ai") {
-      readerControlActions.push(readerMenuAction);
-    }
-    if (bottomButtons.includes(id)) {
-      readerControlActions.push({ ...actions[id], id });
-    }
-  }
+  const readerControlActions = buttonOrder.filter((id) => bottomButtons.includes(id)).map((id) => ({ ...actions[id], id }));
   const readerCenterMenuActions = buttonOrder.map((id): ReaderControlAction => {
     const action = { ...actions[id], id };
     if (id === "bookmark") {
@@ -397,24 +389,27 @@ export function useReaderControlActions({
     }
     return action;
   });
-  const readerControlCapacity = Math.max(
-    1,
-    Math.min(
-      getReaderControlCapacity(
-        readerControlViewportWidth,
-        isReaderControlCompactViewport,
-        shouldReserveReaderIndicatorWidth ? readerPageIndicatorWidth + READER_CONTROL_INDICATOR_CLEARANCE_PX : 0,
-        readerControlButtonSizePx
-      ),
-      readerControlActions.length
-    )
+  const readerControlCapacity = getReaderControlCapacity(
+    readerControlViewportWidth,
+    isReaderControlCompactViewport,
+    shouldReserveReaderIndicatorWidth ? readerPageIndicatorWidth + READER_CONTROL_INDICATOR_CLEARANCE_PX : 0,
+    readerControlButtonSizePx
   );
-  const hasReaderOverflow = readerControlCapacity < readerControlActions.length;
-  // The reader menu and the overflow trigger each occupy a visible slot.
-  const readerOverflowActions = hasReaderOverflow
-    ? readerControlActions.filter((action) => action !== readerMenuAction).slice(Math.max(readerControlCapacity - 2, 0))
-    : [];
-  const readerVisibleActions = readerControlActions.filter((action) => !readerOverflowActions.includes(action));
+  const hasReaderOverflow = readerControlCapacity < readerControlActions.length + 1;
+  // 読書メニューは常に表示し、はみ出す場合は「…」の枠も確保する。
+  const visibleActionCount = hasReaderOverflow ? Math.max(readerControlCapacity - 2, 0) : readerControlActions.length;
+  const visibleActions = readerControlActions.slice(0, visibleActionCount);
+  const readerOverflowActions = readerControlActions.slice(visibleActionCount);
+  const visibleReaderAiIndex = visibleActions.findIndex(({ id }) => id === "reader-ai");
+  const beforeFallbackMenu = buttonOrder.slice(0, buttonOrder.indexOf("episode-previous") + 1);
+  const readerMenuIndex = visibleReaderAiIndex >= 0
+    ? visibleReaderAiIndex
+    : visibleActions.filter(({ id }) => beforeFallbackMenu.includes(id)).length;
+  const readerVisibleActions = [
+    ...visibleActions.slice(0, readerMenuIndex),
+    readerMenuAction,
+    ...visibleActions.slice(readerMenuIndex)
+  ];
 
   useEffect(() => {
     if (readerOverflowActions.length === 0) {
