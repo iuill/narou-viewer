@@ -56,14 +56,18 @@ func assignGeneratedCharacterIDs(stateDir string, novelID string, processedUpToE
 }
 
 func loadCharacterEventsDocument(stateDir string, novelID string) (characterEventsDocument, bool, error) {
+	return loadCharacterEvents(stateDir, novelID, true)
+}
+
+func loadCharacterEvents(stateDir, novelID string, keepRecords bool) (characterEventsDocument, bool, error) {
 	path := filepath.Join(stateDir, "character_events", novelID+".yaml")
 	doc := characterEventsDocument{}
-	if ok, _, err := readCharacterEventsIfExists(path, &doc); err != nil || ok {
+	if ok, _, err := readCharacterEvents(path, &doc, keepRecords); err != nil || ok {
 		return doc, ok, err
 	}
 	profilePath := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
 	var profiles profilesDocument
-	ok, _, err := readCharacterProfilesIfExists(profilePath, &profiles)
+	ok, _, err := readCharacterProfiles(profilePath, &profiles, keepRecords)
 	if err != nil {
 		if quarantined, quarantineErr := quarantineCharacterProfile(profilePath, err); quarantined || quarantineErr != nil {
 			return emptyCharacterEventsDocument(novelID), false, quarantineErr
@@ -72,7 +76,12 @@ func loadCharacterEventsDocument(stateDir string, novelID string) (characterEven
 	if err != nil || !ok {
 		return emptyCharacterEventsDocument(novelID), false, err
 	}
-	return migrateLegacyProfilesToEvents(novelID, profiles), false, nil
+	if keepRecords {
+		return migrateLegacyProfilesToEvents(novelID, profiles), false, nil
+	}
+	doc = emptyCharacterEventsDocument(novelID)
+	doc.ProcessedUpToEpisodeIndex = profiles.ProcessedUpToEpisodeIndex
+	return doc, false, nil
 }
 
 func emptyCharacterEventsDocument(novelID string) characterEventsDocument {
@@ -81,6 +90,11 @@ func emptyCharacterEventsDocument(novelID string) characterEventsDocument {
 		NovelID:              novelID,
 		NextCharacterOrdinal: 1,
 	}}
+}
+
+func loadCharacterEventsMetadata(stateDir, novelID string) (characterEventsHeader, bool, error) {
+	doc, ok, err := loadCharacterEvents(stateDir, novelID, false)
+	return doc.characterEventsHeader, ok, err
 }
 
 func PreflightPruneNovelState(stateDir string, novelID string) error {
@@ -144,7 +158,7 @@ type CommittedTOC struct {
 }
 
 func LoadCommittedTOC(stateDir, novelID, boundary string, currentIDs []string, order episodeorder.Order) (CommittedTOC, error) {
-	doc, _, err := loadCharacterEventsDocument(stateDir, novelID)
+	doc, _, err := loadCharacterEventsMetadata(stateDir, novelID)
 	if err != nil {
 		return CommittedTOC{}, err
 	}
