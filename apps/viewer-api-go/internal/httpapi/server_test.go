@@ -5357,7 +5357,11 @@ func TestServerAIUsageStoreErrors(t *testing.T) {
 	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage", nil, http.StatusInternalServerError)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage/run-http", nil, http.StatusInternalServerError)
-	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, http.StatusInternalServerError)
+	jobs := requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, http.StatusOK)
+	rows := jobs["jobs"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["kind"] != "extraction" {
+		t.Fatalf("expected extraction history with an unreadable usage store, got %+v", jobs)
+	}
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage?"+strings.Repeat("feature=extraction&", 17), nil, http.StatusBadRequest)
 }
 

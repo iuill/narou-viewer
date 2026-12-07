@@ -1,11 +1,16 @@
-export function resolveSpoilerBoundary(episodeLabel: string | null, needsCurrentEpisode: boolean) {
+export function resolveSpoilerBoundary(
+  episodeLabel: string | null,
+  needsCurrentEpisode: boolean,
+  unavailable?: { message: string; error?: boolean }
+) {
   return {
     canSubmit: episodeLabel !== null,
     message: episodeLabel !== null
       ? `第${episodeLabel}話までを参照します。`
       : needsCurrentEpisode
         ? "第1話では「現在話を含む」を有効にしてください。"
-        : "参照できる話を確認できません。"
+        : unavailable?.message ?? "参照できる話を確認できません。",
+    ...(episodeLabel === null && !needsCurrentEpisode && unavailable?.error ? { error: true } : {})
   };
 }
 
@@ -23,7 +28,7 @@ export function SpoilerBoundaryControl({
         <input checked={includeCurrentEpisode} disabled={disabled} onChange={(event) => onChange(event.target.checked)} type="checkbox" />
         <span>現在話を含む</span>
       </label>
-      <p aria-live="polite">{boundary.message}</p>
+      <p aria-live={boundary.error ? undefined : "polite"} role={boundary.error ? "alert" : undefined}>{boundary.message}</p>
     </div>
   );
 }

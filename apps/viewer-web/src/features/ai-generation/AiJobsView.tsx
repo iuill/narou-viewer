@@ -66,7 +66,7 @@ export function AiJobsView({
                         {job.kind === "world_map" ? "地図" : job.kind === "illustration" ? "AI挿絵" : "人物・用語の抽出"} /{" "}
                         {job.profileLabel ? `${job.profileLabel} / ` : ""}
                         {job.kind === "illustration"
-                          ? (job.requestedUpToEpisodeIndex ? `話 ID ${job.requestedUpToEpisodeIndex}` : "対象話不明")
+                          ? (job.targetEpisodeNumber ? `第${job.targetEpisodeNumber}話` : "対象話不明")
                           : formatAiGenerationJobTarget(job.targetEpisodeNumber ? String(job.targetEpisodeNumber) : job.requestedUpToEpisodeIndex)}
                         {isExtractionJob(job) ? ` / ${getAiGenerationModeLabel(job.generationMode)} / ${formatAiGenerationJobStrategy(job)}` : ""}
                         {job.modelId ? ` / ${job.modelId}` : ""}

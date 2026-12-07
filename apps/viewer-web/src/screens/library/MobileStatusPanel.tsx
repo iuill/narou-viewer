@@ -111,7 +111,7 @@ export function MobileStatusPanel({ aiGeneration, queue, status }: MobileStatusP
         </div>
         <div className="queue-card-metrics">
           <span className={`queue-chip ${activeJobsCount > 0 ? "active" : ""}`}>進行中: {activeJobsCount} 件</span>
-          <span className="queue-chip">失敗: {failedJobsCount} 件</span>
+          <span className="queue-chip">抽出の失敗: {failedJobsCount} 件</span>
         </div>
         {settingsError ? <p className="queue-card-message">{settingsError}</p> : null}
         {runtimeErrorDetail ? <p className="queue-card-message">{runtimeErrorDetail}</p> : null}

@@ -253,7 +253,9 @@ func (s *Service) ListForHistory(ctx context.Context) ([]Session, error) {
 			continue
 		}
 		err := novelstate.WithLock(dir.Name(), func() error {
-			docs, err := listSessions(s.stateDir, dir.Name())
+			docs, err := readSessions(s.stateDir, dir.Name(), func(id string) {
+				log.Printf("world map history: skipping unreadable session novelID=%q sessionID=%q", dir.Name(), id)
+			})
 			if err != nil {
 				return err
 			}
@@ -265,7 +267,7 @@ func (s *Service) ListForHistory(ctx context.Context) ([]Session, error) {
 			return nil
 		})
 		if err != nil {
-			return nil, err
+			log.Printf("world map history: skipping unreadable directory novelID=%q", dir.Name())
 		}
 	}
 	return result, nil

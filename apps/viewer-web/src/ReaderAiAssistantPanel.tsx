@@ -32,7 +32,6 @@ export type ReaderAiAssistantProgressEvent = Exclude<ReaderAiAssistantStreamEven
 export type ReaderAiAssistantState = {
   draft: string;
   error: string | null;
-  includeCurrentEpisode: boolean;
   isSubmitting: boolean;
   lastResponse: ReaderAiAssistantResponse | null;
   messages: ReaderAiAssistantMessage[];
@@ -48,8 +47,10 @@ type Props = {
   disabledReason?: string | null;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   getCurrentPosition?: () => number | null;
+  includeCurrentEpisode?: boolean;
   novelId: string | null;
   onAssistantStateChange?: ReaderAiAssistantStateUpdater;
+  onIncludeCurrentEpisodeChange?: (include: boolean) => void;
   onClose: () => void;
 };
 
@@ -65,11 +66,10 @@ function createReaderAiAssistantId(
   return `reader-ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export function createEmptyReaderAiAssistantState(includeCurrentEpisode = false): ReaderAiAssistantState {
+export function createEmptyReaderAiAssistantState(): ReaderAiAssistantState {
   return {
     draft: "",
     error: null,
-    includeCurrentEpisode,
     isSubmitting: false,
     lastResponse: null,
     messages: [],
@@ -84,14 +84,18 @@ export function ReaderAiAssistantPanel({
   disabledReason = null,
   formatEpisodeOrderLabel,
   getCurrentPosition,
+  includeCurrentEpisode: controlledIncludeCurrentEpisode,
   novelId,
   onAssistantStateChange,
+  onIncludeCurrentEpisodeChange,
   onClose
 }: Props) {
   const [localAssistantState, setLocalAssistantState] = useState<ReaderAiAssistantState>(() => createEmptyReaderAiAssistantState());
   const assistantState = controlledAssistantState ?? localAssistantState;
   const updateAssistantState = onAssistantStateChange ?? setLocalAssistantState;
-  const { draft, error, includeCurrentEpisode, isSubmitting, lastResponse, messages, progressEvents } = assistantState;
+  const { draft, error, isSubmitting, lastResponse, messages, progressEvents } = assistantState;
+  const [localIncludeCurrentEpisode, setLocalIncludeCurrentEpisode] = useState(false);
+  const includeCurrentEpisode = controlledIncludeCurrentEpisode ?? localIncludeCurrentEpisode;
   const spoilerBoundaryEpisodeIndex = includeCurrentEpisode ? currentEpisodeIndex : previousEpisodeIndex;
   const boundary = resolveSpoilerBoundary(
     spoilerBoundaryEpisodeIndex ? formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex) : null,
@@ -143,7 +147,8 @@ export function ReaderAiAssistantPanel({
     readerContextRef.current = { currentEpisodeIndex, novelId };
     cancelActiveRequest({ removeTurn: true });
     if (!isSameNovel) {
-      updateAssistantState((current) => createEmptyReaderAiAssistantState(current.includeCurrentEpisode));
+      setLocalIncludeCurrentEpisode(false);
+      updateAssistantState(createEmptyReaderAiAssistantState);
     }
   }, [cancelActiveRequest, currentEpisodeIndex, novelId, updateAssistantState]);
 
@@ -367,15 +372,15 @@ export function ReaderAiAssistantPanel({
   }
 
   function resetConversation() {
-    updateAssistantState(() => createEmptyReaderAiAssistantState(includeCurrentEpisode));
+    updateAssistantState(createEmptyReaderAiAssistantState);
   }
 
   function handleIncludeCurrentEpisodeChange(include: boolean) {
     cancelActiveRequest({ removeTurn: true });
+    (onIncludeCurrentEpisodeChange ?? setLocalIncludeCurrentEpisode)(include);
     updateAssistantState((current) => ({
       ...current,
       error: null,
-      includeCurrentEpisode: include,
       isSubmitting: false
     }));
   }

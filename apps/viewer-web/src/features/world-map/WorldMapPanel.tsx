@@ -200,7 +200,11 @@ export function WorldMapPanel({
 
   const imageEstimate = estimateImageCost(preview, imageCount);
 
-  const boundary = resolveSpoilerBoundary(preview ? String(preview.boundaryEpisodeNumber) : null, isFirstEpisode && !includeCurrentEpisode);
+  const boundary = resolveSpoilerBoundary(
+    preview ? String(preview.boundaryEpisodeNumber) : null,
+    isFirstEpisode && !includeCurrentEpisode,
+    { message: previewError || "ネタバレ境界を確認中…", error: Boolean(previewError) }
+  );
   const canStart = boundary.canSubmit && preview !== null && (preview.termsReady || searchOnly) && !busy && !running;
 
   async function start(candidateCount?: number) {
@@ -308,14 +312,12 @@ export function WorldMapPanel({
           includeCurrentEpisode={includeCurrentEpisode}
           onChange={(include) => {
             setPreview(null);
+            setPreviewError("");
             setImageConfirmation(null);
             setSearchOnly(false);
             onIncludeCurrentEpisodeChange(include);
           }}
         />
-        {!preview && !(isFirstEpisode && !includeCurrentEpisode) ? (
-          <p role={previewError ? "alert" : "status"}>{previewError || "ネタバレ境界を確認中…"}</p>
-        ) : null}
         {preview && !preview.termsReady ? (
           <>
             <p>{preview.termsProcessedThrough ? `用語抽出は第${preview.termsProcessedThrough}話までです。` : "この範囲の用語抽出はまだありません。"}</p>
@@ -355,8 +357,10 @@ export function WorldMapPanel({
         {imageConfirmation === "full" && canStart && preview?.imageModel ? (
           <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
             <AiSendConfirmation
-              destination="AI 生成設定の送信先・OpenRouter"
-              sends={["境界内の本文の一部と用語（地理情報とプロンプトの生成）", "地図用プロンプト"]}
+              sends={[
+                { content: "境界内の本文の一部と用語", destination: "設定済みのAIプロバイダー" },
+                { content: "地図用プロンプト", destination: "OpenRouter" }
+              ]}
               models={[{ kind: "text", modelId: preview.textModel }, { kind: "image", modelId: preview.imageModel }]}
               imageCount={imageCount}
               estimatedImageCost={imageEstimate}
@@ -466,8 +470,7 @@ export function WorldMapPanel({
           {imageConfirmation === "additional" && preview?.imageModel && latestPrompt && !running && !busy && !dirty ? (
             <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
               <AiSendConfirmation
-                destination="OpenRouter"
-                sends={["地図用プロンプト"]}
+                sends={[{ content: "地図用プロンプト", destination: "OpenRouter" }]}
                 models={[{ kind: "image", modelId: preview.imageModel }]}
                 imageCount={imageCount}
                 estimatedImageCost={imageEstimate}

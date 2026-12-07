@@ -90,7 +90,7 @@ export function useAiGenerationWorkspaceModel({
     menu: {
       activeSettingsProfileUpdatedAt: aiGeneration.activeSettingsProfile?.updatedAt ?? null,
       activeJobsCount: aiGeneration.activeJobs.length,
-      failedJobsCount: aiGeneration.failedJobs.length,
+      failedJobsCount: aiGeneration.failedJobs.filter((job) => !job.kind || job.kind === "extraction").length,
       isOpen: isPanelOpen,
       jobsError: aiGeneration.jobsError,
       onOpenView: handleOpenView,

@@ -47,6 +47,7 @@ narou-viewer は、Web 小説を自分の環境に保存し、ライブラリ管
 <img src="docs/assets/library-desktop.png" alt="ライブラリ画面" width="900">
 
 「AI機能」の「利用状況」では、全期間の機能別合計と、絞り込んだ最近の利用履歴を確認できます。
+「AI処理の履歴」の失敗タブには地図やAI挿絵の失敗も表示します。ライブラリの「抽出の失敗」は人物・用語の抽出のみを数えます。
 
 <img src="docs/assets/ai-usage-desktop.png" alt="AI機能の利用状況と機能別の料金" width="900">
 

@@ -9,8 +9,7 @@ export const aiUsageFeatureGroups = [
 ] as const;
 
 export function getAiUsageFeatureGroup(feature: string) {
-  const normalized = feature === "reader-assistant" ? "reader_assistant" : feature;
-  return aiUsageFeatureGroups.find(({ features }) => features.some((value) => value === normalized));
+  return aiUsageFeatureGroups.find(({ features }) => features.some((value) => value === feature));
 }
 
 export function summarizeAiUsageFeatures(byFeature: Record<string, AiUsageFeatureSummary> = {}) {

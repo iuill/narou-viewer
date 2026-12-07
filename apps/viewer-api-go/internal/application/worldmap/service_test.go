@@ -469,10 +469,17 @@ func TestListForHistoryReadsOnlyRetainedSessions(t *testing.T) {
 	if _, err := service.ListForHistory(ctx); err != context.Canceled {
 		t.Fatalf("canceled history = %v", err)
 	}
-	if err := os.WriteFile(sessionPath(dir, novel, active.ID), []byte("invalid YAML: ["), 0o600); err != nil {
+	broken := Session{SchemaVersion: 2, ID: "map_" + strings.Repeat("C", 26), NovelID: novel, UpdatedAt: now}
+	if err := writeSession(dir, broken); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.ListForHistory(context.Background()); err == nil {
-		t.Fatal("expected malformed history to fail")
+	if err := os.WriteFile(sessionPath(dir, novel, broken.ID), []byte("invalid YAML: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := service.ListForHistory(context.Background()); err != nil || len(rows) != 1 || rows[0].ID != active.ID {
+		t.Fatalf("history with a malformed session = %+v, %v", rows, err)
+	}
+	if _, err := listSessions(dir, novel); err == nil {
+		t.Fatal("strict per-work listing accepted malformed session")
 	}
 }

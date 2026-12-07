@@ -169,8 +169,7 @@ export function IllustrationDialog({
               </div>
             ))}
             <AiSendConfirmation
-              destination="OpenRouter"
-              sends={["画風・構図・容姿の指定"]}
+              sends={[{ content: "画風・構図・容姿の指定", destination: "OpenRouter" }]}
               models={[{ kind: "image", modelId: plan.imageModel }]}
               imageCount={1}
               note="容姿を空欄にすると指定しません。"

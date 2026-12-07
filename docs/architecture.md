@@ -282,6 +282,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
   - 読書AIの streaming 応答。`application/x-ndjson` で `status` / `tool_call` / `tool_result` / `result` / `error` を返し、クライアントの実行ログ表示に使う
 - `GET /api/ai-generation/jobs`
   - 人物・用語の抽出、保存期間内の地図セッション、最近の挿絵の画像生成結果を返す。行の `kind` はそれぞれ `extraction` / `world_map` / `illustration`。挿絵の実行中状態は返さない。
+  - 読み出せない地図セッションや挿絵の利用台帳はログに記録して除外し、取得できたほかの履歴は返す。
 - `GET /api/ai-generation/usage`
   - 読書AIなどの保存済み AI 利用統計を返す。読書AIの `feature` は `reader_assistant` に統一し、既存の `reader-assistant` は DB を書き換えず一覧・詳細の読み出し時に正規化する。 `byFeature` は台帳全期間の機能別合計。任意の `feature` クエリを繰り返すと直近 run の一覧だけを指定機能に絞り込める。schema は run / request ごとの token、cost、request kind、親 request、tool 名・概要を表現できるが、producer が取得しない値は `0` または未設定となる。現行の読書AI producer は `tool_call` / `final_answer`、input / output / total tokens、tool 名・概要を保存し、cost、cached / reasoning tokens、親子 request は投入しない
 - `GET /api/ai-generation/usage/:runId`

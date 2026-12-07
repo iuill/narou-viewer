@@ -110,15 +110,10 @@ export function useReaderWorkspaceModel({
   const [readerAiAssistantState, setReaderAiAssistantState] = useState<ReaderAiAssistantState>(() =>
     createEmptyReaderAiAssistantState()
   );
-  const characterSummaryIncludeCurrentEpisode = readerAiAssistantState.includeCurrentEpisode;
-  function setSharedIncludeCurrentEpisode(include: boolean) {
-    setReaderAiAssistantState((current) => ({ ...current, includeCurrentEpisode: include }));
-  }
+  const [spoilerIncludeCurrentEpisode, setSharedIncludeCurrentEpisode] = useState(false);
 
   useEffect(() => {
-    if (screenMode !== "reader") {
-      setReaderAiAssistantState((current) => current.includeCurrentEpisode ? { ...current, includeCurrentEpisode: false } : current);
-    }
+    if (screenMode !== "reader") setSharedIncludeCurrentEpisode(false);
   }, [screenMode]);
 
   const [readerNotice, setReaderNotice] = useAutoClearedNotice(2400);
@@ -446,9 +441,10 @@ export function useReaderWorkspaceModel({
     setIsTocStoryExpanded(false);
   }, [selectedNovelId]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reader assistant draft resets when the selected novel changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reader AI state and shared boundary reset when the selected novel changes.
   useEffect(() => {
     setReaderAiAssistantState(createEmptyReaderAiAssistantState());
+    setSharedIncludeCurrentEpisode(false);
   }, [selectedNovelId]);
 
   useEffect(() => {
@@ -526,12 +522,12 @@ export function useReaderWorkspaceModel({
     requestedGenerationStrategy: characterSummaryGenerationStrategy,
     requestedUpToEpisodeIndex: characterSummaryUpToEpisodeIndex,
     setRequestedGenerationStrategy: setCharacterSummaryGenerationStrategy,
-    setIncludeCurrentEpisode: setCharacterSummaryIncludeCurrentEpisode,
+    setIncludeCurrentEpisode: setSpoilerIncludeCurrentEpisode,
     setRequestedUpToEpisodeIndex: setCharacterSummaryUpToEpisodeIndex
   } = useExtraction({
     currentTocEpisodeIndex,
     formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
-    includeCurrentEpisode: characterSummaryIncludeCurrentEpisode,
+    includeCurrentEpisode: spoilerIncludeCurrentEpisode,
     onIncludeCurrentEpisodeChange: setSharedIncludeCurrentEpisode,
     isOpen: storyGuideTab === "characters" || storyGuideTab === "terms",
     onClosePanel: closeExtractionPanel,
@@ -733,7 +729,7 @@ export function useReaderWorkspaceModel({
     characterSummaryDefaultUpToEpisodeIndex,
     characterSummaryError,
     characterSummaryGenerationStrategy,
-    characterSummaryIncludeCurrentEpisode,
+    spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,
     clientUpdateRequired,
@@ -871,7 +867,7 @@ export function useReaderWorkspaceModel({
     readerCommands,
     readerSessionCommands,
     setCharacterSummaryGenerationStrategy,
-    setCharacterSummaryIncludeCurrentEpisode,
+    setSpoilerIncludeCurrentEpisode,
     setCharacterSummaryUpToEpisodeIndex,
     setDebugPageOverflow,
     setError,

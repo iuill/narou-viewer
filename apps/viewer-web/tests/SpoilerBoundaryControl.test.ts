@@ -12,4 +12,16 @@ describe("resolveSpoilerBoundary", () => {
       message: "第1話までを参照します。"
     });
   });
+
+  it("uses only the pending or error message when the boundary is not yet available", () => {
+    expect(resolveSpoilerBoundary(null, false, { message: "ネタバレ境界を確認中…" })).toEqual({
+      canSubmit: false,
+      message: "ネタバレ境界を確認中…"
+    });
+    expect(resolveSpoilerBoundary(null, false, { message: "取得に失敗しました。", error: true })).toEqual({
+      canSubmit: false,
+      error: true,
+      message: "取得に失敗しました。"
+    });
+  });
 });

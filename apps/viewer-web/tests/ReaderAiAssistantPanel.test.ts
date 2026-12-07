@@ -718,10 +718,13 @@ describe("ReaderAiAssistantPanel", () => {
     const onAssistantStateChange = vi.fn((updater: (current: typeof assistantState) => typeof assistantState) => {
       assistantState = updater(assistantState);
     });
+    const onIncludeCurrentEpisodeChange = vi.fn();
     const { container, root, dom } = await renderPanel(
       createProps({
         assistantState,
-        onAssistantStateChange
+        onAssistantStateChange,
+        includeCurrentEpisode: false,
+        onIncludeCurrentEpisodeChange
       })
     );
 
@@ -732,7 +735,7 @@ describe("ReaderAiAssistantPanel", () => {
       }
       await act(async () => checkbox.click());
 
-      expect(assistantState.includeCurrentEpisode).toBe(true);
+      expect(onIncludeCurrentEpisodeChange).toHaveBeenCalledWith(true);
       expect(assistantState.messages).toHaveLength(1);
       expect(assistantState.messages[0]?.text).toBe("残す回答");
     } finally {

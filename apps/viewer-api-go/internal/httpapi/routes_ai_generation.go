@@ -664,8 +664,7 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 	if s.worldMap != nil {
 		sessions, err := s.worldMap.ListForHistory(r.Context())
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "World map jobs could not be read.")
-			return
+			log.Print("AI processing history: world map sessions could not be read")
 		}
 		for _, session := range sessions {
 			status := session.Status
@@ -697,9 +696,9 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	illustrations, err := ai.LoadRecentIllustrationRuns(s.aiUsageDBPath())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Illustration runs could not be read.")
-		return
+		log.Print("AI processing history: illustration runs could not be read")
 	}
+	episodeNumbersByNovel := map[string]map[string]int{}
 	for _, run := range illustrations {
 		if run.NovelID == nil {
 			continue
@@ -712,6 +711,19 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 		}
 		if run.CurrentEpisodeIndex != nil {
 			job.RequestedUpToEpisodeIndex = *run.CurrentEpisodeIndex
+			if s.library != nil {
+				numbers, loaded := episodeNumbersByNovel[job.NovelID]
+				if !loaded {
+					if toc, err := s.library.GetToc(r.Context(), job.NovelID); err == nil && toc != nil {
+						numbers = make(map[string]int, len(toc.Episodes))
+						for i, episode := range toc.Episodes {
+							numbers[episode.EpisodeIndex] = i + 1
+						}
+					}
+					episodeNumbersByNovel[job.NovelID] = numbers
+				}
+				job.TargetEpisodeNumber = numbers[*run.CurrentEpisodeIndex]
+			}
 		}
 		if novel, ok := novelsByID[job.NovelID]; ok {
 			job.NovelTitle = stringPointer(novel.Title)
