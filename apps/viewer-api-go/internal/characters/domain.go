@@ -63,10 +63,18 @@ type characterEventRecord struct {
 	Mentions                    []characterMention `json:"mentions"`
 }
 
+type characterFactKind string
+
+const (
+	appearanceFact  characterFactKind = "appearance"
+	personalityFact characterFactKind = "personality"
+	summaryFact     characterFactKind = "summary"
+)
+
 type characterFact struct {
-	Kind         string `json:"kind"`
-	Text         string `json:"text"`
-	EpisodeIndex string `json:"episode_index"`
+	Kind         characterFactKind `json:"kind"`
+	Text         string            `json:"text"`
+	EpisodeIndex string            `json:"episode_index"`
 }
 
 type characterMention struct {

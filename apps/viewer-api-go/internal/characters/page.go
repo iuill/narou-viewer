@@ -5,7 +5,6 @@ import (
 	"sort"
 
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/listpage"
 )
 
@@ -31,7 +30,7 @@ func PageTx(tx *sql.Tx, novelID, boundary string, ids []string, request listpage
 		visible = frontier
 		result.Status = "partial"
 	}
-	profiles, importance, ordinals, err := rankProfiles(tx, ids, visible, order, true)
+	ranked, err := rankProfiles(tx, visible, order)
 	if err != nil {
 		return result, err
 	}
@@ -41,13 +40,13 @@ func PageTx(tx *sql.Tx, novelID, boundary string, ids []string, request listpage
 	}
 	var selected []candidate
 	total := 0
-	for _, p := range profiles {
+	for _, p := range ranked.profiles {
 		name := p.displayName(visible, order)
 		if name == "" {
 			continue
 		}
 		total++
-		rank := importance[p.CharacterID]
+		rank := ranked.importance[p.CharacterID]
 		category := ""
 		if values, ok := rank.(map[string]any); ok {
 			category, _ = values["category"].(string)
@@ -59,30 +58,12 @@ func PageTx(tx *sql.Tx, novelID, boundary string, ids []string, request listpage
 	sort.SliceStable(selected, func(i, j int) bool { return characterListLess(selected[i].card, selected[j].card, order) })
 	result.Page = request.Window(total, len(selected))
 	selected = selected[result.Page.Offset:result.Page.End()]
-	owners := []int{}
-	for _, v := range selected {
-		if id, ok := ordinals[v.profile.CharacterID]; ok {
-			owners = append(owners, id)
-		}
+	profiles := make([]characterProfile, 0, len(selected))
+	for _, item := range selected {
+		profiles = append(profiles, item.profile)
 	}
-	details := map[string]characterProfile{}
-	if len(owners) > 0 {
-		rows, err := readCharacterRows(tx, extractiondb.Profiles, owners, false)
-		if err != nil {
-			return result, err
-		}
-		for _, v := range rows {
-			details[v.record.CharacterID] = v.profile()
-		}
-	}
-	for _, v := range selected {
-		p := v.profile
-		if detail, ok := details[p.CharacterID]; ok {
-			p = detail
-		}
-		result.Characters = append(result.Characters, p.toCharacter(visible, v.card.Importance, order))
-	}
-	return result, nil
+	result.Characters, err = ranked.project(tx, profiles, visible, order)
+	return result, err
 }
 
 func characterListLess(left, right Character, order episodeorder.Order) bool {

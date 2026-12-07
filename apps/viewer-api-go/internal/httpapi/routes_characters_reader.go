@@ -505,17 +505,13 @@ func (s *Server) handleCharacters(w http.ResponseWriter, r *http.Request, novelI
 	if !methodOnly(w, r, http.MethodGet) {
 		return
 	}
-	s.handleExtraction(w, r, novelID)
+	s.handleStoryGuideList(w, r, novelID, true)
 }
 
 func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID string) {
 	if methodOnly(w, r, http.MethodGet) {
 		s.handleStoryGuideList(w, r, novelID, false)
 	}
-}
-
-func (s *Server) handleExtraction(w http.ResponseWriter, r *http.Request, novelID string) {
-	s.handleStoryGuideList(w, r, novelID, true)
 }
 
 func (s *Server) handleExtractionClear(w http.ResponseWriter, r *http.Request, novelID string) {

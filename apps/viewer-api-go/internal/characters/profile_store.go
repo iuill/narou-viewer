@@ -10,10 +10,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 )
 
-func LoadSummary(stateDir string, novelID string, upToEpisodeIndex string) (SummaryResponse, bool, error) {
-	return LoadSummaryForEpisodes(stateDir, novelID, upToEpisodeIndex, nil)
-}
-
 func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex string, episodeIndexes []string) (SummaryResponse, bool, error) {
 	var result SummaryResponse
 	var found bool
@@ -37,7 +33,7 @@ func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []
 	}
 	status := "ready"
 	visibilityBoundary := upToEpisodeIndex
-	if processed == nil || !order.Contains(upToEpisodeIndex) {
+	if processed == nil || order == nil || !order.Contains(upToEpisodeIndex) {
 		status = "not_generated"
 	} else if order.Before(*processed, upToEpisodeIndex) {
 		status = "partial"
@@ -45,15 +41,13 @@ func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []
 	}
 	characters := []Character{}
 	if status == "ready" || status == "partial" {
-		visibleProfiles, importanceByCharacterID, err := readRankedProfiles(tx, episodeIndexes, visibilityBoundary, order)
+		ranked, err := rankProfiles(tx, visibilityBoundary, order)
 		if err != nil {
 			return SummaryResponse{}, false, err
 		}
-		for _, profile := range visibleProfiles {
-			character := profile.toCharacter(visibilityBoundary, importanceByCharacterID[profile.CharacterID], order)
-			if character.CanonicalName != "" {
-				characters = append(characters, character)
-			}
+		characters, err = ranked.project(tx, ranked.profiles, visibilityBoundary, order)
+		if err != nil {
+			return SummaryResponse{}, false, err
 		}
 		sort.SliceStable(characters, func(i, j int) bool { return characterListLess(characters[i], characters[j], order) })
 	}

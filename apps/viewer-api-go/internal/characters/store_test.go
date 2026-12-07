@@ -6,6 +6,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestLoadSummaryReadsCharacterProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	summary, ok, err := LoadSummary(stateDir, "novel-1", "3")
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "3")
 	if err != nil {
 		t.Fatalf("LoadSummary returned error: %v", err)
 	}
@@ -44,7 +45,7 @@ func TestLoadSummaryReadsCharacterProfiles(t *testing.T) {
 		t.Fatalf("unexpected importance: %+v", importance)
 	}
 
-	partial, ok, err := LoadSummary(stateDir, "novel-1", "4")
+	partial, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "4")
 	if err != nil || !ok {
 		t.Fatalf("LoadSummary for later episode failed: ok=%v err=%v", ok, err)
 	}
@@ -68,7 +69,7 @@ func TestSaveHeuristicSummaryWritesReadableProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveHeuristicSummary returned error: %v", err)
 	}
-	summary, ok, err := LoadSummary(stateDir, "novel-1", "2")
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "2")
 	if err != nil || !ok {
 		t.Fatalf("LoadSummary returned ok=%v err=%v", ok, err)
 	}
@@ -84,7 +85,7 @@ func TestSaveHeuristicSummaryWritesReadableProfiles(t *testing.T) {
 	}
 }
 
-func TestLoadSummaryDoesNotOverwriteNewerHeuristicProfileWithOlderEvents(t *testing.T) {
+func TestMismatchedFrontierHidesProfilesWithoutOverwritingThem(t *testing.T) {
 	stateDir := t.TempDir()
 	if err := SaveGeneratedSummary(stateDir, "novel-mixed", "100", []GeneratedCharacter{{
 		CharacterID:                 "char_generated",
@@ -99,9 +100,9 @@ func TestLoadSummaryDoesNotOverwriteNewerHeuristicProfileWithOlderEvents(t *test
 	}); err != nil {
 		t.Fatalf("SaveHeuristicSummary returned error: %v", err)
 	}
-	summary, ok, err := LoadSummary(stateDir, "novel-mixed", "121")
-	if err != nil || !ok || summary.ProcessedUpToEpisodeIndex == nil || *summary.ProcessedUpToEpisodeIndex != "120" {
-		t.Fatalf("LoadSummary should keep newer heuristic processed index: ok=%v summary=%+v err=%v", ok, summary, err)
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-mixed", "121")
+	if err != nil || !ok || summary.Status != "not_generated" || len(summary.Characters) != 0 {
+		t.Fatalf("a profile with an unverified frontier must be hidden: ok=%v summary=%+v err=%v", ok, summary, err)
 	}
 	var profiles profilesDocument
 	if ok, err := readTestProfiles(stateDir, "novel-mixed", &profiles); err != nil || !ok || profiles.ProcessedUpToEpisodeIndex == nil || *profiles.ProcessedUpToEpisodeIndex != "120" {
@@ -145,7 +146,7 @@ func TestSaveGeneratedSummaryWritesReadableProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SaveGeneratedSummary returned error: %v", err)
 	}
-	summary, ok, err := LoadSummary(stateDir, "novel-1", "2")
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "2")
 	if err != nil || !ok {
 		t.Fatalf("LoadSummary returned ok=%v err=%v", ok, err)
 	}
@@ -190,7 +191,7 @@ func TestSaveGeneratedSummaryWritesReadableProfiles(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("second SaveGeneratedSummary returned error: %v", err)
 	}
-	renamed, ok, err := LoadSummary(stateDir, "novel-1", "3")
+	renamed, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "3")
 	if err != nil || !ok || len(renamed.Characters) != 1 {
 		t.Fatalf("renamed generated summary should load: ok=%v summary=%+v err=%v", ok, renamed, err)
 	}
@@ -214,7 +215,7 @@ func TestSaveGeneratedSummaryKeepsJapaneseOneRuneNames(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveGeneratedSummary returned error: %v", err)
 	}
-	summary, ok, err := LoadSummary(stateDir, "novel-1", "1")
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "1")
 	if err != nil || !ok {
 		t.Fatalf("LoadSummary returned ok=%v err=%v", ok, err)
 	}
@@ -242,14 +243,14 @@ func TestGeneratedSummaryDisplayNameRespectsEpisodeBoundary(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("SaveGeneratedSummary returned error: %v", err)
 	}
-	early, ok, err := LoadSummary(stateDir, "novel-1", "1")
+	early, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "1")
 	if err != nil || !ok || len(early.Characters) != 1 {
 		t.Fatalf("early summary should load: ok=%v summary=%+v err=%v", ok, early, err)
 	}
 	if early.Characters[0].CanonicalName != "謎の少女" || len(early.Characters[0].Aliases) != 1 || early.Characters[0].Aliases[0] != "謎の少女" || early.Characters[0].Summary != nil {
 		t.Fatalf("future canonical name and facts should not leak into early summary: %+v", early.Characters[0])
 	}
-	late, ok, err := LoadSummary(stateDir, "novel-1", "20")
+	late, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "20")
 	if err != nil || !ok || len(late.Characters) != 1 {
 		t.Fatalf("late summary should load: ok=%v summary=%+v err=%v", ok, late, err)
 	}
@@ -371,7 +372,7 @@ func TestLoadGeneratedCharactersTreatsEmptyProcessedEventsAsGenerated(t *testing
 	if err != nil || !ok || processed == nil || *processed != "100" || len(generated) != 0 {
 		t.Fatalf("empty processed event document should still be generated: ok=%v processed=%v generated=%+v err=%v", ok, processed, generated, err)
 	}
-	summary, ok, err := LoadSummary(stateDir, "novel-empty", "100")
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-empty", "100")
 	if err != nil || !ok || summary.Status != "ready" || len(summary.Characters) != 0 {
 		t.Fatalf("empty processed summary should be ready with no characters: ok=%v summary=%+v err=%v", ok, summary, err)
 	}
@@ -602,11 +603,11 @@ func TestSaveGeneratedSummaryPreservesAttributeHistoryFromSameRun(t *testing.T) 
 	if len(mentions) != 2 || mentions[0].EpisodeIndex != "5" || mentions[1].EpisodeIndex != "20" {
 		t.Fatalf("mention count should include full name history values: %+v", mentions)
 	}
-	early, ok, err := LoadSummary(stateDir, "novel-attribute-history", "5")
+	early, ok, err := loadNumericFixtureSummary(stateDir, "novel-attribute-history", "5")
 	if err != nil || !ok || len(early.Characters) != 1 || early.Characters[0].FullName == nil || *early.Characters[0].FullName != formerName || early.Characters[0].Gender == nil || *early.Characters[0].Gender != genderUnknown {
 		t.Fatalf("early summary should use visible attribute history: ok=%v summary=%+v profiles=%+v err=%v", ok, early, savedProfiles, err)
 	}
-	latest, ok, err := LoadSummary(stateDir, "novel-attribute-history", "20")
+	latest, ok, err := loadNumericFixtureSummary(stateDir, "novel-attribute-history", "20")
 	if err != nil || !ok || len(latest.Characters) != 1 || latest.Characters[0].FullName == nil || *latest.Characters[0].FullName != currentName || latest.Characters[0].Gender == nil || *latest.Characters[0].Gender != genderFemale {
 		t.Fatalf("latest summary should use newest attribute history: ok=%v summary=%+v err=%v", ok, latest, err)
 	}
@@ -706,7 +707,7 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 		t.Fatalf("SaveGeneratedSummaryWithOptions returned error: %v", err)
 	}
 
-	beforeReveal, ok, err := LoadSummary(stateDir, novelID, "2")
+	beforeReveal, ok, err := loadNumericFixtureSummary(stateDir, novelID, "2")
 	if err != nil || !ok {
 		t.Fatalf("LoadSummary before reveal failed: ok=%v err=%v", ok, err)
 	}
@@ -719,7 +720,7 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 		}
 	}
 
-	afterReveal, ok, err := LoadSummary(stateDir, novelID, "20")
+	afterReveal, ok, err := loadNumericFixtureSummary(stateDir, novelID, "20")
 	if err != nil || !ok {
 		t.Fatalf("LoadSummary after reveal failed: ok=%v err=%v", ok, err)
 	}
@@ -737,7 +738,7 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 	if err := SaveGeneratedSummaryWithOptions(stateDir, novelID, "21", rawSeed, nil, SaveGeneratedSummaryOptions{IdentityMergeEvents: seedEvents}); err != nil {
 		t.Fatalf("incremental SaveGeneratedSummaryWithOptions returned error: %v", err)
 	}
-	beforeRevealAgain, ok, err := LoadSummary(stateDir, novelID, "2")
+	beforeRevealAgain, ok, err := loadNumericFixtureSummary(stateDir, novelID, "2")
 	if err != nil || !ok || len(beforeRevealAgain.Characters) != 2 {
 		t.Fatalf("incremental save lost pre-reveal identities: characters=%+v ok=%v err=%v", beforeRevealAgain.Characters, ok, err)
 	}
@@ -763,7 +764,7 @@ func TestIdentityMergeEventsDropDeterministicCycle(t *testing.T) {
 	if err := SaveGeneratedSummaryWithOptions(stateDir, "novel-cycle", "2", generated, nil, SaveGeneratedSummaryOptions{IdentityMergeEvents: events}); err != nil {
 		t.Fatalf("save cycle: %v", err)
 	}
-	summary, ok, err := LoadSummary(stateDir, "novel-cycle", "2")
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-cycle", "2")
 	if err != nil || !ok || len(summary.Characters) != 1 || summary.Characters[0].CharacterID != "char_b" {
 		t.Fatalf("cycle normalization should keep deterministic A to B event: summary=%+v ok=%v err=%v", summary, ok, err)
 	}
@@ -979,7 +980,7 @@ func TestLoadSummaryFiltersFutureCharacterDetails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	summary, ok, err := LoadSummary(stateDir, "novel-1", "1")
+	summary, ok, err := loadNumericFixtureSummary(stateDir, "novel-1", "1")
 	if err != nil || !ok {
 		t.Fatalf("LoadSummary returned ok=%v err=%v", ok, err)
 	}
@@ -1137,7 +1138,7 @@ func TestLegacyYAMLRejectsMutationWithoutTouchingFile(t *testing.T) {
 	if !errors.Is(err, extractiondb.ErrLegacy) {
 		t.Fatalf("expected clear and regenerate guidance, got %v", err)
 	}
-	if _, _, err := LoadSummary(stateDir, "novel-future-events", "1"); !errors.Is(err, extractiondb.ErrLegacy) {
+	if _, _, err := loadNumericFixtureSummary(stateDir, "novel-future-events", "1"); !errors.Is(err, extractiondb.ErrLegacy) {
 		t.Fatal(err)
 	}
 	if _, statErr := os.Stat(filepath.Join(stateDir, "character_profiles", "novel-future-events.yaml")); !errors.Is(statErr, os.ErrNotExist) {
@@ -1159,4 +1160,14 @@ func readTestEvents(dir, id string, doc *characterEventsDocument) (bool, error) 
 	value, ok, err := loadCharacterEvents(dir, id, true)
 	*doc = value
 	return ok, err
+}
+
+// These synthetic fixtures use consecutive IDs as their TOC. Production
+// callers always supply the work's actual TOC instead.
+func loadNumericFixtureSummary(dir, novel, boundary string) (SummaryResponse, bool, error) {
+	ids := make([]string, 200)
+	for i := range ids {
+		ids[i] = strconv.Itoa(i + 1)
+	}
+	return LoadSummaryForEpisodes(dir, novel, boundary, ids)
 }

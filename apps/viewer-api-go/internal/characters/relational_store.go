@@ -62,10 +62,6 @@ func storeCharacterRows(w *extractiondb.Writer, kind string, ordinal int, value 
 // A lookup passes only the ordinals of candidates and their visible merge
 // relatives. Each detail query uses the same owner filter.
 func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool) ([]storedCharacter, error) {
-	return queryCharacterRows(tx, kind, owners, keepMentions, false)
-}
-
-func queryCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions, rankingOnly bool) ([]storedCharacter, error) {
 	var ownerSet []byte
 	if owners != nil {
 		var err error
@@ -126,23 +122,24 @@ func queryCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions, ran
 	if err != nil {
 		return nil, err
 	}
-	if rankingOnly {
-		return result, nil
-	}
 	err = scan("SELECT character_ordinal,field,episode_id,value FROM character_versions", "character_ordinal", "character_ordinal,ordinal", func(rows *sql.Rows) error {
 		var owner int
+		var field string
 		var v characterFact
-		if err := rows.Scan(&owner, &v.Kind, &v.EpisodeIndex, &v.Text); err != nil {
+		if err := rows.Scan(&owner, &field, &v.EpisodeIndex, &v.Text); err != nil {
 			return err
 		}
 		r := &result[positions[owner]].record
-		switch v.Kind {
+		switch field {
 		case "gender":
 			r.Gender = &textVersion{EpisodeIndex: v.EpisodeIndex, Text: v.Text}
 		case "gender_history":
 			r.GenderHistory = append(r.GenderHistory, textVersion{EpisodeIndex: v.EpisodeIndex, Text: v.Text})
-		default:
+		case string(appearanceFact), string(personalityFact), string(summaryFact):
+			v.Kind = characterFactKind(field)
 			r.Facts = append(r.Facts, v)
+		default:
+			return fmt.Errorf("unknown character version field %q", field)
 		}
 		return nil
 	})
@@ -165,13 +162,64 @@ func queryCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions, ran
 	return result, err
 }
 
+// readRankingProfiles leaves future profiles and detail-only names in SQLite.
+// Keep the canonical spelling for the existing ranking tie-breaker.
+func readRankingProfiles(tx *sql.Tx, scope string) ([]storedCharacter, error) {
+	var result []storedCharacter
+	err := extractiondb.Rows(tx, `SELECT r.ordinal,r.character_id,r.first_episode_id,n.role,n.episode_id,n.value
+ FROM character_records r
+ LEFT JOIN character_names n ON n.kind=r.kind AND n.character_ordinal=r.ordinal AND n.role IN ('canonical','preferred','alias')
+ WHERE r.kind=? AND r.first_episode_id IN (SELECT value FROM json_each(?))
+ ORDER BY r.ordinal,n.role,n.ordinal`, func(rows *sql.Rows) error {
+		var ordinal int
+		var id, first string
+		var role, episode, name sql.NullString
+		if err := rows.Scan(&ordinal, &id, &first, &role, &episode, &name); err != nil {
+			return err
+		}
+		if len(result) == 0 || result[len(result)-1].ordinal != ordinal {
+			result = append(result, storedCharacter{ordinal: ordinal, record: characterEventRecord{CharacterID: id, FirstAppearanceEpisodeIndex: first}})
+		}
+		profile := &result[len(result)-1].record
+		value := textVersion{Text: name.String, EpisodeIndex: episode.String}
+		switch role.String {
+		case "canonical":
+			profile.CanonicalName = value
+		case "preferred":
+			profile.PreferredNames = append(profile.PreferredNames, value)
+		case "alias":
+			profile.Aliases = append(profile.Aliases, value)
+		}
+		return nil
+	}, extractiondb.Profiles, scope)
+	return result, err
+}
+
+func readProfileOrdinals(tx *sql.Tx, ids []string) ([]int, error) {
+	filter, err := json.Marshal(ids)
+	owners := []int{}
+	if err != nil {
+		return owners, err
+	}
+	err = extractiondb.Rows(tx, `SELECT ordinal FROM character_records
+ WHERE kind=? AND character_id IN (SELECT value FROM json_each(?)) ORDER BY ordinal`, func(rows *sql.Rows) error {
+		var ordinal int
+		if err := rows.Scan(&ordinal); err != nil {
+			return err
+		}
+		owners = append(owners, ordinal)
+		return nil
+	}, extractiondb.Profiles, string(filter))
+	return owners, err
+}
+
 func profileRow(p characterProfile) storedCharacter {
 	r := characterEventRecord{CharacterID: p.CharacterID, FirstAppearanceEpisodeIndex: p.FirstAppearanceEpisodeIndex, CanonicalName: p.CanonicalName,
 		PreferredNames: p.PreferredNames, FullName: p.FullName, FullNameHistory: p.FullNameHistory, Gender: p.Gender, GenderHistory: p.GenderHistory, Aliases: p.Aliases}
 	for _, group := range []struct {
-		kind     string
+		kind     characterFactKind
 		versions []historyVersion
-	}{{"appearance", p.AppearanceHistory}, {"personality", p.PersonalityHistory}, {"summary", p.SummaryHistory}} {
+	}{{appearanceFact, p.AppearanceHistory}, {personalityFact, p.PersonalityHistory}, {summaryFact, p.SummaryHistory}} {
 		for _, v := range group.versions {
 			r.Facts = append(r.Facts, characterFact{Kind: group.kind, Text: v.Text, EpisodeIndex: v.EpisodeIndex})
 		}
@@ -191,11 +239,11 @@ func (v storedCharacter) profile() characterProfile {
 	for _, f := range r.Facts {
 		value := historyVersion{Text: f.Text, EpisodeIndex: f.EpisodeIndex}
 		switch f.Kind {
-		case "appearance":
+		case appearanceFact:
 			p.AppearanceHistory = append(p.AppearanceHistory, value)
-		case "personality":
+		case personalityFact:
 			p.PersonalityHistory = append(p.PersonalityHistory, value)
-		default:
+		case summaryFact:
 			p.SummaryHistory = append(p.SummaryHistory, value)
 		}
 	}

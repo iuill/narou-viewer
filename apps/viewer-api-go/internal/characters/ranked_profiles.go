@@ -21,89 +21,68 @@ const listSummaryCountsSQL = `WITH scope AS MATERIALIZED (SELECT value AS episod
 
 type mentionTotals struct{ count, mentions, last int }
 
-func readRankedProfiles(tx *sql.Tx, ids []string, boundary string, order episodeorder.Order) ([]characterProfile, map[string]any, error) {
-	profiles, importance, _, err := rankProfiles(tx, ids, boundary, order, false)
-	return profiles, importance, err
+type rankedProfiles struct {
+	profiles   []characterProfile
+	ordinals   map[string]int
+	importance map[string]any
 }
 
-func rankProfiles(tx *sql.Tx, ids []string, boundary string, order episodeorder.Order, light bool) ([]characterProfile, map[string]any, map[string]int, error) {
+// rankProfiles uses SQLite for ordinary profiles and reconstructs only the
+// visible merge groups, where occurrences from the same episode must be merged
+// before scoring. Both the reader's page and the generation preview use it.
+func rankProfiles(tx *sql.Tx, boundary string, order episodeorder.Order) (rankedProfiles, error) {
 	kind := extractiondb.Profiles
-	merges, err := readMerges(tx, kind)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	active := map[string]bool{}
-	for _, event := range merges {
-		if order.Within(event.EffectiveEpisodeIndex, boundary) {
-			active[event.SourceCharacterID] = true
-			active[event.TargetCharacterID] = true
-		}
-	}
-	stored, err := queryCharacterRows(tx, kind, nil, order == nil, light)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	var profiles, affected []characterProfile
-	var mergeOwners []int
-	ordinalByID := map[string]int{}
-	for _, v := range stored {
-		if !active[v.record.CharacterID] && !order.Within(v.record.FirstAppearanceEpisodeIndex, boundary) {
-			continue
-		}
-		p := v.profile()
-		if active[p.CharacterID] {
-			if light {
-				mergeOwners = append(mergeOwners, v.ordinal)
-				continue
-			}
-			if order != nil {
-				err = extractiondb.Rows(tx, "SELECT episode_id,count FROM character_mentions WHERE kind=? AND character_ordinal=? ORDER BY ordinal", func(rows *sql.Rows) error {
-					var m episodeMentionDoc
-					if err := rows.Scan(&m.EpisodeIndex, &m.Count); err != nil {
-						return err
-					}
-					if p.ImportanceMetrics == nil {
-						p.ImportanceMetrics = &importanceMetricsDoc{}
-					}
-					p.ImportanceMetrics.EpisodeMentions = append(p.ImportanceMetrics.EpisodeMentions, m)
-					return nil
-				}, kind, v.ordinal)
-				if err != nil {
-					return nil, nil, nil, err
-				}
-			}
-			affected = append(affected, p)
-		} else {
-			ordinalByID[p.CharacterID] = v.ordinal
-			profiles = append(profiles, p)
-		}
-	}
-	if len(mergeOwners) > 0 {
-		merged, err := readCharacterRows(tx, kind, mergeOwners, true)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		for _, v := range merged {
-			affected = append(affected, v.profile())
-		}
-	}
-	if len(affected) > 0 {
-		for _, p := range projectMergedProfiles(affected, merges, boundary, order) {
-			if order.Within(p.FirstAppearanceEpisodeIndex, boundary) {
-				profiles = append(profiles, p)
-			}
-		}
-	}
-	if order == nil {
-		return profiles, buildImportanceClassifications(profiles, ids, boundary), ordinalByID, nil
-	}
-	var aggregates = map[int]mentionTotals{}
-	// Pass the verified TOC prefix as a single parameter, not a numeric range.
-	// This JSON carries only the query's episode IDs, never stored history.
+	// Pass the verified TOC prefix as query parameters, not a numeric range.
 	prefix, err := json.Marshal(order.Through(boundary))
 	if err != nil {
-		return nil, nil, nil, err
+		return rankedProfiles{}, err
 	}
+	scope := string(prefix)
+
+	merges, err := readMerges(tx, kind)
+	if err != nil {
+		return rankedProfiles{}, err
+	}
+	active := map[string]bool{}
+	var mergeIDs []string
+	for _, event := range merges {
+		if order.Within(event.EffectiveEpisodeIndex, boundary) {
+			for _, id := range []string{event.SourceCharacterID, event.TargetCharacterID} {
+				if !active[id] {
+					active[id] = true
+					mergeIDs = append(mergeIDs, id)
+				}
+			}
+		}
+	}
+	rows, err := readRankingProfiles(tx, scope)
+	if err != nil {
+		return rankedProfiles{}, err
+	}
+	ranked := rankedProfiles{ordinals: make(map[string]int, len(rows))}
+	for _, row := range rows {
+		if !active[row.record.CharacterID] {
+			ranked.ordinals[row.record.CharacterID] = row.ordinal
+			ranked.profiles = append(ranked.profiles, row.profile())
+		}
+	}
+	if len(mergeIDs) > 0 {
+		owners, err := readProfileOrdinals(tx, mergeIDs)
+		if err != nil {
+			return rankedProfiles{}, err
+		}
+		affected, err := readProfileDetails(tx, owners)
+		if err != nil {
+			return rankedProfiles{}, err
+		}
+		for _, profile := range projectMergedProfiles(affected, merges, boundary, order) {
+			if order.Within(profile.FirstAppearanceEpisodeIndex, boundary) {
+				ranked.profiles = append(ranked.profiles, profile)
+			}
+		}
+	}
+
+	aggregates := map[int]mentionTotals{}
 	err = extractiondb.Rows(tx, listMentionTotalsSQL, func(rows *sql.Rows) error {
 		var ordinal int
 		var total mentionTotals
@@ -112,48 +91,70 @@ func rankProfiles(tx *sql.Tx, ids []string, boundary string, order episodeorder.
 		}
 		aggregates[ordinal] = total
 		return nil
-	}, string(prefix), kind)
+	}, scope, kind)
 	if err != nil {
-		return nil, nil, nil, err
+		return rankedProfiles{}, err
 	}
 	summaryCounts := map[int]int{}
-	if light {
-		err = extractiondb.Rows(tx, listSummaryCountsSQL, func(rows *sql.Rows) error {
-			var ordinal, count int
-			if err := rows.Scan(&ordinal, &count); err != nil {
-				return err
-			}
-			summaryCounts[ordinal] = count
-			return nil
-		}, string(prefix), kind)
-		if err != nil {
-			return nil, nil, nil, err
+	err = extractiondb.Rows(tx, listSummaryCountsSQL, func(rows *sql.Rows) error {
+		var ordinal, count int
+		if err := rows.Scan(&ordinal, &count); err != nil {
+			return err
 		}
+		summaryCounts[ordinal] = count
+		return nil
+	}, scope, kind)
+	if err != nil {
+		return rankedProfiles{}, err
 	}
-	total := totalEpisodesConsidered(ids, boundary, order)
-	snapshots := make([]importanceSnapshot, 0, len(profiles))
-	for _, p := range profiles {
-		if active[p.CharacterID] {
-			if snapshot, ok := buildImportanceSnapshot(p, boundary, order, total); ok {
+
+	total := order[boundary]
+	snapshots := make([]importanceSnapshot, 0, len(ranked.profiles))
+	for _, profile := range ranked.profiles {
+		if active[profile.CharacterID] {
+			if snapshot, ok := buildImportanceSnapshot(profile, boundary, order, total); ok {
 				snapshots = append(snapshots, snapshot)
 			}
 			continue
 		}
-		first := order[p.FirstAppearanceEpisodeIndex]
-		if first <= 0 || total <= 0 {
-			continue
-		}
-		stats := aggregates[ordinalByID[p.CharacterID]]
+		first := order[profile.FirstAppearanceEpisodeIndex]
+		ordinal := ranked.ordinals[profile.CharacterID]
+		stats := aggregates[ordinal]
 		if stats.count == 0 {
 			stats.count, stats.mentions = 1, 1
 		}
-		summaryCount := summaryCounts[ordinalByID[p.CharacterID]]
-		for _, v := range p.SummaryHistory {
-			if order.Within(v.EpisodeIndex, boundary) {
-				summaryCount++
-			}
-		}
-		snapshots = append(snapshots, scoreImportance(p, total, first, stats.count, stats.mentions, max(first, stats.last), summaryCount))
+		snapshots = append(snapshots, scoreImportance(profile, total, first, stats.count, stats.mentions, max(first, stats.last), summaryCounts[ordinal]))
 	}
-	return profiles, classifyImportance(snapshots), ordinalByID, nil
+	ranked.importance = classifyImportance(snapshots)
+	return ranked, nil
+}
+
+func (r rankedProfiles) project(tx *sql.Tx, selected []characterProfile, boundary string, order episodeorder.Order) ([]Character, error) {
+	owners := make([]int, 0, len(selected))
+	for _, profile := range selected {
+		if ordinal, ok := r.ordinals[profile.CharacterID]; ok {
+			owners = append(owners, ordinal)
+		}
+	}
+	details := map[string]characterProfile{}
+	if len(owners) > 0 {
+		rows, err := readCharacterRows(tx, extractiondb.Profiles, owners, false)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			details[row.record.CharacterID] = row.profile()
+		}
+	}
+	result := make([]Character, 0, len(selected))
+	for _, profile := range selected {
+		if detail, ok := details[profile.CharacterID]; ok {
+			profile = detail
+		}
+		character := profile.toCharacter(boundary, r.importance[profile.CharacterID], order)
+		if character.CanonicalName != "" {
+			result = append(result, character)
+		}
+	}
+	return result, nil
 }

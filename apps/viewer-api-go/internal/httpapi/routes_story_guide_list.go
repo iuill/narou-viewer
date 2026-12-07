@@ -29,7 +29,7 @@ func (s *Server) handleStoryGuideList(w http.ResponseWriter, r *http.Request, no
 		request.Offset = (int(n) - 1) * storyGuidePageSize
 	}
 	if category := query.Get("category"); category != "" && category != "all" {
-		valid := category == terms.CategoryOther || terms.NormalizeCategory(category) != terms.CategoryOther
+		valid := terms.NormalizeCategory(category) == category
 		if people {
 			valid = slices.Contains([]string{"main", "regular", "semi-regular"}, category)
 		}

@@ -823,7 +823,7 @@ func TestGenerateAndSaveExtractionDirectBranches(t *testing.T) {
 	if err := server.generateAndSaveExtraction(context.Background(), novelID, "1", nil, nil); err != nil {
 		t.Fatalf("heuristic generateAndSaveExtraction returned error: %v", err)
 	}
-	heuristic, ok, err := characters.LoadSummary(server.stateDir(), novelID, "1")
+	heuristic, ok, err := characters.LoadSummaryForEpisodes(server.stateDir(), novelID, "1", []string{"1"})
 	if err != nil || !ok || heuristic.Status != "ready" {
 		t.Fatalf("heuristic summary should be readable: ok=%v summary=%+v err=%v", ok, heuristic, err)
 	}
@@ -841,7 +841,7 @@ func TestGenerateAndSaveExtractionDirectBranches(t *testing.T) {
 	if _, err := server.generateExtractionPreview(context.Background(), novelID, "1", nil, nil, []string{"1"}, nil); err == nil {
 		t.Fatal("disabled generateExtractionPreview should fail")
 	}
-	afterDisabled, ok, err := characters.LoadSummary(server.stateDir(), novelID, "1")
+	afterDisabled, ok, err := characters.LoadSummaryForEpisodes(server.stateDir(), novelID, "1", []string{"1"})
 	if err != nil || !ok || afterDisabled.Status != heuristic.Status || len(afterDisabled.Characters) != len(heuristic.Characters) {
 		t.Fatalf("disabled summary should leave existing summary unchanged: ok=%v summary=%+v err=%v", ok, afterDisabled, err)
 	}

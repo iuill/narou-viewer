@@ -103,18 +103,6 @@ type importanceSnapshot struct {
 	firstAppearancePosition int
 }
 
-func buildImportanceClassifications(profiles []characterProfile, episodeIndexes []string, upToEpisodeIndex string) map[string]any {
-	episodePositionMap := buildEpisodePositionMap(episodeIndexes)
-	totalEpisodesConsidered := totalEpisodesConsidered(episodeIndexes, upToEpisodeIndex, episodePositionMap)
-	snapshots := []importanceSnapshot{}
-	for _, profile := range profiles {
-		if snapshot, ok := buildImportanceSnapshot(profile, upToEpisodeIndex, episodePositionMap, totalEpisodesConsidered); ok {
-			snapshots = append(snapshots, snapshot)
-		}
-	}
-	return classifyImportance(snapshots)
-}
-
 func classifyImportance(snapshots []importanceSnapshot) map[string]any {
 	sort.SliceStable(snapshots, func(i, j int) bool {
 		left := snapshots[i]

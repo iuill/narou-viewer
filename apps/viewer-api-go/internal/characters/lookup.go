@@ -67,21 +67,10 @@ func LookupTx(tx *sql.Tx, novelID, boundary, frontier string, order episodeorder
 			}
 		}
 	}
-	var owners []int
-	for _, id := range queue {
-		err = extractiondb.Rows(tx, "SELECT ordinal FROM character_records WHERE kind=? AND character_id=?", func(rows *sql.Rows) error {
-			var owner int
-			if err := rows.Scan(&owner); err != nil {
-				return err
-			}
-			owners = append(owners, owner)
-			return nil
-		}, kind, id)
-		if err != nil {
-			return SummaryResponse{}, err
-		}
+	owners, err := readProfileOrdinals(tx, queue)
+	if err != nil {
+		return SummaryResponse{}, err
 	}
-	slices.Sort(owners)
 	if len(owners) == 0 {
 		return result, nil
 	}
