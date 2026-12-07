@@ -606,7 +606,7 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	switch {
-	case writeObsoleteExtractionError(w, err):
+	case writeLegacyExtractionError(w, err):
 		return
 	case errors.Is(err, extractionjobs.ErrNovelNotFound), errors.Is(err, extractionjobs.ErrJobNotFound):
 		writeError(w, http.StatusNotFound, "Character job not found.")
@@ -650,7 +650,7 @@ func (s *Server) writeCharacterJobEnqueueResult(w http.ResponseWriter, result ex
 		return false
 	}
 	switch {
-	case writeObsoleteExtractionError(w, err):
+	case writeLegacyExtractionError(w, err):
 		return false
 
 	case errors.Is(err, extractionjobs.ErrInvalidUpToEpisodeIndex):

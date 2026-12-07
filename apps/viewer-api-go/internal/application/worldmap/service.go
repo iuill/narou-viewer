@@ -139,7 +139,7 @@ func (s *Service) Preview(ctx context.Context, novelID string, input Request) (P
 	snapshot, termsErr := storyknowledge.PreviewTermsAt(s.stateDir, novelID, toc, prepared.Boundary)
 	if termsErr == nil {
 		prepared.setTermsAvailability(toc, snapshot)
-	} else if !extractiondb.IsObsolete(termsErr) {
+	} else if !errors.Is(termsErr, extractiondb.ErrLegacy) {
 		prepared.TermsStatusUnknown = true
 	}
 	if config, _ := s.assistant.ResolveConfig(); config != nil {

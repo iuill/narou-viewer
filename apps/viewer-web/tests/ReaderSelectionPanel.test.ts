@@ -81,9 +81,9 @@ describe("ReaderSelectionPanel", () => {
     await act(async () => root.unmount());
   });
 
-  it.each(["EXTRACTION_LEGACY_YAML", "EXTRACTION_OBSOLETE_SQLITE"])("旧形式ではサーバーの案内を表示する (%s)", async (code) => {
+  it("旧YAMLではサーバーの案内を表示する", async () => {
     const message = "旧形式のデータがあります。「生成データをクリア」してから再生成してください。";
-    vi.mocked(requestJson).mockRejectedValue(new ApiResponseError(message, 409, code, null, null, false));
+    vi.mocked(requestJson).mockRejectedValue(new ApiResponseError(message, 409, "EXTRACTION_LEGACY_YAML", null, null, false));
     const { container, root } = await renderSelection();
     expect(container.textContent).toContain(message);
     expect(container.textContent).not.toContain("人物・用語情報を取得できませんでした");

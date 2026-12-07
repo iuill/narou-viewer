@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"net/http"
 	"net/http/httptest"
@@ -567,20 +566,16 @@ func TestExtractionProcessedEpisodesChangedDetectsContentEtagDiff(t *testing.T) 
 	if err != nil || toc == nil || len(toc.Episodes) != 1 {
 		t.Fatalf("fixture toc should load: toc=%+v err=%v", toc, err)
 	}
-	eventsDir := filepath.Join(dataDir, "state", "character_events")
-	if err := os.MkdirAll(eventsDir, 0o755); err != nil {
-		t.Fatalf("mkdir events dir: %v", err)
+	saveEvents := func(boundary string, episodes ...characters.HeuristicEpisode) {
+		t.Helper()
+		if err := extractiondb.Update(server.stateDir(), novelID, func(tx *sql.Tx) error {
+			return characters.SaveGeneratedSummaryTx(tx, novelID, boundary, nil, episodes,
+				characters.SaveGeneratedSummaryOptions{ReplaceFromEpisodeIndex: "1"})
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	writeHTTPFixtureFile(t, filepath.Join(eventsDir, novelID+".yaml"), `
-schema_version: 1
-novel_id: `+novelID+`
-processed_up_to_episode_index: "1"
-next_character_ordinal: 1
-episode_etags:
-  - episode_index: "1"
-    content_etag: "`+toc.Episodes[0].ContentEtag+`"
-characters: []
-`)
+	saveEvents("1", characters.HeuristicEpisode{EpisodeIndex: "1", ContentEtag: toc.Episodes[0].ContentEtag})
 	runtime := server.extractionRuntime()
 	order, err := runtime.EpisodeOrder(t.Context(), novelID)
 	if err != nil {
@@ -591,44 +586,18 @@ characters: []
 	if err != nil || plan.From != "" {
 		t.Fatalf("matching content etag should not trigger reprocess: reprocessFrom=%q err=%v", plan.From, err)
 	}
-	writeHTTPFixtureFile(t, filepath.Join(eventsDir, novelID+".yaml"), `
-schema_version: 1
-novel_id: `+novelID+`
-processed_up_to_episode_index: "1"
-next_character_ordinal: 1
-episode_etags:
-  - episode_index: "1"
-    content_etag: "stale-etag"
-characters: []
-`)
+	saveEvents("1", characters.HeuristicEpisode{EpisodeIndex: "1", ContentEtag: "stale-etag"})
 	plan, err = runtime.PlanReprocess(context.Background(), novelID, &processed, processed, order)
 	if err != nil || plan.From != "1" {
 		t.Fatalf("stale content etag should trigger reprocess: reprocessFrom=%q err=%v", plan.From, err)
 	}
-	writeHTTPFixtureFile(t, filepath.Join(eventsDir, novelID+".yaml"), `
-schema_version: 1
-novel_id: `+novelID+`
-processed_up_to_episode_index: "1"
-next_character_ordinal: 1
-characters: []
-`)
+	saveEvents("1")
 	plan, err = runtime.PlanReprocess(context.Background(), novelID, &processed, processed, order)
 	if err != nil || plan.From != "1" {
 		t.Fatalf("missing legacy etags should trigger bootstrap reprocess: reprocessFrom=%q err=%v", plan.From, err)
 	}
 	processed = "2"
-	writeHTTPFixtureFile(t, filepath.Join(eventsDir, novelID+".yaml"), `
-schema_version: 1
-novel_id: `+novelID+`
-processed_up_to_episode_index: "2"
-next_character_ordinal: 1
-episode_etags:
-  - episode_index: "1"
-    content_etag: "`+toc.Episodes[0].ContentEtag+`"
-  - episode_index: "2"
-    content_etag: "deleted-etag"
-characters: []
-`)
+	saveEvents("2", characters.HeuristicEpisode{EpisodeIndex: "1", ContentEtag: toc.Episodes[0].ContentEtag}, characters.HeuristicEpisode{EpisodeIndex: "2", ContentEtag: "deleted-etag"})
 	plan, err = runtime.PlanReprocess(context.Background(), novelID, &processed, "1", order)
 	if err != nil || plan.From != "" || plan.Through != "1" || plan.RemovedTail != "2" {
 		t.Fatalf("a deleted tail should retain the matching prefix: plan=%+v err=%v", plan, err)
@@ -2073,13 +2042,9 @@ func TestServerFetcherRemovePrunesViewerState(t *testing.T) {
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	writeHTTPFixtureFile(t, filepath.Join(server.stateDir(), "character_events", novelID+".yaml"), `
-schema_version: 1
-novel_id: `+novelID+`
-processed_up_to_episode_index: "1"
-next_character_ordinal: 1
-characters: []
-`)
+	if err := extractiontest.SaveGeneratedSummary(server.stateDir(), novelID, "1", nil); err != nil {
+		t.Fatal(err)
+	}
 	characterJobIndexDir := filepath.Join(server.stateDir(), "extraction_jobs", "index")
 	if err := os.MkdirAll(characterJobIndexDir, 0o755); err != nil {
 		t.Fatalf("mkdir character job index fixture: %v", err)
@@ -6466,24 +6431,12 @@ func newHTTPAPITestData(t *testing.T) string {
 	}`)
 	writeHTTPFixtureFile(t, filepath.Join(libraryRoot, "works", "syosetu", "n1234", "assets", "episodes", "1", "pic.jpg"), "jpg")
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
-	writeHTTPFixtureFile(t, filepath.Join(stateDir, "character_profiles", novelID+".yaml"), `
-novel_id: `+novelID+`
-processed_up_to_episode_index: "1"
-characters:
-  - character_id: alice
-    canonical_name:
-      text: アリス
-      episode_index: "1"
-    full_name: null
-    gender: null
-    first_appearance_episode_index: "1"
-    aliases: []
-    appearance_history: []
-    personality_history: []
-    summary_history:
-      - episode_index: "1"
-        text: テスト人物。
-`)
+	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "1", []characters.GeneratedCharacter{{
+		CharacterID: "alice", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
+		SummaryHistory: []characters.GeneratedHistoryVersion{{Text: "テスト人物。", EpisodeIndex: "1"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
 	writeHTTPFixtureFile(t, filepath.Join(stateDir, "extraction_jobs", "job-1.yaml"), `
 schema_version: 2
 revision: 1
@@ -6506,11 +6459,7 @@ error_message: null
 
 func writeHTTPFixtureFile(t *testing.T, path string, content string) {
 	t.Helper()
-	kind := filepath.Base(filepath.Dir(path))
-	if kind == extractiondb.Events || kind == extractiondb.Profiles || kind == extractiondb.Terms {
-		testfixture.Write(t, filepath.Dir(filepath.Dir(path)), strings.TrimSuffix(filepath.Base(path), ".yaml"), kind, content)
-		return
-	}
+
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write fixture file: %v", err)
 	}

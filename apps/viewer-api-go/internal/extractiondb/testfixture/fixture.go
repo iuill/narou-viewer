@@ -1,17 +1,13 @@
-// Package testfixture is used only by synthetic tests to preserve their
-// readable fixture literals. It is not included in the application.
+// Package testfixture preserves the synthetic read benchmark’s fixed row distribution.
+// The seed SQL is also used by the browser E2E setup, not by production.
 package testfixture
 
 import (
 	"database/sql"
 	_ "embed"
 	"encoding/json"
-	"strings"
-	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-
-	"gopkg.in/yaml.v3"
 )
 
 //go:embed seed.sql
@@ -19,28 +15,6 @@ var seedSQL string
 
 //go:embed apply_lookup_names.sql
 var applyLookupNamesSQL string
-
-func Write(t testing.TB, dir, id, kind, data string) {
-	t.Helper()
-	var doc map[string]any
-	if err := yaml.Unmarshal([]byte(data), &doc); err != nil {
-		t.Fatal(err)
-	}
-	key := "characters"
-	if kind == extractiondb.Terms {
-		key = "terms"
-	}
-	var rows []any
-	if value, ok := doc[key].([]any); ok {
-		rows = value
-	}
-	delete(doc, key)
-	if err := extractiondb.Update(dir, id, func(tx *sql.Tx) error {
-		return Insert(tx, kind, doc, rows)
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // Insert seeds an empty result kind from synthetic fixture literals.
 func Insert(tx *sql.Tx, kind string, header, rows any) error {
@@ -82,31 +56,4 @@ func Insert(tx *sql.Tx, kind string, header, rows any) error {
 	}
 	_, err = tx.Exec(applyLookupNamesSQL)
 	return err
-}
-
-// ExplainUsesCoveringIndex checks the application query using the runtime SQLite
-// driver and a newly initialized database, without relying on ANALYZE statistics.
-func ExplainUsesCoveringIndex(t *testing.T, query, index string, args ...any) {
-	t.Helper()
-	var detail []string
-	err := extractiondb.Update(t.TempDir(), "synthetic", func(tx *sql.Tx) error {
-		return extractiondb.Rows(tx, "EXPLAIN QUERY PLAN "+query, func(rows *sql.Rows) error {
-			var id, parent, unused int
-			var text string
-			if err := rows.Scan(&id, &parent, &unused, &text); err != nil {
-				return err
-			}
-			detail = append(detail, text)
-			return nil
-		}, args...)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range detail {
-		if strings.Contains(line, "USING COVERING INDEX "+index+" (") {
-			return
-		}
-	}
-	t.Fatalf("expected covering index %s, got %v", index, detail)
 }

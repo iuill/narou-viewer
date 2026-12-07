@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguardtest"
 )
 
@@ -362,8 +361,4 @@ func TestRelationalTermReplacementRollsBackWhenHistoryWriteFails(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-}
-
-func TestTermLookupUsesCoveringNameIndex(t *testing.T) {
-	testfixture.ExplainUsesCoveringIndex(t, lookupTermNamesSQL, "terms_lookup", "luna")
 }

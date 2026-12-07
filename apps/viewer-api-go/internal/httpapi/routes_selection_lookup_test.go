@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -119,10 +120,17 @@ func TestSelectionLookupErrorsAndMissingData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err = db.Exec("CREATE TABLE documents(kind TEXT PRIMARY KEY, metadata BLOB); CREATE TABLE records(kind TEXT, ordinal INTEGER, payload BLOB); PRAGMA user_version=1"); err != nil {
+	if err := os.MkdirAll(filepath.Join(state, extractiondb.Profiles), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	request(server, extractionListNovelID, http.MethodPost, body, 409, "EXTRACTION_OBSOLETE_SQLITE")
+	legacy := filepath.Join(state, extractiondb.Profiles, extractionListNovelID+".yaml")
+	if err := os.WriteFile(legacy, []byte("synthetic"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	request(server, extractionListNovelID, http.MethodPost, body, 409, "EXTRACTION_LEGACY_YAML")
+	if err := os.Remove(legacy); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = db.Exec("PRAGMA user_version=99"); err != nil {
 		t.Fatal(err)
 	}

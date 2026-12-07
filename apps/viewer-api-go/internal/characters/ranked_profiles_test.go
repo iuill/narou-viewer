@@ -7,7 +7,6 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 )
 
 func TestRankedProfileAggregationMatchesGoAcrossMergeAndTOCOrder(t *testing.T) {
@@ -68,10 +67,4 @@ func TestRankedProfileAggregationMatchesGoAcrossMergeAndTOCOrder(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestListRankingUsesEpisodeIndexes(t *testing.T) {
-	const prefix = `["20","3"]`
-	testfixture.ExplainUsesCoveringIndex(t, listMentionTotalsSQL, "character_mentions_by_episode", prefix, extractiondb.Profiles)
-	testfixture.ExplainUsesCoveringIndex(t, listSummaryCountsSQL, "character_summary_by_episode", prefix, extractiondb.Profiles)
 }

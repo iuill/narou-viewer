@@ -32,12 +32,10 @@ func writeStateSchemaError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-func writeObsoleteExtractionError(w http.ResponseWriter, err error) bool {
+func writeLegacyExtractionError(w http.ResponseWriter, err error) bool {
 	switch {
 	case errors.Is(err, extractiondb.ErrLegacy):
 		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
-	case errors.Is(err, extractiondb.ErrOldSQLite):
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_OBSOLETE_SQLITE", err.Error(), nil)
 	default:
 		return false
 	}

@@ -61,7 +61,7 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
       (error: unknown) => {
         if (controller.signal.aborted) return;
         const obsolete = error instanceof ApiResponseError &&
-          (error.code === "EXTRACTION_LEGACY_YAML" || error.code === "EXTRACTION_OBSOLETE_SQLITE");
+          error.code === "EXTRACTION_LEGACY_YAML";
         setResult({
           matches: [],
           error: obsolete ? error.message : "人物・用語情報を取得できませんでした。"

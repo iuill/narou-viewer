@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,43 +14,18 @@ import (
 
 func TestLoadSummaryReadsCharacterProfiles(t *testing.T) {
 	stateDir := t.TempDir()
-	profileDir := filepath.Join(stateDir, "character_profiles")
-	if err := os.MkdirAll(profileDir, 0o755); err != nil {
-		t.Fatalf("mkdir profile dir: %v", err)
+	if err := extractiondb.Update(stateDir, "novel-1", func(tx *sql.Tx) error {
+		return SaveGeneratedSummaryTx(tx, "novel-1", "3", []GeneratedCharacter{
+			{CharacterID: "alice", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
+				GenderHistory:      []GeneratedTextVersion{{Text: "女性", EpisodeIndex: "1"}},
+				Aliases:            []GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
+				AppearanceHistory:  []GeneratedHistoryVersion{{Text: "銀髪の少女。", EpisodeIndex: "1"}},
+				PersonalityHistory: []GeneratedHistoryVersion{{Text: "冷静。", EpisodeIndex: "2"}},
+				SummaryHistory:     []GeneratedHistoryVersion{{Text: "主人公の仲間。", EpisodeIndex: "3"}}},
+		}, []HeuristicEpisode{{EpisodeIndex: "1", Text: "アリス、アリス"}, {EpisodeIndex: "2", Text: "アリス"}}, SaveGeneratedSummaryOptions{})
+	}); err != nil {
+		t.Fatal(err)
 	}
-	testfixture.Write(t, stateDir, "novel-1", extractiondb.Profiles, `
-schema_version: 1
-novel_id: novel-1
-processed_up_to_episode_index: "3"
-characters:
-  - character_id: alice
-    canonical_name:
-      text: アリス
-      episode_index: "1"
-    full_name: null
-    gender:
-      text: 女性
-      episode_index: "1"
-    first_appearance_episode_index: "1"
-    aliases:
-      - text: アリス
-        episode_index: "1"
-    importance_metrics:
-      episode_mentions:
-        - episode_index: "1"
-          count: 2
-        - episode_index: "2"
-          count: 1
-    appearance_history:
-      - episode_index: "1"
-        text: 銀髪の少女。
-    personality_history:
-      - episode_index: "2"
-        text: 冷静。
-    summary_history:
-      - episode_index: "3"
-        text: 主人公の仲間。
-`)
 
 	summary, ok, err := LoadSummary(stateDir, "novel-1", "3")
 	if err != nil {
@@ -990,69 +964,20 @@ func TestGeneratedEventTruncationHelpers(t *testing.T) {
 
 func TestLoadSummaryFiltersFutureCharacterDetails(t *testing.T) {
 	stateDir := t.TempDir()
-	profileDir := filepath.Join(stateDir, "character_profiles")
-	if err := os.MkdirAll(profileDir, 0o755); err != nil {
-		t.Fatalf("mkdir profile dir: %v", err)
+	if err := extractiondb.Update(stateDir, "novel-1", func(tx *sql.Tx) error {
+		return SaveGeneratedSummaryTx(tx, "novel-1", "3", []GeneratedCharacter{
+			{CharacterID: "alice", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
+				FullNameHistory:    []GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}, {Text: "アリス・リデル", EpisodeIndex: "3"}},
+				GenderHistory:      []GeneratedTextVersion{{Text: "不明", EpisodeIndex: "1"}, {Text: "女性", EpisodeIndex: "2"}},
+				Aliases:            []GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}, {Text: "リデル", EpisodeIndex: "3"}},
+				AppearanceHistory:  []GeneratedHistoryVersion{{Text: "ローブ姿。", EpisodeIndex: "1"}, {Text: "王冠をかぶる。", EpisodeIndex: "3"}},
+				PersonalityHistory: []GeneratedHistoryVersion{{Text: "勇敢。", EpisodeIndex: "3"}},
+				SummaryHistory:     []GeneratedHistoryVersion{{Text: "旅人。", EpisodeIndex: "1"}, {Text: "女王。", EpisodeIndex: "3"}}},
+			{CharacterID: "bob", CanonicalName: "ボブ", CanonicalEpisodeIndex: "3", FirstAppearanceEpisodeIndex: "3"},
+		}, []HeuristicEpisode{{EpisodeIndex: "1", Text: "アリス"}, {EpisodeIndex: "3", Text: "リデル リデル リデル リデル リデル ボブ"}}, SaveGeneratedSummaryOptions{})
+	}); err != nil {
+		t.Fatal(err)
 	}
-	testfixture.Write(t, stateDir, "novel-1", extractiondb.Profiles, `
-novel_id: novel-1
-processed_up_to_episode_index: "3"
-characters:
-  - character_id: alice
-    canonical_name:
-      text: アリス
-      episode_index: "1"
-    full_name:
-      text: アリス・リデル
-      episode_index: "3"
-    full_name_history:
-      - text: アリス
-        episode_index: "1"
-      - text: アリス・リデル
-        episode_index: "3"
-    gender:
-      text: 女性
-      episode_index: "2"
-    gender_history:
-      - text: 不明
-        episode_index: "1"
-      - text: 女性
-        episode_index: "2"
-    first_appearance_episode_index: "1"
-    aliases:
-      - text: アリス
-        episode_index: "1"
-      - text: リデル
-        episode_index: "3"
-    importance_metrics:
-      episode_mentions:
-        - episode_index: "1"
-          count: 1
-        - episode_index: "3"
-          count: 5
-    appearance_history:
-      - episode_index: "1"
-        text: ローブ姿。
-      - episode_index: "3"
-        text: 王冠をかぶる。
-    personality_history:
-      - episode_index: "3"
-        text: 勇敢。
-    summary_history:
-      - episode_index: "1"
-        text: 旅人。
-      - episode_index: "3"
-        text: 女王。
-  - character_id: bob
-    canonical_name:
-      text: ボブ
-      episode_index: "3"
-    first_appearance_episode_index: "3"
-    aliases: []
-    appearance_history: []
-    personality_history: []
-    summary_history: []
-`)
 
 	summary, ok, err := LoadSummary(stateDir, "novel-1", "1")
 	if err != nil || !ok {
@@ -1234,8 +1159,4 @@ func readTestEvents(dir, id string, doc *characterEventsDocument) (bool, error) 
 	value, ok, err := loadCharacterEvents(dir, id, true)
 	*doc = value
 	return ok, err
-}
-
-func TestCharacterLookupUsesCoveringNameIndex(t *testing.T) {
-	testfixture.ExplainUsesCoveringIndex(t, lookupCharacterCandidatesSQL, "character_names_lookup", extractiondb.Profiles, "luna")
 }

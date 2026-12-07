@@ -120,18 +120,18 @@ func TestLegacyAndFutureVersionBlockWrites(t *testing.T) {
 	}
 }
 
-func TestObsoleteSQLiteIsNotChangedAndCanBeExplicitlyCleared(t *testing.T) {
+func TestUnsupportedSQLiteCannotBeReadWrittenOrCleared(t *testing.T) {
 	dir := t.TempDir()
-	id := "work"
+	const id = "work"
 	db, err := open(dir, id, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec("CREATE TABLE documents(kind TEXT PRIMARY KEY, metadata BLOB); CREATE TABLE records(kind TEXT, ordinal INTEGER, payload BLOB); INSERT INTO documents VALUES ('character_profiles',x'00'); PRAGMA user_version=1")
+	_, err = db.Exec("CREATE TABLE documents(kind TEXT); INSERT INTO documents VALUES ('character_profiles'); PRAGMA user_version=1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 	path := Path(dir, id)
@@ -139,26 +139,15 @@ func TestObsoleteSQLiteIsNotChangedAndCanBeExplicitlyCleared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	called := false
-	callback := func(*sql.Tx) error { called = true; return nil }
-	if err := Snapshot(dir, id, callback); !errors.Is(err, ErrOldSQLite) {
-		t.Fatal(err)
-	}
-	if err := Update(dir, id, callback); !errors.Is(err, ErrOldSQLite) {
-		t.Fatal(err)
-	}
-	if called {
-		t.Fatal("obsolete DB reached application callback")
-	}
-	if err := Preflight(dir, id); err != nil {
-		t.Fatal(err)
-	}
-	kinds, err := Kinds(dir, id)
-	if err != nil || !kinds[Profiles] {
-		t.Fatalf("%v %v", kinds, err)
+	callback := func(*sql.Tx) error { t.Fatal("unsupported DB reached application callback"); return nil }
+	_, kindsErr := Kinds(dir, id)
+	for _, err := range []error{Snapshot(dir, id, callback), Update(dir, id, callback), Preflight(dir, id), kindsErr} {
+		if err == nil || !strings.Contains(err.Error(), "unsupported extraction SQLite schema version 1") {
+			t.Fatalf("unsupported version was accepted: %v", err)
+		}
 	}
 	after, err := os.ReadFile(path)
 	if err != nil || string(before) != string(after) {
-		t.Fatalf("obsolete DB was modified: %v", err)
+		t.Fatalf("unsupported DB was modified: %v", err)
 	}
 }

@@ -62,7 +62,7 @@ func (s *Server) handleStoryGuideList(w http.ResponseWriter, r *http.Request, no
 	} else {
 		response, err = storyknowledge.TermPageAt(s.stateDir(), novelID, boundary, toc.Episodes, request)
 	}
-	if writeObsoleteExtractionError(w, err) {
+	if writeLegacyExtractionError(w, err) {
 		return
 	}
 	if err != nil {

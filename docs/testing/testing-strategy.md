@@ -41,6 +41,7 @@
 
 - `apps/viewer-api-go` は `gofmt`、`go test`、`go build`、API contract test を標準確認にする。
 - API ルートのコードレベル統合テストは Go の `httptest` を使用する。
+- 人物・用語抽出の通常の Go テストは本番の保存関数でデータを作る。破損・未対応形式の再現と、行分布を固定した読み取りベンチマーク、E2E の初期化は用途を限定して直接投入できる。
 - これにより外部 port を listen せず、Go process 内で request/response を検証できる。
 - 外部 HTTP 依存は fake fetcher client / `httptest.Server` で置き換える。
 - ファイル永続化はテンポラリディレクトリを使い、`data/` や `data_e2e/` には触れない。

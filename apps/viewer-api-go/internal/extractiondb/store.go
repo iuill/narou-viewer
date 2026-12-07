@@ -27,12 +27,7 @@ const (
 //go:embed schema.sql
 var schemaSQL string
 
-var ErrOldSQLite = errors.New("旧形式の人物・用語 SQLite データがあります。「生成データをクリア」してから再生成してください。")
-
 var ErrLegacy = errors.New("旧形式の人物・用語データがあります。「生成データをクリア」してから再生成してください。")
-
-// IsObsolete reports a recognized old format that may be explicitly cleared.
-func IsObsolete(err error) bool { return errors.Is(err, ErrLegacy) || errors.Is(err, ErrOldSQLite) }
 
 func validID(id string) bool {
 	return id != "" && strings.TrimSpace(id) == id && id != "." && id != ".." && !strings.ContainsAny(id, "/\\\x00")
@@ -126,10 +121,10 @@ func Snapshot(dir, id string, fn func(*sql.Tx) error) error {
 	if err := CheckLegacy(dir, id); err != nil {
 		return err
 	}
-	return read(dir, id, false, fn)
+	return read(dir, id, fn)
 }
 
-func read(dir, id string, allowObsolete bool, fn func(*sql.Tx) error) error {
+func read(dir, id string, fn func(*sql.Tx) error) error {
 	db, err := open(dir, id, false)
 	if err != nil {
 		return err
@@ -143,7 +138,7 @@ func read(dir, id string, allowObsolete bool, fn func(*sql.Tx) error) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := schema(tx, false); err != nil && !(allowObsolete && errors.Is(err, ErrOldSQLite)) {
+	if err := schema(tx, false); err != nil {
 		return err
 	}
 	return fn(tx)
@@ -185,15 +180,6 @@ func schema(tx *sql.Tx, init bool) error {
 	var v, tables int
 	if err := tx.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		return err
-	}
-	if v == 1 {
-		if err := tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('documents','records')").Scan(&tables); err != nil {
-			return err
-		}
-		if tables != 2 {
-			return errors.New("obsolete extraction SQLite schema is incomplete")
-		}
-		return ErrOldSQLite
 	}
 	if v == 2 {
 		if err := tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('result_sets','character_allocator','character_records','character_names','character_versions','character_mentions','character_merges','retired_characters','unresolved_mentions','unresolved_candidates','extracted_episodes','terms','term_versions')").Scan(&tables); err != nil {
@@ -268,7 +254,7 @@ func Rows(tx *sql.Tx, query string, scan func(*sql.Rows) error, args ...any) err
 // Preflight validates the database before explicit deletion. Legacy documents
 // are not decoded, including during clear.
 func Preflight(dir, id string) error {
-	return read(dir, id, true, func(*sql.Tx) error { return nil })
+	return read(dir, id, func(*sql.Tx) error { return nil })
 }
 
 // CheckFormat rejects obsolete and unsupported formats before scheduling extraction.
@@ -295,7 +281,7 @@ func Copy(dir, target, id string) error {
 
 func Kinds(dir, id string) (result map[string]bool, err error) {
 	result = map[string]bool{}
-	err = read(dir, id, true, func(tx *sql.Tx) error {
+	err = read(dir, id, func(tx *sql.Tx) error {
 		if tx == nil {
 			return nil
 		}
@@ -303,11 +289,7 @@ func Kinds(dir, id string) (result map[string]bool, err error) {
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 0 {
 			return err
 		}
-		query := "SELECT kind FROM result_sets"
-		if version == 1 {
-			query = "SELECT kind FROM documents"
-		}
-		rows, err := tx.Query(query)
+		rows, err := tx.Query("SELECT kind FROM result_sets")
 		if err != nil {
 			return err
 		}

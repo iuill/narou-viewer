@@ -51,7 +51,7 @@ func (s *Server) handleSelectionLookup(w http.ResponseWriter, r *http.Request, n
 		return
 	}
 	people, words, err := storyknowledge.LookupAt(s.stateDir(), novelID, toc.Episodes, request.Boundary, request.Text)
-	if writeObsoleteExtractionError(w, err) {
+	if writeLegacyExtractionError(w, err) {
 		return
 	}
 	if err != nil {
