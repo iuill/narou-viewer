@@ -1,18 +1,18 @@
-import { useMemo, useState } from "react";
 import { ReaderExtractionControls } from "./ReaderExtractionControls";
-import { ReaderExtractionListPagination, useExtractionListPage } from "./ReaderExtractionListPagination";
+import { ReaderExtractionListPagination } from "./ReaderExtractionListPagination";
 import { ReaderExtractionJobs } from "./ReaderExtractionJobs";
+import type { ExtractionListControls } from "./features/extraction/listPage";
 import type { ExtractionGenerationStrategy, ExtractionJobSummary } from "./features/extraction/types";
-import type { TermCategory, TermsResponse } from "./features/terms/types";
+import type { TermCategory, TermsResponsePage } from "./features/terms/types";
 
 type Props = {
-  initialCategory?: "all" | "place";
+  listControls: ExtractionListControls;
   activeJobs: ExtractionJobSummary[];
   canClear: boolean;
   canGenerate: boolean;
   completedJobs: ExtractionJobSummary[];
   controllingJobId: string | null;
-  data: TermsResponse | null;
+  data: TermsResponsePage | null;
   defaultUpToEpisodeIndex: string | null;
   error: string | null;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
@@ -44,7 +44,7 @@ const CATEGORY_ORDER: TermCategory[] = ["organization", "place", "item", "skill"
 
 export function ReaderTermListPanel({
   activeJobs,
-  initialCategory = "all",
+  listControls,
   canClear,
   canGenerate,
   completedJobs,
@@ -67,18 +67,11 @@ export function ReaderTermListPanel({
   requestedGenerationStrategy,
   requestedUpToEpisodeIndex,
 }: Props) {
-  const [selectedCategory, setSelectedCategory] = useState<"all" | TermCategory>(initialCategory);
+  const { category: selectedCategory, pending, changeCategory, changePage } = listControls;
   const displayedBoundary =
     data?.status === "partial"
       ? (data.processedUpToEpisodeIndex ?? data.upToEpisodeIndex)
       : (data?.upToEpisodeIndex ?? null);
-  const visibleTerms = useMemo(() => {
-    if (data?.status !== "ready" && data?.status !== "partial") {
-      return [];
-    }
-    return data.terms.filter((term) => selectedCategory === "all" || term.category === selectedCategory);
-  }, [data, selectedCategory]);
-  const page = useExtractionListPage(visibleTerms.length, `${displayedBoundary ?? ""}:${selectedCategory}`);
   return (
     <>
       <p className="message">{displayedBoundary
@@ -114,21 +107,21 @@ export function ReaderTermListPanel({
         <p role="status" className="reader-panel-card reader-panel-card--compact">用語一覧を読み込み中…</p>
       ) : null}
       {data?.status === "ready" || data?.status === "partial" ? (
-        data.terms.length > 0 ? (
+        data.page.totalCount > 0 ? (
           <section className="reader-term-list">
             <div className="panel-header compact reader-extraction-list-header">
               <div>
                 <h3>一覧</h3>
                 <p className="reader-extraction-list-summary">
                   <span>第{formatEpisodeOrderLabel(displayedBoundary ?? data.upToEpisodeIndex)}話時点</span>
-                  <span>用語 {visibleTerms.length} of {data.terms.length}</span>
-                  {page.count > 1 ? <span>{page.start + 1}〜{page.end}件を表示</span> : null}
+                  {!pending ? <span>用語 {data.page.filteredCount} of {data.page.totalCount}</span> : null}
+                  {!pending && data.page.filteredCount > data.page.limit ? <span>{data.page.offset + 1}〜{data.page.offset + data.terms.length}件を表示</span> : null}
                 </p>
               </div>
               <label className="reader-extraction-filter">
                 <span>カテゴリ</span>
                 <select
-                  onChange={(event) => setSelectedCategory(event.target.value as "all" | TermCategory)}
+                  onChange={(event) => changeCategory(event.target.value)}
                   value={selectedCategory}
                 >
                   <option value="all">すべて</option>
@@ -140,10 +133,10 @@ export function ReaderTermListPanel({
                 </select>
               </label>
             </div>
-            <ReaderExtractionListPagination page={page} />
-            {visibleTerms.length > 0 ? (
+            <ReaderExtractionListPagination page={data.page} pending={pending} onPage={changePage} />
+            {pending ? null : data.terms.length > 0 ? (
               <div className="reader-term-cards">
-                {visibleTerms.slice(page.start, page.end).map((term) => (
+                {data.terms.map((term) => (
                   <article
                     className="reader-panel-card reader-term-card"
                     key={term.term}

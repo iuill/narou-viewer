@@ -4,17 +4,18 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
@@ -28,7 +29,7 @@ func BenchmarkExtractionListRead(b *testing.B) {
 			dataDir := b.TempDir()
 			f := extractionListFixture(b, dataDir, size)
 			server := &Server{dataDir: dataDir, library: library.NewServiceWithFetcher(dataDir, f)}
-			for _, mode := range []string{"characters", "terms", "both"} {
+			for _, mode := range []string{"characters", "terms", "both", "lookup"} {
 				b.Run(mode, func(b *testing.B) {
 					read := func(kind string) *httptest.ResponseRecorder {
 						req := httptest.NewRequest(http.MethodGet, "/"+kind+"?upToEpisodeIndex="+strconv.Itoa(size), nil)
@@ -51,10 +52,20 @@ func BenchmarkExtractionListRead(b *testing.B) {
 							if terms.Code != http.StatusOK || !bytes.Contains(terms.Body.Bytes(), []byte(`"status":"ready"`)) {
 								b.Fatal(terms.Body.String())
 							}
+						} else if mode == "lookup" {
+							request := httptest.NewRequest(http.MethodPost, "/selection-lookup", strings.NewReader(
+								`{"text":"合成人物00000","upToEpisodeIndex":"`+strconv.Itoa(size)+`"}`))
+							request.Header.Set("Content-Type", "application/json")
+							response = httptest.NewRecorder()
+							server.handleSelectionLookup(response, request, extractionListNovelID)
 						} else {
 							response = read(mode)
 						}
-						if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(`"status":"ready"`)) {
+						expected := `"status":"ready"`
+						if mode == "lookup" {
+							expected = `"characterId":"char-00000"`
+						}
+						if response.Code != http.StatusOK || !bytes.Contains(response.Body.Bytes(), []byte(expected)) {
 							b.Fatal(response.Body.String())
 						}
 					}
@@ -102,24 +113,11 @@ func extractionListFixture(b *testing.B, dataDir string, size int) extractionLis
 	}
 	err := extractiondb.Update(filepath.Join(dataDir, "state"), extractionListNovelID, func(tx *sql.Tx) error {
 		publish := func(kind string, header any, total int, generate func(int) any) error {
-			if err := extractiondb.Replace(tx, kind, header, []any{}); err != nil {
-				return err
-			}
-			stmt, err := tx.Prepare("INSERT INTO records VALUES (?,?,?)")
-			if err != nil {
-				return err
-			}
-			defer stmt.Close()
+			rows := make([]any, 0, total)
 			for i := range total {
-				raw, err := json.Marshal(generate(i))
-				if err != nil {
-					return err
-				}
-				if _, err := stmt.Exec(kind, i, raw); err != nil {
-					return err
-				}
+				rows = append(rows, generate(i))
 			}
-			return nil
+			return testfixture.Insert(tx, kind, header, rows)
 		}
 		header := map[string]any{"novel_id": extractionListNovelID, "processed_up_to_episode_index": strconv.Itoa(size), "schema_version": 1}
 		for _, kind := range []string{extractiondb.Profiles, extractiondb.Events} {

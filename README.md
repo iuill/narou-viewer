@@ -55,7 +55,7 @@ narou-viewer は、Web 小説を自分の環境に保存し、ライブラリ管
 
 <img src="docs/assets/reader-mobile.png" alt="モバイルのリーダー画面" width="320">
 
-読書AIパネルでは、開いている話数までをネタバレ境界として、作品内の人物や状況を確認できます。
+読書AIパネルでは、開いている話数までをネタバレ境界として、作品内の人物や状況を確認できます。質問を送信すると、質問や作品本文の抜粋、ツールが取得した人物・用語情報が外部 AI サービスへ送られる場合があります。
 
 <img src="docs/assets/reader-ai-desktop.png" alt="読書AIパネル" width="900">
 

@@ -134,7 +134,18 @@ async function readTextIfExists(targetPath) {
 async function hasCharacterProfilesFixture() {
   if (!(await pathExists(extractionResultsDir))) return false;
   const entries = await fs.readdir(extractionResultsDir, { withFileTypes: true });
-  return entries.some((entry) => entry.isFile() && entry.name.endsWith(".sqlite"));
+  const databases = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".sqlite"));
+  return (
+    databases.length > 0 &&
+    databases.every((entry) => {
+      const db = new Database(path.join(extractionResultsDir, entry.name), { readonly: true });
+      try {
+        return db.query("PRAGMA user_version").get().user_version === 2;
+      } finally {
+        db.close();
+      }
+    })
+  );
 }
 
 async function hasExtractionJobsFixture() {
@@ -309,6 +320,7 @@ async function writeCharacterProfilesFixture() {
               text: characterName,
               episode_index: episodeIndex,
             },
+            { text: "Ｆｉｘｔｕｒｅ Ｌｕｎａ", episode_index: episodeIndex },
           ],
           importance_metrics: {
             episode_mentions: [
@@ -389,19 +401,39 @@ async function writeTermProfilesFixture() {
   }
 }
 
+// Synthetic fixture names use Japanese and ASCII or full-width Latin letters.
+function normalizeFixtureLookupName(name) {
+  return name.normalize("NFKC").trim().toLowerCase();
+}
+
 async function writeExtractionFixture(novelId, kind, header, rows) {
   const fixturePath = path.join(extractionResultsDir, `${novelId}.sqlite`);
   const db = new Database(fixturePath);
   try {
+    db.exec("PRAGMA foreign_keys=ON");
     if (db.query("PRAGMA user_version").get().user_version === 0) {
       db.exec(await fs.readFile(path.join(repoRoot, "apps/viewer-api-go/internal/extractiondb/schema.sql"), "utf8"));
     }
+    const seed = await fs.readFile(
+      path.join(repoRoot, "apps/viewer-api-go/internal/extractiondb/testfixture/seed.sql"),
+      "utf8",
+    );
+    const applyLookupNames = await fs.readFile(
+      path.join(repoRoot, "apps/viewer-api-go/internal/extractiondb/testfixture/apply_lookup_names.sql"),
+      "utf8",
+    );
     db.transaction(() => {
-      db.query("INSERT INTO documents VALUES (?, ?)").run(kind, Buffer.from(JSON.stringify(header)));
-      const insert = db.query("INSERT INTO records VALUES (?, ?, ?)");
-      for (const [ordinal, row] of rows.entries()) {
-        insert.run(kind, ordinal, Buffer.from(JSON.stringify(row)));
-      }
+      db.exec("CREATE TEMP TABLE fixture_input(kind,header,records)");
+      db.query("INSERT INTO fixture_input VALUES (?, ?, ?)").run(kind, JSON.stringify(header), JSON.stringify(rows));
+      db.exec(seed);
+      const names = db
+        .query(
+          "SELECT value AS name FROM character_names WHERE kind=? UNION SELECT name FROM terms WHERE ?='term_profiles'",
+        )
+        .all(kind, kind);
+      const lookup = Object.fromEntries(names.map(({ name }) => [name, normalizeFixtureLookupName(name)]));
+      db.query("INSERT INTO fixture_lookup_names SELECT key,value FROM json_each(?)").run(JSON.stringify(lookup));
+      db.exec(applyLookupNames);
     })();
   } finally {
     db.close();

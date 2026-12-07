@@ -1,11 +1,5 @@
 package characters
 
-import "strings"
-
-func NormalizeLookupName(name string) string {
-	return strings.ToLower(strings.TrimSpace(name))
-}
-
 // VisibleLookupNames must be used on an already boundary-projected Character.
 // It deliberately does not look through name histories or identity events.
 func VisibleLookupNames(character Character) []string {

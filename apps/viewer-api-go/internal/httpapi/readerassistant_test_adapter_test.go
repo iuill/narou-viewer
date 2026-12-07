@@ -249,7 +249,7 @@ func (s *Server) readerAssistantEpisode(ctx context.Context, novelID string, epi
 }
 
 func (s *Server) characterSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	return readerAssistantServiceForTest(s).CharacterSnapshotResult(novelID, currentEpisodeIndex, tocEpisodes)
+	return readerAssistantServiceForTest(s).ExecuteTool(context.Background(), readerassistant.Context{NovelID: novelID, CurrentEpisodeIndex: currentEpisodeIndex, TocEpisodes: tocEpisodes}, "list_characters", `{}`).Result
 }
 
 func (s *Server) resolveReaderAssistantConfig() (*store.ResolvedAIGenerationConfig, error) {

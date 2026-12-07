@@ -52,7 +52,7 @@ func SaveGeneratedSummaryWithOptions(stateDir string, novelID string, processedU
 func TrimGeneratedTail(stateDir, novelID, boundary, cutoff string, order episodeorder.Order) error {
 	return novelstate.WithLock(novelID, func() error {
 		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
-			return TrimGeneratedTailTx(tx, novelID, boundary, cutoff, order)
+			return TrimGeneratedTailTx(tx, boundary, cutoff, order)
 		})
 	})
 }

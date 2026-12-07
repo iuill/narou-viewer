@@ -64,9 +64,13 @@ describe("extraction contract", () => {
         novelId: fixture.novelId,
         upToEpisodeIndex: fixture.episodeIndex,
         terms: expect.any(Array),
+        page: { totalCount: expect.any(Number), filteredCount: expect.any(Number), offset: 0, limit: 50 },
       }),
     );
     expect(response.json).toHaveProperty("processedUpToEpisodeIndex");
+    const page = response.json.page as { totalCount: number; filteredCount: number };
+    expect(page.totalCount).toBe(page.filteredCount);
+    expect(response.json.terms).toHaveLength(Math.min(50, page.filteredCount));
     if (REQUIRE_CONTRACT_FIXTURE) {
       expect(response.json.status).toBe("ready");
     }

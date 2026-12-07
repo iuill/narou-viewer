@@ -14,6 +14,7 @@ type CharacterSummaryResponse = {
   upToEpisodeIndex: string;
   processedUpToEpisodeIndex: string | null;
   characters: unknown[];
+  page: { totalCount: number; filteredCount: number; offset: number; limit: number };
 };
 
 function expectCharacterSummaryResponseShape(
@@ -26,6 +27,7 @@ function expectCharacterSummaryResponseShape(
       novelId: fixtureEpisode.novelId,
       upToEpisodeIndex: fixtureEpisode.episodeIndex,
       characters: expect.any(Array),
+      page: { totalCount: expect.any(Number), filteredCount: expect.any(Number), offset: 0, limit: 50 },
     }),
   );
   const record = value as Record<string, unknown>;
@@ -68,6 +70,9 @@ describe("character summaries contract", () => {
     expectJsonResponse(response);
     expectCharacterSummaryResponseShape(response.json, fixtureEpisode);
 
+    expect(response.json.page.totalCount).toBe(response.json.page.filteredCount);
+    expect(response.json.characters.length).toBe(Math.min(50, response.json.page.filteredCount));
+
     if (REQUIRE_CONTRACT_FIXTURE) {
       expect(response.json.status).toBe("ready");
       expectNonEmptyFixtureArray(
@@ -109,5 +114,41 @@ describe("character summaries contract", () => {
     );
     expectJsonResponse(zeroEpisode, 400);
     expectErrorShape(zeroEpisode.json);
+  });
+});
+
+describe("selection lookup contract", () => {
+  it("returns only indexed visible matches for the fixture episode", async () => {
+    const fixture = await findFixtureEpisode("selection lookup");
+    if (!fixture) return;
+
+    const path = `/api/library/novels/${encodeURIComponent(fixture.novelId)}/selection-lookup`;
+    const match = await requestJson<{ characters: unknown[]; terms: unknown[] }>(path, {
+      method: "POST",
+      body: { upToEpisodeIndex: fixture.episodeIndex, text: "契約テスト人物" },
+    });
+    expectJsonResponse(match);
+    expect(match.json.terms).toEqual([]);
+    if (REQUIRE_CONTRACT_FIXTURE) {
+      expect(match.json.characters).toHaveLength(1);
+      expectCharacterShape(match.json.characters[0]);
+      expect(match.json.characters[0]).toMatchObject({ canonicalName: "契約テスト人物", importance: null });
+    }
+
+    const normalizedAlias = await requestJson<{ characters: unknown[]; terms: unknown[] }>(path, {
+      method: "POST",
+      body: { upToEpisodeIndex: fixture.episodeIndex, text: " fixture luna " },
+    });
+    expectJsonResponse(normalizedAlias);
+    if (REQUIRE_CONTRACT_FIXTURE) {
+      expect(normalizedAlias.json).toEqual(match.json);
+    }
+
+    const absent = await requestJson(path, {
+      method: "POST",
+      body: { upToEpisodeIndex: fixture.episodeIndex, text: "一覧にない合成検索語" },
+    });
+    expectJsonResponse(absent);
+    expect(absent.json).toEqual({ characters: [], terms: [] });
   });
 });

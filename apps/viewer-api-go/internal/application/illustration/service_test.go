@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
+	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -194,20 +194,13 @@ func TestAppearanceEnrichmentUsesScopedProfileAndOlderBodyWithoutChangingScene(t
 				"12": "将来リオは白髪になった。",
 			}}
 			if mode != "without profile" {
-				testfixture.Write(t, dir, "novel", extractiondb.Profiles, `
-schema_version: 1
-novel_id: novel
-processed_up_to_episode_index: "12"
-characters:
-  - character_id: rio
-    canonical_name: {text: リオ, episode_index: "5"}
-    first_appearance_episode_index: "4"
-    aliases:
-      - {text: 案内人, episode_index: "4"}
-    appearance_history:
-      - {text: 茶色の瞳。, episode_index: "4"}
-      - {text: 白髪になった。, episode_index: "12"}
-`)
+				if err := extractiontest.SaveGeneratedSummary(dir, "novel", "12", []characters.GeneratedCharacter{{
+					CharacterID: "rio", CanonicalName: "リオ", CanonicalEpisodeIndex: "5", FirstAppearanceEpisodeIndex: "4",
+					Aliases:           []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "4"}},
+					AppearanceHistory: []characters.GeneratedHistoryVersion{{Text: "茶色の瞳。", EpisodeIndex: "4"}, {Text: "白髪になった。", EpisodeIndex: "12"}},
+				}}); err != nil {
+					t.Fatal(err)
+				}
 			} else {
 				lib.texts["4"] = "リオは灰色の髪を結んだ。"
 			}
@@ -277,5 +270,36 @@ characters:
 				}
 			}
 		})
+	}
+}
+
+func TestAppearanceProfileLookupUsesOnlyUniqueVisibleNames(t *testing.T) {
+	dir := t.TempDir()
+	if err := extractiontest.SaveGeneratedSummary(dir, "novel", "12", []characters.GeneratedCharacter{
+		{CharacterID: "rio", CanonicalName: "リオ", CanonicalEpisodeIndex: "4", FirstAppearanceEpisodeIndex: "4",
+			FullNameHistory:   []characters.GeneratedTextVersion{{Text: "Rio Alba", EpisodeIndex: "5"}},
+			Aliases:           []characters.GeneratedTextVersion{{Text: "Lia", EpisodeIndex: "4"}, {Text: "案内人", EpisodeIndex: "4"}, {Text: "灯台守", EpisodeIndex: "12"}},
+			AppearanceHistory: []characters.GeneratedHistoryVersion{{Text: "茶色の瞳", EpisodeIndex: "4"}, {Text: "白髪", EpisodeIndex: "12"}}},
+		{CharacterID: "other", CanonicalName: "ユノ", CanonicalEpisodeIndex: "5", FirstAppearanceEpisodeIndex: "5",
+			Aliases:           []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "5"}},
+			AppearanceHistory: []characters.GeneratedHistoryVersion{{Text: "青い瞳", EpisodeIndex: "5"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	lib := &testLibrary{}
+	toc, _ := lib.GetToc(t.Context(), "novel")
+	s := &Service{library: lib, dir: dir}
+	subjects := []Character{
+		{Name: "リオ"}, {Name: "ＲＩＯ　ＡＬＢＡ"}, {Name: "　lIA　"},
+		{Name: "案内人"}, {Name: "灯台守"}, {Name: "Rio"},
+	}
+	got := s.findAppearancePassages(t.Context(), "novel", "10", toc.Episodes[:4], 0, subjects)
+	if len(got) != 3 {
+		t.Fatalf("only a unique visible name can supply an appearance: %+v", got)
+	}
+	for i, match := range got {
+		if match.Name != subjects[i].Name || match.ProfileAppearance != "茶色の瞳" {
+			t.Fatalf("unexpected appearance for %q: %+v", subjects[i].Name, match)
+		}
 	}
 }

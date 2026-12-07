@@ -11,6 +11,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
@@ -112,7 +113,11 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 	if toc, err := s.library.GetToc(ctx, novel); err == nil && toc != nil {
 		tocEpisodes = toc.Episodes
 	}
-	summary, _, _ := storyknowledge.CharactersAt(s.dir, novel, tocEpisodes, episode)
+	names := make([]string, 0, len(subjects))
+	for _, subject := range subjects {
+		names = append(names, subject.Name)
+	}
+	profiles, _ := storyknowledge.LookupCharactersAt(s.dir, novel, tocEpisodes, episode, names)
 	searchScope := readerassistant.Context{NovelID: novel, CurrentEpisodeIndex: episode, TocEpisodes: scope[:olderCount],
 		HitRegistry: readerassistant.NewHitRegistry()}
 	var candidates []appearanceCandidate
@@ -121,9 +126,11 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 			break
 		}
 		query := subject.Name
-		profile := matchingProfile(subject.Name, summary.Characters)
-		if profile != nil {
-			query = appearanceQuery(query, *profile)
+		// The lookup already checked the visible names with normalization.
+		// Multiple matches do not identify whose appearance to use.
+		if matches := profiles[extractiondb.LookupName(subject.Name)]; len(matches) == 1 {
+			profile := matches[0]
+			query = appearanceQuery(query, profile)
 			if profile.Appearance != nil {
 				subject.ProfileAppearance = strings.Join(excerptParts(*profile.Appearance, 900), "…")
 			}
@@ -153,20 +160,6 @@ func profileNames(entry characters.Character) []string {
 		names = append(names, *entry.FullName)
 	}
 	return names
-}
-
-func matchingProfile(name string, known []characters.Character) *characters.Character {
-	var matching *characters.Character
-	for i := range known {
-		if slices.Contains(profileNames(known[i]), name) {
-			if matching != nil {
-				// An ambiguous alias is not enough to attribute appearance.
-				return nil
-			}
-			matching = &known[i]
-		}
-	}
-	return matching
 }
 
 func appearanceQuery(name string, profile characters.Character) string {

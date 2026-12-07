@@ -52,7 +52,11 @@
 - `state/extraction_jobs/index/*.yaml`
 - `state/extraction_jobs/checkpoints/*.json`。並列抽出の新規完了分は1ファイルに1バッチを保存する。新しい viewer-api は従来の単一ファイルとバッチ単位ファイルを合わせて読み、どちらも同じ生成 fingerprint を要求する。
 
-SQLite の人物イベントと用語履歴は生成正本で、行の JSON キーは API やチェックポイントの名前とは独立した snake_case の保存契約とする。人物の内部保存構造体はそのキーを直接定義し、用語はチェックポイントやモデル出力に用いる型と保存用の型を分ける。同じ DB の人物プロフィールと YAML の job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
+SQLite の人物イベントと用語履歴は生成正本、人物プロフィールは派生データとする。作品ごとの DB で、人物 ID・初登場話、名前・履歴・登場情報、名寄せ、用語表記・読み・カテゴリ・説明の履歴、抽出時の目次順・本文 ETag をそれぞれ SQL 列として保存する。説明文は TEXT とし、検索用の正規化名に索引を付ける。正規化規則を変更する場合は、既存の検索キーも再計算する SQLite スキーマ移行を同時に行う。保存用の列は API やチェックポイントの JSON 形式とは独立する。人物・用語一覧はカテゴリとページを選び、表示する項目だけ履歴から詳細を組み立てる。選択検索は索引で候補を絞り、目次の一致範囲と表示話で名前の公開可否を再確認し、一致分だけ返す。
+
+旧抽出 YAML は「生成データをクリア」するまで利用しない。作品ガイドと本文の選択検索はクリアと再生成を案内する。
+
+PR #112・#113 の旧 SQLite v1 は移行対象外で、アプリからの削除にも対応しない。v2 を使う場合は、対象作品の実行中・待機中の抽出ジョブを取り消してから viewer-api を停止し、`state/extraction_results/<novelId>.sqlite` を手動でデータ領域外へ退避する（不要と確認できれば削除してよい）。再起動後、必要なら作品ガイドから「生成データをクリア」して残った抽出ジョブ・チェックポイントも片づけ、再生成する。現行 version、backup / restore、prune の横断方針は [状態スキーマ](state-schema-policy.md) を参照する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
 
@@ -66,7 +70,7 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 - 「AI処理の履歴」の実行中・停止処理中・完了・失敗ジョブでは「所要時間の内訳」を開ける。実行中は最後に進捗を保存した時点までの途中経過を表示する。準備、本文読み込み、まとまり準備、人物候補の探索、人物・用語の抽出、統合・補正、保存・後処理のうち、記録がある工程を表示する。並列 worker の個別時間を足さず、各工程の実時間を集計する。対象ロック待ちは合計と別に表示し、キュー待ちと一時停止中は計測しない。
 - 本文画面の作品ガイドを開くと、人物・用語一覧とは別に、その作品の抽出ジョブを取得する。第1話の開始前など一覧の表示対象がない場合や、一覧取得に失敗した場合も、ジョブ状態を取得できれば進捗を表示する。
 - 一覧は開いたタブだけを読み込み、取得が終わるまでは「一覧を読み込み中」と表示する。人物・用語ごとに同じ作品・目次順・表示境界の直近の取得結果を再利用する。実行中も抽出ジョブの状態を別に確認し、生成結果の反映があったときは開いている一覧を更新する。同じ境界の取得済み一覧があれば更新中も表示し続ける。
-- 人物一覧の初期表示はメインキャラ、用語一覧は全カテゴリとする。地図タブから「用語タブを開く」で移動した場合だけ、用語一覧を「場所」で絞り込む。地図生成で使う用語のカテゴリには影響しない。どちらの一覧も表示は50件ずつとし、現行の一覧 API は保存済みの履歴を投影して全件を返す。
+- 人物一覧の初期表示はメインキャラ、用語一覧は全カテゴリとする。地図タブから「用語タブを開く」で移動した場合だけ、用語一覧を「場所」で絞り込む。地図生成で使う用語のカテゴリには影響しない。どちらも API から1ページ50件を取得する。人物の重要度は表示境界内の全員を基準に計算し、カテゴリを絞ってからページを確定する。名寄せに関係する人物の履歴は集計にも必要になるが、通常の人物・用語の詳細は表示ページについてのみ組み立てる。
 - 工程別の時間は表示用の任意フィールド `stage_durations_ms`（API では `stageDurationsMs`）に保存し、再開後は保存済みの計測値に加算する。強制終了などでまだ保存されていない区間や、対応前のジョブの所要時間は推定しない。抽出結果・チェックポイントや外部送信の内容には影響しない。
 - 所要時間の内訳には、目次上の対象話数（どの話までか）、直近の実行で本文を読み込んだ話数、抽出バッチの完了数と総数を、記録がある場合に表示する。本文読み込み話数は最後に記録した進捗であり、AI に送った話数や再開前の実行との合算ではない。対象話数と本文読み込み話数は任意フィールド `target_episode_number` / `loaded_episode_count`（API では `targetEpisodeNumber` / `loadedEpisodeCount`）として保存する。
 - `pause` は queued job を直ちに `paused` にする。running job は `pausing` を永続化してから実行contextをcancelし、worker停止後に `paused` へ確定する。
@@ -96,8 +100,12 @@ docker compose -p narou-viewer -f docker-compose.prod.yml logs -f --tail=50 view
 
 ## API
 
-- `GET /api/library/novels/{novelId}/characters?upToEpisodeIndex=...`
-- `GET /api/library/novels/{novelId}/terms?upToEpisodeIndex=...`
+- `GET /api/library/novels/{novelId}/characters?upToEpisodeIndex=...&category=main&page=1`
+- `GET /api/library/novels/{novelId}/terms?upToEpisodeIndex=...&category=all&page=1`
+  - `page` は1始まり、省略時は1。最終ページより先を指定した場合は最終ページを返す。カテゴリの省略時は両方とも全件を対象にするが、応答は1ページだけ返す。
+  - `page.totalCount` は表示境界内かつ生成済みの総件数、`filteredCount` はカテゴリを適用した件数、`offset` は0始まりの開始位置、`limit` はページサイズ（50）。人物のカテゴリは `main`、`regular`、`semi-regular`、`all`。用語は用語カテゴリまたは `all`。
+  - 旧クライアント向けの全件応答は提供しない。抽出・再抽出は別の保存履歴読み取り経路を使う。
+- `POST /api/library/novels/{novelId}/selection-lookup` は `text`（1〜100文字）と `upToEpisodeIndex` を受け取り、完全一致する `characters` と `terms` を返す。DB を更新せず、選択語を外部 AI provider に送らない。選択語を URL に含めない。
 - `GET/POST /api/library/novels/{novelId}/extraction-jobs`
 - `PATCH /api/library/novels/{novelId}/extraction-jobs/{jobId}` (`action`: `pause` / `resume` / `cancel`)
 - `DELETE /api/library/novels/{novelId}/extraction`

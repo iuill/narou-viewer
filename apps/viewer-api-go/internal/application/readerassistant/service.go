@@ -8,17 +8,13 @@ import (
 	"log"
 	"reflect"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
-	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -665,10 +661,9 @@ func buildReaderAssistantInstructions(context readerAssistantContext) string {
 		"search_full_text の結果で重要そうな hitId を選び、根拠を深く読む必要がある場合は load_passages を使ってください。",
 		"load_passages の hitIds は一度に最大5件です。6件以上読みたい場合は複数回に分けて呼び出してください。",
 		"search_episodes は範囲が明確な小さな検索だけに使い、ユーザー発話全文を検索語にしないでください。",
-		"人物関係や呼称を整理したいときは get_character_snapshot を使ってください。特定の人物なら name に作中の呼び名を指定し、同名候補があれば本文などで区別してください。",
-		"作品固有の用語、地名、組織、物品などの説明を確認したいときは get_term_snapshot を使ってください。",
-		"人物について get_character_snapshot が未生成または情報不足なら、具体的な人物名を query にして search_full_text で既読範囲を探してください。",
-		"用語について get_term_snapshot が未生成または情報不足なら、具体的な用語を query にして search_full_text で既読範囲を探してください。",
+		"既読範囲の人物や用語の概観は list_characters / list_terms を使ってください。truncated が true なら一覧にないだけで、存在しないとは判断しないでください。",
+		"特定の人物や用語は lookup_character / lookup_term に作中の名前を指定してください。複数候補は本文などで区別してください。",
+		"名前が一致しない、抽出が未生成・途中、または情報不足なら、具体的な人物名や用語を query にして search_full_text で既読範囲を探してください。",
 		"回答では Markdown の見出し記法（# や ##）と水平線（---）を使ってはいけません。節を分ける場合は普通の短い行や箇条書きにしてください。",
 		"ツール結果で分からないことは分からないと明示し、断定しないでください。",
 		"現在の作品: " + context.NovelTitle,
@@ -767,12 +762,10 @@ func readerAssistantToolDefinitions() []ai.ToolDefinition {
 			"properties": map[string]any{"episodeIndex": map[string]any{"type": "string"}},
 			"required":   []string{"episodeIndex"},
 		}),
-		readerAssistantTool("get_character_snapshot", "生成済みの人物情報を取得する。name を指定すると境界までに判明した名前・別名で完全一致検索する。省略すると一覧の先頭20件を返す。", map[string]any{
-			"type": "object", "properties": map[string]any{
-				"name": map[string]any{"type": "string", "description": "境界内で使われている人物名または別名。", "minLength": 1, "maxLength": 120},
-			}, "required": []string{},
-		}),
-		readerAssistantTool("get_term_snapshot", "生成済みの用語情報スナップショットを取得する。", map[string]any{"type": "object", "properties": map[string]any{}, "required": []string{}}),
+		readerAssistantTool("list_characters", "ネタバレ境界かつ生成済み範囲の人物を重要度順などで最大20件返す。totalCount は表示可能な人物の総数、returnedCount は返却件数。truncated が true なら一覧にない人物もいる。特定の名前は lookup_character を使う。", knowledgeListParameters()),
+		readerAssistantTool("list_terms", "ネタバレ境界かつ生成済み範囲の用語を最大30件返す。totalCount は表示可能な用語の総数、returnedCount は返却件数。truncated が true なら一覧にない用語もある。特定の用語名は lookup_term を使う。", knowledgeListParameters()),
+		readerAssistantTool("lookup_character", "ネタバレ境界かつ生成済み範囲の表示名・フルネーム・別名で完全一致検索する。表記の全角・半角や英字の大小、前後の空白は揃える。複数候補は ambiguous。見つからなければ search_full_text を使う。", knowledgeLookupParameters("作中の人物名または別名。")),
+		readerAssistantTool("lookup_term", "ネタバレ境界かつ生成済み範囲の用語名で完全一致検索する。読みや説明の部分一致は行わない。表記の全角・半角や英字の大小、前後の空白は揃える。見つからなければ search_full_text を使う。", knowledgeLookupParameters("作中の用語の表記。")),
 	}
 }
 
@@ -857,18 +850,8 @@ func (s *Service) executeReaderAssistantTool(ctx context.Context, contextInfo re
 			return readerAssistantToolRecovery(name, errors.New("episodeIndex is outside the spoiler boundary."))
 		}
 		return readerAssistantToolResult{Name: name, Result: s.loadEpisodeResult(ctx, contextInfo.NovelID, episodeIndex)}
-	case "get_character_snapshot":
-		lookup := ""
-		if value := args["name"]; value != nil {
-			text, ok := value.(string)
-			lookup = characters.NormalizeLookupName(text)
-			if !ok || lookup == "" || utf8.RuneCountInString(text) > 120 {
-				return readerAssistantToolRecovery(name, errors.New("name は1〜120文字の人物名を指定してください。"))
-			}
-		}
-		return readerAssistantToolResult{Name: name, Result: s.characterSnapshotResultForName(contextInfo.NovelID, contextInfo.spoilerBoundaryEpisodeIndex(), contextInfo.TocEpisodes, lookup)}
-	case "get_term_snapshot":
-		return readerAssistantToolResult{Name: name, Result: s.termSnapshotResult(contextInfo.NovelID, contextInfo.spoilerBoundaryEpisodeIndex(), contextInfo.TocEpisodes)}
+	case "list_characters", "list_terms", "lookup_character", "lookup_term":
+		return s.executeKnowledgeTool(contextInfo, name, args)
 	default:
 		return readerAssistantToolRecovery(name, errors.New("unsupported reader assistant tool: "+name))
 	}
@@ -966,15 +949,11 @@ func (s *Service) readerAssistantToolContext(ctx context.Context, novelID string
 		}
 	}
 
-	if !addTool("get_character_snapshot", map[string]any{
-		"upToEpisodeIndex": currentEpisodeIndex,
-	}, s.characterSnapshotResult(novelID, currentEpisodeIndex, tocEpisodes)) {
+	if !addTool("list_characters", map[string]any{}, s.listCharactersResult(novelID, currentEpisodeIndex, tocEpisodes)) {
 		return requests, results, false
 	}
 
-	if !addTool("get_term_snapshot", map[string]any{
-		"upToEpisodeIndex": currentEpisodeIndex,
-	}, s.termSnapshotResult(novelID, currentEpisodeIndex, tocEpisodes)) {
+	if !addTool("list_terms", map[string]any{}, s.listTermsResult(novelID, currentEpisodeIndex, tocEpisodes)) {
 		return requests, results, false
 	}
 
@@ -1034,9 +1013,9 @@ func readerAssistantToolCallMessage(name string) string {
 		return "検索ヒット周辺を読み込んでいます。"
 	case "load_episode":
 		return "指定話を読み込んでいます。"
-	case "get_character_snapshot":
+	case "list_characters", "lookup_character":
 		return "キャラクター情報を確認しています。"
-	case "get_term_snapshot":
+	case "list_terms", "lookup_term":
 		return "用語情報を確認しています。"
 	default:
 		return "読書文脈を確認しています。"
@@ -1057,9 +1036,9 @@ func readerAssistantToolResultMessage(name string) string {
 		return "検索ヒット周辺を読み込みました。"
 	case "load_episode":
 		return "指定話を読み込みました。"
-	case "get_character_snapshot":
+	case "list_characters", "lookup_character":
 		return "キャラクター情報を確認しました。"
-	case "get_term_snapshot":
+	case "list_terms", "lookup_term":
 		return "用語情報を確認しました。"
 	default:
 		return "読書文脈を確認しました。"
@@ -1486,129 +1465,6 @@ func (s *Service) loadPassagesResult(ctx context.Context, contextInfo readerAssi
 		})
 	}
 	return readerAssistantToolResult{Name: "load_passages", Result: map[string]any{"passages": passages, "contextChars": contextChars}}
-}
-
-func (s *Service) characterSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	return s.characterSnapshotResultForName(novelID, currentEpisodeIndex, tocEpisodes, "")
-}
-
-func (s *Service) characterSnapshotResultForName(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary, lookup string) map[string]any {
-	summary, ok, err := storyknowledge.CharactersAt(s.stateDir, novelID, tocEpisodes, currentEpisodeIndex)
-	if err != nil || !ok || summary.Status == "not_generated" {
-		return map[string]any{
-			"status":                    "not_generated",
-			"processedUpToEpisodeIndex": nil,
-			"characterCount":            0,
-			"characters":                []any{},
-			"fallbackTool":              "search_full_text",
-			"fallbackHint":              "キャラクター一覧が未生成です。人物名・用語・地名などの具体語を確認する場合は、search_full_text で既読範囲を検索できます。",
-		}
-	}
-	items := []map[string]any{}
-	count := len(summary.Characters)
-	if lookup != "" {
-		count = 0
-	}
-	for _, character := range summary.Characters {
-		if lookup != "" {
-			if !slices.ContainsFunc(characters.VisibleLookupNames(character), func(candidate string) bool {
-				return characters.NormalizeLookupName(candidate) == lookup
-			}) {
-				continue
-			}
-			count++
-		}
-		if len(items) >= 20 {
-			if lookup == "" {
-				break
-			}
-			continue
-		}
-		item := map[string]any{
-			"canonicalName": character.CanonicalName,
-			"aliases":       character.Aliases,
-			"summary":       character.Summary,
-		}
-		if lookup != "" {
-			item["fullName"] = character.FullName
-			item["firstAppearanceEpisodeIndex"] = character.FirstAppearanceEpisodeIndex
-		}
-		items = append(items, item)
-	}
-	result := map[string]any{
-		"status":                    summary.Status,
-		"processedUpToEpisodeIndex": summary.ProcessedUpToEpisodeIndex,
-		"characterCount":            count,
-		"characters":                items,
-	}
-	if summary.Status == "partial" {
-		result["fallbackTool"] = "search_full_text"
-		result["fallbackHint"] = "人物一覧は生成済みの話までの内容です。現在のネタバレ境界までを確認する場合は、search_full_text で既読範囲を検索できます。"
-	}
-	if lookup != "" {
-		result["matchStatus"] = "found"
-		if count == 0 {
-			result["matchStatus"] = "not_found"
-			result["fallbackTool"] = "search_full_text"
-			result["fallbackHint"] = "生成済みの境界内の名前に一致しません。既読範囲の本文を検索してください。"
-		} else if count > 1 {
-			result["matchStatus"] = "ambiguous"
-		}
-		if count > len(items) {
-			result["truncated"] = true
-		}
-	}
-	return result
-}
-
-func (s *Service) termSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	response, err := storyknowledge.TermsAt(s.stateDir, novelID, tocEpisodes, currentEpisodeIndex)
-	if err != nil {
-		return termSnapshotNotGenerated("用語一覧を読み込めませんでした。具体的な用語を search_full_text で検索してください。")
-	}
-	items := make([]map[string]any, 0, min(len(response.Terms), 30))
-	for _, term := range response.Terms {
-		if len(items) >= 30 {
-			break
-		}
-		items = append(items, map[string]any{
-			"term":        term.Term,
-			"reading":     term.Reading,
-			"category":    term.Category,
-			"description": term.Description,
-		})
-	}
-	result := map[string]any{
-		"status":                    response.Status,
-		"processedUpToEpisodeIndex": response.ProcessedUpToEpisodeIndex,
-		"termCount":                 len(response.Terms),
-		"terms":                     items,
-	}
-	if len(response.Terms) > len(items) {
-		result["truncated"] = true
-		result["fallbackTool"] = "search_full_text"
-		result["fallbackHint"] = "用語一覧は件数が多いため先頭30件のみ返しています。含まれない用語は search_full_text で既読範囲から検索できます。"
-	}
-	if response.Status != "ready" {
-		result["fallbackTool"] = "search_full_text"
-		if response.Status == "partial" {
-			result["fallbackHint"] = "用語一覧は生成済みの話までの内容です。現在のネタバレ境界までを確認する場合は、search_full_text で既読範囲を検索できます。"
-		} else {
-			result["fallbackHint"] = "ネタバレ境界までの用語一覧はまだ生成されていません。具体的な用語を search_full_text で既読範囲から検索できます。"
-		}
-	}
-	return result
-}
-
-func termSnapshotNotGenerated(hint string) map[string]any {
-	return map[string]any{
-		"status":                    "not_generated",
-		"processedUpToEpisodeIndex": nil,
-		"termCount":                 0,
-		"terms":                     []any{},
-		"fallbackTool":              "search_full_text",
-		"fallbackHint":              hint,
-	}
 }
 
 func (s *Service) summarizeEpisodeRangeResult(ctx context.Context, novelID string, tocEpisodes []library.TocEpisodeSummary, startNumber int, endNumber int, summaryPurpose string, summaryFocus any) map[string]any {
@@ -2692,14 +2548,6 @@ func (s *Service) LoadEpisodeRangeResult(ctx context.Context, novelID string, no
 
 func (s *Service) Episode(ctx context.Context, novelID string, episodeIndex string) (*library.EpisodeResponse, error) {
 	return s.readerAssistantEpisode(ctx, novelID, episodeIndex)
-}
-
-func (s *Service) CharacterSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	return s.characterSnapshotResult(novelID, currentEpisodeIndex, tocEpisodes)
-}
-
-func (s *Service) TermSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	return s.termSnapshotResult(novelID, currentEpisodeIndex, tocEpisodes)
 }
 
 func (s *Service) ResolveConfig() (*store.ResolvedAIGenerationConfig, error) {

@@ -6088,13 +6088,16 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/library/novels/n1/characters") {
         characterSummaryRequestCount += 1;
+        const generated = characterSummaryRequestCount >= 2;
+        const showUnclassified = requestUrl.searchParams.get("category") === "all";
 
         return jsonResponse({
           status: "ready",
           upToEpisodeIndex: "2",
           processedUpToEpisodeIndex: "2",
+          page: { totalCount: generated ? 1 : 0, filteredCount: generated && showUnclassified ? 1 : 0, offset: 0, limit: 50 },
           characters:
-            characterSummaryRequestCount >= 2
+            generated && showUnclassified
               ? [
                   {
                     characterId: "c1",
@@ -6118,6 +6121,7 @@ describe("App", () => {
           novelId: "n1",
           upToEpisodeIndex: "2",
           processedUpToEpisodeIndex: "2",
+          page: { totalCount: 1, filteredCount: 1, offset: 0, limit: 50 },
           terms: [{ term: "聖剣", reading: "せいけん", category: "item", description: "王家に伝わる剣。" }]
         });
       }
@@ -6182,8 +6186,7 @@ describe("App", () => {
 
     await click(container.querySelector(".reader-extraction-tabs button") as Element, dom);
     await waitFor(() => Boolean(container.querySelector('[aria-label="作品ガイド"]')));
-    await click(getButtonByText(container, "すべての人物を表示"), dom);
-    expect(container.textContent).toContain("主人公");
+    await waitFor(() => container.textContent?.includes("主人公") === true);
 
     await act(async () => {
       root.unmount();
@@ -6363,6 +6366,7 @@ describe("App", () => {
             novelId: "n1",
             upToEpisodeIndex: "2",
             processedUpToEpisodeIndex: "1",
+            page: { totalCount: 1, filteredCount: 1, offset: 0, limit: 50 },
             characters: [
               {
                 characterId: "c1",
@@ -6394,6 +6398,7 @@ describe("App", () => {
           novelId: "n1",
           upToEpisodeIndex: "2",
           processedUpToEpisodeIndex: "1",
+          page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 },
           terms: []
         });
       }

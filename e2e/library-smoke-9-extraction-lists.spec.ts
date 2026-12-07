@@ -12,31 +12,38 @@ setupLibrarySmokeSuite(test);
 
 test("作品ガイドは開いた一覧だけを取得し、人物と用語の結果を個別に表示する", async ({ page, request }) => {
   let termRequests = 0;
-  let characterRequests = 0;
+  const characterRequests: number[] = [];
   let releaseCharacters = () => {};
   const charactersGate = new Promise<void>((resolve) => { releaseCharacters = resolve; });
   let releaseTerms = () => {};
   const termsGate = new Promise<void>((resolve) => { releaseTerms = resolve; });
   await page.route("**/extraction-jobs", (route) => route.fulfill({ json: { jobs: [] } }));
   await page.route("**/characters?*", async (route) => {
-    characterRequests += 1;
+    const query = new URL(route.request().url()).searchParams;
+    const requestedPage = Number(query.get("page"));
+    expect(query.get("category")).toBe("main");
+    characterRequests.push(requestedPage);
     await charactersGate;
-    await route.fulfill({ json: {
-      status: "ready", upToEpisodeIndex: "1", processedUpToEpisodeIndex: "1",
-      characters: [{
+    const characters = [{
         characterId: "synthetic", canonicalName: "合成の案内人", fullName: null, gender: null,
         firstAppearanceEpisodeIndex: "1", aliases: [], appearance: null, personality: null, summary: null, importance: { category: "main", score: 0.8 }
       }, ...Array.from({ length: 50 }, (_, i) => ({
         characterId: `synthetic-${i}`, canonicalName: `合成の人物${i + 1}`, fullName: null, gender: null,
         firstAppearanceEpisodeIndex: "1", aliases: [], appearance: null, personality: null, summary: null, importance: { category: "main", score: 0.7 }
-      }))]
+      }))];
+    const offset = (requestedPage - 1) * 50;
+    await route.fulfill({ json: {
+      status: "ready", upToEpisodeIndex: "1", processedUpToEpisodeIndex: "1",
+      page: { totalCount: characters.length, filteredCount: characters.length, offset, limit: 50 },
+      characters: characters.slice(offset, offset + 50)
     } });
   });
   await page.route("**/terms?*", async (route) => {
     termRequests += 1;
     await termsGate;
     await route.fulfill({ json: {
-      status: "not_generated", upToEpisodeIndex: "1", processedUpToEpisodeIndex: null, terms: []
+      status: "not_generated", upToEpisodeIndex: "1", processedUpToEpisodeIndex: null, terms: [],
+      page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 }
     } });
   });
 
@@ -59,6 +66,7 @@ test("作品ガイドは開いた一覧だけを取得し、人物と用語の�
   await panel.getByRole("button", { name: "次の50件" }).click();
   await expect(panel.getByText("合成の人物50", { exact: true })).toBeVisible();
   await expect(panel.locator(".reader-character-card")).toHaveCount(1);
+  expect(characterRequests).toEqual([1, 2]);
 
   await panel.getByRole("button", { name: "用語", exact: true }).click();
   try {
@@ -70,10 +78,10 @@ test("作品ガイドは開いた一覧だけを取得し、人物と用語の�
   }
   await expect(panel.getByText("用語一覧はまだ生成されていません。")).toBeVisible();
 
-  const requestsBeforeReturn = characterRequests;
+  const requestsBeforeReturn = characterRequests.length;
   await panel.getByRole("button", { name: "人物", exact: true }).click();
-  await expect(panel.getByText("合成の案内人")).toBeVisible();
-  expect(characterRequests).toBe(requestsBeforeReturn);
+  await expect(panel.getByText("合成の人物50", { exact: true })).toBeVisible();
+  expect(characterRequests).toHaveLength(requestsBeforeReturn);
 });
 
 test("名寄せのAI応答待ちからグループ別の進捗に切り替わる", async ({ page, request }) => {

@@ -1,9 +1,13 @@
 package characters
 
 import (
+	"database/sql"
+	"reflect"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/listpage"
 )
 
 func TestOrderedCharacterHistoryAndReplacement(t *testing.T) {
@@ -36,6 +40,18 @@ func TestOrderedCharacterHistoryAndReplacement(t *testing.T) {
 	got := summary.Characters[0]
 	if got.CanonicalName != "案内人" || got.Summary == nil || *got.Summary != "中盤の記録" {
 		t.Fatalf("wrong history projection: %+v", got)
+	}
+	if err := extractiondb.Snapshot(dir, "fixture", func(tx *sql.Tx) error {
+		page, err := PageTx(tx, "fixture", middle, ids, listpage.Request{Limit: 1})
+		if err != nil {
+			return err
+		}
+		if page.Page.TotalCount != 1 || !reflect.DeepEqual(page.SummaryResponse, summary) {
+			t.Fatalf("page and full preview must share the same TOC projection: %+v vs %+v", page, summary)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 	seed, _, processed, _, err := LoadGeneratedCharacterStateBeforeEpisode(dir, "fixture", middle, order)
 	if err != nil || processed == nil || *processed != first || len(seed) != 1 || seed[0].CanonicalName != "旅人" {

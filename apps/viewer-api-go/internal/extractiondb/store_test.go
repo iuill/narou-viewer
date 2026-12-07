@@ -36,16 +36,16 @@ func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 	abort := errors.New("cancel publication")
 	update := func(boundary string, fail bool) error {
 		return Update(dir, novel, func(tx *sql.Tx) error {
-			if err := Replace(tx, Terms, boundary, []string{"word" + boundary}); err != nil {
+			if err := ReplaceFrontier(tx, Terms, &boundary); err != nil {
 				return err
 			}
 			if fail {
 				return abort
 			}
-			if err := Replace(tx, Events, boundary, []string{"event" + boundary}); err != nil {
+			if err := ReplaceFrontier(tx, Events, &boundary); err != nil {
 				return err
 			}
-			return Replace(tx, Profiles, boundary, []string{"person" + boundary})
+			return ReplaceFrontier(tx, Profiles, &boundary)
 		})
 	}
 	if err := update("1", false); err != nil {
@@ -60,9 +60,9 @@ func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 			t.Fatalf("journal mode = %q, err = %v", mode, err)
 		}
 		for _, kind := range []string{Terms, Events, Profiles} {
-			header, records, ok, err := Read[string, string](tx, kind, true)
-			if err != nil || !ok || header != "1" || len(records) != 1 || !strings.HasSuffix(records[0], "1") {
-				t.Fatalf("inconsistent %s: %q %v %v %v", kind, header, records, ok, err)
+			frontier, ok, err := ReadFrontier(tx, kind)
+			if err != nil || !ok || frontier == nil || *frontier != "1" {
+				t.Fatalf("inconsistent %s: %+v %v %v", kind, frontier, ok, err)
 			}
 		}
 		return nil
@@ -117,5 +117,37 @@ func TestLegacyAndFutureVersionBlockWrites(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "version 5") {
 			t.Fatalf("future version accepted: %v", err)
 		}
+	}
+}
+
+func TestUnsupportedSQLiteCannotBeReadWrittenOrCleared(t *testing.T) {
+	dir := t.TempDir()
+	const id = "work"
+	db, err := open(dir, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("CREATE TABLE documents(kind TEXT); INSERT INTO documents VALUES ('character_profiles'); PRAGMA user_version=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := Path(dir, id)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callback := func(*sql.Tx) error { t.Fatal("unsupported DB reached application callback"); return nil }
+	_, kindsErr := Kinds(dir, id)
+	for _, err := range []error{Snapshot(dir, id, callback), Update(dir, id, callback), Preflight(dir, id), kindsErr} {
+		if err == nil || !strings.Contains(err.Error(), "unsupported extraction SQLite schema version 1") {
+			t.Fatalf("unsupported version was accepted: %v", err)
+		}
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(before) != string(after) {
+		t.Fatalf("unsupported DB was modified: %v", err)
 	}
 }

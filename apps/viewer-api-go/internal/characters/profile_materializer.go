@@ -107,13 +107,13 @@ func generatedCharactersToEventRecordsWithExisting(profiles []characterProfile, 
 			aliases = append(aliases, existingRecord.Aliases...)
 		}
 		for _, value := range profile.AppearanceHistory {
-			facts = append(facts, characterFact{Kind: "appearance", Text: value.Text, EpisodeIndex: value.EpisodeIndex})
+			facts = append(facts, characterFact{Kind: appearanceFact, Text: value.Text, EpisodeIndex: value.EpisodeIndex})
 		}
 		for _, value := range profile.PersonalityHistory {
-			facts = append(facts, characterFact{Kind: "personality", Text: value.Text, EpisodeIndex: value.EpisodeIndex})
+			facts = append(facts, characterFact{Kind: personalityFact, Text: value.Text, EpisodeIndex: value.EpisodeIndex})
 		}
 		for _, value := range profile.SummaryHistory {
-			facts = append(facts, characterFact{Kind: "summary", Text: value.Text, EpisodeIndex: value.EpisodeIndex})
+			facts = append(facts, characterFact{Kind: summaryFact, Text: value.Text, EpisodeIndex: value.EpisodeIndex})
 		}
 		preferredNames = append(preferredNames, profile.PreferredNames...)
 		aliases = append(aliases, profile.Aliases...)
@@ -209,11 +209,11 @@ func eventRecordsToProfiles(records []characterEventRecord) []characterProfile {
 		for _, fact := range record.Facts {
 			version := historyVersion{EpisodeIndex: fact.EpisodeIndex, Text: fact.Text}
 			switch fact.Kind {
-			case "appearance":
+			case appearanceFact:
 				profile.AppearanceHistory = append(profile.AppearanceHistory, version)
-			case "personality":
+			case personalityFact:
 				profile.PersonalityHistory = append(profile.PersonalityHistory, version)
-			default:
+			case summaryFact:
 				profile.SummaryHistory = append(profile.SummaryHistory, version)
 			}
 		}
@@ -271,11 +271,11 @@ func eventRecordsToGeneratedCharacters(records []characterEventRecord) []Generat
 		for _, fact := range record.Facts {
 			version := GeneratedHistoryVersion{EpisodeIndex: fact.EpisodeIndex, Text: fact.Text}
 			switch fact.Kind {
-			case "appearance":
+			case appearanceFact:
 				item.AppearanceHistory = append(item.AppearanceHistory, version)
-			case "personality":
+			case personalityFact:
 				item.PersonalityHistory = append(item.PersonalityHistory, version)
-			default:
+			case summaryFact:
 				item.SummaryHistory = append(item.SummaryHistory, version)
 			}
 		}
@@ -397,15 +397,19 @@ func normalizeCharacterFacts(values []characterFact) []characterFact {
 	result := []characterFact{}
 	seen := map[string]bool{}
 	for _, value := range values {
-		kind := firstNonEmpty(value.Kind, "summary")
+		switch value.Kind {
+		case appearanceFact, personalityFact, summaryFact:
+		default:
+			continue
+		}
 		text := strings.TrimSpace(value.Text)
 		episodeIndex := strings.TrimSpace(value.EpisodeIndex)
-		key := kind + "\x00" + episodeIndex + "\x00" + text
+		key := string(value.Kind) + "\x00" + episodeIndex + "\x00" + text
 		if text == "" || episodeIndex == "" || seen[key] {
 			continue
 		}
 		seen[key] = true
-		result = append(result, characterFact{Kind: kind, Text: text, EpisodeIndex: episodeIndex})
+		result = append(result, characterFact{Kind: value.Kind, Text: text, EpisodeIndex: episodeIndex})
 	}
 	sort.SliceStable(result, func(i, j int) bool {
 		diff := compareEpisodeIndex(result[i].EpisodeIndex, result[j].EpisodeIndex)

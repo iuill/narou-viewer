@@ -8,8 +8,6 @@ type profilesDocument struct {
 }
 
 type profilesHeader struct {
-	SchemaVersion             int                  `json:"schema_version"`
-	NovelID                   string               `json:"novel_id"`
 	ProcessedUpToEpisodeIndex *string              `json:"processed_up_to_episode_index"`
 	IdentityMergeEvents       []identityMergeEvent `json:"identity_merge_events,omitempty"`
 }
@@ -20,8 +18,6 @@ type characterEventsDocument struct {
 }
 
 type characterEventsHeader struct {
-	SchemaVersion             int                  `json:"schema_version"`
-	NovelID                   string               `json:"novel_id"`
 	ProcessedUpToEpisodeIndex *string              `json:"processed_up_to_episode_index"`
 	NextCharacterOrdinal      int                  `json:"next_character_ordinal"`
 	RetiredCharacterIDs       []retiredCharacterID `json:"retired_character_ids,omitempty"`
@@ -67,10 +63,18 @@ type characterEventRecord struct {
 	Mentions                    []characterMention `json:"mentions"`
 }
 
+type characterFactKind string
+
+const (
+	appearanceFact  characterFactKind = "appearance"
+	personalityFact characterFactKind = "personality"
+	summaryFact     characterFactKind = "summary"
+)
+
 type characterFact struct {
-	Kind         string `json:"kind"`
-	Text         string `json:"text"`
-	EpisodeIndex string `json:"episode_index"`
+	Kind         characterFactKind `json:"kind"`
+	Text         string            `json:"text"`
+	EpisodeIndex string            `json:"episode_index"`
 }
 
 type characterMention struct {

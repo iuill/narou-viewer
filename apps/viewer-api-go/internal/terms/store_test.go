@@ -2,7 +2,6 @@ package terms
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
@@ -37,16 +36,17 @@ func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 	}
 
 	if err := extractiondb.Snapshot(stateDir, "novel-1", func(tx *sql.Tx) error {
-		header, rows, exists, err := extractiondb.Read[map[string]any, map[string]json.RawMessage](tx, extractiondb.Terms, true)
+		var frontier, episode string
+		err := tx.QueryRow("SELECT frontier FROM result_sets WHERE kind=?", extractiondb.Terms).Scan(&frontier)
 		if err != nil {
 			return err
 		}
-		if !exists || header["processed_up_to_episode_index"] != "42" || len(rows) != 1 {
-			t.Fatalf("unexpected SQLite payload: header=%v rows=%v", header, rows)
+		err = tx.QueryRow("SELECT episode_id FROM term_versions WHERE field='reading'").Scan(&episode)
+		if err != nil {
+			return err
 		}
-		var readings []map[string]string
-		if err := json.Unmarshal(rows[0]["reading_history"], &readings); err != nil || len(readings) != 1 || readings[0]["episode_index"] != "12" {
-			t.Fatalf("SQLite reading history = %v, err=%v", readings, err)
+		if frontier != "42" || episode != "12" {
+			t.Fatalf("unexpected SQL columns: %s %s", frontier, episode)
 		}
 		return nil
 	}); err != nil {
@@ -335,4 +335,30 @@ func SaveGeneratedTerms(stateDir, novelID, boundary string, incoming []Generated
 
 func profilePath(stateDir string, novelID string) string {
 	return filepath.Join(stateDir, "term_profiles", novelID+".yaml")
+}
+
+func TestRelationalTermReplacementRollsBackWhenHistoryWriteFails(t *testing.T) {
+	dir := t.TempDir()
+	term := GeneratedTerm{Term: "塔", ReadingHistory: []TextVersion{{Text: "とう", EpisodeIndex: "1"}}, CategoryHistory: []CategoryVersion{{Category: CategoryPlace, EpisodeIndex: "1"}}, DescriptionHistory: []HistoryVersion{{Text: "説明", EpisodeIndex: "1"}}, DescriptionFacts: []HistoryVersion{{Text: "追加", EpisodeIndex: "2"}}}
+	if err := SaveGeneratedTerms(dir, "novel", "2", []GeneratedTerm{term}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"reading", "category", "description", "fact"} {
+		if err := extractiondb.Update(dir, "novel", func(tx *sql.Tx) error {
+			_, err := tx.Exec("CREATE TRIGGER reject_history BEFORE INSERT ON term_versions WHEN NEW.field='" + field + "' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := SaveGeneratedTerms(dir, "novel", "3", []GeneratedTerm{term}, nil, nil); err == nil {
+			t.Fatalf("%s unexpectedly committed", field)
+		}
+		loaded, frontier, _, err := LoadGeneratedTerms(dir, "novel")
+		if err != nil || frontier == nil || *frontier != "2" || len(loaded) != 1 || len(loaded[0].DescriptionFacts) != 1 {
+			t.Fatalf("%s lost previous result: %v %v %v", field, loaded, frontier, err)
+		}
+		if err := extractiondb.Update(dir, "novel", func(tx *sql.Tx) error { _, err := tx.Exec("DROP TRIGGER reject_history"); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

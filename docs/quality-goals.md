@@ -51,7 +51,7 @@ browser client は複数存在できるが、各永続 state を更新する ser
 - 新しい build が使用した data directory を古い build で開く in-place downgrade はサポートしない。
 - rollback では upgrade 前に取得した data root 全体の backup と、それに対応する旧 build を使用する。
 
-人物・用語抽出結果の旧 YAML から作品単位 SQLite への切り替えは、個人運用を前提とした一度限りの upgrade 例外とする。既存ファイルを自動移行・自動削除せず、必要に応じて切り替え前のデータをバックアップする。新形式を使う作品だけ明示的に生成データをクリアし、必要なら再生成する。再生成は課金され得る別の処理で、既存結果や人物 ID の復元は保証しない。他の永続データや、今後の抽出 SQLite の schema version 更新にはこの例外を適用しない。詳細は [人物・用語抽出機能](extraction.md) を参照する。
+人物・用語抽出結果の旧 YAML から作品単位 SQLite への切り替えと、JSON 行を保存する旧抽出 SQLite v1 から列形式 v2 への切り替えは、upgrade の例外とする。既存ファイルを自動移行・自動削除せず、必要に応じて切り替え前のデータをバックアップする。新形式を使う作品では旧 YAML を作品ガイドからクリアし、旧 SQLite v1 は viewer-api の停止後に対象ファイルを手動退避する。必要な作品だけ再生成する。再生成は課金され得る別の処理で、既存結果や人物 ID の復元は保証しない。他の永続データや、今後の抽出 SQLite の schema version 更新にはこの例外を適用しない。詳細は [人物・用語抽出機能](extraction.md) を参照する。
 
 「downgrade 非対応」は application binary だけを戻して同じ data directory を使う操作を指す。
 upgrade 前の data と旧 build を一緒に戻す rollback は、対応する復旧手順として扱う。

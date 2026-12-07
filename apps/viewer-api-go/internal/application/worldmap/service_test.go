@@ -21,10 +21,12 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
 type fixtureLibrary struct {
@@ -76,10 +78,13 @@ func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	head := "schema_version: 1\nnovel_id: fixture\nprocessed_up_to_episode_index: '3'\n"
-	testfixture.Write(t, dir, "fixture", extractiondb.Profiles, head+"characters: []\n")
-	testfixture.Write(t, dir, "fixture", extractiondb.Events, head+"episode_etags:\n- episode_index: '1'\n- episode_index: '3'\ncharacters: []\n")
-	testfixture.Write(t, dir, "fixture", extractiondb.Terms, head+"terms: []\n")
+	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(dir, "fixture", "3", nil,
+		[]characters.HeuristicEpisode{{EpisodeIndex: "1", ContentEtag: "synthetic-1"}, {EpisodeIndex: "3", ContentEtag: "synthetic-3"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := extractiontest.SaveGeneratedTerms(dir, "fixture", "3", nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	lib := &fixtureLibrary{}
 	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, Settings: fixtureSettings{
 		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
@@ -95,7 +100,7 @@ func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 		t.Fatalf("preview and generation disagree about committed terms: %+v %+v %v", preview, prepared, err)
 	}
 	if err := extractiondb.Update(dir, "fixture", func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO records VALUES (?,0,?)", extractiondb.Terms, []byte("invalid"))
+		_, err := tx.Exec("ALTER TABLE terms RENAME COLUMN name TO broken_name")
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -125,7 +130,7 @@ func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := extractiondb.Update(dir, "fixture", func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE documents SET metadata=? WHERE kind=?", []byte("invalid"), extractiondb.Terms)
+		_, err := tx.Exec("ALTER TABLE result_sets RENAME COLUMN frontier TO broken_frontier")
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -256,16 +261,17 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	if _, err := s.Start(ctx, ctx, "fixture", input); !errors.Is(err, ErrTerms) {
 		t.Fatalf("terms consent %v", err)
 	}
-	head := "processed_up_to_episode_index: '1'\n"
-	testfixture.Write(t, dir, "fixture", extractiondb.Profiles, head+"characters: []\n")
-	testfixture.Write(t, dir, "fixture", extractiondb.Terms, head+`terms:
-- term: 抽出済みの合成地名
-  category_history: [{episode_index: '1', category: place}]
-  description_history: [{episode_index: '1', text: 既知の場所。}]
-- term: 未確定の用語
-  category_history: [{episode_index: '3', category: place}]
-  description_history: [{episode_index: '3', text: 抽出境界より先の未確定履歴。}]
-`)
+	if err := extractiontest.SaveGeneratedSummary(dir, "fixture", "1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := extractiontest.SaveGeneratedTerms(dir, "fixture", "3", []terms.GeneratedTerm{
+		{Term: "抽出済みの合成地名", CategoryHistory: []terms.CategoryVersion{{Category: terms.CategoryPlace, EpisodeIndex: "1"}},
+			DescriptionHistory: []terms.HistoryVersion{{Text: "既知の場所。", EpisodeIndex: "1"}}},
+		{Term: "未確定の用語", CategoryHistory: []terms.CategoryVersion{{Category: terms.CategoryPlace, EpisodeIndex: "3"}},
+			DescriptionHistory: []terms.HistoryVersion{{Text: "抽出境界より先の未確定履歴。", EpisodeIndex: "3"}}},
+	}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	preview, err = s.Preview(ctx, "fixture", input)
 	if err != nil || preview.TermsReady || preview.TermsProcessedThrough != 1 || preview.BoundaryNumber != 2 {
 		t.Fatalf("expected a usable partial terms snapshot, got %+v %v", preview, err)
@@ -581,5 +587,27 @@ func TestListForHistoryReadsOnlyRetainedSessions(t *testing.T) {
 	}
 	if _, err := listSessions(dir, novel); err == nil {
 		t.Fatal("strict per-work listing accepted malformed session")
+	}
+}
+
+func TestPreviewRejectsUnsupportedSQLiteVersion(t *testing.T) {
+	dir := t.TempDir()
+	const id = "fixture"
+	if err := extractiondb.EnsureStateDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", extractiondb.Path(dir, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("PRAGMA user_version=3"); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(&fixtureLibrary{}, readerassistant.NewService(readerassistant.Dependencies{}), dir, "")
+	input := Request{Current: "2"}
+	preview, err := service.Preview(t.Context(), id, input)
+	if err != nil || preview.TermsReady || !preview.TermsStatusUnknown {
+		t.Fatalf("future version should remain unknown: %+v %v", preview, err)
 	}
 }

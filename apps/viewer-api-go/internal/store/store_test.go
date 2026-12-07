@@ -530,7 +530,7 @@ func TestStoreRetainsLegacyJobsWhileRefusingLegacyResults(t *testing.T) {
 	}
 	stateDir := filepath.Join(dataDir, "state")
 
-	if _, _, err := characters.LoadSummary(stateDir, "novel-character", "3"); !errors.Is(err, extractiondb.ErrLegacy) {
+	if _, _, err := characters.LoadSummaryForEpisodes(stateDir, "novel-character", "3", []string{"1", "2", "3"}); !errors.Is(err, extractiondb.ErrLegacy) {
 		t.Fatalf("expected explicit reset guidance: %v", err)
 	}
 

@@ -46,6 +46,9 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     canGenerate: true,
     completedJobs: [],
     data: null,
+    controllingJobId: null,
+    onControlJob: vi.fn(),
+    listControls: { category: "main", pending: false, changeCategory: vi.fn(), changePage: vi.fn() },
     defaultUpToEpisodeIndex: "12",
     error: null,
     formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
@@ -183,6 +186,7 @@ describe("ReaderCharacterSummaryPanel", () => {
         status: "partial",
         upToEpisodeIndex: "12",
         processedUpToEpisodeIndex: "11",
+        page: { totalCount: 2, filteredCount: 2, offset: 0, limit: 50 },
         characters: [
           {
             characterId: "c1",
@@ -328,6 +332,7 @@ describe("ReaderCharacterSummaryPanel", () => {
         status: "ready",
         upToEpisodeIndex: "5",
         processedUpToEpisodeIndex: null,
+        page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 },
         characters: []
       }
     });
@@ -340,64 +345,32 @@ describe("ReaderCharacterSummaryPanel", () => {
     });
   });
 
-  it("カテゴリで一覧を絞り込める", async () => {
+  it("カテゴリ変更と次ページを通知し、渡されたページだけ描画する", async () => {
     const props = createProps({
       data: {
         status: "ready",
         upToEpisodeIndex: "12",
         processedUpToEpisodeIndex: "12",
-        characters: [
-          {
-            characterId: "c1",
-            canonicalName: "主人公",
-            fullName: null,
-            gender: null,
-            firstAppearanceEpisodeIndex: "1",
-            aliases: [],
-            appearance: null,
-            personality: null,
-            summary: "主人公です。",
-            importance: {
-              category: "main",
-              score: 0.82
-            }
-          },
-          {
-            characterId: "c2",
-            canonicalName: "同級生",
-            fullName: null,
-            gender: null,
-            firstAppearanceEpisodeIndex: "3",
-            aliases: [],
-            appearance: null,
-            personality: null,
-            summary: "友人です。",
-            importance: {
-              category: "regular",
-              score: 0.31
-            }
-          }
-        ]
+        page: { totalCount: 85, filteredCount: 51, offset: 0, limit: 50 },
+        characters: [{
+          characterId: "c1", canonicalName: "主人公", fullName: null, gender: null, firstAppearanceEpisodeIndex: "1",
+          aliases: [], appearance: null, personality: null, summary: "主人公です。", importance: { category: "main", score: 0.82 }
+        }]
       }
     });
     const { container, root, dom } = await renderPanel(props);
-
     const select = Array.from(container.querySelectorAll("select")).find((candidate) =>
       candidate.textContent?.includes("メインキャラ")
     );
-    if (!(select instanceof dom.window.HTMLSelectElement)) {
-      throw new Error("select not found");
-    }
-
+    if (!(select instanceof dom.window.HTMLSelectElement)) throw new Error("select not found");
     expect(select.value).toBe("main");
-    expect(container.textContent).toContain("主人公");
-    expect(container.textContent).not.toContain("同級生");
+    expect(container.textContent).toContain("人物 51 of 85");
+    expect(container.querySelectorAll(".reader-character-card")).toHaveLength(1);
     await changeSelect(select, "all", dom);
-    expect(container.textContent).toContain("同級生");
-
-    await act(async () => {
-      root.unmount();
-    });
+    expect(props.listControls.changeCategory).toHaveBeenCalledWith("all");
+    await act(async () => getButtonByText(container, "次の50件").click());
+    expect(props.listControls.changePage).toHaveBeenCalledWith(2);
+    await act(async () => root.unmount());
   });
 
   it("未生成かつ第1話では生成不可メッセージと disabled 状態を出す", async () => {
@@ -448,6 +421,7 @@ describe("ReaderCharacterSummaryPanel", () => {
         status: "ready",
         upToEpisodeIndex: "16818622175778745166",
         processedUpToEpisodeIndex: "16818622175778503554",
+        page: { totalCount: 1, filteredCount: 1, offset: 0, limit: 50 },
         characters: [
           {
             characterId: "c1",

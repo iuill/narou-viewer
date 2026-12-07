@@ -1,13 +1,15 @@
 import { type RefObject, useEffect, useState } from "react";
-import { fetchCharacterSummary } from "./features/characters/api";
+import { ApiResponseError } from "./api/errors";
+import { requestJson } from "./api/http";
+import type { CharacterSummaryEntry } from "./features/characters/types";
 import type { EpisodeIndex } from "./features/reader/types";
-import { fetchTerms } from "./features/terms/api";
+import type { TermsResponse } from "./features/terms/types";
 import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 
 const MAX_SELECTION_LOOKUP_LENGTH = 100;
 
 type Match = { key: string; name: string; detail: string | null };
-type LookupResult = { matches: Match[]; failed: boolean };
+type LookupResult = { matches: Match[]; error: string | null };
 
 type Props = {
   boundary: EpisodeIndex | null;
@@ -19,38 +21,30 @@ type Props = {
   text: string;
 };
 
-function normalizeName(name: string) {
-  return name.normalize("NFKC").trim().toLowerCase();
-}
+type SelectionResponse = { characters: CharacterSummaryEntry[]; terms: TermsResponse["terms"] };
 
-async function lookup(novelId: string, boundary: EpisodeIndex, text: string): Promise<LookupResult> {
-  const name = normalizeName(text);
-  const [characters, terms] = await Promise.allSettled([
-    fetchCharacterSummary(novelId, boundary),
-    fetchTerms(novelId, boundary)
-  ]);
-  const matches: Match[] = [];
-  if (characters.status === "fulfilled" && characters.value.status !== "not_generated") {
-    for (const character of characters.value.characters) {
-      if ([character.canonicalName, character.fullName, ...character.aliases].some(
-        (candidate) => candidate !== null && normalizeName(candidate) === name
-      )) {
-        matches.push({
-          key: `character-${character.characterId}`,
-          name: character.canonicalName,
-          detail: [character.summary, character.appearance, character.personality].filter(Boolean).join("\n") || null
-        });
-      }
-    }
-  }
-  if (terms.status === "fulfilled" && terms.value.status !== "not_generated") {
-    for (const term of terms.value.terms) {
-      if (normalizeName(term.term) === name) {
-        matches.push({ key: `term-${term.term}`, name: term.term, detail: term.description });
-      }
-    }
-  }
-  return { matches, failed: characters.status === "rejected" || terms.status === "rejected" };
+async function lookup(novelId: string, boundary: EpisodeIndex, text: string, signal: AbortSignal): Promise<LookupResult> {
+  const response = await requestJson<SelectionResponse>(
+    `/api/library/novels/${encodeURIComponent(novelId)}/selection-lookup`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, upToEpisodeIndex: boundary }),
+      signal
+    },
+    "人物・用語の取得に失敗しました。"
+  );
+  return {
+    error: null,
+    matches: [
+      ...response.characters.map((character) => ({
+        key: `character-${character.characterId}`,
+        name: character.canonicalName,
+        detail: [character.summary, character.appearance, character.personality].filter(Boolean).join("\n") || null
+      })),
+      ...response.terms.map((term) => ({ key: `term-${term.term}`, name: term.term, detail: term.description }))
+    ]
+  };
 }
 
 export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onClose, panelRef, text }: Props) {
@@ -60,15 +54,21 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
     if (boundary === null || isSelectionTooLong) {
       return;
     }
-    let active = true;
-    void lookup(novelId, boundary, text).then((next) => {
-      if (active) {
-        setResult(next);
+    const controller = new AbortController();
+    setResult(null);
+    void lookup(novelId, boundary, text, controller.signal).then(
+      (next) => { if (!controller.signal.aborted) setResult(next); },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        const obsolete = error instanceof ApiResponseError &&
+          error.code === "EXTRACTION_LEGACY_YAML";
+        setResult({
+          matches: [],
+          error: obsolete ? error.message : "人物・用語情報を取得できませんでした。"
+        });
       }
-    });
-    return () => {
-      active = false;
-    };
+    );
+    return () => controller.abort();
   }, [boundary, isSelectionTooLong, novelId, text]);
 
   return (
@@ -84,8 +84,8 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
         {isSelectionTooLong ? <p className="message">人物・用語を探すには、100文字以内を選択してください。</p> : null}
         {!isSelectionTooLong && boundary === null ? <p className="message">人物・用語情報を参照できる話がありません。</p> : null}
         {!isSelectionTooLong && boundary !== null && result === null ? <p className="message">人物・用語を確認中…</p> : null}
-        {result?.failed ? <p className="message">一部またはすべての人物・用語情報を取得できませんでした。</p> : null}
-        {result && !result.failed && result.matches.length === 0 ? (
+        {result?.error ? <p className="message">{result.error}</p> : null}
+        {result && result.error === null && result.matches.length === 0 ? (
           <p className="message">一致する人物・用語はありません。</p>
         ) : null}
         {result?.matches.map((match) => (

@@ -19,11 +19,9 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
-	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -168,6 +166,8 @@ func (s *Server) handleEpisodeAIProofread(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleReaderSubroute(w http.ResponseWriter, r *http.Request, novelID string, suffix string) {
 	switch suffix {
+	case "selection-lookup":
+		s.handleSelectionLookup(w, r, novelID)
 	case "characters":
 		s.handleCharacters(w, r, novelID)
 	case "terms":
@@ -505,90 +505,13 @@ func (s *Server) handleCharacters(w http.ResponseWriter, r *http.Request, novelI
 	if !methodOnly(w, r, http.MethodGet) {
 		return
 	}
-	s.handleExtraction(w, r, novelID)
+	s.handleStoryGuideList(w, r, novelID, true)
 }
 
 func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID string) {
-	if !methodOnly(w, r, http.MethodGet) {
-		return
+	if methodOnly(w, r, http.MethodGet) {
+		s.handleStoryGuideList(w, r, novelID, false)
 	}
-	upToEpisodeIndex := r.URL.Query().Get("upToEpisodeIndex")
-	if !isDigits(upToEpisodeIndex) {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is required and must be a non-negative integer string.")
-		return
-	}
-	novelFound, episodeFound, err := s.validateNovelEpisode(r.Context(), novelID, upToEpisodeIndex)
-	if err != nil {
-		writeLibraryLookupError(w, r, novelID, upToEpisodeIndex, err)
-		return
-	}
-	if !novelFound {
-		writeError(w, http.StatusNotFound, "Novel not found.")
-		return
-	}
-	if !episodeFound {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
-		return
-	}
-
-	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
-	if episodeIndexes == nil {
-		writeError(w, http.StatusBadGateway, "Library data could not be read.")
-		return
-	}
-	response, err := storyknowledge.TermsForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
-	if errors.Is(err, extractiondb.ErrLegacy) {
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Term profiles could not be read.")
-		return
-	}
-	writeJSON(w, http.StatusOK, response)
-}
-
-func (s *Server) handleExtraction(w http.ResponseWriter, r *http.Request, novelID string) {
-	upToEpisodeIndex := r.URL.Query().Get("upToEpisodeIndex")
-	if !isDigits(upToEpisodeIndex) {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is required and must be a non-negative integer string.")
-		return
-	}
-	novelFound, episodeFound, err := s.validateNovelEpisode(r.Context(), novelID, upToEpisodeIndex)
-	if err != nil {
-		writeLibraryLookupError(w, r, novelID, upToEpisodeIndex, err)
-		return
-	}
-	if !novelFound {
-		writeError(w, http.StatusNotFound, "Novel not found.")
-		return
-	}
-	if !episodeFound {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
-		return
-	}
-	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
-	if episodeIndexes == nil {
-		writeError(w, http.StatusBadGateway, "Library data could not be read.")
-		return
-	}
-	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); errors.Is(err, extractiondb.ErrLegacy) {
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
-		return
-	} else if err != nil {
-		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
-		return
-	} else if ok {
-		writeJSON(w, http.StatusOK, summary)
-		return
-	}
-	writeJSON(w, http.StatusOK, characters.SummaryResponse{
-		Status:                    "not_generated",
-		NovelID:                   novelID,
-		UpToEpisodeIndex:          upToEpisodeIndex,
-		ProcessedUpToEpisodeIndex: nil,
-		Characters:                []characters.Character{},
-	})
 }
 
 func (s *Server) handleExtractionClear(w http.ResponseWriter, r *http.Request, novelID string) {
@@ -679,8 +602,7 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	switch {
-	case errors.Is(err, extractiondb.ErrLegacy):
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
+	case writeLegacyExtractionError(w, err):
 		return
 	case errors.Is(err, extractionjobs.ErrNovelNotFound), errors.Is(err, extractionjobs.ErrJobNotFound):
 		writeError(w, http.StatusNotFound, "Character job not found.")
@@ -724,8 +646,7 @@ func (s *Server) writeCharacterJobEnqueueResult(w http.ResponseWriter, result ex
 		return false
 	}
 	switch {
-	case errors.Is(err, extractiondb.ErrLegacy):
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
+	case writeLegacyExtractionError(w, err):
 		return false
 
 	case errors.Is(err, extractionjobs.ErrInvalidUpToEpisodeIndex):

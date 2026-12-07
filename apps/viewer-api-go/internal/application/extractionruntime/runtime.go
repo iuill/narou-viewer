@@ -689,7 +689,7 @@ func (r *Runtime) CommitRemovedTail(novelID, boundary, cutoff string, order epis
 		if err := terms.SaveGeneratedTermsTx(tx, boundary, nil, &cutoff, order); err != nil {
 			return err
 		}
-		return characters.TrimGeneratedTailTx(tx, novelID, boundary, cutoff, order)
+		return characters.TrimGeneratedTailTx(tx, boundary, cutoff, order)
 	})
 }
 

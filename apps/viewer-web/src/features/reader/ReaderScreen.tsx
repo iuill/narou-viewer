@@ -31,9 +31,10 @@ import { ReaderSettingsPanel } from "../../ReaderSettingsPanel";
 import { ReaderSpeechPanel } from "../../ReaderSpeechPanel";
 import { ReaderSyncConflictPanel } from "../../ReaderSyncConflictPanel";
 import type { ApiClientUpdateRequiredEventDetail } from "../../api/contract";
-import type { CharacterSummaryResponse } from "../characters/types";
+import type { CharacterSummaryResponsePage } from "../characters/types";
 import type { ExtractionGenerationStrategy, ExtractionJobSummary } from "../extraction/types";
-import type { TermsResponse } from "../terms/types";
+import type { TermsResponsePage } from "../terms/types";
+import type { ExtractionListControls } from "../extraction/listPage";
 import type { NovelSummary } from "../library/types";
 import type { ReaderSpeechChunk, ReaderSpeechVoiceOption } from "../../readerSpeech";
 import type { ReaderExperimentalFontId, ReaderExperimentalFontWeight, ReadingMode } from "../../readerPreferences";
@@ -74,7 +75,7 @@ export type ReaderScreenState = {
   characterSummaryCanGenerate: boolean;
   characterSummaryCompletedJobs: ExtractionJobSummary[];
   characterSummaryControllingJobId: string | null;
-  characterSummaryData: CharacterSummaryResponse | null;
+  characterSummaryData: CharacterSummaryResponsePage | null;
   characterSummaryDefaultUpToEpisodeIndex: EpisodeIndex | null;
   characterSummaryError: string | null;
   characterSummaryNotice: string | null;
@@ -173,7 +174,8 @@ export type ReaderScreenState = {
   selectedNovelId: string | null;
   sourceNovelTitle: string;
   toc: TocResponse | null;
-  termsData: TermsResponse | null;
+  termsData: TermsResponsePage | null;
+  extractionListControls: Record<"characters" | "terms", ExtractionListControls>;
   tocPagination: PaginationResult<TocEpisode>;
   totalPages: number;
   verticalLastPageReservePx: number;
@@ -199,7 +201,7 @@ export type ReaderScreenCommands = {
   handleGenerateReaderAIProofread: () => void | Promise<void>;
   handleDeleteReaderAIProofread: () => void | Promise<void>;
   handleOpenCharacterSummary: () => void | Promise<void>;
-  handleOpenTerms: () => void | Promise<void>;
+  handleOpenTerms: (initialCategory?: "all" | "place") => void | Promise<void>;
   openReaderAiAssistantPanel: () => void;
   openReaderSelectionPanel: () => void;
   setIsShowingReaderAIProofread: (enabled: boolean) => void;
@@ -469,6 +471,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     stopReaderSpeech,
     toc,
     termsData,
+    extractionListControls,
     tocPagination,
     totalPages,
     verticalLastPageReservePx,
@@ -504,11 +507,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
       closeActiveReaderPanel();
     }
   }, [closeActiveReaderPanel, isReaderSelectionOpen, selectionIsCurrent]);
-
-  const [termsInitialCategory, setTermsInitialCategory] = useState<"all" | "place">("all");
-  useEffect(() => {
-    if (storyGuideTab !== "terms") setTermsInitialCategory("all");
-  }, [storyGuideTab]);
 
   useEffect(() => {
     if (!storyGuideTab) return;
@@ -845,10 +843,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
               onChange={(view) => {
                 if (view === storyGuideTab) return;
                 if (view === "characters") void handleOpenCharacterSummary();
-                else if (view === "terms") {
-                  setTermsInitialCategory("all");
-                  void handleOpenTerms();
-                }
+                else if (view === "terms") void handleOpenTerms("all");
                 else openWorldMap();
               }}
             />
@@ -860,6 +855,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 completedJobs={characterSummaryCompletedJobs}
                 controllingJobId={characterSummaryControllingJobId}
                 data={characterSummaryData}
+                listControls={extractionListControls.characters}
                 defaultUpToEpisodeIndex={characterSummaryDefaultUpToEpisodeIndex}
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
@@ -879,7 +875,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
               />
             ) : storyGuideTab === "terms" ? (
               <ReaderTermListPanel
-                initialCategory={termsInitialCategory}
+                listControls={extractionListControls.terms}
                 activeJobs={characterSummaryActiveJobs}
                 canClear={characterSummaryCanClear}
                 canGenerate={characterSummaryCanGenerate}
@@ -913,10 +909,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 novelId={selectedNovelId}
                 onDirtyChange={setWorldMapDirty}
                 onOpenImage={openImageViewer}
-                onOpenTerms={() => {
-                  setTermsInitialCategory("place");
-                  void handleOpenTerms();
-                }}
+                onOpenTerms={() => void handleOpenTerms("place")}
               />
             ) : <p className="message">地図の参照対象となる話がありません。</p>}
           </ReaderFloatingPanel>

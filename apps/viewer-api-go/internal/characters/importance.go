@@ -103,15 +103,7 @@ type importanceSnapshot struct {
 	firstAppearancePosition int
 }
 
-func buildImportanceClassifications(profiles []characterProfile, episodeIndexes []string, upToEpisodeIndex string) map[string]any {
-	episodePositionMap := buildEpisodePositionMap(episodeIndexes)
-	totalEpisodesConsidered := totalEpisodesConsidered(episodeIndexes, upToEpisodeIndex, episodePositionMap)
-	snapshots := []importanceSnapshot{}
-	for _, profile := range profiles {
-		if snapshot, ok := buildImportanceSnapshot(profile, upToEpisodeIndex, episodePositionMap, totalEpisodesConsidered); ok {
-			snapshots = append(snapshots, snapshot)
-		}
-	}
+func classifyImportance(snapshots []importanceSnapshot) map[string]any {
 	sort.SliceStable(snapshots, func(i, j int) bool {
 		left := snapshots[i]
 		right := snapshots[j]
@@ -172,6 +164,10 @@ func buildImportanceSnapshot(profile characterProfile, upToEpisodeIndex string, 
 		}
 	}
 	mentionedEpisodeCount := len(mentions)
+	return scoreImportance(profile, totalEpisodesConsidered, firstAppearancePosition, mentionedEpisodeCount, mentionCount, lastMentionPosition, summaryVersionCount), true
+}
+
+func scoreImportance(profile characterProfile, totalEpisodesConsidered, firstAppearancePosition, mentionedEpisodeCount, mentionCount, lastMentionPosition, summaryVersionCount int) importanceSnapshot {
 	episodeCoverageRatio := float64(mentionedEpisodeCount) / float64(totalEpisodesConsidered)
 	mentionDensity := float64(mentionCount) / float64(totalEpisodesConsidered)
 	normalizedMentionDensity := clamp01(mentionDensity / 8)
@@ -185,7 +181,7 @@ func buildImportanceSnapshot(profile characterProfile, upToEpisodeIndex string, 
 		mentionCount:            mentionCount,
 		mentionedEpisodeCount:   mentionedEpisodeCount,
 		firstAppearancePosition: firstAppearancePosition,
-	}, true
+	}
 }
 
 func importanceOrder(value any) int {

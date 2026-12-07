@@ -14,10 +14,10 @@
 - 「現在話を含む」は同じ作品を開いている間、作品ガイドの人物・用語・地図と共有する。作品を開き直すと前話までに戻る。各発話の参照上限は送信時点の値を保持する。
 - 本文を選択し、選択範囲が確定するとポップアップが開く。人物の名前、フルネーム、別名、用語名に一致する項目があれば、作品ガイドの「人物」「用語」タブにある「現在話を含む」設定に従って説明を表示する。
 - 人物・用語の照合は100文字以内の選択に対応する。100文字を超える選択からも読書AIの質問を作れる。
-- ポップアップで「読書AIに聞く」を押すと、質問欄に「選択テキストってなに？」が入る。下書きがあるときは末尾に追記する。質問は編集でき、送信操作を行うと質問と作品本文の抜粋が OpenRouter などの外部 AI サービスに送られる場合がある。
+- ポップアップで「読書AIに聞く」を押すと、質問欄に「選択テキストってなに？」が入る。下書きがあるときは末尾に追記する。質問は編集でき、送信操作を行うと質問、作品本文の抜粋、ツールが取得した人物・用語情報が OpenRouter などの外部 AI サービスに送られる場合がある。
 - 目次、栞、表示設定、作品ガイドと同じ reader panel 系 UI に揃える。
 - チャット履歴は、同一作品を開いている間はクライアント側で保持し、会話履歴そのものをサーバ側の正本 state としては永続化しない。
-- ただし、読書AIの usage / run 分析用 snapshot は `state/ai_usage.sqlite` に保存する。`message` / `history` / `answer` の本文は会話用の専用 field としては保存せず、会話件数と文字数を記録する。一方、件数・深さ・文字列長を制限して保存する tool request / result には、モデルが `query` や `summaryFocus` へ転記したユーザー文言・検索語と、tool が返した作品本文の excerpt / snippet / passage、local summary、人物・用語情報が含まれ得る。この制限処理は内容の redaction ではなく、usage store に credentials 系 key の汎用 redaction もないため、producer が AI credential を含めない構造を組み立てる。この DB は現在値の正本ではないが再生成不能な監査・利用履歴であり、schema と復旧方針は [`state-schema-policy.md`](state-schema-policy.md) を参照する。
+- ただし、読書AIの usage / run 分析用 snapshot は `state/ai_usage.sqlite` に保存する。`message` / `history` / `answer` の本文は会話用の専用 field としては保存せず、会話件数と文字数を記録する。一方、件数・深さ・文字列長を制限して保存する tool request / result には、モデルが `query`、`name`、`summaryFocus` へ転記したユーザー文言・検索語と、tool が返した作品本文の excerpt / snippet / passage、local summary、人物・用語情報が含まれ得る。この制限処理は内容の redaction ではなく、usage store に credentials 系 key の汎用 redaction もないため、producer が AI credential を含めない構造を組み立てる。この DB は現在値の正本ではないが再生成不能な監査・利用履歴であり、schema と復旧方針は [`state-schema-policy.md`](state-schema-policy.md) を参照する。
 
 ## ネタバレ境界
 
@@ -44,8 +44,10 @@
 - `search_episodes`: 最大50話の範囲で作品内検索し、話数、話タイトル、スニペット、本文位置を返す。
 - `search_full_text`: 現在のネタバレ境界内を広く検索し、本文全体ではなく run 内限定の `hitId`、話数、話タイトル、スニペット、本文位置、score を返す。初出、過去の言及、長編全体の具体語探索に使う。検索結果は score 上位の `topMatches` と、既読範囲を話数帯で横断する `coverageMatches` に分け、`matches` には両者を統合して返す。`maxResults` は `topMatches` の最大数で、`matches` は `coverageMatches` 追加により `maxResults` を超える場合がある。候補総数、マッチした話数、最初/最後のマッチ話数、score 上位枠の打ち切り有無、未返却候補数は metadata として返す。query は短い具体語検索に限定し、長すぎる query や term 過多の query は回復可能な tool error とする。
 - `load_passages`: 同一 reader-assistant run 内で `search_full_text` が返した `hitId` の周辺本文だけを読み込む。未知 `hitId` や境界外 context は回復可能な tool error とし、再検索を促す。
-- `get_character_snapshot`: 生成済みキャラクター一覧から、ネタバレ境界時点で見える情報だけを返す。任意の `name`（1〜120文字）を指定すると、境界内で見える表示名・フルネーム・別名に対し、前後の空白と大文字小文字を無視した完全一致で最大20件を返す。同名候補が複数なら `matchStatus: "ambiguous"`、該当なしなら `matchStatus: "not_found"` と本文検索への案内を返す。`name` を省略すると従来どおり重要度カテゴリなどで並べた一覧の先頭20件を返す。生成済み frontier が境界より手前なら `partial` と生成済み範囲の人物を返す。
-- `get_term_snapshot`: 生成済み用語一覧から、指定話時点で見える用語名、読み、カテゴリ、説明を最大30件返す。人物・用語を同時に確定した SQLite の処理済み範囲だけを使う。処理済み範囲が指定話より手前なら、人物と同様に `partial` を返す。
+- `list_characters` / `list_terms`: ネタバレ境界かつ生成済み範囲で見える人物を最大20件、用語を最大30件返す。人物は既存の重要度カテゴリなどで並べた先頭、用語は現在の用語一覧順の先頭を返す。引数は受け付けない。生成済みの範囲で対象の名前が分かるなら、一覧に含まれるかにかかわらず `lookup_*` を使う。生成が部分的な場合は、一覧が上限に達していても未処理の既読範囲の本文検索を優先して案内する。
+- `lookup_character` / `lookup_term`: 必須の `name`（1〜120文字）を使って完全一致検索する。人物は表示名・フルネーム・別名、用語は用語名が対象で、説明や読みは対象外。本文の選択検索と同じ索引と正規化（Unicode NFKC、前後の空白、英字の大小）を使い、境界内で見える候補だけ返す。返却上限は一覧と同じ。検索できたときは `matchStatus` が `found`、`ambiguous`、`not_found` のいずれかになる。未生成や読み込み失敗は一致なしと区別する。
+- 4ツールとも `totalCount`、`returnedCount`、`truncated` を返す。一覧の総件数は現在のネタバレ境界と生成済み範囲の両方で見える件数、完全一致検索の総件数はその範囲で名前が一致した件数。生成境界が手前なら `status: "partial"` と `processedUpToEpisodeIndex` で示す。生成範囲が途中であることと件数上限で打ち切ったことは別扱い。必要な情報が見つからなければ `search_full_text` で既読本文を検索する。
+- 以前の `get_character_snapshot` / `get_term_snapshot` は新しい tool 定義には含めない。過去の実行記録は変更しない。
 
 20話または50話を超える範囲指定は agent loop 内で回復可能な tool output として返し、モデルに分割再実行を促す。境界違反や危険な入力は安全上のエラーとして扱う。
 
@@ -60,7 +62,7 @@
 
 ## テスト観点
 
-- 境界外の `load_episode` / `search_episodes` / `get_character_snapshot` / `get_term_snapshot` が拒否される。
+- 境界外の `load_episode` / `search_episodes` が拒否され、人物・用語の一覧や完全一致検索にも境界外のデータが出ない。
 - `load_episode_range` と `search_episodes` の範囲上限が守られる。
 - mock LLM で tool call を伴う streaming 応答が成立する。
 - UI が設定未完了、検索中、本文ロード中、長い回答、エラーを表示できる。
