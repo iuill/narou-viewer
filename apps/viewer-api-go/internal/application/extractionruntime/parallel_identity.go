@@ -239,7 +239,7 @@ type parallelIdentityExtractionResult struct {
 	MergeProposals []core.MergeProposal
 	Unresolved     []extractionUnresolvedMention
 	Terms          []terms.GeneratedTerm
-	Usage          ai.UsageRequest
+	Usage          []ai.UsageRequest
 	Err            error
 }
 
@@ -436,10 +436,9 @@ func (r *Runtime) extractParallelIdentityCandidatesWithKnownAndCheckpoint(ctx co
 			sinkMu.Unlock()
 		}
 		result, err := r.generateOpenRouterBatchForFocus(requestCtx, config, novelID, upToEpisodeIndex, projectedCharacters, knownTerms, batch, "parallel_entities", projectedUnresolved)
-		extraction := parallelIdentityExtractionResult{RequestIndex: index, Batch: batch, Usage: result.Usage, Err: err}
-		if extraction.Usage.Kind != "" {
-			result.Usage.RequestIndex = index
-			extraction.Usage = result.Usage
+		extraction := parallelIdentityExtractionResult{RequestIndex: index, Batch: batch, Usage: result.AppendUsage(nil), Err: err}
+		for usageIndex := range extraction.Usage {
+			extraction.Usage[usageIndex].RequestIndex = index
 		}
 		if err == nil {
 			extraction.Unresolved = result.Delta.UnresolvedMentions
@@ -507,9 +506,7 @@ func (r *Runtime) extractParallelIdentityCandidatesWithKnownAndCheckpoint(ctx co
 	mergeProposals := []core.MergeProposal{}
 	unresolved := append([]characters.GeneratedUnresolvedMention{}, initialUnresolved...)
 	for _, result := range results {
-		if result.Usage.Kind != "" {
-			usageRequests = append(usageRequests, result.Usage)
-		}
+		usageRequests = append(usageRequests, result.Usage...)
 		if result.Err != nil {
 			continue
 		}

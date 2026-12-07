@@ -271,7 +271,7 @@ export function AiSettingsView({
             <div className="panel-header compact library-queue-header">
               <div>
                 <h3>人物・用語抽出</h3>
-                <p>並列方式の同時リクエスト数と、事前発見で使う補助モデルを指定します。</p>
+                <p>並列処理数と、名前発見や再試行に使うモデルを設定します。</p>
               </div>
             </div>
             <label className="download-form-field">
@@ -339,6 +339,25 @@ export function AiSettingsView({
                 </p>
               ) : null}
             </label>
+            <div className="download-form-field">
+              <label htmlFor="extraction-fallback-model">予備モデル</label>
+              <input
+                aria-describedby="extraction-fallback-model-description"
+                id="extraction-fallback-model"
+                onChange={(event) =>
+                  onSetExtractionStrategyModelsDraft({
+                    ...extractionStrategyModelsDraft,
+                    fallbackModelId: event.target.value
+                  })
+                }
+                placeholder="未指定なら無効"
+                type="text"
+                value={extractionStrategyModelsDraft.fallbackModelId}
+              />
+              <p className="field-help-text" id="extraction-fallback-model-description">
+                主モデルと異なる OpenRouter モデルID（提供元/モデル）を指定します。詳細抽出で応答が不正、またはタイムアウトしたときに、主モデルの再試行と並行して使います。対象バッチの本文が予備モデルの提供元にも送信され、両方で課金される場合があります。
+              </p>
+            </div>
           </section>
           {editingAiGenerationProfileDraft ? (
             <form

@@ -433,7 +433,7 @@ func (r *Runtime) GenerateBatch(ctx context.Context, config *store.ResolvedAIGen
 		status = "error"
 	}
 	r.log("generate_batch", startedAt, "status", status, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "batch", batch.BatchIndex, "batchCount", batch.BatchCount, "chunks", len(batch.Chunks), "knownCharacters", len(knownCharacters), "unresolvedMentions", len(unresolvedMentions), "inputTokens", result.Usage.InputTokens, "outputTokens", result.Usage.OutputTokens, "totalTokens", result.Usage.TotalTokens)
-	return appextraction.BatchResult{Delta: result.Delta, Usage: result.Usage}, err
+	return result, err
 }
 
 func (r *Runtime) LoadCheckpoint(novelID string, upToEpisodeIndex string) (checkpointstore.Checkpoint, error) {

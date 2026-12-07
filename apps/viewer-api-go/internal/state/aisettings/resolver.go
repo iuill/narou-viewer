@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"strings"
+
+	"narou-viewer/apps/viewer-api-go/internal/ai"
 )
 
 var ErrAIGenerationProfileNotFound = errors.New("AI生成プロファイルが見つかりません")
@@ -20,6 +22,7 @@ type ResolvedAIGenerationConfig struct {
 	ReasoningEffort                string
 	SystemPrompt                   *string
 	ExtractionNameDiscoveryModelID string
+	ExtractionFallbackModelID      string
 	ExtractionParallelConcurrency  int
 }
 
@@ -152,8 +155,16 @@ func resolveAIGenerationConfigFromDocument(doc aiGenerationSettingsDocument, pro
 		ReasoningEffort:                reasoningEffort,
 		SystemPrompt:                   systemPrompt,
 		ExtractionNameDiscoveryModelID: stringValue(doc.ExtractionStrategyModels.NameDiscoveryModelID),
+		ExtractionFallbackModelID:      extractionFallbackModelID(*modelID, stringValue(doc.ExtractionStrategyModels.FallbackModelID)),
 		ExtractionParallelConcurrency:  normalizeParallelRequestConcurrency(doc.ExtractionRuntime.ParallelRequestConcurrency),
 	}, nil
+}
+
+func extractionFallbackModelID(primary, fallback string) string {
+	if fallback == primary || !ai.IsOpenRouterConcreteModelID(fallback) {
+		return ""
+	}
+	return fallback
 }
 
 func resolveAIProfile(doc aiGenerationSettingsDocument, profileID *string) aiGenerationProfileRecord {

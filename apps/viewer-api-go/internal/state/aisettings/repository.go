@@ -74,6 +74,8 @@ type AIProviderCredentialInput struct {
 
 type AIExtractionStrategyModelsInput struct {
 	NameDiscoveryModelID *string
+	FallbackModelID      *string
+	FallbackModelIDSet   bool
 }
 
 type AIExtractionRuntimeInput struct {
@@ -138,6 +140,9 @@ func (r *Repository) PutAIGenerationSettings(input AIGenerationSettingsUpdate) (
 	}
 	if input.ExtractionStrategyModels != nil {
 		doc.ExtractionStrategyModels.NameDiscoveryModelID = normalizeStringPtr(input.ExtractionStrategyModels.NameDiscoveryModelID)
+		if input.ExtractionStrategyModels.FallbackModelIDSet || input.ExtractionStrategyModels.FallbackModelID != nil {
+			doc.ExtractionStrategyModels.FallbackModelID = normalizeStringPtr(input.ExtractionStrategyModels.FallbackModelID)
+		}
 	}
 	if input.ExtractionRuntime != nil {
 		doc.ExtractionRuntime.ParallelRequestConcurrency = normalizeParallelRequestConcurrency(input.ExtractionRuntime.ParallelRequestConcurrency)

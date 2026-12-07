@@ -461,3 +461,14 @@ func TestReorderedCheckpointResumesAndRejectsChangedTOC(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckpointFingerprintIncludesFallbackModel(t *testing.T) {
+	config := &store.ResolvedAIGenerationConfig{ProfileID: "profile-a", ModelID: "test/main"}
+	withoutFallback := CheckpointFingerprint(config, nil)
+	config.ExtractionFallbackModelID = "test/fallback"
+	withFallback := CheckpointFingerprint(config, nil)
+	config.ExtractionFallbackModelID = "test/another"
+	if withoutFallback == withFallback || withFallback == CheckpointFingerprint(config, nil) {
+		t.Fatal("different fallback settings must not share a checkpoint")
+	}
+}

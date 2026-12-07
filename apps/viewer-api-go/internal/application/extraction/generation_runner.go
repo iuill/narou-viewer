@@ -128,9 +128,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 			}
 			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
 			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
-			if result.Usage.Kind != "" {
-				usageRequests = append(usageRequests, result.Usage)
-			}
+			usageRequests = result.AppendUsage(usageRequests)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
@@ -209,9 +207,7 @@ func (r generationRunner) GeneratePreview(ctx context.Context, config *store.Res
 			}
 			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
 			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
-			if result.Usage.Kind != "" {
-				usageRequests = append(usageRequests, result.Usage)
-			}
+			usageRequests = result.AppendUsage(usageRequests)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
@@ -350,6 +346,7 @@ func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) 
 		RequireParameters bool     `json:"requireParameters"`
 		SystemPrompt      string   `json:"systemPrompt"`
 		ContractVersion   int      `json:"contractVersion"`
+		FallbackModelID   string   `json:"fallbackModelId,omitempty"`
 		Extra             any      `json:"extra"`
 	}{
 		Extra: extra, ContractVersion: extractionContractVersion,
@@ -357,6 +354,7 @@ func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) 
 	if config != nil {
 		input.ProfileID = config.ProfileID
 		input.ModelID = config.ModelID
+		input.FallbackModelID = config.ExtractionFallbackModelID
 		input.ProviderOrder = append([]string{}, config.ProviderOrder...)
 		input.AllowFallbacks = config.AllowFallbacks
 		input.RequireParameters = config.RequireParameters

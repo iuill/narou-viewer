@@ -49,6 +49,7 @@ export type AiGenerationSettingsResponse = {
     }>;
     extractionStrategyModels: {
       nameDiscoveryModelId: string | null;
+      fallbackModelId?: string | null;
     };
     extractionRuntime: {
       parallelRequestConcurrency: number;
@@ -83,6 +84,7 @@ export type AiGenerationSettingsRequest = Partial<{
   }>;
   extractionStrategyModels: {
     nameDiscoveryModelId: string | null;
+    fallbackModelId?: string | null;
   };
   extractionRuntime: {
     parallelRequestConcurrency: number;

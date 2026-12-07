@@ -35,7 +35,7 @@
 - AI provider に送る既存用語候補は最大16件です。バッチ本文に登場する用語を優先し、同じ優先度では目次上の最新履歴が後ろの用語を先に選びます。説明や読み・分類も目次順で組み立て、目次にない履歴は候補の評価と説明から除きます。目次の位置情報がない場合に限り、既存の用語履歴を話 ID の数値順で評価します。
 - response の `terms` は必須で、欠落または `null` は job failure とする。
 - 人物・用語の履歴や名前事前発見の話数が不正、または現在の runtime batch 外の場合は、項目を黙って捨てず job failure とする。structured output を保証しない provider でも、誤った話数を保存してネタバレ境界を壊さないことを優先する。
-- provider が応答した JSON のdecode、正規化、話数境界検証に失敗した場合や、空応答・`finish_reason` による切断の場合は、元の指示に再生成のヒントを添えて最大2回再試行する（初回を含めて最大3回）。各回の token usage を合算し、すべて不正ならエラーにする。通信・rate limit 等の retry は provider 共通層で別に扱う。
+- 予備モデル未設定時は、provider が応答した JSON のdecode、正規化、話数境界検証に失敗した場合や、空応答・`finish_reason` による切断の場合は、元の指示に再生成のヒントを添えて最大2回再試行する（初回を含めて最大3回）。各回の token usage を合算し、すべて不正ならエラーにする。通信・rate limit 等の retry は provider 共通層で別に扱う。
 - OpenRouter の通信・rate limit・client timeout は provider 共通層で最大3attemptまで再試行する。既定client timeoutは1attemptあたり120秒で、環境変数による上書きを含めると最悪所要時間は概ね3attempt分と待機時間になる。親jobのcancel / deadlineは再試行しない。
 - HTTP 200受信後のresponse body読み取り失敗も、親jobが継続中なら一時的なtransport failureとして再試行する。provider側では生成・課金が完了している可能性があり、失敗attemptのusageをresponseから取得できない場合はusage履歴と実支出が一致しない。この重複課金リスクより、長時間jobを一時切断から完走・再開可能にすることを優先する。
 - 生成した範囲の話 ID は既存の `episode_etags` に目次順で保持する。処理済み範囲に挿入・削除・並べ替えがあった場合も、保存時と現在の目次が先頭から一致している範囲の人物・用語は表示する。再抽出時は、目次順か本文の識別値が最初に変わった話から、指定された話までを再処理する。末尾の削除だけなら、最後に残った話を対象にすることで、残った話を AI provider に再送せずに削除分の結果だけを取り除く。処理済み境界より後ろの追加は妨げない。並びの記録がない旧データは、保存済み境界までが話 ID の昇順の場合に限り従来の形式として扱う。
@@ -59,6 +59,15 @@ SQLite の人物イベントと用語履歴は生成正本、人物プロフィ�
 PR #112・#113 の旧 SQLite v1 は移行対象外で、アプリからの削除にも対応しない。v2 を使う場合は、対象作品の実行中・待機中の抽出ジョブを取り消してから viewer-api を停止し、`state/extraction_results/<novelId>.sqlite` を手動でデータ領域外へ退避する（不要と確認できれば削除してよい）。再起動後、必要なら作品ガイドから「生成データをクリア」して残った抽出ジョブ・チェックポイントも片づけ、再生成する。現行 version、backup / restore、prune の横断方針は [状態スキーマ](state-schema-policy.md) を参照する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
+
+## 予備モデルによる再試行
+
+「AI機能 > 設定 > 人物・用語抽出」の「予備モデル」に、主モデルと異なる OpenRouter モデル ID（`提供元/モデル`）を指定して設定を保存する。詳細抽出バッチだけに適用し、未指定または主モデルと同じなら従来の再試行を維持する。設定は全プロファイルで共通で、既存の AI 設定 YAML の `extraction_strategy_models.fallback_model_id` に保存する。既存 YAML にキーがなければ未指定として扱う。設定 API の `extractionStrategyModels.fallbackModelId` に `null` を送ると解除でき、省略した場合は現在値を維持する。
+
+- 初回は主モデルに1送信だけ行う。モデル出力の契約違反や1回目のリクエストタイムアウトで、主モデルの再試行と予備モデルへの送信を並列で始める。各枝は1送信で、初回と合わせてバッチあたり最大3送信。429 やその他の一時的な通信失敗では主モデルだけを直列で再試行し、認証・課金エラーやジョブ取消では予備モデルに送らない。
+- 両モデルとも strict JSON Schema を要求し、接続先が対応しない場合に JSON mode へ降格しない。予備モデルは主モデルと同じ OpenRouter API key を使うが、主モデルの provider 順序・推論設定は引き継がない。予備モデルのコンテキストに収まらないバッチは再送しない。名前の事前探索、名寄せ、最終補正は従来どおり。
+- 先に既存の出力契約と話数境界の検証を通った結果だけを採用し、もう片方のリクエストをキャンセルする。成功済みバッチの保存方法は変わらない。予備モデルの追加・変更・解除は generation fingerprint に反映されるため、設定変更前の checkpoint を異なる設定で再開しない。
+- 並行再試行したバッチでは、同じ本文や抽出候補が別の外部 provider にも送信される。再試行中のバッチでは worker あたりの送信が一時的に2本になり、キャンセルした側も課金され得る。利用履歴では主モデルの再試行と予備モデルの送信を区別し、取得できた token と料金を記録する。応答を受け取れなかった送信の課金額は履歴に反映できない。
 
 ## job制御と復旧
 

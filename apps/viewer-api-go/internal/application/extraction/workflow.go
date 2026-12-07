@@ -567,10 +567,17 @@ func (r *usageRecorder) Finish(err error) {
 	if strategyModels := resolvedStrategyModels(r.GenerationStrategy, r.ActiveProfile); strategyModels != nil {
 		snapshot["strategyModels"] = strategyModels
 	}
+	if r.ActiveProfile != nil && r.ActiveProfile.ExtractionFallbackModelID != "" {
+		snapshot["fallbackModelId"] = r.ActiveProfile.ExtractionFallbackModelID
+	}
 	if r.PreviewOnly {
 		snapshot["previewOnly"] = true
 	} else {
 		snapshot["checkpointRemainingExists"] = r.ports.CheckpointExists(r.NovelID, r.UpToEpisodeIndex)
+	}
+	totalCost := 0.0
+	for _, request := range r.Requests {
+		totalCost += request.Cost
 	}
 	_ = r.ports.RecordUsage(ai.UsageRun{
 		RunID:               r.runPrefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36),
@@ -591,6 +598,7 @@ func (r *usageRecorder) Finish(err error) {
 		InputTokens:         usageRequestsInputTokens(r.Requests),
 		OutputTokens:        usageRequestsOutputTokens(r.Requests),
 		TotalTokens:         usageRequestsTotalTokens(r.Requests),
+		TotalCost:           totalCost,
 		ErrorMessage:        errorMessage,
 		Requests:            r.Requests,
 		Snapshot:            snapshot,

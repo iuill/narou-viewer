@@ -44,6 +44,7 @@ export type AiGenerationSettingsLike = {
     profiles: AiGenerationSettingsProfileLike[];
     extractionStrategyModels?: {
       nameDiscoveryModelId?: string | null;
+      fallbackModelId?: string | null;
     };
     extractionRuntime?: {
       parallelRequestConcurrency?: number;
@@ -89,6 +90,7 @@ export type AiGenerationProfileDraft = {
 
 export type ExtractionStrategyModelsDraft = {
   nameDiscoveryModelId: string;
+  fallbackModelId: string;
 };
 
 export type ExtractionRuntimeDraft = {

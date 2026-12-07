@@ -20,6 +20,7 @@ type SettingsMetadata struct {
 
 type ExtractionStrategyModels struct {
 	NameDiscoveryModelID *string `json:"nameDiscoveryModelId"`
+	FallbackModelID      *string `json:"fallbackModelId"`
 }
 
 type ExtractionRuntime struct {

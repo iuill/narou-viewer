@@ -78,7 +78,8 @@ function createProps(overrides: WorkspaceOverrides = {}): WorkspaceProps {
       onUpdateAiGenerationSharedGoogleBooksDraft: vi.fn(),
       aiGenerationProfileDrafts: [defaultProfile, secondaryProfile],
       extractionStrategyModelsDraft: {
-        nameDiscoveryModelId: "openai/gpt-5-nano"
+        nameDiscoveryModelId: "openai/gpt-5-nano",
+        fallbackModelId: "example/alternate"
       },
       extractionRuntimeDraft: {
         parallelRequestConcurrency: 3

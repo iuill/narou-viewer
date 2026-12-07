@@ -110,6 +110,41 @@ describe("AI generation settings contract", () => {
     expectErrorShape(emptyProfiles.json);
   });
 
+  it.skipIf(!MUTATING_CONTRACT_TESTS_ENABLED)("round-trips an optional extraction fallback model", async () => {
+    const path = "/api/ai-generation/settings";
+    type StrategyModels = { nameDiscoveryModelId: string | null; fallbackModelId: string | null };
+    const initial = await requestJson<{ settings: { extractionStrategyModels: StrategyModels } }>(path);
+    expectJsonResponse(initial);
+    const original = initial.json.settings.extractionStrategyModels;
+    const update = async (models: Partial<StrategyModels>) => requestJson(path, {
+      method: "PUT",
+      body: { extractionStrategyModels: models },
+    });
+
+    try {
+      const saved = await update({ ...original, fallbackModelId: " example/alternate " });
+      expectJsonResponse(saved);
+      expect(saved.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", "example/alternate");
+
+      const readBack = await requestJson(path);
+      expectJsonResponse(readBack);
+      expect(readBack.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", "example/alternate");
+
+      const oldClient = await update({ nameDiscoveryModelId: original.nameDiscoveryModelId });
+      expectJsonResponse(oldClient);
+      expect(oldClient.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", "example/alternate");
+
+      const invalid = await update({ ...original, fallbackModelId: "openrouter/auto" });
+      expectJsonResponse(invalid, 400);
+
+      const cleared = await update({ ...original, fallbackModelId: null });
+      expectJsonResponse(cleared);
+      expect(cleared.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", null);
+    } finally {
+      expectJsonResponse(await update(original));
+    }
+  });
+
   it("keeps AI generation playground validation and not-found errors stable", async () => {
     const missingNovelId = await requestJson(
       "/api/ai-generation/playground/extraction",

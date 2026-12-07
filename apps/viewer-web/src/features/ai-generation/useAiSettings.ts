@@ -45,7 +45,8 @@ export function useAiSettings({
   });
   const [profileDrafts, setProfileDrafts] = useState<AiGenerationProfileDraft[]>([]);
   const [extractionStrategyModelsDraft, setExtractionStrategyModelsDraft] = useState<ExtractionStrategyModelsDraft>({
-    nameDiscoveryModelId: ""
+    nameDiscoveryModelId: "",
+    fallbackModelId: ""
   });
   const [extractionRuntimeDraft, setExtractionRuntimeDraft] = useState<ExtractionRuntimeDraft>({
     parallelRequestConcurrency: 0
@@ -90,7 +91,8 @@ export function useAiSettings({
     const nextDrafts = nextSettings.settings.profiles.map((profile) => toAiGenerationProfileDraft(profile));
     setProfileDrafts(nextDrafts);
     setExtractionStrategyModelsDraft({
-      nameDiscoveryModelId: nextSettings.settings.extractionStrategyModels?.nameDiscoveryModelId ?? ""
+      nameDiscoveryModelId: nextSettings.settings.extractionStrategyModels?.nameDiscoveryModelId ?? "",
+      fallbackModelId: nextSettings.settings.extractionStrategyModels?.fallbackModelId ?? ""
     });
     setExtractionRuntimeDraft({
       parallelRequestConcurrency: nextSettings.settings.extractionRuntime?.parallelRequestConcurrency ?? 0
@@ -208,7 +210,8 @@ export function useAiSettings({
           requireParameters: profile.requireParameters
         })),
         extractionStrategyModels: {
-          nameDiscoveryModelId: extractionStrategyModelsDraft.nameDiscoveryModelId.trim() || null
+          nameDiscoveryModelId: extractionStrategyModelsDraft.nameDiscoveryModelId.trim() || null,
+          fallbackModelId: extractionStrategyModelsDraft.fallbackModelId.trim() || null
         },
         extractionRuntime: {
           parallelRequestConcurrency: extractionRuntimeDraft.parallelRequestConcurrency
@@ -228,6 +231,7 @@ export function useAiSettings({
     }
   }, [
     extractionStrategyModelsDraft.nameDiscoveryModelId,
+    extractionStrategyModelsDraft.fallbackModelId,
     extractionRuntimeDraft.parallelRequestConcurrency,
     profileDrafts,
     refreshRuntimeStatus,

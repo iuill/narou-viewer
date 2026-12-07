@@ -312,7 +312,16 @@ func parseAIExtractionStrategyModels(value any) (store.AIExtractionStrategyModel
 	if !ok {
 		return store.AIExtractionStrategyModelsInput{}, false
 	}
-	return store.AIExtractionStrategyModelsInput{NameDiscoveryModelID: nameDiscoveryModelID}, true
+	fallbackModelID, ok := nullableStringField(record, "fallbackModelId")
+	if !ok || (fallbackModelID != nil && !ai.IsOpenRouterConcreteModelID(*fallbackModelID)) {
+		return store.AIExtractionStrategyModelsInput{}, false
+	}
+	_, fallbackModelIDSet := record["fallbackModelId"]
+	return store.AIExtractionStrategyModelsInput{
+		NameDiscoveryModelID: nameDiscoveryModelID,
+		FallbackModelID:      fallbackModelID,
+		FallbackModelIDSet:   fallbackModelIDSet,
+	}, true
 }
 
 func parseAISharedProviders(value any) (store.AISharedProvidersInput, bool) {
