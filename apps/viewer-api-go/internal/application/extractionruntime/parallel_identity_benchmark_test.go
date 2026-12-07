@@ -70,7 +70,7 @@ func benchmarkIdentityResolution(b *testing.B, candidates []parallelIdentityCand
 	runtime, config, calls := newReduceBenchmarkRuntime(b)
 	var tokens, grouped int
 	for b.Loop() {
-		clusters, usage, err := runtime.resolveParallelIdentityClusters(b.Context(), config, "synthetic-reduce", strconv.Itoa(len(candidates)), candidates, nil)
+		clusters, usage, err := runtime.resolveParallelIdentityClusters(b.Context(), config, "synthetic-reduce", strconv.Itoa(len(candidates)), candidates, nil, nil)
 		if err != nil {
 			b.Fatal(err)
 		}

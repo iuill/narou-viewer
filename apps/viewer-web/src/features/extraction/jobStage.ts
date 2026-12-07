@@ -22,6 +22,10 @@ const STAGE_LABELS: Record<string, string> = {
   savingCheckpoint: "再開用データを保存中",
   collectingBatches: "各バッチの抽出結果を集約中",
   resolvingIdentities: "同じ人物か確認中（名寄せ）",
+  preparingIdentityResolution: "名寄せの判定を準備中",
+  awaitingIdentityResolution: "名寄せのAI応答待ち（一括判定）",
+  planningIdentityGroups: "名寄せ候補をグループ分け中",
+  resolvingIdentityGroups: "名寄せ中（グループ別）",
   mergingCharacters: "同じ人物の情報を統合中",
   correctingCharacters: "人物情報の表記や内容を補正中",
   mergingTerms: "重複する用語と説明を統合中",
@@ -48,7 +52,8 @@ const STAGE_PROGRESS_UNITS: Record<string, string> = {
   loadingEpisodes: "話",
   planningBatches: "チャンク",
   dispatchingDiscovery: "バッチ",
-  discovery: "バッチ"
+  discovery: "バッチ",
+  resolvingIdentityGroups: "グループ"
 };
 
 export function formatExtractionJobStage(

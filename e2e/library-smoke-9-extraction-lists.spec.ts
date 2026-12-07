@@ -75,3 +75,31 @@ test("作品ガイドは開いた一覧だけを取得し、人物と用語の�
   await expect(panel.getByText("合成の案内人")).toBeVisible();
   expect(characterRequests).toBe(requestsBeforeReturn);
 });
+
+test("名寄せのAI応答待ちからグループ別の進捗に切り替わる", async ({ page, request }) => {
+  let progressStage = "awaitingIdentityResolution";
+  await page.route("**/extraction-jobs", (route) => route.fulfill({ json: { jobs: [{
+    jobId: "synthetic-identity",
+    requestedUpToEpisodeIndex: "1",
+    status: "running",
+    generationMode: "openrouter",
+    generationStrategy: "parallel_identity",
+    progress: 88,
+    progressStage,
+    stageProgress: progressStage === "resolvingIdentityGroups" ? { completed: 24, total: 87 } : undefined,
+    createdAt: "2026-01-01T00:00:00Z",
+    startedAt: "2026-01-01T00:00:00Z",
+    finishedAt: null,
+    errorMessage: null
+  }] } }));
+
+  await gotoLibrary(page);
+  await openNovelByTitle(page, request, readerControlsNarouTitle);
+  await openEpisodeByIndex(page, "2");
+  await clickReaderActionButton(page, "作品ガイド");
+  const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
+  await panel.getByRole("button", { name: "人物", exact: true }).click();
+  await expect(panel.getByText("名寄せのAI応答待ち（一括判定）")).toBeVisible();
+  progressStage = "resolvingIdentityGroups";
+  await expect(panel.getByText("名寄せ中（グループ別） · 24 / 87 グループ")).toBeVisible();
+});
