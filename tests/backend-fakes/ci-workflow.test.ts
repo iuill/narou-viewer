@@ -160,7 +160,10 @@ describe("ci.yml application workflow", () => {
 
     expect(
       apiContractCommands.filter((command) => command.includes("bun run test:api-contract")),
-    ).toHaveLength(1);
+    ).toEqual([
+      "bun run test:api-contract",
+      "bun run test:api-contract tests/api-contract/cases/zz-fetcher-mutating.test.ts",
+    ]);
 
     for (const [jobName, job] of Object.entries(jobs)) {
       const commands = (job.steps ?? []).map((step) => step.run ?? "");

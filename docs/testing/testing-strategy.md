@@ -15,9 +15,8 @@
 - 日常の変更確認、PR 作成前、CI の前段では高速コードレベルテストを優先する。
 - API contract は、ブラウザを起動せずに `viewer-api` と `novel-fetcher` の HTTP 外部契約を確認する service-level black-box test として扱う。
 - Playwright E2E は、ブラウザ実動作や複数サービス連携を確認する最終ゲートとして扱う。
-- 高速テストは、できるだけブラウザ起動や Docker 起動を避け、Node 互換 CLI だけで完結させる。
-- このリポジトリの検証導線は `bun run ...` を標準入口にするが、`Vitest` / `Vite` / `TypeScript` / `Playwright` 自体は Node エコシステムのツールとして扱う。
-- そのため、Bun 移行の目標は「依存解決と workspace orchestration を Bun に寄せる」ことであり、「テストや build から Node 依存を完全に消すこと」ではない。
+- 高速テストは、できるだけブラウザ起動や Docker 起動を避け、Bun で動く CLI だけで完結させる。
+- `bun run ...` を標準入口にして、Vitest、Vite、TypeScript、Playwright Test を Bun で実行する。画面確認用の `playwright-cli` はこの対象に含めない。
 - `viewer-api-go` と `novel-fetcher` は Bun workspace package ではなく、Go 標準ツールチェーンで検証する。root には `bun run verify:api-go` / `bun run verify:novel-fetcher` という薄い入口だけを置く。
 
 ## 3. 採用ツール
@@ -33,7 +32,7 @@
 
 ### 3.2 フロントエンド補助
 
-- `viewer-web` のコードレベルテストは既定の Node.js environment を維持し、純粋関数、state hook、局所的な React コンポーネントを対象にする。
+- `viewer-web` のコードレベルテストはVitest の既定の `node` テスト環境を維持し、純粋関数、state hook、局所的な React コンポーネントを対象にする。
 - DOM が必要なテストは対象ファイル内で JSDOM を明示的に生成し、suite 全体を DOM environment へ切り替えない。
 - 実ブラウザのレイアウト、Service Worker、ブラウザ固有挙動は Playwright E2E に寄せる。
 
@@ -210,7 +209,7 @@
 #### 5.3.3 React コンポーネントテストの扱い
 
 - model / hook だけでは確認しにくい表示分岐、入力、focus、イベント処理は、責務を限定したコンポーネントテストで確認する。
-- 短いフィードバックループを維持するため、既定の `test:unit` は Node.js environment とし、必要なテストだけ JSDOM を生成する。
+- 短いフィードバックループを維持するため、既定の `test:unit` は Vitest の `node` テスト環境を使い、必要なテストだけ JSDOM を生成する。
 - CSS layout、viewport 差、ブラウザ実装差はコンポーネントテストで代用せず、Playwright E2E と UI 画面確認で確認する。
 
 ## 6. 実行ルール
@@ -221,7 +220,7 @@
 - 高速テストが通ってから build を実行する。
 - `viewer-api` の公開 API、fetcher proxy、または `novel-fetcher` の HTTP 契約に触れた場合は、build 後かつ Playwright E2E の前に API contract を実行する。
 - build が通ってから Playwright E2E を実行する。
-- 実行コマンドは `bun run ...` に統一するが、内部で呼ばれる `vitest` / `tsc` / `playwright` は Node 系 CLI として扱う。
+- Vitest の `node` はテスト環境の設定名であり、実行ファイルとして Node.js を起動する指定ではない。
 
 推奨順序:
 

@@ -7,7 +7,7 @@ source "${script_dir}/playwright-runner-common.sh"
 
 stage_dir="${PLAYWRIGHT_STAGE_DIR:-/playwright-runtime}"
 workspace_dir="${PLAYWRIGHT_WORKSPACE_DIR:-/workspace}"
-playwright_test_version="${PLAYWRIGHT_TEST_VERSION:-$(node -p 'require(process.argv[1]).devDependencies["@playwright/test"]' "${workspace_dir}/package.json")}"
+playwright_test_version="${PLAYWRIGHT_TEST_VERSION:-$(bun -p 'require(process.argv[1]).devDependencies["@playwright/test"]' "${workspace_dir}/package.json")}"
 workspace_report_dir="${workspace_dir}/playwright-report"
 workspace_test_results_dir="${workspace_dir}/test-results"
 stage_report_dir="${stage_dir}/playwright-report"
@@ -21,7 +21,7 @@ run_playwright_for_project() {
   printf '%s\n' "Running Playwright project: ${project_name}"
   PLAYWRIGHT_HTML_OUTPUT_DIR="${stage_report_dir}/${project_name}" \
     PLAYWRIGHT_RESULTS_ROOT_DIR="${stage_test_results_dir}" \
-    ./node_modules/.bin/playwright test --project="${project_name}" "${playwright_args[@]}"
+    bun ./node_modules/@playwright/test/cli.js test --project="${project_name}" "${playwright_args[@]}"
   local project_exit_code=$?
   printf '%s\n' "Finished Playwright project: ${project_name} (exit=${project_exit_code})"
   return "${project_exit_code}"
@@ -106,7 +106,7 @@ for project_name in "${project_filters[@]}"; do
 done
 
 if [[ ${#unique_project_filters[@]} -eq 0 ]]; then
-  ./node_modules/.bin/playwright test "${forward_args[@]}"
+  bun ./node_modules/@playwright/test/cli.js test "${forward_args[@]}"
   playwright_exit_code=$?
 else
   playwright_exit_code=0

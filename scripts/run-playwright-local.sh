@@ -49,7 +49,7 @@ list_required_playwright_linux_packages() {
   local dry_run_output
   dry_run_output="$(
     cd "${workspace_dir}" &&
-      ./node_modules/.bin/playwright install-deps --dry-run chromium webkit 2>/dev/null | tr '\n' ' ' | tr -s ' '
+      bun ./node_modules/@playwright/test/cli.js install-deps --dry-run chromium webkit 2>/dev/null | tr '\n' ' ' | tr -s ' '
   )"
 
   local install_args
@@ -122,14 +122,14 @@ for (const browserType of [chromium, webkit]) {
   fi
 
   if [[ "${PLAYWRIGHT_SKIP_BROWSER_INSTALL:-0}" == "1" ]]; then
-    printf '%s\n' "Playwright browser binaries are missing. Run 'bun run playwright install chromium webkit' or unset PLAYWRIGHT_SKIP_BROWSER_INSTALL." >&2
+    printf '%s\n' "Playwright browser binaries are missing. Run 'bunx --bun playwright install chromium webkit' or unset PLAYWRIGHT_SKIP_BROWSER_INSTALL." >&2
     return 1
   fi
 
   printf '%s\n' "Playwright browser binaries are missing. Installing chromium and webkit..."
   (
     cd "${workspace_dir}"
-    ./node_modules/.bin/playwright install chromium webkit
+    bun ./node_modules/@playwright/test/cli.js install chromium webkit
   )
 }
 
@@ -142,7 +142,7 @@ run_playwright_for_project() {
     cd "${workspace_dir}"
     PLAYWRIGHT_HTML_OUTPUT_DIR="${stage_report_dir}/${project_name}" \
       PLAYWRIGHT_RESULTS_ROOT_DIR="${stage_test_results_dir}" \
-      ./node_modules/.bin/playwright test --project="${project_name}" "${playwright_args[@]}"
+      bun ./node_modules/@playwright/test/cli.js test --project="${project_name}" "${playwright_args[@]}"
   )
 }
 

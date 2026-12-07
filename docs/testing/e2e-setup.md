@@ -71,11 +71,13 @@ TTY なしのローカル実行環境では、`e2e:test:container` が `script` 
 
 `novel-fetcher-e2e` と `viewer-api-e2e` は既定では `golang:1.27.4-trixie` 上で dev 起動する。各 service の E2E binary path と image を指定すると、事前 build した binary を軽量 runtime image 上で起動できる。GitHub Actions の Playwright E2E job では、同じ workflow run で build した両 service の binary artifact と `busybox:1.37` を使い、Go toolchain image の pull を避ける。`Service API contract` job は web と Playwright を起動せず、既定の Go dev container で `viewer-api` と `novel-fetcher` だけを起動する。
 
-`playwright-e2e` は [別リポジトリ](https://github.com/iuill/narou-viewer-playwright-images)で作成・公開された `ghcr.io/iuill/narou-viewer-playwright` をそのまま使う。Debian 13、Node 24系、固定版の Bun、Chromium headless shell / WebKit、curl、Noto CJK と IPAex ゴシック・明朝を含む。full Chromium、Firefox、`fonts-noto-cjk-extra` は含めない。CI は matrix job ごとに完成イメージを直接 pull し、Buildx での再ビルド、フォントの後付け、Actions build cache への書き出しは行わない。
+`playwright-e2e` は [別リポジトリ](https://github.com/iuill/narou-viewer-playwright-images)で作成・公開された `ghcr.io/iuill/narou-viewer-playwright` をそのまま使う。Debian 13、固定版の Bun、Chromium headless shell / WebKit、curl、Noto CJK と IPAex ゴシック・明朝を含む。Node.js、npm、full Chromium、Firefox、`fonts-noto-cjk-extra` は含めない。CI は matrix job ごとに完成イメージを直接 pull し、Buildx での再ビルド、フォントの後付け、Actions build cache への書き出しは行わない。
 
 ローカルでは `e2e:test:container` の初回実行時にイメージを取得する。公開済みの同じ tag を手元で更新する場合は `bash ./scripts/e2e-compose.sh --profile e2e pull playwright-e2e` を実行する。`PLAYWRIGHT_BASE_IMAGE` で取得先全体を上書きできる。上書き先にはフォントを含む完成イメージを指定する。
 
-Node の patch と OS package は公開イメージの日次 rebuild で更新される。`@playwright/test` の版は `package.json` が既定で、ブラウザと同じ版に揃える。更新時はイメージ側の smoke test と新 tag の公開を先に完了し、このリポジトリの依存・lockfile と Compose の `PLAYWRIGHT_IMAGE_VERSION` 既定値を合わせて更新する。
+OS package は公開イメージの日次 rebuild で更新される。イメージの tag は Playwright と Bun の固定版を含み、Bun はリポジトリの `.bun-version` に揃える。`@playwright/test` の版は `package.json` が既定で、ブラウザと同じ版に揃える。更新時はイメージ側の smoke test と新 tag の公開を先に完了し、このリポジトリの依存・lockfile と Compose の `PLAYWRIGHT_IMAGE_VERSION` 既定値を合わせて更新する。
+
+コンテナ・ローカルともに Playwright Test を Bun で実行する。失敗時の HTML レポート、スクリーンショット、trace は従来どおり保存する。ただし Bun ではテストコードの `console` 出力は trace に入らないため、実行ログを参照する。画面確認用の `playwright-cli` は別ツールで、この変更の対象外とする。
 
 library smoke suite (`e2e/library-smoke-*.spec.ts`) では `viewer-api-e2e` の `data_e2e/state` を複数シナリオで共有するため、既定では reader の自動既読保存を無効にしている。既読位置そのものを検証するシナリオだけが明示的に自動保存を有効化し、他シナリオの遅延保存が `reading_state.yaml` を上書きして干渉するのを防ぐ。状態変更系の spec は専有 fixture 作品を使い、runner script 側は CI で workers を 2 に制限して同一 project 内の並列実行を許可する。GitHub Actions 側は `pc-xga` と `iphone-16e` の 2 job に分け、各 project の suite 全体を流す。
 

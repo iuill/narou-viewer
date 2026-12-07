@@ -149,7 +149,7 @@ services:
   playwright-e2e:
     profiles:
       - e2e
-    image: ${PLAYWRIGHT_BASE_IMAGE:-ghcr.io/iuill/narou-viewer-playwright:${PLAYWRIGHT_IMAGE_VERSION:-1.65.2-node24-trixie-slim-chromium-headless-shell-webkit-curl-amd64}}
+    image: ${PLAYWRIGHT_BASE_IMAGE:-ghcr.io/iuill/narou-viewer-playwright:${PLAYWRIGHT_IMAGE_VERSION:-1.65.2-bun1.4.4-trixie-slim-chromium-headless-shell-webkit-curl-amd64}}
     init: true
     working_dir: /workspace
     command: bash ./scripts/run-playwright-e2e.sh
