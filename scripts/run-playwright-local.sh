@@ -45,49 +45,30 @@ resolve_workspace_artifact_dir() {
   printf '%s\n' "${preferred}"
 }
 
-list_required_playwright_linux_packages() {
-  local dry_run_output
-  dry_run_output="$(
-    cd "${workspace_dir}" &&
-      bun ./node_modules/@playwright/test/cli.js install-deps --dry-run chromium webkit 2>/dev/null | tr '\n' ' ' | tr -s ' '
-  )"
-
-  local install_args
-  install_args="$(printf '%s\n' "${dry_run_output}" | sed -n 's/.*apt-get install -y \([^"]*\)".*/\1/p')"
-  install_args="${install_args#--no-install-recommends }"
-
-  if [[ -z "${install_args}" ]]; then
-    printf '%s\n' "Failed to resolve Playwright browser dependencies from 'playwright install-deps --dry-run'." >&2
-    return 1
-  fi
-
-  printf '%s\n' "${install_args}" | tr ' ' '\n' | sed '/^$/d'
-}
-
 ensure_local_playwright_host_dependencies() {
-  local os_name
-  os_name="$(uname -s)"
-  if [[ "${os_name}" != "Linux" ]]; then
+  if [[ "$(uname -s)" != "Linux" ]]; then
     return 0
   fi
 
-  local required_packages=()
-  local missing_packages=()
-
-  mapfile -t required_packages < <(list_required_playwright_linux_packages)
-  if [[ ${#required_packages[@]} -eq 0 ]]; then
-    printf '%s\n' "No Playwright browser dependency packages were resolved." >&2
-    return 1
-  fi
-
-  for package_name in "${required_packages[@]}"; do
-    if ! dpkg-query -W -f='${Status}' "${package_name}" 2>/dev/null | grep -q '^install ok installed$'; then
-      missing_packages+=("${package_name}")
+  local dry_run_output
+  if dry_run_output="$(
+    cd "${workspace_dir}" &&
+      bun ./node_modules/@playwright/test/cli.js install-deps --dry-run chromium webkit 2>&1
+  )"; then
+    if [[ "${dry_run_output}" == *"All system dependencies are installed."* ]]; then
+      return 0
     fi
-  done
+  fi
 
+  # Playwright 1.65 reports missing packages on separate lines and exits 1.
+  local missing_packages=()
+  mapfile -t missing_packages < <(
+    printf '%s\n' "${dry_run_output}" |
+      sed -nE '/^Missing system dependencies \([0-9]+\):$/,$ { /^  [a-z0-9][a-z0-9+.:-]*$/s/^  //p; }'
+  )
   if [[ ${#missing_packages[@]} -eq 0 ]]; then
-    return 0
+    printf 'Could not check Playwright browser dependencies:\n%s\n' "${dry_run_output}" >&2
+    return 1
   fi
 
   if [[ "${PLAYWRIGHT_SKIP_BROWSER_DEPS_INSTALL:-0}" == "1" ]]; then
