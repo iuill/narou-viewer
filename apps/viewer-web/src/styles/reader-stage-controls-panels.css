@@ -1993,6 +1993,10 @@
   gap: 10px;
 }
 
+.reader-character-job-header {
+  flex-wrap: wrap;
+}
+
 .reader-character-job-header span,
 .reader-character-card header span {
   color: var(--text-soft);

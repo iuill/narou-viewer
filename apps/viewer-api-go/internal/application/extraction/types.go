@@ -25,6 +25,7 @@ type RequestOptions struct {
 }
 
 type BatchProgress struct {
+	Stage                   string
 	Phase                   string
 	Batch                   core.Batch
 	WorkerIndex             int
@@ -34,6 +35,13 @@ type BatchProgress struct {
 	MergedCharacterCount    int
 	GeneratedTermCount      int
 	MergedTermCount         int
+}
+
+// ReportStage reports a job operation without changing its batch counters.
+func ReportStage(sink func(BatchProgress), stage string) {
+	if sink != nil {
+		sink(BatchProgress{Stage: stage})
+	}
 }
 
 type Inputs struct {

@@ -1,3 +1,4 @@
+import { formatExtractionJobStage } from "../extraction/jobStage";
 import { formatDate } from "../../shared/date";
 import { getAiGenerationModeLabel, getCharacterGenerationStrategyLabel, type AiGenerationJobFilter } from "./model";
 import type { AiGenerationJobSummary } from "./types";
@@ -135,18 +136,7 @@ function formatAiGenerationJobStatus(job: AiGenerationJobSummary): string {
       case "interrupted": return "中断";
     }
   }
-  const { status } = job;
-  return ({
-    queued: "待機中",
-    running: "実行中",
-    pausing: "停止処理中",
-    paused: "一時停止",
-    interrupted: "中断・再開可能",
-    canceled: "取消済み",
-    completed: "完了",
-    failed: "失敗",
-    incompatible: "互換性なし・要復旧"
-  } satisfies Record<AiGenerationJobSummary["status"], string>)[status];
+  return formatExtractionJobStage(isExtractionJob(job) ? job : { status: job.status });
 }
 
 function formatAiGenerationJobTarget(episodeIndex: string): string {

@@ -296,6 +296,7 @@ export function AiSettingsView({
                 }
                 value={extractionRuntimeDraft.parallelRequestConcurrency}
               >
+                <option value={0}>自動（最大20）</option>
                 {Array.from({ length: 20 }, (_, index) => index + 1).map((value) => (
                   <option key={value} value={value}>
                     {value}
@@ -304,7 +305,7 @@ export function AiSettingsView({
               </select>
               {openAiGenerationHelpKey === "parallelRequestConcurrency" ? (
                 <p className="field-help-text">
-                  並列抽出を選んだときに、人物・用語抽出のLLMリクエストを同時に実行する上限です。既定は3、最大20です。大きくすると速くなる場合がありますが、providerのrate limitや端末・サーバー負荷も増えます。順次抽出には適用されません。
+                  自動では3並列を基準に、未処理100話につき1並列を目安に最大20まで増やします。数値指定は同時リクエスト数の上限です。サーバーの空きメモリが少ないと、どちらも最大3並列に抑えます。空きメモリを確認できない場合、自動は最大3並列、手動は指定どおりです。順次抽出には適用されません。
                 </p>
               ) : null}
             </label>

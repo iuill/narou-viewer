@@ -31,6 +31,7 @@ type generationRunner struct {
 }
 
 func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+	ReportStage(progressSink, "loadingCheckpoint")
 	allocator, err := r.ports.LoadIDAllocator(novelID, seed)
 	if err != nil {
 		return nil, core.GenerationState{}, nil, err
@@ -80,6 +81,7 @@ func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Con
 }
 
 func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+	ReportStage(progressSink, "loadingCheckpoint")
 	allocator, err := r.ports.LoadIDAllocator(novelID, seed)
 	if err != nil {
 		return nil, core.GenerationState{}, nil, err
@@ -121,6 +123,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 		batchGeneratedCharacters := 0
 		batchGeneratedTerms := 0
 		for len(remainingChunks) > 0 {
+			ReportStage(progressSink, "planningBatches")
 			runtimeBatch, nextRemaining, err := r.ports.PlanRuntimeBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, batch, remainingChunks, pendingUnresolved, identityMergeEvents)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
@@ -136,6 +139,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
+			ReportStage(progressSink, "applyingBatch")
 			var changed int
 			rawGenerated, changed = core.ApplyDeltaWithoutMergeProposals(novelID, rawGenerated, result.Delta, allocator, runtimeBatch.TOCPositions)
 			identityMergeEvents = core.NormalizeGeneratedIdentityMergeEvents(append(identityMergeEvents, core.IdentityMergeEventsFromProposals(result.Delta.MergeProposals, runtimeBatchBoundary(runtimeBatch), rawGenerated)...))
@@ -146,17 +150,8 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 			batchGeneratedCharacters += changed
 			batchGeneratedTerms += len(result.Delta.Terms)
 		}
-		if progressSink != nil {
-			progressSink(BatchProgress{
-				Phase:                   "complete",
-				Batch:                   batch,
-				ElapsedMs:               time.Since(logicalBatchStartedAt).Milliseconds(),
-				GeneratedCharacterCount: batchGeneratedCharacters,
-				MergedCharacterCount:    len(generated),
-				GeneratedTermCount:      batchGeneratedTerms,
-				MergedTermCount:         len(generatedTerms),
-			})
-		}
+		elapsedMs := time.Since(logicalBatchStartedAt).Milliseconds()
+		ReportStage(progressSink, "savingCheckpoint")
 		checkpoint.ProcessedEpisodeIndexes = mergeStringSets(checkpoint.ProcessedEpisodeIndexes, batch.EpisodeIndexes)
 		checkpoint.ProcessedBatchIndexes = appendUniqueInt(checkpoint.ProcessedBatchIndexes, batch.BatchIndex)
 		checkpoint.Characters = rawGenerated
@@ -173,6 +168,17 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 		checkpoint.UpdatedAt = ai.NowISO()
 		if err := r.ports.SaveCheckpoint(novelID, upToEpisodeIndex, checkpoint); err != nil {
 			return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
+		}
+		if progressSink != nil {
+			progressSink(BatchProgress{
+				Phase:                   "complete",
+				Batch:                   batch,
+				ElapsedMs:               elapsedMs,
+				GeneratedCharacterCount: batchGeneratedCharacters,
+				MergedCharacterCount:    len(generated),
+				GeneratedTermCount:      batchGeneratedTerms,
+				MergedTermCount:         len(generatedTerms),
+			})
 		}
 	}
 	state := generationStateFromAllocator(pendingUnresolved, allocator)

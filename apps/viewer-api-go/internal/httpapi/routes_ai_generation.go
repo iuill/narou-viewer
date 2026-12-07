@@ -295,7 +295,7 @@ func parseAIExtractionRuntime(value any) (store.AIExtractionRuntimeInput, bool) 
 		return store.AIExtractionRuntimeInput{}, false
 	}
 	raw, ok := record["parallelRequestConcurrency"].(float64)
-	if !ok || raw < 1 || raw > 20 || raw != float64(int(raw)) {
+	if !ok || raw < 0 || raw > 20 || raw != float64(int(raw)) {
 		return store.AIExtractionRuntimeInput{}, false
 	}
 	return store.AIExtractionRuntimeInput{ParallelRequestConcurrency: int(raw)}, true
@@ -613,7 +613,7 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 	if !methodOnly(w, r, http.MethodGet) {
 		return
 	}
-	records, err := extraction.LoadAllJobs(s.stateDir())
+	records, err := extraction.LoadJobsForDisplay(s.stateDir())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "AI jobs could not be read.")
 		return

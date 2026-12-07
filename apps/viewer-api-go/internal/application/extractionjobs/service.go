@@ -90,12 +90,15 @@ func (s *Service) List(ctx context.Context, novelID string) (JobsResponse, error
 	if err := s.ensureNovelExists(ctx, novelID); err != nil {
 		return JobsResponse{}, err
 	}
-	loadedJobs, ok, err := extractdomain.LoadJobs(s.stateDir, novelID)
+	records, err := extractdomain.LoadJobsForDisplay(s.stateDir)
 	if err != nil {
 		return JobsResponse{}, fmt.Errorf("%w: %w", ErrJobsRead, err)
 	}
-	if !ok {
-		loadedJobs = []extractdomain.Job{}
+	loadedJobs := []extractdomain.Job{}
+	for _, record := range records {
+		if record.NovelID == novelID {
+			loadedJobs = append(loadedJobs, record.Job)
+		}
 	}
 	return JobsResponse{Jobs: loadedJobs}, nil
 }

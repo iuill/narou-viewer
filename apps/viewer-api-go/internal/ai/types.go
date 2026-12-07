@@ -211,7 +211,6 @@ func DefaultSettings(preferredMode string) SettingsResponse {
 				},
 			},
 			ExtractionStrategyModels: ExtractionStrategyModels{},
-			ExtractionRuntime:        ExtractionRuntime{ParallelRequestConcurrency: 3},
 		},
 	}
 }

@@ -59,6 +59,46 @@ func LoadAllJobs(stateDir string) ([]JobWithNovel, error) {
 	return loadJobRecords(stateDir)
 }
 
+// LoadJobsForDisplay annotates queued jobs from the same snapshot used to list
+// them. The derived stages are not saved and disclose no other work's details.
+func LoadJobsForDisplay(stateDir string) ([]JobWithNovel, error) {
+	records, err := LoadAllJobs(stateDir)
+	if err != nil {
+		return nil, err
+	}
+	setQueueProgress(records)
+	return records, nil
+}
+
+func setQueueProgress(records []JobWithNovel) {
+	blockedNovels := map[string]bool{}
+	unknownOwner := false
+	processing := false
+	for _, record := range records {
+		switch record.Job.Status {
+		case JobStatusRunning, JobStatusPausing:
+			processing = true
+		case JobStatusIncompatible:
+			blockedNovels[record.NovelID] = true
+			unknownOwner = unknownOwner || !safeFutureJobOwner(record.NovelID)
+		}
+	}
+	for i := range records {
+		record := &records[i]
+		if record.Job.Status != JobStatusQueued {
+			continue
+		}
+		stage := "waitingToStart"
+		switch {
+		case unknownOwner || blockedNovels[record.NovelID]:
+			stage = "waitingForRecovery"
+		case processing:
+			stage = "waitingForOtherJob"
+		}
+		record.Job.ProgressStage = &stage
+	}
+}
+
 // LoadJobsForExecution excludes every current job owned by a novel that also
 // has an incompatible canonical job. An incompatible document whose owner
 // cannot be identified blocks background execution globally.

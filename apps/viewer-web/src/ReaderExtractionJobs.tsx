@@ -1,6 +1,14 @@
+import { formatExtractionJobStage } from "./features/extraction/jobStage";
 import type { ExtractionJobSummary } from "./features/extraction/types";
 import { formatDate } from "./shared/date";
 import { EXTRACTION_GENERATION_STRATEGY_LABELS } from "./ReaderExtractionControls";
+
+const WORKER_ACTIVITY_LABELS: Record<string, string> = {
+  discovery: "人物候補を探索中…",
+  preparing: "抽出の入力を準備中…",
+  extraction: "人物・用語を抽出中…",
+  checkpoint: "再開用データを保存中…"
+};
 
 type Props = {
   activeJobs: ExtractionJobSummary[];
@@ -8,23 +16,6 @@ type Props = {
   controllingJobId: string | null;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   onControlJob: (jobId: string, action: "pause" | "resume" | "cancel") => void | Promise<void>;
-};
-
-const EXTRACTION_JOB_STAGE_LABELS: Record<string, string> = {
-  queued: "待機中",
-  running: "実行中",
-  preparing: "準備中",
-  batch: "人物・用語一覧を生成中",
-  batchComplete: "人物・用語一覧を反映中",
-  discovery: "人物候補を発見中",
-  completed: "完了",
-  failed: "失敗",
-  incompatible: "互換性なし・要復旧",
-  recovered: "再開待ち",
-  pausing: "停止処理中",
-  paused: "一時停止",
-  interrupted: "中断・再開可能",
-  canceled: "取消済み"
 };
 
 export function ReaderExtractionJobs({ activeJobs, completedJobs, controllingJobId, formatEpisodeOrderLabel, onControlJob }: Props) {
@@ -174,7 +165,7 @@ function ExtractionJobProgress({
             const start = formatEpisodeOrderLabel(worker.startEpisodeIndex);
             const end = formatEpisodeOrderLabel(worker.endEpisodeIndex);
             const episodeRange = start === end ? `第${start}話` : `第${start}〜${end}話`;
-            const activity = worker.phase === "discovery" ? "人物候補を探索中…" : "人物・用語を抽出中…";
+            const activity = WORKER_ACTIVITY_LABELS[worker.phase] ?? "処理中…";
             return (
               <li key={`${worker.workerIndex}-${worker.batchIndex}-${worker.phase}`}>
                 <span aria-hidden="true" className="reader-extraction-worker-pulse" />
@@ -206,10 +197,6 @@ export function extractionJobGeneratedCountDetail(job: ExtractionJobSummary) {
     return "一時集計";
   }
   return "未反映";
-}
-
-function formatExtractionJobStage(job: ExtractionJobSummary): string {
-  return EXTRACTION_JOB_STAGE_LABELS[job.progressStage ?? job.status] ?? job.progressStage ?? job.status;
 }
 
 function formatExtractionJobTarget(

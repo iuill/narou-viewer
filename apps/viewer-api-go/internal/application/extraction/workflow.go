@@ -125,11 +125,15 @@ func (w *Workflow) GenerateAndSave(ctx context.Context, novelID string, upToEpis
 	if w == nil || w.ports == nil {
 		return FinalCounts{}, nil
 	}
+	ReportStage(progressSink, "lockingTarget")
 	unlock := w.ports.LockTarget(novelID, upToEpisodeIndex)
 	defer unlock()
 
 	recorder := newUsageRecorder(ctx, w.ports, "extraction", novelID, upToEpisodeIndex)
 	defer func() {
+		if recorder.Enabled {
+			ReportStage(progressSink, "recordingUsage")
+		}
 		recorder.Finish(err)
 	}()
 	maxChunkChars, maxBatchChars := w.ports.Limits()
@@ -154,14 +158,17 @@ func (w *Workflow) GenerateAndSave(ctx context.Context, novelID string, upToEpis
 	case "disabled":
 		return FinalCounts{}, errors.New("OpenRouter が設定されていないため、人物・用語を抽出できません。")
 	default:
+		ReportStage(progressSink, "loadingEpisodes")
 		inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, "")
 		if err != nil {
 			return FinalCounts{}, err
 		}
 		recorder.Episodes = inputs.Episodes
+		ReportStage(progressSink, "savingTerms")
 		if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, []terms.GeneratedTerm{}, firstInputEpisode(inputs), inputs.TOCPositions); err != nil {
 			return FinalCounts{}, err
 		}
+		ReportStage(progressSink, "savingCharacters")
 		if err := w.ports.SaveHeuristicSummary(novelID, upToEpisodeIndex, inputs.Episodes); err != nil {
 			return FinalCounts{}, err
 		}
@@ -225,6 +232,7 @@ func (w *Workflow) resolveConfig(resolvedOverride *store.ResolvedAIGenerationCon
 }
 
 func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usageRecorder, novelID string, upToEpisodeIndex string, config *store.ResolvedAIGenerationConfig, strategy string, maxChunkChars int, maxBatchChars int, progressSink func(BatchProgress)) (FinalCounts, error) {
+	ReportStage(progressSink, "checkingGenerationRange")
 	order, err := w.ports.EpisodeOrder(ctx, novelID)
 	if err != nil {
 		return FinalCounts{}, err
@@ -248,6 +256,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex, order)
 	if hasExisting && processedIndex != nil {
 		if reprocessFromEpisodeIndex == "" && order.Within(upToEpisodeIndex, plan.Through) && plan.RemovedTail == "" {
+			ReportStage(progressSink, "refreshingList")
 			if err := w.ports.MaterializeGeneratedSummary(novelID); err != nil {
 				return FinalCounts{}, err
 			}
@@ -258,9 +267,11 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 
 	if plan.RemovedTail != "" && reprocessFromEpisodeIndex == "" {
 		recorder.Enabled = false
+		ReportStage(progressSink, "removingStaleEntries")
 		return w.trimRemovedTail(ctx, novelID, upToEpisodeIndex, plan.RemovedTail, order, len(seedTerms))
 	}
 
+	ReportStage(progressSink, "loadingEpisodes")
 	afterEpisodeIndex := plan.Through
 	inputs, err := w.ports.LoadInputs(ctx, novelID, upToEpisodeIndex, maxChunkChars, maxBatchChars, afterEpisodeIndex)
 	if err != nil {
@@ -284,6 +295,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	if err != nil {
 		return FinalCounts{}, err
 	}
+	ReportStage(progressSink, "planningBatches")
 	inputs = w.ports.RebatchInputs(ctx, inputs, config, maxBatchChars)
 	recorder.SetPlannedInputs(inputs)
 	var generated []characters.GeneratedCharacter
@@ -304,12 +316,14 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 		return FinalCounts{}, err
 	}
 	if reprocessFromEpisodeIndex != "" {
+		ReportStage(progressSink, "reusingCharacterIds")
 		generated, generationState = core.ReuseGeneratedCharacterIDsFromRegistry(generated, identityRegistry, generationState, upToEpisodeIndex, order)
 	}
 	replaceFromEpisodeIndex := reprocessFromEpisodeIndex
 	if replaceFromEpisodeIndex == "" {
 		replaceFromEpisodeIndex = firstInputEpisode(inputs)
 	}
+	ReportStage(progressSink, "checkingEpisodeOrder")
 	currentOrder, err := w.ports.EpisodeOrder(ctx, novelID)
 	if err != nil {
 		return FinalCounts{}, err
@@ -317,6 +331,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	if !slices.Equal(order.Through(upToEpisodeIndex), currentOrder.Through(upToEpisodeIndex)) {
 		return FinalCounts{}, episodeorder.ErrChanged
 	}
+	ReportStage(progressSink, "savingTerms")
 	if err := w.ports.SaveGeneratedTerms(novelID, upToEpisodeIndex, generationState.Terms, replaceFromEpisodeIndex, order); err != nil {
 		return FinalCounts{}, err
 	}
@@ -324,6 +339,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	if generationState.PersistenceCharacters != nil {
 		persistenceCharacters = generationState.PersistenceCharacters
 	}
+	ReportStage(progressSink, "savingCharacters")
 	err = w.ports.SaveGeneratedSummary(novelID, upToEpisodeIndex, persistenceCharacters, inputs.Episodes, characters.SaveGeneratedSummaryOptions{
 		ReplaceFromEpisodeIndex: reprocessFromEpisodeIndex,
 		TOCPositions:            order,
@@ -335,6 +351,7 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 		NextCharacterOrdinal:    generationState.NextOrdinal,
 	})
 	if err == nil {
+		ReportStage(progressSink, "cleaningCheckpoint")
 		_ = w.ports.DeleteCheckpoint(novelID, upToEpisodeIndex)
 	}
 	return FinalCounts{CharacterCount: len(generated), TermCount: len(generationState.Terms)}, err

@@ -140,7 +140,6 @@ func emptyAiGenerationSettingsDocument() aiGenerationSettingsDocument {
 				UpdatedAt:         nil,
 			},
 		},
-		ExtractionRuntime: aiExtractionRuntimeDocument{ParallelRequestConcurrency: 3},
 	}
 }
 
@@ -257,8 +256,8 @@ func toAIGenerationSettingsResponse(doc aiGenerationSettingsDocument) ai.Setting
 }
 
 func normalizeParallelRequestConcurrency(value int) int {
-	if value < 1 {
-		return 3
+	if value < 0 {
+		return 0
 	}
 	if value > 20 {
 		return 20
