@@ -14,10 +14,6 @@ func assignGeneratedCharacterIDs(tx *sql.Tx, novelID string, processedUpToEpisod
 	if err != nil {
 		return nil, characterEventsDocument{}, err
 	}
-	if doc.SchemaVersion == 0 {
-		doc.SchemaVersion = characterEventsSchemaVersion
-	}
-	doc.NovelID = novelID
 	doc.ProcessedUpToEpisodeIndex = &processedUpToEpisodeIndex
 	if doc.NextCharacterOrdinal <= 0 {
 		doc.NextCharacterOrdinal = 1

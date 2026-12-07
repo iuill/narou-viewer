@@ -9,30 +9,26 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 )
 
+const lookupCharacterCandidatesSQL = `SELECT r.character_id,n.episode_id FROM character_names n
+ JOIN character_records r ON r.kind=n.kind AND r.ordinal=n.character_ordinal
+ WHERE n.kind=? AND n.lookup_name=?`
+
 // LookupTx uses the index only for candidates. A historical indexed spelling
 // is not a match unless the projected character still exposes that spelling.
-func LookupTx(tx *sql.Tx, novelID, boundary string, ids []string, name string) (SummaryResponse, error) {
+func LookupTx(tx *sql.Tx, novelID, boundary, frontier string, order episodeorder.Order, name string) (SummaryResponse, error) {
 	result := SummaryResponse{Status: "not_generated", NovelID: novelID, UpToEpisodeIndex: boundary, Characters: []Character{}}
-	kind := extractiondb.Profiles
-	h, ok, err := extractiondb.ReadHeader(tx, kind)
-	if err != nil || !ok {
-		return result, err
+	if !order.Contains(frontier) || !order.Contains(boundary) {
+		return result, nil
 	}
-	order := episodeorder.FromIDs(ids)
-	frontier, err := committedProfileFrontier(tx, h.Frontier, ids, order)
-	if err != nil || frontier == nil || !order.Contains(boundary) {
-		return result, err
-	}
-	result.ProcessedUpToEpisodeIndex = frontier
+	result.ProcessedUpToEpisodeIndex = &frontier
 	result.Status = "ready"
-	if order.Before(*frontier, boundary) {
+	if order.Before(frontier, boundary) {
 		result.Status = "partial"
-		boundary = *frontier
+		boundary = frontier
 	}
+	kind := extractiondb.Profiles
 	matches := map[string]bool{}
-	err = extractiondb.Rows(tx, `SELECT r.character_id,n.episode_id FROM character_names n
- JOIN character_records r ON r.kind=n.kind AND r.ordinal=n.owner
- WHERE n.kind=? AND n.lookup_name=?`, func(rows *sql.Rows) error {
+	err := extractiondb.Rows(tx, lookupCharacterCandidatesSQL, func(rows *sql.Rows) error {
 		var id, ep string
 		if err := rows.Scan(&id, &ep); err != nil {
 			return err
@@ -88,11 +84,11 @@ func LookupTx(tx *sql.Tx, novelID, boundary string, ids []string, name string) (
 	if len(owners) == 0 {
 		return result, nil
 	}
-	doc, _, err := readProfileDetails(tx, h, merges, owners)
+	details, err := readProfileDetails(tx, owners)
 	if err != nil {
 		return SummaryResponse{}, err
 	}
-	profiles := projectMergedProfiles(doc.Characters, merges, boundary, order)
+	profiles := projectMergedProfiles(details, merges, boundary, order)
 	for _, p := range profiles {
 		if !order.Within(p.FirstAppearanceEpisodeIndex, boundary) {
 			continue

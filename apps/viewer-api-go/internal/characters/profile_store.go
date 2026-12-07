@@ -27,11 +27,11 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 
 func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []string) (SummaryResponse, bool, error) {
 	order := episodeorder.FromIDs(episodeIndexes)
-	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Profiles)
+	processedUpTo, ok, err := extractiondb.ReadFrontier(tx, extractiondb.Profiles)
 	if err != nil || !ok {
 		return SummaryResponse{}, false, err
 	}
-	processed, err := committedProfileFrontier(tx, header.Frontier, episodeIndexes, order)
+	processed, err := committedProfileFrontier(tx, processedUpTo, episodeIndexes, order)
 	if err != nil {
 		return SummaryResponse{}, false, err
 	}
@@ -78,11 +78,11 @@ func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []
 }
 
 func CommittedFrontier(tx *sql.Tx, ids []string) (string, error) {
-	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Profiles)
+	processedUpTo, ok, err := extractiondb.ReadFrontier(tx, extractiondb.Profiles)
 	if err != nil || !ok {
 		return "", err
 	}
-	frontier, err := committedProfileFrontier(tx, header.Frontier, ids, episodeorder.FromIDs(ids))
+	frontier, err := committedProfileFrontier(tx, processedUpTo, ids, episodeorder.FromIDs(ids))
 	if err != nil || frontier == nil {
 		return "", err
 	}
@@ -109,7 +109,7 @@ func committedProfileFrontier(tx *sql.Tx, processed *string, episodeIndexes []st
 
 func SaveHeuristicSummaryTx(tx *sql.Tx, novelID, boundary string, episodes []HeuristicEpisode) error {
 	return replaceProfiles(tx, profilesHeader{
-		SchemaVersion: characterProfilesSchemaVersion, NovelID: novelID, ProcessedUpToEpisodeIndex: &boundary,
+		ProcessedUpToEpisodeIndex: &boundary,
 	}, buildHeuristicProfiles(novelID, boundary, episodes))
 }
 
@@ -133,7 +133,7 @@ func SaveGeneratedSummaryTx(tx *sql.Tx, novelID, processedUpToEpisodeIndex strin
 		eventsDoc.UnresolvedMentions = unresolvedMentionsToEventRecords(options.UnresolvedMentions)
 	}
 	eventsDoc.EpisodeEtags = mergeEpisodeEtags(eventsDoc.EpisodeEtags, episodes, options.TOCPositions)
-	return writeGeneratedEventsAndProfiles(tx, novelID, eventsDoc)
+	return writeGeneratedEventsAndProfiles(tx, eventsDoc)
 }
 
 func truncateGeneratedEvents(doc *characterEventsDocument, cutoff string, order episodeorder.Order) {
@@ -143,7 +143,7 @@ func truncateGeneratedEvents(doc *characterEventsDocument, cutoff string, order 
 	doc.EpisodeEtags = truncateEpisodeEtagsBeforeEpisode(doc.EpisodeEtags, cutoff, order)
 }
 
-func TrimGeneratedTailTx(tx *sql.Tx, novelID, boundary, cutoff string, order episodeorder.Order) error {
+func TrimGeneratedTailTx(tx *sql.Tx, boundary, cutoff string, order episodeorder.Order) error {
 	doc, ok, err := readCharacterEventsTx(tx, true)
 	if err != nil {
 		return err
@@ -153,19 +153,18 @@ func TrimGeneratedTailTx(tx *sql.Tx, novelID, boundary, cutoff string, order epi
 	}
 	truncateGeneratedEvents(&doc, cutoff, order)
 	doc.ProcessedUpToEpisodeIndex = &boundary
-	return writeGeneratedEventsAndProfiles(tx, novelID, doc)
+	return writeGeneratedEventsAndProfiles(tx, doc)
 }
 
-func writeGeneratedEventsAndProfiles(tx *sql.Tx, novelID string, eventsDoc characterEventsDocument) error {
+func writeGeneratedEventsAndProfiles(tx *sql.Tx, eventsDoc characterEventsDocument) error {
 	if err := replaceEvents(tx, eventsDoc); err != nil {
 		return err
 	}
-	return writeProfilesFromEvents(tx, novelID, eventsDoc)
+	return writeProfilesFromEvents(tx, eventsDoc)
 }
 
-func writeProfilesFromEvents(tx *sql.Tx, novelID string, doc characterEventsDocument) error {
+func writeProfilesFromEvents(tx *sql.Tx, doc characterEventsDocument) error {
 	return replaceProfiles(tx, profilesHeader{
-		SchemaVersion: characterProfilesSchemaVersion, NovelID: novelID,
 		ProcessedUpToEpisodeIndex: doc.ProcessedUpToEpisodeIndex, IdentityMergeEvents: doc.IdentityMergeEvents,
 	}, eventRecordsToProfiles(doc.Characters))
 }

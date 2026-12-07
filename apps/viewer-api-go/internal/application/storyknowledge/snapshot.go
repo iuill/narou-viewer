@@ -40,16 +40,16 @@ func termsAt(stateDir, novelID, boundary string, ids []string, includeRecords bo
 func LookupAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary, name string) (people characters.SummaryResponse, words terms.TermsResponse, err error) {
 	ids := episodeIndexes(toc)
 	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
-		var lookupErr error
-		people, lookupErr = characters.LookupTx(tx, novelID, boundary, ids, name)
+		frontier, lookupErr := characters.CommittedFrontier(tx, ids)
 		if lookupErr != nil {
 			return lookupErr
 		}
-		frontier := ""
-		if people.ProcessedUpToEpisodeIndex != nil {
-			frontier = *people.ProcessedUpToEpisodeIndex
+		order := episodeorder.FromIDs(ids)
+		people, lookupErr = characters.LookupTx(tx, novelID, boundary, frontier, order, name)
+		if lookupErr != nil {
+			return lookupErr
 		}
-		words, lookupErr = terms.LookupTx(tx, novelID, boundary, frontier, episodeorder.FromIDs(ids), name)
+		words, lookupErr = terms.LookupTx(tx, novelID, boundary, frontier, order, name)
 		return lookupErr
 	})
 	return
@@ -57,8 +57,12 @@ func LookupAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundar
 
 func LookupCharacterAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary, name string) (result characters.SummaryResponse, err error) {
 	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
-		var lookupErr error
-		result, lookupErr = characters.LookupTx(tx, novelID, boundary, episodeIndexes(toc), name)
+		ids := episodeIndexes(toc)
+		frontier, lookupErr := characters.CommittedFrontier(tx, ids)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		result, lookupErr = characters.LookupTx(tx, novelID, boundary, frontier, episodeorder.FromIDs(ids), name)
 		return lookupErr
 	})
 	return

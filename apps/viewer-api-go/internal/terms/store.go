@@ -32,12 +32,12 @@ func LoadGeneratedTerms(stateDir, novelID string) (generated []GeneratedTerm, fr
 }
 
 func loadGeneratedTermsTx(tx *sql.Tx) ([]GeneratedTerm, *string, bool, error) {
-	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Terms)
+	frontier, ok, err := extractiondb.ReadFrontier(tx, extractiondb.Terms)
 	if err != nil || !ok {
 		return []GeneratedTerm{}, nil, false, err
 	}
 	records, err := readTerms(tx, nil)
-	return records, header.Frontier, err == nil, err
+	return records, frontier, err == nil, err
 }
 
 func LoadGeneratedTermsAtOrBefore(stateDir string, novelID string, committedFrontier string, order episodeorder.Order) ([]GeneratedTerm, *string, bool, error) {
@@ -313,8 +313,8 @@ func LookupTx(tx *sql.Tx, novelID, boundary, frontier string, order episodeorder
 }
 
 func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order, includeRecords bool, name *string) (TermsResponse, error) {
-	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Terms)
-	termFrontier := valueOrEmpty(header.Frontier)
+	frontier, ok, err := extractiondb.ReadFrontier(tx, extractiondb.Terms)
+	termFrontier := valueOrEmpty(frontier)
 	if err != nil {
 		return TermsResponse{}, err
 	}

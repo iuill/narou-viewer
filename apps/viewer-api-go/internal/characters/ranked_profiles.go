@@ -35,11 +35,14 @@ func readRankedProfiles(tx *sql.Tx, ids []string, boundary string, order episode
 		}
 		p := v.profile()
 		if active[p.CharacterID] {
-			if v.metrics && order != nil {
-				err = extractiondb.Rows(tx, "SELECT episode_id,count FROM character_mentions WHERE kind=? AND owner=? ORDER BY ordinal", func(rows *sql.Rows) error {
+			if order != nil {
+				err = extractiondb.Rows(tx, "SELECT episode_id,count FROM character_mentions WHERE kind=? AND character_ordinal=? ORDER BY ordinal", func(rows *sql.Rows) error {
 					var m episodeMentionDoc
 					if err := rows.Scan(&m.EpisodeIndex, &m.Count); err != nil {
 						return err
+					}
+					if p.ImportanceMetrics == nil {
+						p.ImportanceMetrics = &importanceMetricsDoc{}
 					}
 					p.ImportanceMetrics.EpisodeMentions = append(p.ImportanceMetrics.EpisodeMentions, m)
 					return nil
@@ -72,10 +75,10 @@ func readRankedProfiles(tx *sql.Tx, ids []string, boundary string, order episode
 		return nil, nil, err
 	}
 	err = extractiondb.Rows(tx, `WITH scope AS MATERIALIZED (SELECT value AS episode_id, key+1 AS position FROM json_each(?))
- SELECT m.owner,COUNT(*),SUM(m.count),MAX(scope.position)
+ SELECT m.character_ordinal,COUNT(*),SUM(m.count),MAX(scope.position)
  FROM character_mentions m CROSS JOIN scope
  WHERE m.kind=? AND m.episode_id=scope.episode_id
- GROUP BY m.owner`, func(rows *sql.Rows) error {
+ GROUP BY m.character_ordinal`, func(rows *sql.Rows) error {
 		var ordinal int
 		var total mentionTotals
 		if err := rows.Scan(&ordinal, &total.count, &total.mentions, &total.last); err != nil {

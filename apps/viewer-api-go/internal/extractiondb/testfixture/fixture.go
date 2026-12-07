@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -61,7 +62,7 @@ func Insert(tx *sql.Tx, kind string, header, rows any) error {
 		return err
 	}
 	names := map[string]string{}
-	err = extractiondb.Rows(tx, "SELECT value FROM character_names WHERE kind=? UNION SELECT name FROM terms WHERE kind=?", func(rows *sql.Rows) error {
+	err = extractiondb.Rows(tx, "SELECT value FROM character_names WHERE kind=? UNION SELECT name FROM terms WHERE ?='term_profiles'", func(rows *sql.Rows) error {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			return err
@@ -81,4 +82,31 @@ func Insert(tx *sql.Tx, kind string, header, rows any) error {
 	}
 	_, err = tx.Exec(applyLookupNamesSQL)
 	return err
+}
+
+// ExplainUsesCoveringIndex checks the application query using the runtime SQLite
+// driver and a newly initialized database, without relying on ANALYZE statistics.
+func ExplainUsesCoveringIndex(t *testing.T, query, index string, args ...any) {
+	t.Helper()
+	var detail []string
+	err := extractiondb.Update(t.TempDir(), "synthetic", func(tx *sql.Tx) error {
+		return extractiondb.Rows(tx, "EXPLAIN QUERY PLAN "+query, func(rows *sql.Rows) error {
+			var id, parent, unused int
+			var text string
+			if err := rows.Scan(&id, &parent, &unused, &text); err != nil {
+				return err
+			}
+			detail = append(detail, text)
+			return nil
+		}, args...)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range detail {
+		if strings.Contains(line, "USING COVERING INDEX "+index+" (") {
+			return
+		}
+	}
+	t.Fatalf("expected covering index %s, got %v", index, detail)
 }

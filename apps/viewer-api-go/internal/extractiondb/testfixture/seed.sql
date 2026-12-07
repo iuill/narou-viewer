@@ -1,14 +1,16 @@
 -- Synthetic fixture adapter only. Runtime storage never serializes these rows.
 CREATE TEMP TABLE fixture_lookup_names (name TEXT PRIMARY KEY, normalized TEXT NOT NULL) WITHOUT ROWID;
+DELETE FROM terms WHERE (SELECT kind FROM fixture_input)='term_profiles';
 DELETE FROM result_sets WHERE kind IN (SELECT kind FROM fixture_input);
 INSERT INTO result_sets
-SELECT kind, COALESCE(header->>'novel_id',''), COALESCE(header->>'schema_version',0),
-       header->>'processed_up_to_episode_index', COALESCE(header->>'next_character_ordinal',0)
-FROM fixture_input;
+SELECT kind, header->>'processed_up_to_episode_index' FROM fixture_input;
+
+INSERT INTO character_allocator
+SELECT kind, COALESCE(header->>'next_character_ordinal',0)
+FROM fixture_input WHERE kind='character_events';
 
 INSERT INTO character_records
-SELECT kind, r.key, COALESCE(r.value->>'character_id',''), COALESCE(r.value->>'first_appearance_episode_index',''),
-       COALESCE(json_type(r.value,'$.importance_metrics')='object',0)
+SELECT kind, r.key, COALESCE(r.value->>'character_id',''), COALESCE(r.value->>'first_appearance_episode_index','')
 FROM fixture_input, json_each(records) r WHERE kind <> 'term_profiles';
 
 INSERT INTO character_names
@@ -51,11 +53,11 @@ SELECT kind,e.key,e.value->>'episode_index',COALESCE(e.value->>'content_etag',''
 FROM fixture_input,json_each(header,'$.episode_etags') e;
 
 INSERT INTO terms
-SELECT kind,r.key,r.value->>'term',''
+SELECT r.key,r.value->>'term',''
 FROM fixture_input,json_each(records) r WHERE kind='term_profiles';
 
 INSERT INTO term_versions
 WITH fields(field,path,key) AS (VALUES ('reading','$.reading_history','text'),('category','$.category_history','category'),
  ('description','$.description_history','text'),('fact','$.description_facts','text'))
-SELECT kind,r.key,field,h.key,h.value->>'episode_index',h.value->>fields.key
+SELECT r.key,field,h.key,h.value->>'episode_index',h.value->>fields.key
 FROM fixture_input,json_each(records) r,fields,json_each(r.value,fields.path) h WHERE kind='term_profiles';

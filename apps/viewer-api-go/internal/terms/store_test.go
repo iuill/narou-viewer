@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguardtest"
 )
 
@@ -41,7 +42,7 @@ func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		err = tx.QueryRow("SELECT episode_id FROM term_versions WHERE kind=? AND field='reading'", extractiondb.Terms).Scan(&episode)
+		err = tx.QueryRow("SELECT episode_id FROM term_versions WHERE field='reading'").Scan(&episode)
 		if err != nil {
 			return err
 		}
@@ -361,4 +362,8 @@ func TestRelationalTermReplacementRollsBackWhenHistoryWriteFails(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestTermLookupUsesCoveringNameIndex(t *testing.T) {
+	testfixture.ExplainUsesCoveringIndex(t, lookupTermNamesSQL, "terms_lookup", "luna")
 }

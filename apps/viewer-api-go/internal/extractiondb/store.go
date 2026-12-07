@@ -196,10 +196,10 @@ func schema(tx *sql.Tx, init bool) error {
 		return ErrOldSQLite
 	}
 	if v == 2 {
-		if err := tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('result_sets','character_records','character_names','character_versions','character_mentions','character_merges','retired_characters','unresolved_mentions','unresolved_candidates','extracted_episodes','terms','term_versions')").Scan(&tables); err != nil {
+		if err := tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('result_sets','character_allocator','character_records','character_names','character_versions','character_mentions','character_merges','retired_characters','unresolved_mentions','unresolved_candidates','extracted_episodes','terms','term_versions')").Scan(&tables); err != nil {
 			return err
 		}
-		if tables != 12 {
+		if tables != 13 {
 			return errors.New("extraction SQLite schema is incomplete")
 		}
 		return nil
@@ -220,14 +220,8 @@ func schema(tx *sql.Tx, init bool) error {
 	return err
 }
 
-type Header struct {
-	NovelID              string
-	SchemaVersion        int
-	Frontier             *string
-	NextCharacterOrdinal int
-}
-
-func ReadHeader(tx *sql.Tx, kind string) (h Header, ok bool, err error) {
+// ReadFrontier distinguishes an unpublished result set from one published without a frontier.
+func ReadFrontier(tx *sql.Tx, kind string) (frontier *string, ok bool, err error) {
 	if tx == nil {
 		return
 	}
@@ -235,21 +229,21 @@ func ReadHeader(tx *sql.Tx, kind string) (h Header, ok bool, err error) {
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 0 {
 		return
 	}
-	err = tx.QueryRow("SELECT novel_id,schema_version,frontier,next_character_ordinal FROM result_sets WHERE kind=?", kind).
-		Scan(&h.NovelID, &h.SchemaVersion, &h.Frontier, &h.NextCharacterOrdinal)
+	err = tx.QueryRow("SELECT frontier FROM result_sets WHERE kind=?", kind).Scan(&frontier)
 	if errors.Is(err, sql.ErrNoRows) {
-		return h, false, nil
+		return nil, false, nil
 	}
-	return h, err == nil, err
+	return frontier, err == nil, err
 }
 
-// ReplaceHeader removes the previous result set and its dependent rows inside
-// the caller's publication transaction.
-func ReplaceHeader(tx *sql.Tx, kind string, h Header) error {
+// ReplaceFrontier replaces the publication marker. Its foreign-key dependents
+// are removed by ON DELETE CASCADE on the foreign_keys(1) connection in Update.
+// The independent terms table is replaced by the term repository in the same transaction.
+func ReplaceFrontier(tx *sql.Tx, kind string, frontier *string) error {
 	if _, err := tx.Exec("DELETE FROM result_sets WHERE kind=?", kind); err != nil {
 		return err
 	}
-	_, err := tx.Exec("INSERT INTO result_sets VALUES(?,?,?,?,?)", kind, h.NovelID, h.SchemaVersion, h.Frontier, h.NextCharacterOrdinal)
+	_, err := tx.Exec("INSERT INTO result_sets VALUES(?,?)", kind, frontier)
 	return err
 }
 

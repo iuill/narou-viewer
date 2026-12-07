@@ -105,8 +105,8 @@ func TestSaveHeuristicSummaryWritesReadableProfiles(t *testing.T) {
 		t.Fatalf("heuristic summary should include repeated candidate only: %+v", summary.Characters)
 	}
 	var document profilesDocument
-	if ok, err := readTestProfiles(stateDir, "novel-1", &document); err != nil || !ok || document.SchemaVersion != characterProfilesSchemaVersion {
-		t.Fatalf("heuristic profile schema = %d, ok=%v err=%v", document.SchemaVersion, ok, err)
+	if ok, err := readTestProfiles(stateDir, "novel-1", &document); err != nil || !ok || document.ProcessedUpToEpisodeIndex == nil || *document.ProcessedUpToEpisodeIndex != "2" {
+		t.Fatalf("heuristic profile frontier = %v, ok=%v err=%v", document.ProcessedUpToEpisodeIndex, ok, err)
 	}
 }
 
@@ -1223,7 +1223,7 @@ func TestLegacyYAMLRejectsMutationWithoutTouchingFile(t *testing.T) {
 func readTestProfiles(dir, id string, doc *profilesDocument) (bool, error) {
 	var exists bool
 	err := extractiondb.Snapshot(dir, id, func(tx *sql.Tx) error {
-		value, ok, err := readProfiles(tx, nil)
+		value, ok, err := readProfiles(tx)
 		*doc = value
 		exists = ok
 		return err
@@ -1234,4 +1234,8 @@ func readTestEvents(dir, id string, doc *characterEventsDocument) (bool, error) 
 	value, ok, err := loadCharacterEvents(dir, id, true)
 	*doc = value
 	return ok, err
+}
+
+func TestCharacterLookupUsesCoveringNameIndex(t *testing.T) {
+	testfixture.ExplainUsesCoveringIndex(t, lookupCharacterCandidatesSQL, "character_names_lookup", extractiondb.Profiles, "luna")
 }

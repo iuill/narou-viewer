@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"errors"
 	"net/http"
 	"slices"
 	"unicode/utf8"
@@ -15,18 +14,6 @@ import (
 type selectionLookupResponse struct {
 	Characters []characters.Character `json:"characters"`
 	Terms      []terms.Term           `json:"terms"`
-}
-
-func writeObsoleteExtractionError(w http.ResponseWriter, err error) bool {
-	switch {
-	case errors.Is(err, extractiondb.ErrLegacy):
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
-	case errors.Is(err, extractiondb.ErrOldSQLite):
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_OBSOLETE_SQLITE", err.Error(), nil)
-	default:
-		return false
-	}
-	return true
 }
 
 func (s *Server) handleSelectionLookup(w http.ResponseWriter, r *http.Request, novelID string) {

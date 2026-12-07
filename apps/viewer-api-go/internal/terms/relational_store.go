@@ -8,32 +8,35 @@ import (
 
 func replaceTerms(tx *sql.Tx, boundary string, terms []GeneratedTerm) error {
 	kind := extractiondb.Terms
-	if err := extractiondb.ReplaceHeader(tx, kind, extractiondb.Header{Frontier: &boundary}); err != nil {
+	if _, err := tx.Exec("DELETE FROM terms"); err != nil {
+		return err
+	}
+	if err := extractiondb.ReplaceFrontier(tx, kind, &boundary); err != nil {
 		return err
 	}
 	w := extractiondb.Writer{Tx: tx}
 	defer w.Close()
 	for id, t := range terms {
-		if err := w.Exec("INSERT INTO terms VALUES(?,?,?,?)", kind, id, t.Term, extractiondb.LookupName(t.Term)); err != nil {
+		if err := w.Exec("INSERT INTO terms VALUES(?,?,?)", id, t.Term, extractiondb.LookupName(t.Term)); err != nil {
 			return err
 		}
 		for i, v := range t.ReadingHistory {
-			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?,?)", kind, id, "reading", i, v.EpisodeIndex, v.Text); err != nil {
+			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?)", id, "reading", i, v.EpisodeIndex, v.Text); err != nil {
 				return err
 			}
 		}
 		for i, v := range t.CategoryHistory {
-			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?,?)", kind, id, "category", i, v.EpisodeIndex, v.Category); err != nil {
+			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?)", id, "category", i, v.EpisodeIndex, v.Category); err != nil {
 				return err
 			}
 		}
 		for i, v := range t.DescriptionHistory {
-			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?,?)", kind, id, "description", i, v.EpisodeIndex, v.Text); err != nil {
+			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?)", id, "description", i, v.EpisodeIndex, v.Text); err != nil {
 				return err
 			}
 		}
 		for i, v := range t.DescriptionFacts {
-			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?,?)", kind, id, "fact", i, v.EpisodeIndex, v.Text); err != nil {
+			if err := w.Exec("INSERT INTO term_versions VALUES(?,?,?,?,?)", id, "fact", i, v.EpisodeIndex, v.Text); err != nil {
 				return err
 			}
 		}
@@ -41,17 +44,18 @@ func replaceTerms(tx *sql.Tx, boundary string, terms []GeneratedTerm) error {
 	return nil
 }
 
+const lookupTermNamesSQL = "SELECT ordinal,name FROM terms WHERE lookup_name=? ORDER BY ordinal"
+
 func readTerms(tx *sql.Tx, name *string) ([]GeneratedTerm, error) {
-	const kind = extractiondb.Terms
-	arg := []any{kind}
-	query := "SELECT ordinal,name FROM terms WHERE kind=?"
+	var arg []any
+	query := "SELECT ordinal,name FROM terms ORDER BY ordinal"
 	if name != nil {
-		query += " AND lookup_name=?"
+		query = lookupTermNamesSQL
 		arg = append(arg, *name)
 	}
 	var result []GeneratedTerm
 	positions := map[int]int{}
-	err := extractiondb.Rows(tx, query+" ORDER BY ordinal", func(rows *sql.Rows) error {
+	err := extractiondb.Rows(tx, query, func(rows *sql.Rows) error {
 		var id int
 		var v GeneratedTerm
 		if err := rows.Scan(&id, &v.Term); err != nil {
@@ -64,10 +68,9 @@ func readTerms(tx *sql.Tx, name *string) ([]GeneratedTerm, error) {
 	if err != nil || len(result) == 0 {
 		return result, err
 	}
-	query = "SELECT term_ordinal,field,episode_id,value FROM term_versions WHERE kind=?"
+	query = "SELECT term_ordinal,field,episode_id,value FROM term_versions"
 	if name != nil {
-		query += " AND term_ordinal IN (SELECT ordinal FROM terms WHERE kind=? AND lookup_name=?)"
-		arg = []any{kind, kind, *name}
+		query += " WHERE term_ordinal IN (SELECT ordinal FROM terms WHERE lookup_name=?)"
 	}
 	err = extractiondb.Rows(tx, query+" ORDER BY term_ordinal,field,ordinal", func(rows *sql.Rows) error {
 		var id int

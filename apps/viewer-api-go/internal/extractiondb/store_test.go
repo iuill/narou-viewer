@@ -36,16 +36,16 @@ func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 	abort := errors.New("cancel publication")
 	update := func(boundary string, fail bool) error {
 		return Update(dir, novel, func(tx *sql.Tx) error {
-			if err := ReplaceHeader(tx, Terms, Header{Frontier: &boundary}); err != nil {
+			if err := ReplaceFrontier(tx, Terms, &boundary); err != nil {
 				return err
 			}
 			if fail {
 				return abort
 			}
-			if err := ReplaceHeader(tx, Events, Header{Frontier: &boundary}); err != nil {
+			if err := ReplaceFrontier(tx, Events, &boundary); err != nil {
 				return err
 			}
-			return ReplaceHeader(tx, Profiles, Header{Frontier: &boundary})
+			return ReplaceFrontier(tx, Profiles, &boundary)
 		})
 	}
 	if err := update("1", false); err != nil {
@@ -60,9 +60,9 @@ func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 			t.Fatalf("journal mode = %q, err = %v", mode, err)
 		}
 		for _, kind := range []string{Terms, Events, Profiles} {
-			header, ok, err := ReadHeader(tx, kind)
-			if err != nil || !ok || header.Frontier == nil || *header.Frontier != "1" {
-				t.Fatalf("inconsistent %s: %+v %v %v", kind, header, ok, err)
+			frontier, ok, err := ReadFrontier(tx, kind)
+			if err != nil || !ok || frontier == nil || *frontier != "1" {
+				t.Fatalf("inconsistent %s: %+v %v %v", kind, frontier, ok, err)
 			}
 		}
 		return nil

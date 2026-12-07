@@ -31,7 +31,7 @@ func TestRankedProfileAggregationMatchesGoAcrossMergeAndTOCOrder(t *testing.T) {
 	}
 	merges := []identityMergeEvent{{SourceCharacterID: "source", TargetCharacterID: "target", EffectiveEpisodeIndex: "3"}}
 	if err := extractiondb.Update(dir, id, func(tx *sql.Tx) error {
-		return replaceProfiles(tx, profilesHeader{NovelID: id, IdentityMergeEvents: merges}, profiles)
+		return replaceProfiles(tx, profilesHeader{IdentityMergeEvents: merges}, profiles)
 	}); err != nil {
 		t.Fatal(err)
 	}

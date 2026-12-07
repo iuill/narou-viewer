@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
 )
 
@@ -27,5 +29,17 @@ func writeStateSchemaError(w http.ResponseWriter, err error) bool {
 		message = "Stored state could not be validated."
 	}
 	writeAPIError(w, http.StatusConflict, code, message, details)
+	return true
+}
+
+func writeObsoleteExtractionError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, extractiondb.ErrLegacy):
+		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
+	case errors.Is(err, extractiondb.ErrOldSQLite):
+		writeAPIError(w, http.StatusConflict, "EXTRACTION_OBSOLETE_SQLITE", err.Error(), nil)
+	default:
+		return false
+	}
 	return true
 }

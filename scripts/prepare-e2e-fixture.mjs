@@ -142,10 +142,8 @@ async function hasCharacterProfilesFixture() {
       try {
         return (
           db.query("PRAGMA user_version").get().user_version === 2 &&
-          db
-            .query("PRAGMA index_list(character_records)")
-            .all()
-            .some((index) => index.name === "character_records_by_id" && index.unique === 1)
+          // Refresh synthetic state left by earlier, unpublished v2 layouts.
+          db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='character_allocator'").get() !== null
         );
       } finally {
         db.close();
@@ -407,11 +405,9 @@ async function writeTermProfilesFixture() {
   }
 }
 
-// Match the runtime's NFKC, Unicode trim and simple lowercase. Lowercase each
-// code point so contextual casing and multi-character expansions do not change keys.
+// Synthetic fixture names use Japanese and ASCII or full-width Latin letters.
 function normalizeFixtureLookupName(name) {
-  const trimmed = name.normalize("NFKC").replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-  return Array.from(trimmed, (character) => (character === "İ" ? "i" : character.toLowerCase())).join("");
+  return name.normalize("NFKC").trim().toLowerCase();
 }
 
 async function writeExtractionFixture(novelId, kind, header, rows) {
@@ -435,7 +431,9 @@ async function writeExtractionFixture(novelId, kind, header, rows) {
       db.query("INSERT INTO fixture_input VALUES (?, ?, ?)").run(kind, JSON.stringify(header), JSON.stringify(rows));
       db.exec(seed);
       const names = db
-        .query("SELECT value AS name FROM character_names WHERE kind=? UNION SELECT name FROM terms WHERE kind=?")
+        .query(
+          "SELECT value AS name FROM character_names WHERE kind=? UNION SELECT name FROM terms WHERE ?='term_profiles'",
+        )
         .all(kind, kind);
       const lookup = Object.fromEntries(names.map(({ name }) => [name, normalizeFixtureLookupName(name)]));
       db.query("INSERT INTO fixture_lookup_names SELECT key,value FROM json_each(?)").run(JSON.stringify(lookup));

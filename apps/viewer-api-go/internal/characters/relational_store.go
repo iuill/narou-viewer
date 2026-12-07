@@ -10,12 +10,11 @@ import (
 type storedCharacter struct {
 	ordinal int
 	record  characterEventRecord
-	metrics bool
 }
 
 func storeCharacterRows(w *extractiondb.Writer, kind string, ordinal int, value storedCharacter) error {
 	r := value.record
-	if err := w.Exec("INSERT INTO character_records VALUES(?,?,?,?,?)", kind, ordinal, r.CharacterID, r.FirstAppearanceEpisodeIndex, value.metrics); err != nil {
+	if err := w.Exec("INSERT INTO character_records VALUES(?,?,?,?)", kind, ordinal, r.CharacterID, r.FirstAppearanceEpisodeIndex); err != nil {
 		return err
 	}
 	names := []struct {
@@ -75,10 +74,10 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 		return nil
 	}
 	positions := map[int]int{}
-	err := scan("SELECT ordinal,character_id,first_episode,has_metrics FROM character_records", "ordinal", "ordinal", func(rows *sql.Rows) error {
+	err := scan("SELECT ordinal,character_id,first_episode_id FROM character_records", "ordinal", "ordinal", func(rows *sql.Rows) error {
 		var owner int
 		var v storedCharacter
-		if err := rows.Scan(&owner, &v.record.CharacterID, &v.record.FirstAppearanceEpisodeIndex, &v.metrics); err != nil {
+		if err := rows.Scan(&owner, &v.record.CharacterID, &v.record.FirstAppearanceEpisodeIndex); err != nil {
 			return err
 		}
 		positions[owner] = len(result)
@@ -89,7 +88,7 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 	if err != nil {
 		return nil, err
 	}
-	err = scan("SELECT owner,role,episode_id,value FROM character_names", "owner", "owner,role,ordinal", func(rows *sql.Rows) error {
+	err = scan("SELECT character_ordinal,role,episode_id,value FROM character_names", "character_ordinal", "character_ordinal,role,ordinal", func(rows *sql.Rows) error {
 		var owner int
 		var role string
 		var v textVersion
@@ -116,7 +115,7 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 	if err != nil {
 		return nil, err
 	}
-	err = scan("SELECT owner,field,episode_id,value FROM character_versions", "owner", "owner,ordinal", func(rows *sql.Rows) error {
+	err = scan("SELECT character_ordinal,field,episode_id,value FROM character_versions", "character_ordinal", "character_ordinal,ordinal", func(rows *sql.Rows) error {
 		var owner int
 		var v characterFact
 		if err := rows.Scan(&owner, &v.Kind, &v.EpisodeIndex, &v.Text); err != nil {
@@ -139,7 +138,7 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 	if !keepMentions {
 		return result, nil
 	}
-	err = scan("SELECT owner,episode_id,value,count FROM character_mentions", "owner", "owner,ordinal", func(rows *sql.Rows) error {
+	err = scan("SELECT character_ordinal,episode_id,value,count FROM character_mentions", "character_ordinal", "character_ordinal,ordinal", func(rows *sql.Rows) error {
 		var owner int
 		var v characterMention
 		if err := rows.Scan(&owner, &v.EpisodeIndex, &v.Text, &v.Count); err != nil {
@@ -168,7 +167,7 @@ func profileRow(p characterProfile) storedCharacter {
 			r.Mentions = append(r.Mentions, characterMention{EpisodeIndex: v.EpisodeIndex, Count: v.Count})
 		}
 	}
-	return storedCharacter{record: r, metrics: p.ImportanceMetrics != nil}
+	return storedCharacter{record: r}
 }
 
 func (v storedCharacter) profile() characterProfile {
@@ -186,7 +185,7 @@ func (v storedCharacter) profile() characterProfile {
 			p.SummaryHistory = append(p.SummaryHistory, value)
 		}
 	}
-	if v.metrics {
+	if len(r.Mentions) > 0 {
 		p.ImportanceMetrics = &importanceMetricsDoc{}
 		for _, m := range r.Mentions {
 			p.ImportanceMetrics.EpisodeMentions = append(p.ImportanceMetrics.EpisodeMentions, episodeMentionDoc{EpisodeIndex: m.EpisodeIndex, Count: m.Count})
@@ -218,7 +217,7 @@ func writeMerges(w *extractiondb.Writer, kind string, values []identityMergeEven
 
 func replaceProfiles(tx *sql.Tx, h profilesHeader, profiles []characterProfile) error {
 	kind := extractiondb.Profiles
-	if err := extractiondb.ReplaceHeader(tx, kind, extractiondb.Header{NovelID: h.NovelID, SchemaVersion: h.SchemaVersion, Frontier: h.ProcessedUpToEpisodeIndex}); err != nil {
+	if err := extractiondb.ReplaceFrontier(tx, kind, h.ProcessedUpToEpisodeIndex); err != nil {
 		return err
 	}
 	w := extractiondb.Writer{Tx: tx}
@@ -234,9 +233,9 @@ func replaceProfiles(tx *sql.Tx, h profilesHeader, profiles []characterProfile) 
 	return nil
 }
 
-func readProfiles(tx *sql.Tx, owners []int) (profilesDocument, bool, error) {
+func readProfiles(tx *sql.Tx) (profilesDocument, bool, error) {
 	kind := extractiondb.Profiles
-	header, ok, err := extractiondb.ReadHeader(tx, kind)
+	frontier, ok, err := extractiondb.ReadFrontier(tx, kind)
 	if err != nil || !ok {
 		return profilesDocument{}, ok, err
 	}
@@ -244,19 +243,20 @@ func readProfiles(tx *sql.Tx, owners []int) (profilesDocument, bool, error) {
 	if err != nil {
 		return profilesDocument{}, false, err
 	}
-	return readProfileDetails(tx, header, merges, owners)
+	profiles, err := readProfileDetails(tx, nil)
+	return profilesDocument{profilesHeader: profilesHeader{ProcessedUpToEpisodeIndex: frontier, IdentityMergeEvents: merges}, Characters: profiles}, err == nil, err
 }
 
-func readProfileDetails(tx *sql.Tx, header extractiondb.Header, merges []identityMergeEvent, owners []int) (profilesDocument, bool, error) {
+func readProfileDetails(tx *sql.Tx, owners []int) ([]characterProfile, error) {
 	values, err := readCharacterRows(tx, extractiondb.Profiles, owners, true)
 	if err != nil {
-		return profilesDocument{}, false, err
+		return nil, err
 	}
 	profiles := make([]characterProfile, 0, len(values))
 	for _, v := range values {
 		profiles = append(profiles, v.profile())
 	}
-	return profilesDocument{profilesHeader: profilesHeader{NovelID: header.NovelID, SchemaVersion: header.SchemaVersion, ProcessedUpToEpisodeIndex: header.Frontier, IdentityMergeEvents: merges}, Characters: profiles}, true, nil
+	return profiles, nil
 }
 
 func readDigests(tx *sql.Tx) (result []episodeEtag, err error) {
@@ -273,11 +273,15 @@ func readDigests(tx *sql.Tx) (result []episodeEtag, err error) {
 
 func readEventDocument(tx *sql.Tx, keep bool) (doc characterEventsDocument, ok bool, err error) {
 	kind := extractiondb.Events
-	h, ok, err := extractiondb.ReadHeader(tx, kind)
+	frontier, ok, err := extractiondb.ReadFrontier(tx, kind)
 	if err != nil || !ok {
 		return doc, ok, err
 	}
-	doc.characterEventsHeader = characterEventsHeader{NovelID: h.NovelID, SchemaVersion: h.SchemaVersion, ProcessedUpToEpisodeIndex: h.Frontier, NextCharacterOrdinal: h.NextCharacterOrdinal}
+	doc.ProcessedUpToEpisodeIndex = frontier
+	err = tx.QueryRow("SELECT next_ordinal FROM character_allocator WHERE kind=?", kind).Scan(&doc.NextCharacterOrdinal)
+	if err != nil && err != sql.ErrNoRows {
+		return doc, false, err
+	}
 	if doc.EpisodeEtags, err = readDigests(tx); err != nil {
 		return doc, false, err
 	}
@@ -334,7 +338,10 @@ func readEventDocument(tx *sql.Tx, keep bool) (doc characterEventsDocument, ok b
 
 func replaceEvents(tx *sql.Tx, doc characterEventsDocument) error {
 	kind := extractiondb.Events
-	if err := extractiondb.ReplaceHeader(tx, kind, extractiondb.Header{NovelID: doc.NovelID, SchemaVersion: doc.SchemaVersion, Frontier: doc.ProcessedUpToEpisodeIndex, NextCharacterOrdinal: doc.NextCharacterOrdinal}); err != nil {
+	if err := extractiondb.ReplaceFrontier(tx, kind, doc.ProcessedUpToEpisodeIndex); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("INSERT INTO character_allocator VALUES(?,?)", kind, doc.NextCharacterOrdinal); err != nil {
 		return err
 	}
 	w := extractiondb.Writer{Tx: tx}
@@ -373,10 +380,10 @@ func replaceEvents(tx *sql.Tx, doc characterEventsDocument) error {
 // Avoid fetching unresolved mentions, name data, or other worker-only state
 // when a reader needs just the verified extraction prefix.
 func readEventFrontier(tx *sql.Tx) (characterEventsHeader, error) {
-	h, ok, err := extractiondb.ReadHeader(tx, extractiondb.Events)
+	frontier, ok, err := extractiondb.ReadFrontier(tx, extractiondb.Events)
 	if err != nil || !ok {
 		return characterEventsHeader{}, err
 	}
 	digests, err := readDigests(tx)
-	return characterEventsHeader{ProcessedUpToEpisodeIndex: h.Frontier, EpisodeEtags: digests}, err
+	return characterEventsHeader{ProcessedUpToEpisodeIndex: frontier, EpisodeEtags: digests}, err
 }
