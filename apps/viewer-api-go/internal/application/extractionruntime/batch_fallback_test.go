@@ -238,3 +238,81 @@ func TestExtractionFallbackTwoModelsParallelAndRecordOutcomes(t *testing.T) {
 		t.Fatalf("second fallback usage = %+v", usages[3])
 	}
 }
+
+func TestExtractionFallbackPreservesPrimaryJSONMode(t *testing.T) {
+	for _, invalid := range []bool{false, true} {
+		t.Run(fmt.Sprintf("invalid=%v", invalid), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			var primaryCalls, altCalls atomic.Int32
+			retryStarted := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+				if request.Method == http.MethodGet {
+					http.NotFound(w, request)
+					return
+				}
+				var body struct {
+					Model  string `json:"model"`
+					Format struct {
+						Type string `json:"type"`
+					} `json:"response_format"`
+				}
+				if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+					t.Error(err)
+					http.Error(w, "invalid request", http.StatusBadRequest)
+					return
+				}
+				if body.Model == "test/alternate" {
+					altCalls.Add(1)
+					if body.Format.Type != "json_schema" {
+						t.Errorf("alternate must still require strict schema: %s", body.Format.Type)
+					}
+					select {
+					case <-retryStarted:
+						writeFallbackTestOutput(w, termFallbackBatchOutput)
+					case <-request.Context().Done():
+					}
+					return
+				}
+				if primaryCalls.Add(1) == 1 {
+					if body.Format.Type != "json_schema" {
+						t.Errorf("first primary was not strict: %s", body.Format.Type)
+					}
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = fmt.Fprint(w, `{"error":{"message":"No endpoints found that can handle the requested parameters"}}`)
+					return
+				}
+				if body.Format.Type != "json_object" {
+					t.Errorf("primary did not keep JSON mode: %s", body.Format.Type)
+				}
+				switch {
+				case !invalid:
+					writeFallbackTestOutput(w, termFallbackBatchOutput)
+				case primaryCalls.Load() == 2:
+					writeFallbackTestOutput(w, "invalid")
+				default:
+					close(retryStarted)
+					<-request.Context().Done()
+				}
+			}))
+			defer server.Close()
+			t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
+			runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
+			config := &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "test/main", ExtractionFallbackModelID: "test/alternate"}
+			batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"1"}, Chunks: []extractionChunk{{EpisodeIndex: "1", Text: "合成本文"}}}
+			result, err := runtime.GenerateBatch(ctx, config, "novel-a", "1", nil, nil, batch, nil)
+			wantMain, wantAlt := int32(2), int32(0)
+			if invalid {
+				wantMain, wantAlt = 3, 1
+			}
+			if err != nil || primaryCalls.Load() != wantMain || altCalls.Load() != wantAlt || len(result.Delta.Terms) != 1 {
+				t.Fatalf("primary=%d alternate=%d result=%+v err=%v", primaryCalls.Load(), altCalls.Load(), result, err)
+			}
+			usage := result.AppendUsage(nil)
+			if usage[0].ExtractionAttempt.Outcome != "unsupported_schema" || usage[1].Kind != "extraction_batch_json_mode" ||
+				usage[len(usage)-1].ExtractionAttempt.Outcome != "adopted" {
+				t.Fatalf("unexpected schema-routing usage: %+v", usage)
+			}
+		})
+	}
+}

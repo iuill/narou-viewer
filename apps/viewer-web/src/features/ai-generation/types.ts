@@ -232,7 +232,7 @@ export type AiUsageRunSummary = {
 export type AiUsageRequestSummary = {
   requestIndex: number;
   kind: "tool_call" | "handoff" | "final_answer" | "sub_request" | "other"
-    | "extraction_batch" | "extraction_batch_retry" | "extraction_batch_fallback" | "extraction_batch_fallback_2";
+    | "extraction_batch" | "extraction_batch_json_mode" | "extraction_batch_retry" | "extraction_batch_fallback" | "extraction_batch_fallback_2";
   parentRequestIndex: number | null;
   toolNames: string[];
   toolSummaries: string[];

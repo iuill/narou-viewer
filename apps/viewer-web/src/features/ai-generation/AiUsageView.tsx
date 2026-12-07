@@ -339,6 +339,8 @@ function formatRequestKind(kind: AiUsageRequestSummary["kind"]): string {
   switch (kind) {
     case "extraction_batch":
       return "詳細抽出";
+    case "extraction_batch_json_mode":
+      return "詳細抽出 (JSON mode)";
     case "extraction_batch_retry":
       return "主モデル再試行";
     case "extraction_batch_fallback":

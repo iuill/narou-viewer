@@ -462,13 +462,23 @@ func TestReorderedCheckpointResumesAndRejectsChangedTOC(t *testing.T) {
 	}
 }
 
-func TestCheckpointFingerprintIncludesFallbackModel(t *testing.T) {
-	config := &store.ResolvedAIGenerationConfig{ProfileID: "profile-a", ModelID: "test/main"}
-	withoutFallback := CheckpointFingerprint(config, nil)
-	config.ExtractionFallbackModelID = "test/fallback"
-	withFallback := CheckpointFingerprint(config, nil)
-	config.ExtractionFallbackModelID = "test/another"
-	if withoutFallback == withFallback || withFallback == CheckpointFingerprint(config, nil) {
-		t.Fatal("different fallback settings must not share a checkpoint")
+func TestParallelGenerationRunnerResumesWhenFallbackModelsChange(t *testing.T) {
+	config := &store.ResolvedAIGenerationConfig{ProfileID: "profile-a", ModelID: "model-a"}
+	batches := runnerBatches("1", "2")
+	ports := &workflowFakePorts{generateErr: errors.New("unrecoverable batch"), generateErrAfter: 1}
+	runner := generationRunner{ports: ports}
+	run := func() error {
+		_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(context.Background(), config, "novel-a", "2", nil, nil, nil, batches, nil, nil)
+		return err
+	}
+	if err := run(); !errors.Is(err, ports.generateErr) || len(ports.checkpoint.ParallelBatchResults) != 1 {
+		t.Fatalf("want one saved batch after first run: %v", err)
+	}
+	config.ExtractionFallbackModelID = "test/alternate-1"
+	config.ExtractionFallbackModel2ID = "test/alternate-2"
+	ports.generateErr = nil
+	ports.parallelBatchCalls = nil
+	if err := run(); err != nil || !reflect.DeepEqual(ports.parallelBatchCalls, []int{2}) {
+		t.Fatalf("want only the missing batch after changing fallback models: calls=%v err=%v", ports.parallelBatchCalls, err)
 	}
 }

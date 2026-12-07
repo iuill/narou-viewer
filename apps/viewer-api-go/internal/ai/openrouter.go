@@ -223,10 +223,7 @@ func generateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messag
 		accumulated.InputTokens += result.InputTokens
 		accumulated.OutputTokens += result.OutputTokens
 		accumulated.TotalTokens += result.TotalTokens
-		if err != nil && openRouterResponseFormatRequiresParameters(config.ResponseFormat) && isOpenRouterUnsupportedParameterRoutingError(err) {
-			fallbackConfig := config
-			fallbackConfig.ResponseFormat = map[string]any{"type": "json_object"}
-			fallbackMessages := openRouterJSONSchemaFallbackMessages(messages, config.ResponseFormat)
+		if fallbackConfig, fallbackMessages, ok := OpenRouterJSONModeFallback(config, messages, err); ok {
 			fallbackResult, fallbackErr := GenerateOpenRouterChat(ctx, fallbackConfig, fallbackMessages)
 			fallbackResult.InputTokens += accumulated.InputTokens
 			fallbackResult.OutputTokens += accumulated.OutputTokens
@@ -250,6 +247,17 @@ func generateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messag
 		}
 	}
 	return accumulated, true, lastErr
+}
+
+// OpenRouterJSONModeFallback changes the request format only for a routing
+// rejection of JSON Schema. The caller still has to validate the response.
+func OpenRouterJSONModeFallback(config OpenRouterConfig, messages []ChatMessage, err error) (OpenRouterConfig, []ChatMessage, bool) {
+	if !openRouterResponseFormatRequiresParameters(config.ResponseFormat) || !isOpenRouterUnsupportedParameterRoutingError(err) {
+		return config, messages, false
+	}
+	fallback := config
+	fallback.ResponseFormat = map[string]any{"type": "json_object"}
+	return fallback, openRouterJSONSchemaFallbackMessages(messages, config.ResponseFormat), true
 }
 
 func openRouterJSONSchemaFallbackMessages(messages []ChatMessage, responseFormat any) []ChatMessage {

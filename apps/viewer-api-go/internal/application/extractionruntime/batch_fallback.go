@@ -66,13 +66,27 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 		return out
 	}
 
-	first := attempt(ctx, main, messages, "extraction_batch")
+	primaryMessages := messages
+	first := attempt(ctx, main, primaryMessages, "extraction_batch")
 	result := extractionBatchResult{Delta: first.delta, Usage: first.usage}
+	schemaFormat := main.ResponseFormat
+	if jsonMode, jsonMessages, ok := ai.OpenRouterJSONModeFallback(main, messages, first.err); ok && ctx.Err() == nil {
+		// Routing rejected the request before any model generated. Preserve
+		// the rejection in the ledger, then start the generation attempt in
+		// JSON mode with the same application-level validation.
+		result.Usage.ExtractionAttempt.Outcome = "unsupported_schema"
+		main, primaryMessages = jsonMode, jsonMessages
+		first = attempt(ctx, main, primaryMessages, "extraction_batch_json_mode")
+		if first.usage.Kind != "" {
+			result.RetryUsage = append(result.RetryUsage, first.usage)
+		}
+		result.Delta = first.delta
+	}
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
 	if first.err == nil {
-		result.Usage.ExtractionAttempt.Outcome = "adopted"
+		first.usage.ExtractionAttempt.Outcome = "adopted"
 		return result, nil
 	}
 	if !first.outputError && !ai.IsOpenRouterRequestTimeout(first.err) {
@@ -85,7 +99,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 				return result, ctx.Err()
 			case <-time.After(500 * time.Millisecond):
 			}
-			last = attempt(ctx, main, messages, "extraction_batch_retry")
+			last = attempt(ctx, main, primaryMessages, "extraction_batch_retry")
 			if last.usage.Kind != "" {
 				result.RetryUsage = append(result.RetryUsage, last.usage)
 			}
@@ -100,9 +114,9 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 		return result, last.err
 	}
 
-	mainMessages := messages
+	mainMessages := primaryMessages
 	if first.outputError {
-		mainMessages = extractionOutputRetryMessages(messages)
+		mainMessages = extractionOutputRetryMessages(primaryMessages)
 	}
 	retryStartedAt := time.Now()
 	retryCtx, cancel := context.WithCancel(ctx)
@@ -116,7 +130,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 	go func() {
 		completed <- completedAttempt{0, attempt(retryCtx, main, mainMessages, "extraction_batch_retry")}
 	}()
-	promptTokens := estimateOpenRouterChatRequestTokens(messages, nil, main.ResponseFormat)
+	promptTokens := estimateOpenRouterChatRequestTokens(messages, nil, schemaFormat)
 	for slot, modelID := range fallbackModels {
 		if modelID == "" {
 			continue
@@ -126,7 +140,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 		go func() {
 			fallback := ai.OpenRouterConfig{
 				APIKey: main.APIKey, ModelID: modelID, AllowFallbacks: true,
-				ResponseFormat: main.ResponseFormat,
+				ResponseFormat: schemaFormat,
 			}
 			maxTokens, err := resolveOpenRouterMaxOutputTokens(retryCtx, fallback.APIKey, fallback.ModelID, nil, extractionDefaultMaxTokens, promptTokens)
 			if err == nil && maxTokens < extractionMinimumCompletionTokens {
@@ -145,8 +159,8 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 		}()
 	}
 
-	// Cancel immediately on the first validated result. Collect any usage
-	// already received by the other attempts before returning to the worker.
+	// Cancel outstanding requests as soon as a winner passes validation.
+	// Drain their completions to retain usage already reported by OpenRouter.
 	var attempts [3]extractionBatchAttempt
 	winner := -1
 	for range started {

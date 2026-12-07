@@ -338,6 +338,8 @@ func CheckpointHasSnapshot(checkpoint checkpointstore.Checkpoint) bool {
 }
 
 func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) string {
+	// Alternate models are retry policy only. They do not change the batch
+	// inputs or the contract every saved delta has already passed.
 	input := struct {
 		ProfileID         string   `json:"profileId"`
 		ModelID           string   `json:"modelId"`
@@ -346,8 +348,6 @@ func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) 
 		RequireParameters bool     `json:"requireParameters"`
 		SystemPrompt      string   `json:"systemPrompt"`
 		ContractVersion   int      `json:"contractVersion"`
-		FallbackModelID   string   `json:"fallbackModelId,omitempty"`
-		FallbackModel2ID  string   `json:"fallbackModel2Id,omitempty"`
 		Extra             any      `json:"extra"`
 	}{
 		Extra: extra, ContractVersion: extractionContractVersion,
@@ -355,8 +355,6 @@ func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) 
 	if config != nil {
 		input.ProfileID = config.ProfileID
 		input.ModelID = config.ModelID
-		input.FallbackModelID = config.ExtractionFallbackModelID
-		input.FallbackModel2ID = config.ExtractionFallbackModel2ID
 		input.ProviderOrder = append([]string{}, config.ProviderOrder...)
 		input.AllowFallbacks = config.AllowFallbacks
 		input.RequireParameters = config.RequireParameters
