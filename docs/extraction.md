@@ -24,6 +24,7 @@
 - 作品ガイドの「人物」「用語」タブは、進行中jobがある間は前回の取得完了から2秒後にjob状態だけを逐次取得し、完了を検知した時点で人物・用語・job状態を一度まとめて再取得する。進行中jobがない間は、前回の取得完了から4秒後に人物・用語・job状態を逐次再取得する。全体取得が実行中の場合は重複して開始しない。
 - `characterUpdates` は現在バッチの差分だけを受け取り、既存人物の初登場話は更新 response で変更しない。
 - discovery の人物名候補は response の話数を当該バッチで検証し、最終補正では既存の名前・別名の話数を維持する。補正理由は物語上の人物履歴へ保存しない。
+- 人物の名寄せは、一括リクエストが件数やコンテキストの上限に収まらない場合、または再試行後も出力が途中で切れる場合に、名前・別名などの一致で比較グループに分ける。互いに独立した小グループは1リクエストに同梱できるが、グループをまたぐ判定は採用しない。大きなグループは共通候補を含む小グループへ分割する。共通候補との同一性はモデルの判定に従い、2候補でも収まらない組は自動統合しない。最終補正も上限に応じて分割し、1候補でも収まらない場合は補正せずに残す。
 - 人物の同一性判明は `identity_merge_events` に source / target ID と有効話数を保存する。明示的な `mergeProposals` は返却した runtime batch の境界、identity resolver の判定は生成上限を有効話数とし、それより前の表示境界では別人物のまま投影する。
 - 並列バッチの用語説明は、そのバッチで新しく判明した事実差分として受け取り、`description_facts` に話単位で保存する。表示時だけ境界以下の事実を合成し、中間話ごとの累積 snapshot を重複保存しない。後続プロンプトへ渡す説明は長さを制限する。
 - term profile の `description_facts` は旧ビルドが無視する。新ビルドが保存した profile を旧ビルドへロールバックして再保存すると事実差分を失い得るため、ロールバック前にstateを退避する。現行 version と横断 rollback 方針は [`state-schema-policy.md`](state-schema-policy.md) を参照する。
@@ -74,6 +75,17 @@ malformed job file は対象作品を安全に特定できないため、一覧�
 - jobの人物・用語件数は、completedなら「反映済」、checkpoint再開対象のserial / `parallel_identity` がfailed / paused / interruptedなら「再開用保存済」、実行中なら「一時集計」と表示する。checkpoint再開対象外のstrategyやcanceled / incompatibleは「未反映」とし、canonical stateへの反映と混同しない。
 - 話 ID の数値順と掲載順が一致しない場合、チェックポイントの fingerprint に対象範囲の目次順を含める。並びが異なるチェックポイントは再利用せず、その実行ではproviderへ再送しない。
 - providerへ送信済みでusageを取得できたrequestは中断時もusage runへ記録する。送信前にcontext cancellationで開始されなかったrequestは記録しない。
+
+### 名寄せ・最終補正のログ
+
+実行中の名寄せ・最終補正を追うには、viewer-api の起動時に `VIEWER_EXTRACTION_TIMING_LOG=1` を指定する。サーバーログには段階開始、各モデル試行の直前、リクエストの終了、上限の種類ごとの初回到達、段階終了時の集計が出る。集計には対象候補数、論理リクエスト数、抽出側の出力再試行数、上限に達した回数、比較・補正を見送った件数、トークン数と所要時間を含む。通信層の再送は試行数に含めない。ログには本文・プロンプト・人物名を含めない。
+
+本番用 Compose では既存のプロジェクト名で viewer-api に設定を反映し、別の端末からログを追尾できる。ローカル開発では `VIEWER_EXTRACTION_TIMING_LOG=1 bun run dev:api-go` を起動した端末にログが出る。
+
+```bash
+VIEWER_EXTRACTION_TIMING_LOG=1 docker compose -p narou-viewer -f docker-compose.prod.yml up -d --build viewer-api
+docker compose -p narou-viewer -f docker-compose.prod.yml logs -f --tail=50 viewer-api
+```
 
 ## API
 
