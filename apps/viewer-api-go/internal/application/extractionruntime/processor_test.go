@@ -3,7 +3,10 @@ package extractionruntime
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
@@ -69,6 +72,17 @@ func (discoveryWorkflow) GenerateAndSave(_ context.Context, _ string, _ string, 
 	return appextraction.FinalCounts{}, nil
 }
 
+type stageCounterWorkflow struct{}
+
+func (stageCounterWorkflow) GenerateAndSave(_ context.Context, _, _ string, _ *store.ResolvedAIGenerationConfig, _ string, sink func(appextraction.BatchProgress)) (appextraction.FinalCounts, error) {
+	appextraction.ReportStage(sink, "loadingEpisodes")
+	for _, completed := range []int{0, 840} {
+		sink(appextraction.BatchProgress{Stage: "loadingEpisodes", StageProgress: &core.StageProgress{Completed: completed, Total: 2000}})
+	}
+	appextraction.ReportStage(sink, "planningBatches")
+	return appextraction.FinalCounts{}, nil
+}
+
 func (w fakeWorkflow) GenerateAndSave(ctx context.Context, novelID string, upToEpisodeIndex string, resolvedOverride *store.ResolvedAIGenerationConfig, strategy string, progressSink func(appextraction.BatchProgress)) (appextraction.FinalCounts, error) {
 	progressSink(appextraction.BatchProgress{
 		Phase: "start",
@@ -95,6 +109,10 @@ func (s *fakeJobStore) SaveIfCurrentStatus(_ string, job core.Job, _ ...string) 
 	return s.err == nil, s.err
 }
 
+func (s *fakeJobStore) SavePausingStageDurations(string, string, map[string]int64) error {
+	return s.err
+}
+
 type blockingFilesystemJobStore struct {
 	stateDir string
 	entered  chan struct{}
@@ -105,6 +123,102 @@ func (s *blockingFilesystemJobStore) SaveIfCurrentStatus(novelID string, job cor
 	s.entered <- struct{}{}
 	<-s.release
 	return core.SaveJobIfCurrentStatus(s.stateDir, novelID, job, expectedStatuses...)
+}
+
+func (s *blockingFilesystemJobStore) SavePausingStageDurations(novelID, jobID string, durations map[string]int64) error {
+	return core.SavePausingJobStageDurations(s.stateDir, novelID, jobID, durations)
+}
+
+type timingWorkflow func(func(appextraction.BatchProgress)) error
+
+func (w timingWorkflow) GenerateAndSave(_ context.Context, _, _ string, _ *store.ResolvedAIGenerationConfig, _ string, sink func(appextraction.BatchProgress)) (appextraction.FinalCounts, error) {
+	return appextraction.FinalCounts{}, w(sink)
+}
+
+func TestProcessorMeasuresWallTimeAcrossOverlappingWorkers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := &fakeJobStore{}
+		w := timingWorkflow(func(sink func(appextraction.BatchProgress)) error {
+			appextraction.ReportStage(sink, "lockingTarget")
+			time.Sleep(2 * time.Second)
+			appextraction.ReportStage(sink, "loadingEpisodes")
+			time.Sleep(3 * time.Second)
+			appextraction.ReportStage(sink, "planningBatches")
+			time.Sleep(time.Second)
+			appextraction.ReportStage(sink, "dispatchingDiscovery")
+			time.Sleep(time.Second)
+			appextraction.ReportStage(sink, "collectingDiscovery")
+			time.Sleep(time.Second)
+			batch := core.Batch{BatchIndex: 1, BatchCount: 2, EpisodeIndexes: []string{"1"}}
+			sink(appextraction.BatchProgress{Phase: "parallelReady", Batch: batch})
+			sink(appextraction.BatchProgress{Phase: "parallelStart", Batch: batch, WorkerIndex: 1})
+			time.Sleep(time.Second)
+			sink(appextraction.BatchProgress{Phase: "parallelPrepare", Batch: batch, WorkerIndex: 2})
+			time.Sleep(2 * time.Second)
+			sink(appextraction.BatchProgress{Phase: "parallelCheckpoint", Batch: batch, WorkerIndex: 1})
+			time.Sleep(time.Second)
+			appextraction.ReportStage(sink, "collectingBatches")
+			time.Sleep(time.Second)
+			appextraction.ReportStage(sink, "resolvingIdentities")
+			time.Sleep(2 * time.Second)
+			appextraction.ReportStage(sink, "savingCharacters")
+			time.Sleep(500 * time.Millisecond)
+			return nil
+		})
+		processor := NewProcessor(Dependencies{Workflow: w, JobStore: store})
+		if !processor.Process(t.Context(), "novel", core.Job{Status: core.JobStatusQueued, RequestedUpToEpisodeIndex: "2"}) {
+			t.Fatal("expected successful processing")
+		}
+		last := store.jobs[len(store.jobs)-1]
+		want := map[string]int64{"targetWait": 2000, "loadingEpisodes": 3000, "planningBatches": 1000, "discovery": 2000, "extraction": 5000, "integration": 2000, "finalizing": 500}
+		if !maps.Equal(last.StageDurationsMs, want) {
+			t.Fatalf("durations = %v, want %v", last.StageDurationsMs, want)
+		}
+	})
+}
+
+func TestProcessorKeepsMeasuredTimeAcrossPauseAndResume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stateDir := t.TempDir()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		job := core.Job{JobID: "job-timed", Status: core.JobStatusQueued, RequestedUpToEpisodeIndex: "2", CreatedAt: "2026-01-01T00:00:00Z"}
+		if err := core.SaveJob(stateDir, "novel", job); err != nil {
+			t.Fatal(err)
+		}
+		w := timingWorkflow(func(sink func(appextraction.BatchProgress)) error {
+			appextraction.ReportStage(sink, "loadingEpisodes")
+			time.Sleep(3 * time.Second)
+			if _, err := core.ControlJob(stateDir, "novel", job.JobID, "pause"); err != nil {
+				t.Fatal(err)
+			}
+			cancel()
+			return ctx.Err()
+		})
+		if NewProcessor(Dependencies{Workflow: w, StateDir: stateDir}).Process(ctx, "novel", job) {
+			t.Fatal("paused processing should not complete")
+		}
+		if err := core.FinalizePausingJob(stateDir, "novel", job.JobID); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Minute)
+		resumed, err := core.ControlJob(stateDir, "novel", job.JobID, "resume")
+		if err != nil || resumed.StageDurationsMs["loadingEpisodes"] != 3000 {
+			t.Fatalf("resume should preserve time until pause: %+v, %v", resumed, err)
+		}
+		w = timingWorkflow(func(sink func(appextraction.BatchProgress)) error {
+			appextraction.ReportStage(sink, "loadingEpisodes")
+			time.Sleep(time.Second)
+			return nil
+		})
+		if !NewProcessor(Dependencies{Workflow: w, StateDir: stateDir}).Process(t.Context(), "novel", resumed) {
+			t.Fatal("resumed processing should complete")
+		}
+		jobs, _, err := core.LoadJobs(stateDir, "novel")
+		if err != nil || len(jobs) != 1 || jobs[0].Status != core.JobStatusCompleted || !maps.Equal(jobs[0].StageDurationsMs, map[string]int64{"loadingEpisodes": 4000}) {
+			t.Fatalf("paused time must not enter the persisted breakdown: %+v, %v", jobs, err)
+		}
+	})
 }
 
 func TestProcessorMarksCompletedJob(t *testing.T) {
@@ -176,6 +290,27 @@ func TestProcessorTracksActiveParallelWorkers(t *testing.T) {
 	}
 }
 
+func TestProcessorPersistsUpdatesWithinStageAndClearsOnTransition(t *testing.T) {
+	jobStore := &fakeJobStore{}
+	processor := NewProcessor(Dependencies{Workflow: stageCounterWorkflow{}, JobStore: jobStore})
+	if !processor.Process(t.Context(), "novel", core.Job{Status: "queued", RequestedUpToEpisodeIndex: "2000"}) {
+		t.Fatal("processor should report success")
+	}
+	var completed []int
+	for _, job := range jobStore.jobs {
+		stage := ValueOrDefaultString(job.ProgressStage, "")
+		if job.StageProgress != nil {
+			if stage != "loadingEpisodes" || job.StageProgress.Total != 2000 || job.BatchCount != nil || ValueOrDefaultInt(job.Progress, 0) != 0 {
+				t.Fatalf("stage count leaked or changed extraction progress: %+v", job)
+			}
+			completed = append(completed, job.StageProgress.Completed)
+		}
+	}
+	if len(completed) != 2 || completed[0] != 0 || completed[1] != 840 {
+		t.Fatalf("same-stage updates not saved: %v", completed)
+	}
+}
+
 func TestProcessorPersistsDiscoveryProgress(t *testing.T) {
 	jobStore := &fakeJobStore{}
 	processor := NewProcessor(Dependencies{Workflow: discoveryWorkflow{}, JobStore: jobStore})
@@ -183,13 +318,17 @@ func TestProcessorPersistsDiscoveryProgress(t *testing.T) {
 		t.Fatal("processor should report success")
 	}
 	foundDiscoveryWorker := false
+	foundCompletedDiscoveryBatch := false
 	for _, job := range jobStore.jobs {
 		if job.ProgressStage != nil && *job.ProgressStage == "discovery" && len(job.ActiveWorkers) == 1 {
 			foundDiscoveryWorker = true
 		}
+		if job.StageProgress != nil && job.StageProgress.Completed == 1 && job.CompletedBatchCount == nil {
+			foundCompletedDiscoveryBatch = true
+		}
 	}
-	if !foundDiscoveryWorker {
-		t.Fatalf("discovery progress should expose its active worker: %+v", jobStore.jobs)
+	if !foundDiscoveryWorker || !foundCompletedDiscoveryBatch {
+		t.Fatalf("discovery progress should expose its active worker and separate count: %+v", jobStore.jobs)
 	}
 }
 

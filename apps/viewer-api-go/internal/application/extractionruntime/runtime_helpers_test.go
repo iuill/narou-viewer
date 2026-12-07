@@ -3,10 +3,16 @@ package extractionruntime
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/library"
@@ -186,12 +192,12 @@ func TestKnownTermsKeepTOCOrderThroughBatchAndModelReferences(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
 		{EpisodeIndex: first}, {EpisodeIndex: "10"}, {EpisodeIndex: "2"}, {EpisodeIndex: current},
 	}}})
-	inputs, err := runtime.LoadInputs(t.Context(), "fixture", current, 1000, 1000, "")
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", current, 1000, 1000, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	config := &store.ResolvedAIGenerationConfig{}
-	inputs = runtime.RebatchInputs(t.Context(), inputs, config, 1000)
+	inputs = runtime.RebatchInputs(t.Context(), inputs, config, 1000, nil)
 	if len(inputs.Batches) != 1 || len(inputs.Batches[0].Chunks) != 4 {
 		t.Fatalf("unexpected fixture inputs: %+v", inputs)
 	}
@@ -221,27 +227,89 @@ func TestLoadInputsRespectsLargeNumericEpisodeBoundary(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
 		{EpisodeIndex: earlier}, {EpisodeIndex: boundary}, {EpisodeIndex: afterBoundary},
 	}}})
-	inputs, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, "")
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(inputs.Episodes) != 2 || inputs.Episodes[0].EpisodeIndex != earlier || inputs.Episodes[1].EpisodeIndex != boundary {
 		t.Fatalf("expected episodes up to the numeric boundary, got %+v", inputs.Episodes)
 	}
-	remaining, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, earlier)
+	var counts []core.StageProgress
+	remaining, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, earlier, func(progress appextraction.BatchProgress) {
+		if progress.Stage != "loadingEpisodes" || progress.StageProgress == nil {
+			t.Fatalf("unexpected progress: %+v", progress)
+		}
+		counts = append(counts, *progress.StageProgress)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(remaining.Episodes) != 1 || remaining.Episodes[0].EpisodeIndex != boundary {
 		t.Fatalf("incremental extraction did not honor the numeric lower boundary: %+v", remaining.Episodes)
 	}
+	if len(counts) != 2 || counts[0] != (core.StageProgress{Completed: 0, Total: 1}) || counts[1] != (core.StageProgress{Completed: 1, Total: 1}) {
+		t.Fatalf("progress should only count the incremental range: %+v", counts)
+	}
+}
+
+func TestRebatchProgressStartsAfterModelInfoLookup(t *testing.T) {
+	const modelID = "fixture/model-for-batch-progress"
+	var modelResponseSent atomic.Bool
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" || r.URL.Query().Get("q") != modelID {
+			t.Errorf("unexpected model info request: %s", r.URL)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		modelResponseSent.Store(true)
+		_, _ = w.Write([]byte(`{"data":[{"id":"fixture/model-for-batch-progress","context_length":10000}]}`))
+	}))
+	defer provider.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
+	t.Setenv("EXTRACTION_MAX_BATCH_TOKENS", "")
+	inputs := appextraction.Inputs{Batches: []core.Batch{{Chunks: []core.Chunk{{EpisodeIndex: "1", Text: "合成本文。"}}}}}
+	var counts []core.StageProgress
+	rebatchExtractionInputs(t.Context(), inputs, &store.ResolvedAIGenerationConfig{ModelID: modelID}, 1000, func(progress appextraction.BatchProgress) {
+		if !modelResponseSent.Load() {
+			t.Fatal("chunk counts must not be reported while looking up the model budget")
+		}
+		if progress.Stage != "planningBatches" || progress.StageProgress == nil {
+			t.Fatalf("unexpected progress: %+v", progress)
+		}
+		counts = append(counts, *progress.StageProgress)
+	})
+	if !slices.Equal(counts, []core.StageProgress{{Completed: 0, Total: 1}, {Completed: 1, Total: 1}}) {
+		t.Fatalf("unexpected chunk counts after model lookup: %+v", counts)
+	}
+}
+
+func TestRebatchProgressCountsChunksAndThrottlesUpdates(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var counts []core.StageProgress
+		report := stageCounter(func(progress appextraction.BatchProgress) {
+			if progress.Stage != "planningBatches" {
+				t.Fatalf("unexpected stage: %q", progress.Stage)
+			}
+			counts = append(counts, *progress.StageProgress)
+		}, "planningBatches", 5)
+		chunks := make([]core.Chunk, 5)
+		batches := core.CreateBatchesWithBudgetProgress(chunks, core.BatchBudget{}, func(completed int) {
+			if completed == 3 {
+				time.Sleep(time.Second)
+			}
+			report(completed)
+		})
+		if len(batches) != 1 || !slices.Equal(counts, []core.StageProgress{{Completed: 0, Total: 5}, {Completed: 3, Total: 5}, {Completed: 5, Total: 5}}) {
+			t.Fatalf("unexpected batches or progress: %d, %+v", len(batches), counts)
+		}
+	})
 }
 
 func TestLoadedTOCPositionsSurviveRebuildingEmptyBatches(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{Library: termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
 		{EpisodeIndex: "1"}, {EpisodeIndex: "2"},
 	}}})
-	inputs, err := runtime.LoadInputs(t.Context(), "fixture", "2", 1000, 1000, "2")
+	inputs, err := runtime.LoadInputs(t.Context(), "fixture", "2", 1000, 1000, "2", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

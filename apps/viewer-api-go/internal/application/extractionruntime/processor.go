@@ -18,6 +18,7 @@ type Workflow interface {
 
 type JobStore interface {
 	SaveIfCurrentStatus(novelID string, job extractdomain.Job, expectedStatuses ...string) (bool, error)
+	SavePausingStageDurations(novelID, jobID string, durations map[string]int64) error
 }
 
 type ExecutionSettings interface {
@@ -50,6 +51,10 @@ func (s filesystemJobStore) SaveIfCurrentStatus(novelID string, job extractdomai
 	return extractdomain.SaveJobIfCurrentStatus(s.stateDir, novelID, job, expectedStatuses...)
 }
 
+func (s filesystemJobStore) SavePausingStageDurations(novelID, jobID string, durations map[string]int64) error {
+	return extractdomain.SavePausingJobStageDurations(s.stateDir, novelID, jobID, durations)
+}
+
 func NewProcessor(deps Dependencies) *Processor {
 	jobStore := deps.JobStore
 	if jobStore == nil {
@@ -72,6 +77,16 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 	if ctx.Err() != nil || p == nil || p.workflow == nil || p.store == nil {
 		return false
 	}
+	timing := newStageTiming(job.StageDurationsMs, jobStartedAt)
+	defer func() {
+		if ctx.Err() != nil {
+			now := time.Now()
+			err := p.store.SavePausingStageDurations(novelID, job.JobID, timing.snapshot(now))
+			if err != nil {
+				p.log("job_timing_save_error", now, "novelId", novelID, "jobId", job.JobID)
+			}
+		}
+	}()
 	resolvedOverride, resolveErr := p.resolveExecutionContext(&job)
 	if resolveErr != nil {
 		finishedAt := ai.NowISO()
@@ -81,6 +96,7 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		job.FinishedAt = &finishedAt
 		job.ErrorMessage = &message
 		SetExtractionJobProgress(&job, 0, "failed", nil, nil, nil, nil)
+		job.StageDurationsMs = timing.snapshot(time.Now())
 		saved, err := p.store.SaveIfCurrentStatus(novelID, job, extractdomain.JobStatusQueued, extractdomain.JobStatusRunning)
 		return err == nil && saved
 	}
@@ -108,10 +124,12 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		if ctx.Err() != nil {
 			return
 		}
+		stageProgress := progress.StageProgress
 		switch progress.Phase {
 		case "discoveryStart":
 			SetExtractionJobProgress(&job, ExtractionJobDiscoveryProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), "discovery", nil, nil, job.GeneratedCharacterCount, job.GeneratedTermCount)
 			SetExtractionJobActiveWorker(&job, progress, "discovery")
+			stageProgress = discoveryStageProgress(progress)
 		case "discoveryComplete", "discoveryError":
 			RemoveExtractionJobActiveWorker(&job, progress.WorkerIndex)
 			stage := "discovery"
@@ -119,6 +137,7 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 				stage = "dispatchingDiscovery"
 			}
 			SetExtractionJobProgress(&job, ExtractionJobDiscoveryProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), stage, nil, nil, job.GeneratedCharacterCount, job.GeneratedTermCount)
+			stageProgress = discoveryStageProgress(progress)
 		case "parallelReady":
 			SetExtractionJobProgress(&job, ExtractionJobBatchProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), "dispatchingBatches", nil, &progress.Batch.BatchCount, &progress.MergedCharacterCount, &progress.MergedTermCount)
 			SetExtractionJobCompletedBatchCount(&job, progress.CompletedBatchCount)
@@ -151,12 +170,19 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 			RemoveExtractionJobActiveWorker(&job, progress.WorkerIndex)
 			job.ProgressStage = stringPointer(parallelWorkerStage(job.ActiveWorkers))
 		default:
-			if progress.Stage == "" || ValueOrDefaultString(job.ProgressStage, "") == progress.Stage {
+			if progress.Stage == "" {
+				return
+			}
+			if ValueOrDefaultString(job.ProgressStage, "") == progress.Stage && stageProgress == nil && job.StageProgress == nil {
+				timing.advance(timingStage("", progress.Stage), time.Now())
 				return
 			}
 			job.ProgressStage = stringPointer(progress.Stage)
 		}
+		job.StageProgress = stageProgress
 		saveStartedAt := time.Now()
+		timing.advance(timingStage(progress.Phase, ValueOrDefaultString(job.ProgressStage, "")), saveStartedAt)
+		job.StageDurationsMs = timing.snapshot(saveStartedAt)
 		_, err := p.store.SaveIfCurrentStatus(novelID, job, extractdomain.JobStatusRunning)
 		status := "ok"
 		if err != nil {
@@ -176,6 +202,7 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		job.ErrorMessage = &message
 		SetExtractionJobProgress(&job, ValueOrDefaultInt(job.Progress, 0), "failed", job.CurrentBatchIndex, job.BatchCount, job.GeneratedCharacterCount, job.GeneratedTermCount)
 		saveStartedAt := time.Now()
+		job.StageDurationsMs = timing.snapshot(saveStartedAt)
 		saved, err := p.store.SaveIfCurrentStatus(novelID, job, extractdomain.JobStatusRunning)
 		status := "ok"
 		if err != nil {
@@ -194,6 +221,7 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		SetExtractionJobCompletedBatchCount(&job, *job.BatchCount)
 	}
 	saveStartedAt := time.Now()
+	job.StageDurationsMs = timing.snapshot(saveStartedAt)
 	saved, err := p.store.SaveIfCurrentStatus(novelID, job, extractdomain.JobStatusRunning)
 	status := "ok"
 	if err != nil {
@@ -229,6 +257,13 @@ func (p *Processor) resolveExecutionContext(job *extractdomain.Job) (*store.Reso
 	job.ProfileLabel = stringPointer(config.ProfileLabel)
 	job.ModelID = stringPointer(config.ModelID)
 	return config, nil
+}
+
+func discoveryStageProgress(progress appextraction.BatchProgress) *extractdomain.StageProgress {
+	if progress.Batch.BatchCount <= 0 {
+		return nil
+	}
+	return &extractdomain.StageProgress{Completed: progress.CompletedBatchCount, Total: progress.Batch.BatchCount}
 }
 
 func parallelWorkerStage(workers []extractdomain.ActiveWorker) string {
@@ -270,6 +305,7 @@ func SetExtractionJobProgress(job *extractdomain.Job, progress int, stage string
 	}
 	job.Progress = &progress
 	job.ProgressStage = &stage
+	job.StageProgress = nil
 	job.CurrentBatchIndex = currentBatchIndex
 	job.BatchCount = batchCount
 	job.GeneratedCharacterCount = generatedCharacterCount

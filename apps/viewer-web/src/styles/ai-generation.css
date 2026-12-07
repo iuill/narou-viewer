@@ -130,6 +130,40 @@
   padding-right: 4px;
 }
 
+.ai-job-timing {
+  border-block-start: 1px solid var(--panel-border);
+  padding-block-start: 10px;
+}
+
+.ai-job-timing summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ai-job-timing dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+  margin: 10px 0 0;
+}
+
+.ai-job-timing dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ai-job-timing .is-longest {
+  font-weight: 700;
+}
+
+.ai-job-timing p {
+  margin: 8px 0 0;
+  color: var(--text-soft);
+  font-size: 0.84rem;
+}
+
 .ai-job-card .panel-header-actions {
   justify-content: flex-start;
 }

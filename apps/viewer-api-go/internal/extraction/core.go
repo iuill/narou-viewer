@@ -333,11 +333,16 @@ func CreateBatches(chunks []Chunk, maxBatchChars int) []Batch {
 }
 
 func CreateBatchesWithBudget(chunks []Chunk, budget BatchBudget) []Batch {
+	return CreateBatchesWithBudgetProgress(chunks, budget, nil)
+}
+
+// CreateBatchesWithBudgetProgress reports the number of chunks assigned to batches.
+func CreateBatchesWithBudgetProgress(chunks []Chunk, budget BatchBudget, report func(int)) []Batch {
 	rawBatches := [][]Chunk{}
 	current := []Chunk{}
 	currentChars := 0
 	currentTokens := 0
-	for _, chunk := range chunks {
+	for index, chunk := range chunks {
 		chunkChars := len([]rune(chunk.Text))
 		chunkTokens := ChunkTokenCost(chunk)
 		if len(current) > 0 && BudgetExceeded(currentChars+chunkChars, currentTokens+chunkTokens, budget) {
@@ -349,6 +354,9 @@ func CreateBatchesWithBudget(chunks []Chunk, budget BatchBudget) []Batch {
 		current = append(current, chunk)
 		currentChars += chunkChars
 		currentTokens += chunkTokens
+		if report != nil && index+1 < len(chunks) {
+			report(index + 1)
+		}
 	}
 	if len(current) > 0 {
 		rawBatches = append(rawBatches, current)
@@ -361,6 +369,9 @@ func CreateBatchesWithBudget(chunks []Chunk, budget BatchBudget) []Batch {
 			EpisodeIndexes: UniqueChunkEpisodeIndexes(raw),
 			Chunks:         raw,
 		})
+	}
+	if report != nil {
+		report(len(chunks))
 	}
 	return batches
 }

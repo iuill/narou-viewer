@@ -1,6 +1,7 @@
 import { formatExtractionJobStage } from "../extraction/jobStage";
 import { formatDate } from "../../shared/date";
 import { getAiGenerationModeLabel, getCharacterGenerationStrategyLabel, type AiGenerationJobFilter } from "./model";
+import { ExtractionJobTiming } from "./ExtractionJobTiming";
 import type { AiGenerationJobSummary } from "./types";
 
 export type AiJobsViewProps = {
@@ -84,6 +85,7 @@ export function AiJobsView({
                     {job.startedAt ? <span>開始: {formatDate(job.startedAt)}</span> : null}
                     {job.finishedAt ? <span>終了: {formatDate(job.finishedAt)}</span> : null}
                   </div>
+                  {isExtractionJob(job) ? <ExtractionJobTiming job={job} /> : null}
                   {job.errorMessage ? <p className="message error">{job.errorMessage}</p> : null}
                   <div className="panel-header-actions">
                     <button onClick={() => onOpenNovelFromJob(job.novelId)} type="button">
