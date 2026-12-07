@@ -19,8 +19,7 @@ func SaveGeneratedTermsTx(tx *sql.Tx, boundary string, incoming []GeneratedTerm,
 	if replaceFrom != nil {
 		existing = ReplaceFromEpisodeIndex(existing, *replaceFrom, order)
 	}
-	header := sqliteMetadata{ProcessedUpToEpisodeIndex: strings.TrimSpace(boundary)}
-	return extractiondb.Replace(tx, extractiondb.Terms, header, mapSQLiteValues(ApplyTermDelta(existing, incoming), newSQLiteTerm))
+	return replaceTerms(tx, strings.TrimSpace(boundary), ApplyTermDelta(existing, incoming))
 }
 
 func LoadGeneratedTerms(stateDir, novelID string) (generated []GeneratedTerm, frontier *string, exists bool, err error) {
@@ -33,11 +32,12 @@ func LoadGeneratedTerms(stateDir, novelID string) (generated []GeneratedTerm, fr
 }
 
 func loadGeneratedTermsTx(tx *sql.Tx) ([]GeneratedTerm, *string, bool, error) {
-	header, records, ok, err := extractiondb.Read[sqliteMetadata, sqliteTerm](tx, extractiondb.Terms, true)
+	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Terms)
 	if err != nil || !ok {
 		return []GeneratedTerm{}, nil, false, err
 	}
-	return mapSQLiteValues(records, sqliteTerm.generated), &header.ProcessedUpToEpisodeIndex, true, nil
+	records, err := readTerms(tx, nil)
+	return records, header.Frontier, err == nil, err
 }
 
 func LoadGeneratedTermsAtOrBefore(stateDir string, novelID string, committedFrontier string, order episodeorder.Order) ([]GeneratedTerm, *string, bool, error) {
@@ -293,7 +293,7 @@ func BuildScopedResponse(stateDir, novelID, requestedBoundary, committedFrontier
 func buildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string, allowed map[string]bool, order episodeorder.Order) (result TermsResponse, err error) {
 	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
 		var buildErr error
-		result, buildErr = buildResponseTx(tx, novelID, requestedBoundary, committedFrontier, allowed, order, true)
+		result, buildErr = buildResponseTx(tx, novelID, requestedBoundary, committedFrontier, allowed, order, true, nil)
 		return buildErr
 	})
 	return
@@ -304,12 +304,20 @@ func BuildResponseTx(tx *sql.Tx, novelID, boundary string, ids []string, include
 	if err != nil {
 		return TermsResponse{}, err
 	}
-	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), includeRecords)
+	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), includeRecords, nil)
 }
 
-func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order, includeRecords bool) (TermsResponse, error) {
-	header, records, ok, err := extractiondb.Read[sqliteMetadata, sqliteTerm](tx, extractiondb.Terms, includeRecords)
-	termFrontier := header.ProcessedUpToEpisodeIndex
+func LookupTx(tx *sql.Tx, novelID, boundary string, ids []string, name string) (TermsResponse, error) {
+	frontier, err := characters.CommittedFrontier(tx, ids)
+	if err != nil {
+		return TermsResponse{}, err
+	}
+	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), true, &name)
+}
+
+func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order, includeRecords bool, name *string) (TermsResponse, error) {
+	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Terms)
+	termFrontier := valueOrEmpty(header.Frontier)
 	if err != nil {
 		return TermsResponse{}, err
 	}
@@ -349,7 +357,10 @@ func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier s
 	}
 	response.ProcessedUpToEpisodeIndex = stringPointer(effectiveFrontier)
 	if includeRecords {
-		generated := mapSQLiteValues(records, sqliteTerm.generated)
+		generated, err := readTerms(tx, name)
+		if err != nil {
+			return TermsResponse{}, err
+		}
 		if allowed != nil {
 			generated = filterGeneratedTerms(generated, func(index string) bool { return allowed[index] })
 		}

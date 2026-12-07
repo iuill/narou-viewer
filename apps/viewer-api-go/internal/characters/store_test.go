@@ -1223,8 +1223,8 @@ func TestLegacyYAMLRejectsMutationWithoutTouchingFile(t *testing.T) {
 func readTestProfiles(dir, id string, doc *profilesDocument) (bool, error) {
 	var exists bool
 	err := extractiondb.Snapshot(dir, id, func(tx *sql.Tx) error {
-		header, records, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, true)
-		*doc = profilesDocument{profilesHeader: header, Characters: records}
+		value, ok, err := readProfiles(tx, nil)
+		*doc = value
 		exists = ok
 		return err
 	})

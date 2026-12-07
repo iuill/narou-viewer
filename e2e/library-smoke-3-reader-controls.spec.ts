@@ -244,17 +244,16 @@ test("本文の選択から用語の説明を確認し、読書AIの下書きに
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), effectiveGenerationMode: "openrouter" } });
   });
-  await page.route(`**/api/library/novels/${novelId}/terms?upToEpisodeIndex=1`, (route) =>
-    route.fulfill({
+  await page.route(`**/api/library/novels/${novelId}/selection-lookup`, (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({ text: selectedText, upToEpisodeIndex: "1" });
+    return route.fulfill({
       json: {
-        status: "ready",
-        novelId,
-        upToEpisodeIndex: "1",
-        processedUpToEpisodeIndex: "1",
+        characters: [],
         terms: [{ term: selectedText, reading: null, category: "other", description }]
       }
-    })
-  );
+    });
+  });
   const aiRequests: string[] = [];
   await page.route("**/reader-assistant/chat/stream", (route) => {
     aiRequests.push(route.request().method());

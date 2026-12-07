@@ -23,7 +23,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -168,6 +167,8 @@ func (s *Server) handleEpisodeAIProofread(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleReaderSubroute(w http.ResponseWriter, r *http.Request, novelID string, suffix string) {
 	switch suffix {
+	case "selection-lookup":
+		s.handleSelectionLookup(w, r, novelID)
 	case "characters":
 		s.handleCharacters(w, r, novelID)
 	case "terms":
@@ -537,8 +538,7 @@ func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID str
 		return
 	}
 	response, err := storyknowledge.TermsForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
-	if errors.Is(err, extractiondb.ErrLegacy) {
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
+	if writeObsoleteExtractionError(w, err) {
 		return
 	}
 	if err != nil {
@@ -572,8 +572,7 @@ func (s *Server) handleExtraction(w http.ResponseWriter, r *http.Request, novelI
 		writeError(w, http.StatusBadGateway, "Library data could not be read.")
 		return
 	}
-	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); errors.Is(err, extractiondb.ErrLegacy) {
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
+	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); writeObsoleteExtractionError(w, err) {
 		return
 	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
@@ -679,8 +678,7 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	switch {
-	case errors.Is(err, extractiondb.ErrLegacy):
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
+	case writeObsoleteExtractionError(w, err):
 		return
 	case errors.Is(err, extractionjobs.ErrNovelNotFound), errors.Is(err, extractionjobs.ErrJobNotFound):
 		writeError(w, http.StatusNotFound, "Character job not found.")
@@ -724,8 +722,7 @@ func (s *Server) writeCharacterJobEnqueueResult(w http.ResponseWriter, result ex
 		return false
 	}
 	switch {
-	case errors.Is(err, extractiondb.ErrLegacy):
-		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
+	case writeObsoleteExtractionError(w, err):
 		return false
 
 	case errors.Is(err, extractionjobs.ErrInvalidUpToEpisodeIndex):

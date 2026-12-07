@@ -70,8 +70,7 @@ func loadCharacterEvents(stateDir, novelID string, keepRecords bool) (doc charac
 }
 
 func readCharacterEventsTx(tx *sql.Tx, keepRecords bool) (characterEventsDocument, bool, error) {
-	header, records, exists, err := extractiondb.Read[characterEventsHeader, characterEventRecord](tx, extractiondb.Events, keepRecords)
-	return characterEventsDocument{characterEventsHeader: header, Characters: records}, exists, err
+	return readEventDocument(tx, keepRecords)
 }
 
 func loadCharacterEventsMetadata(stateDir, novelID string) (characterEventsHeader, bool, error) {
@@ -111,8 +110,8 @@ func LoadGeneratedEpisodeDigests(stateDir, novelID string) (result []GeneratedEp
 }
 
 func GeneratedEpisodeDigestsTx(tx *sql.Tx) ([]GeneratedEpisodeDigest, error) {
-	doc, ok, err := readCharacterEventsTx(tx, false)
-	if err != nil || !ok {
+	doc, err := readEventFrontier(tx)
+	if err != nil {
 		return nil, err
 	}
 	result := make([]GeneratedEpisodeDigest, 0, len(doc.EpisodeEtags))

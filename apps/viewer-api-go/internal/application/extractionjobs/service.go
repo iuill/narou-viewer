@@ -114,7 +114,7 @@ func (s *Service) Enqueue(ctx context.Context, novelID string, input EnqueueInpu
 	if err := s.ensureNovelExists(ctx, novelID); err != nil {
 		return EnqueueResponse{}, false, err
 	}
-	if err := extractiondb.CheckLegacy(s.stateDir, novelID); err != nil {
+	if err := extractiondb.CheckWritable(s.stateDir, novelID); err != nil {
 		return EnqueueResponse{}, false, err
 	}
 	if err := s.ensureEpisodeExists(ctx, novelID, upToEpisodeIndex); err != nil {
@@ -181,7 +181,7 @@ func (s *Service) Control(ctx context.Context, novelID string, jobID string, inp
 		return extractdomain.Job{}, err
 	}
 	if input.Action == "resume" {
-		if err := extractiondb.CheckLegacy(s.stateDir, novelID); err != nil {
+		if err := extractiondb.CheckWritable(s.stateDir, novelID); err != nil {
 			return extractdomain.Job{}, err
 		}
 	}

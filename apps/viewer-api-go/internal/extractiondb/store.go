@@ -4,7 +4,6 @@ package extractiondb
 import (
 	"database/sql"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -12,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"golang.org/x/text/unicode/norm"
 	_ "modernc.org/sqlite"
 )
 
@@ -26,6 +26,8 @@ const (
 
 //go:embed schema.sql
 var schemaSQL string
+
+var ErrOldSQLite = errors.New("旧形式の人物・用語 SQLite データがあります。「生成データをクリア」してから再生成してください。")
 
 var ErrLegacy = errors.New("旧形式の人物・用語データがあります。「生成データをクリア」してから再生成してください。")
 
@@ -106,7 +108,7 @@ func open(dir, id string, create bool) (*sql.DB, error) {
 		// paid generation more time to save, without extending reader waits.
 		busyTimeout = writeBusyTimeoutMS
 	}
-	dsn := (&url.URL{Scheme: "file", Path: absolute}).String() + fmt.Sprintf("?mode=rw&_pragma=busy_timeout(%d)", busyTimeout)
+	dsn := (&url.URL{Scheme: "file", Path: absolute}).String() + fmt.Sprintf("?mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)", busyTimeout)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -121,10 +123,10 @@ func Snapshot(dir, id string, fn func(*sql.Tx) error) error {
 	if err := CheckLegacy(dir, id); err != nil {
 		return err
 	}
-	return read(dir, id, fn)
+	return read(dir, id, false, fn)
 }
 
-func read(dir, id string, fn func(*sql.Tx) error) error {
+func read(dir, id string, allowObsolete bool, fn func(*sql.Tx) error) error {
 	db, err := open(dir, id, false)
 	if err != nil {
 		return err
@@ -138,7 +140,7 @@ func read(dir, id string, fn func(*sql.Tx) error) error {
 		return err
 	}
 	defer tx.Rollback()
-	if err := schema(tx, false); err != nil {
+	if err := schema(tx, false); err != nil && !(allowObsolete && errors.Is(err, ErrOldSQLite)) {
 		return err
 	}
 	return fn(tx)
@@ -186,6 +188,15 @@ func schema(tx *sql.Tx, init bool) error {
 			return err
 		}
 		if tables != 2 {
+			return errors.New("obsolete extraction SQLite schema is incomplete")
+		}
+		return ErrOldSQLite
+	}
+	if v == 2 {
+		if err := tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('result_sets','character_records','character_names','character_versions','character_mentions','character_merges','retired_characters','unresolved_mentions','unresolved_candidates','extracted_episodes','terms','term_versions')").Scan(&tables); err != nil {
+			return err
+		}
+		if tables != 12 {
 			return errors.New("extraction SQLite schema is incomplete")
 		}
 		return nil
@@ -206,7 +217,14 @@ func schema(tx *sql.Tx, init bool) error {
 	return err
 }
 
-func Read[H, T any](tx *sql.Tx, kind string, keep bool) (header H, records []T, ok bool, err error) {
+type Header struct {
+	NovelID              string
+	SchemaVersion        int
+	Frontier             *string
+	NextCharacterOrdinal int
+}
+
+func ReadHeader(tx *sql.Tx, kind string) (h Header, ok bool, err error) {
 	if tx == nil {
 		return
 	}
@@ -214,73 +232,50 @@ func Read[H, T any](tx *sql.Tx, kind string, keep bool) (header H, records []T, 
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 0 {
 		return
 	}
-	var metadata []byte
-	err = tx.QueryRow("SELECT metadata FROM documents WHERE kind=?", kind).Scan(&metadata)
+	err = tx.QueryRow("SELECT novel_id,schema_version,frontier,next_character_ordinal FROM result_sets WHERE kind=?", kind).
+		Scan(&h.NovelID, &h.SchemaVersion, &h.Frontier, &h.NextCharacterOrdinal)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-		return
+		return h, false, nil
 	}
+	return h, err == nil, err
+}
+
+// ReplaceHeader removes the previous result set and its dependent rows inside
+// the caller's publication transaction.
+func ReplaceHeader(tx *sql.Tx, kind string, h Header) error {
+	if _, err := tx.Exec("DELETE FROM result_sets WHERE kind=?", kind); err != nil {
+		return err
+	}
+	_, err := tx.Exec("INSERT INTO result_sets VALUES(?,?,?,?,?)", kind, h.NovelID, h.SchemaVersion, h.Frontier, h.NextCharacterOrdinal)
+	return err
+}
+
+func LookupName(text string) string {
+	return strings.ToLower(strings.TrimSpace(norm.NFKC.String(text)))
+}
+
+func Rows(tx *sql.Tx, query string, scan func(*sql.Rows) error, args ...any) error {
+	rows, err := tx.Query(query, args...)
 	if err != nil {
-		return
-	}
-	if err = json.Unmarshal(metadata, &header); err != nil {
-		return
-	}
-	if !keep {
-		ok = true
-		return
-	}
-	rows, err := tx.Query("SELECT payload FROM records WHERE kind=? ORDER BY ordinal", kind)
-	if err != nil {
-		return header, nil, false, err
+		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var raw []byte
-		var value T
-		if err := rows.Scan(&raw); err != nil {
-			return header, nil, false, err
-		}
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return header, nil, false, err
-		}
-		records = append(records, value)
-	}
-	return header, records, true, rows.Err()
-}
-
-func Replace[H, T any](tx *sql.Tx, kind string, header H, records []T) error {
-	raw, err := json.Marshal(header)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec("INSERT INTO documents VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET metadata=excluded.metadata", kind, raw); err != nil {
-		return err
-	}
-	if _, err := tx.Exec("DELETE FROM records WHERE kind=?", kind); err != nil {
-		return err
-	}
-	stmt, err := tx.Prepare("INSERT INTO records VALUES (?, ?, ?)")
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-	for i := range records {
-		raw, err := json.Marshal(records[i])
-		if err != nil {
-			return err
-		}
-		if _, err := stmt.Exec(kind, i, raw); err != nil {
+		if err := scan(rows); err != nil {
 			return err
 		}
 	}
-	return nil
+	return rows.Err()
 }
 
 // Preflight validates the database before explicit deletion. Legacy documents
 // are not decoded, including during clear.
 func Preflight(dir, id string) error {
-	return read(dir, id, func(tx *sql.Tx) error { return nil })
+	return read(dir, id, true, func(*sql.Tx) error { return nil })
+}
+
+func CheckWritable(dir, id string) error {
+	return Snapshot(dir, id, func(*sql.Tx) error { return nil })
 }
 
 func Copy(dir, target, id string) error {
@@ -302,7 +297,7 @@ func Copy(dir, target, id string) error {
 
 func Kinds(dir, id string) (result map[string]bool, err error) {
 	result = map[string]bool{}
-	err = read(dir, id, func(tx *sql.Tx) error {
+	err = read(dir, id, true, func(tx *sql.Tx) error {
 		if tx == nil {
 			return nil
 		}
@@ -310,7 +305,11 @@ func Kinds(dir, id string) (result map[string]bool, err error) {
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version == 0 {
 			return err
 		}
-		rows, err := tx.Query("SELECT kind FROM documents")
+		query := "SELECT kind FROM result_sets"
+		if version == 1 {
+			query = "SELECT kind FROM documents"
+		}
+		rows, err := tx.Query(query)
 		if err != nil {
 			return err
 		}
@@ -325,4 +324,33 @@ func Kinds(dir, id string) (result map[string]bool, err error) {
 		return rows.Err()
 	})
 	return
+}
+
+// Writer prepares each statement once per result set replacement.
+type Writer struct {
+	Tx         *sql.Tx
+	statements map[string]*sql.Stmt
+}
+
+func (w *Writer) Exec(query string, args ...any) error {
+	if w.statements == nil {
+		w.statements = map[string]*sql.Stmt{}
+	}
+	stmt := w.statements[query]
+	if stmt == nil {
+		var err error
+		stmt, err = w.Tx.Prepare(query)
+		if err != nil {
+			return err
+		}
+		w.statements[query] = stmt
+	}
+	_, err := stmt.Exec(args...)
+	return err
+}
+
+func (w *Writer) Close() {
+	for _, stmt := range w.statements {
+		_ = stmt.Close()
+	}
 }

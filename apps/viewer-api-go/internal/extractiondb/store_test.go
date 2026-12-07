@@ -36,16 +36,16 @@ func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 	abort := errors.New("cancel publication")
 	update := func(boundary string, fail bool) error {
 		return Update(dir, novel, func(tx *sql.Tx) error {
-			if err := Replace(tx, Terms, boundary, []string{"word" + boundary}); err != nil {
+			if err := ReplaceHeader(tx, Terms, Header{Frontier: &boundary}); err != nil {
 				return err
 			}
 			if fail {
 				return abort
 			}
-			if err := Replace(tx, Events, boundary, []string{"event" + boundary}); err != nil {
+			if err := ReplaceHeader(tx, Events, Header{Frontier: &boundary}); err != nil {
 				return err
 			}
-			return Replace(tx, Profiles, boundary, []string{"person" + boundary})
+			return ReplaceHeader(tx, Profiles, Header{Frontier: &boundary})
 		})
 	}
 	if err := update("1", false); err != nil {
@@ -60,9 +60,9 @@ func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 			t.Fatalf("journal mode = %q, err = %v", mode, err)
 		}
 		for _, kind := range []string{Terms, Events, Profiles} {
-			header, records, ok, err := Read[string, string](tx, kind, true)
-			if err != nil || !ok || header != "1" || len(records) != 1 || !strings.HasSuffix(records[0], "1") {
-				t.Fatalf("inconsistent %s: %q %v %v %v", kind, header, records, ok, err)
+			header, ok, err := ReadHeader(tx, kind)
+			if err != nil || !ok || header.Frontier == nil || *header.Frontier != "1" {
+				t.Fatalf("inconsistent %s: %+v %v %v", kind, header, ok, err)
 			}
 		}
 		return nil
@@ -117,5 +117,48 @@ func TestLegacyAndFutureVersionBlockWrites(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "version 5") {
 			t.Fatalf("future version accepted: %v", err)
 		}
+	}
+}
+
+func TestObsoleteSQLiteIsNotChangedAndCanBeExplicitlyCleared(t *testing.T) {
+	dir := t.TempDir()
+	id := "work"
+	db, err := open(dir, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("CREATE TABLE documents(kind TEXT PRIMARY KEY, metadata BLOB); CREATE TABLE records(kind TEXT, ordinal INTEGER, payload BLOB); INSERT INTO documents VALUES ('character_profiles',x'00'); PRAGMA user_version=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := Path(dir, id)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	callback := func(*sql.Tx) error { called = true; return nil }
+	if err := Snapshot(dir, id, callback); !errors.Is(err, ErrOldSQLite) {
+		t.Fatal(err)
+	}
+	if err := Update(dir, id, callback); !errors.Is(err, ErrOldSQLite) {
+		t.Fatal(err)
+	}
+	if called {
+		t.Fatal("obsolete DB reached application callback")
+	}
+	if err := Preflight(dir, id); err != nil {
+		t.Fatal(err)
+	}
+	kinds, err := Kinds(dir, id)
+	if err != nil || !kinds[Profiles] {
+		t.Fatalf("%v %v", kinds, err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(before) != string(after) {
+		t.Fatalf("obsolete DB was modified: %v", err)
 	}
 }

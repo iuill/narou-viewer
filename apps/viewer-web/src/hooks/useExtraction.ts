@@ -227,7 +227,7 @@ export function useExtraction({
         : await fetchTerms(scope.novelId, target, signal);
       setSnapshot(response, null);
     } catch (error) {
-      if (error instanceof ApiResponseError && error.code === "EXTRACTION_LEGACY_YAML") {
+      if (error instanceof ApiResponseError && (error.code === "EXTRACTION_LEGACY_YAML" || error.code === "EXTRACTION_OBSOLETE_SQLITE")) {
         setSnapshot(null, null, error.message);
         return;
       }

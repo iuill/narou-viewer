@@ -52,7 +52,9 @@
 - `state/extraction_jobs/index/*.yaml`
 - `state/extraction_jobs/checkpoints/*.json`。並列抽出の新規完了分は1ファイルに1バッチを保存する。新しい viewer-api は従来の単一ファイルとバッチ単位ファイルを合わせて読み、どちらも同じ生成 fingerprint を要求する。
 
-SQLite の人物イベントと用語履歴は生成正本で、行の JSON キーは API やチェックポイントの名前とは独立した snake_case の保存契約とする。人物の内部保存構造体はそのキーを直接定義し、用語はチェックポイントやモデル出力に用いる型と保存用の型を分ける。同じ DB の人物プロフィールと YAML の job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
+SQLite の人物イベントと用語履歴は生成正本、人物プロフィールは派生データとする。作品ごとの DB で、人物 ID・初登場話、名前・履歴・登場情報、名寄せ、用語表記・読み・カテゴリ・説明の履歴、抽出時の目次順・本文 ETag をそれぞれ SQL 列として保存する。説明文は TEXT とし、検索用の正規化名に索引を付ける。保存用の列は API やチェックポイントの JSON 形式とは独立する。人物・用語一覧は引き続き全件応答する。選択検索は索引で候補を絞り、目次の一致範囲と表示話で名前の公開可否を再確認し、一致分だけ返す。
+
+旧 SQLite v1 は移行対象外とする。既存ファイルは自動削除しない。該当作品で新形式を使う場合は、必要に応じてバックアップを取得し、進行中の抽出ジョブを停止または取り消してから「生成データをクリア」し、必要な場合だけ再生成する。明示クリアでは旧 SQLite と抽出ジョブ・チェックポイントを削除する。現行 version、未知 version、backup / restore、prune の横断方針は [状態スキーマ](state-schema-policy.md) を参照する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
 
@@ -98,6 +100,7 @@ docker compose -p narou-viewer -f docker-compose.prod.yml logs -f --tail=50 view
 
 - `GET /api/library/novels/{novelId}/characters?upToEpisodeIndex=...`
 - `GET /api/library/novels/{novelId}/terms?upToEpisodeIndex=...`
+- `POST /api/library/novels/{novelId}/selection-lookup` は `text`（1〜100文字）と `upToEpisodeIndex` を受け取り、完全一致する `characters` と `terms` を返す。DB を更新せず、選択語を外部 AI provider に送らない。選択語を URL に含めない。
 - `GET/POST /api/library/novels/{novelId}/extraction-jobs`
 - `PATCH /api/library/novels/{novelId}/extraction-jobs/{jobId}` (`action`: `pause` / `resume` / `cancel`)
 - `DELETE /api/library/novels/{novelId}/extraction`

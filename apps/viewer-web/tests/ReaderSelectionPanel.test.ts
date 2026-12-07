@@ -2,16 +2,18 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchCharacterSummary } from "../src/features/characters/api";
-import { fetchTerms } from "../src/features/terms/api";
+import { requestJson } from "../src/api/http";
 import { ReaderSelectionPanel } from "../src/ReaderSelectionPanel";
 
-vi.mock("../src/features/characters/api", () => ({ fetchCharacterSummary: vi.fn() }));
-vi.mock("../src/features/terms/api", () => ({ fetchTerms: vi.fn() }));
+vi.mock("../src/api/http", () => ({ requestJson: vi.fn() }));
 
-const lookupScope = { novelId: "n1", upToEpisodeIndex: "1", processedUpToEpisodeIndex: "1" };
-const noCharacters = { ...lookupScope, status: "not_generated", characters: [] } as const;
-const noTerms = { ...lookupScope, status: "not_generated", terms: [] } as const;
+const noMatches = { characters: [], terms: [] };
+const person = {
+  characterId: "c1", canonicalName: "ルナ隊長", fullName: null, gender: null,
+  firstAppearanceEpisodeIndex: "1", aliases: ["ＬＵＮＡ"], appearance: null, personality: null,
+  summary: "探検隊の隊長。", importance: null
+};
+const term = { term: "luna", reading: null, category: "item", description: "合成用の地図。" };
 
 async function renderSelection(props: Partial<Parameters<typeof ReaderSelectionPanel>[0]> = {}) {
   const dom = new JSDOM('<div id="root"></div>');
@@ -40,43 +42,25 @@ async function renderSelection(props: Partial<Parameters<typeof ReaderSelectionP
 describe("ReaderSelectionPanel", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(fetchCharacterSummary).mockResolvedValue({ ...noCharacters, characters: [] });
-    vi.mocked(fetchTerms).mockResolvedValue({ ...noTerms, terms: [] });
+    vi.mocked(requestJson).mockResolvedValue(noMatches);
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("同じ名前の人物と用語を両方表示し、別名を正規化して照合する", async () => {
-    vi.mocked(fetchCharacterSummary).mockResolvedValue({
-      ...lookupScope,
-      status: "partial",
-      characters: [
-        {
-          characterId: "c1", canonicalName: "ルナ隊長", fullName: null, gender: null,
-          firstAppearanceEpisodeIndex: "1", aliases: ["ＬＵＮＡ"], appearance: null, personality: null,
-          summary: "探検隊の隊長。", importance: null
-        },
-        {
-          characterId: "c2", canonicalName: "ミナ", fullName: "Luna", gender: null,
-          firstAppearanceEpisodeIndex: "1", aliases: [], appearance: null, personality: null,
-          summary: null, importance: null
-        }
-      ]
-    });
-    vi.mocked(fetchTerms).mockResolvedValue({
-      ...lookupScope,
-      status: "ready",
-      terms: [
-        { term: "luna", reading: null, category: "item", description: "合成用の地図。" },
-        { term: "塔", reading: null, category: "place", description: "別の用語。" }
-      ]
+  it("専用APIの人物と用語を両方表示する", async () => {
+    vi.mocked(requestJson).mockResolvedValue({
+      characters: [person, { ...person, characterId: "c2", summary: null }],
+      terms: [term]
     });
     const { container, onAskAi, onClose, root } = await renderSelection({ text: " Luna " });
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("n1", "1");
-    expect(fetchTerms).toHaveBeenCalledWith("n1", "1");
+    expect(requestJson).toHaveBeenCalledExactlyOnceWith(
+      "/api/library/novels/n1/selection-lookup",
+      { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: " Luna ", upToEpisodeIndex: "1" }), signal: expect.any(AbortSignal) },
+      expect.any(String)
+    );
     expect(container.textContent).toContain("探検隊の隊長。");
     expect(container.textContent).toContain("概要はまだありません。");
     expect(container.textContent).toContain("合成用の地図。");
-    expect(container.textContent).not.toContain("別の用語。");
     const close = container.querySelector<HTMLButtonElement>(".reader-overlay-panel-close");
     expect(document.activeElement).toBe(document.body);
     await act(async () => {
@@ -88,41 +72,11 @@ describe("ReaderSelectionPanel", () => {
     await act(async () => root.unmount());
   });
 
-  it("用語の取得に失敗しても人物を表示する", async () => {
-    vi.mocked(fetchTerms).mockRejectedValue(new Error("用語取得失敗"));
-    vi.mocked(fetchCharacterSummary).mockResolvedValue({
-      ...lookupScope,
-      status: "ready",
-      characters: [
-        {
-          characterId: "c1", canonicalName: "ルナ", fullName: null, gender: null,
-          firstAppearanceEpisodeIndex: "1", aliases: [], appearance: "銀色の髪。", personality: null,
-          summary: null, importance: null
-        },
-        {
-          characterId: "c2", canonicalName: "ミナ", fullName: null, gender: null,
-          firstAppearanceEpisodeIndex: "1", aliases: [], appearance: null, personality: null,
-          summary: "別の人物。", importance: null
-        }
-      ]
-    });
+  it("取得に失敗した場合は一致なしではなくエラーを表示する", async () => {
+    vi.mocked(requestJson).mockRejectedValue(new Error("取得失敗"));
     const { container, root } = await renderSelection();
     expect(container.textContent).toContain("人物・用語情報を取得できませんでした");
-    expect(container.textContent).toContain("銀色の髪。");
-    expect(container.textContent).not.toContain("別の人物。");
-    await act(async () => root.unmount());
-  });
-
-  it("人物の取得に失敗しても用語を表示する", async () => {
-    vi.mocked(fetchCharacterSummary).mockRejectedValue(new Error("人物取得失敗"));
-    vi.mocked(fetchTerms).mockResolvedValue({
-      ...lookupScope,
-      status: "ready",
-      terms: [{ term: "ルナ", reading: null, category: "item", description: "合成用の地図。" }]
-    });
-    const { container, root } = await renderSelection();
-    expect(container.textContent).toContain("人物・用語情報を取得できませんでした");
-    expect(container.textContent).toContain("合成用の地図。");
+    expect(container.textContent).not.toContain("一致する人物・用語はありません");
     await act(async () => root.unmount());
   });
 
@@ -140,18 +94,18 @@ describe("ReaderSelectionPanel", () => {
     const { container, root } = await renderSelection({ boundary, text });
     expect(container.textContent).toContain(message);
     expect(container.querySelector<HTMLButtonElement>(".reader-overlay-panel-body button")?.disabled).toBe(false);
-    expect(fetchCharacterSummary).not.toHaveBeenCalled();
-    expect(fetchTerms).not.toHaveBeenCalled();
+    expect(requestJson).not.toHaveBeenCalled();
     await act(async () => root.unmount());
   });
 
   it("未完了の照合を待たずにパネルを閉じられる", async () => {
-    const pending = Promise.withResolvers<Awaited<ReturnType<typeof fetchTerms>>>();
-    vi.mocked(fetchTerms).mockReturnValue(pending.promise);
+    const pending = Promise.withResolvers<typeof noMatches>();
+    vi.mocked(requestJson).mockReturnValue(pending.promise);
     const { container, root } = await renderSelection({ canAskAi: false });
     expect(container.textContent).toContain("人物・用語を確認中");
     expect(container.querySelector<HTMLButtonElement>(".reader-overlay-panel-body button")?.disabled).toBe(true);
     await act(async () => root.unmount());
-    await act(async () => pending.resolve({ ...noTerms, terms: [] }));
+    expect(vi.mocked(requestJson).mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    await act(async () => pending.resolve(noMatches));
   });
 });

@@ -95,7 +95,7 @@ func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 		t.Fatalf("preview and generation disagree about committed terms: %+v %+v %v", preview, prepared, err)
 	}
 	if err := extractiondb.Update(dir, "fixture", func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO records VALUES (?,0,?)", extractiondb.Terms, []byte("invalid"))
+		_, err := tx.Exec("ALTER TABLE terms RENAME COLUMN name TO broken_name")
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := extractiondb.Update(dir, "fixture", func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE documents SET metadata=? WHERE kind=?", []byte("invalid"), extractiondb.Terms)
+		_, err := tx.Exec("ALTER TABLE result_sets RENAME COLUMN frontier TO broken_frontier")
 		return err
 	}); err != nil {
 		t.Fatal(err)

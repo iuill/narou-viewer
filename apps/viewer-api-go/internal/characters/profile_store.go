@@ -27,12 +27,11 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 
 func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []string) (SummaryResponse, bool, error) {
 	order := episodeorder.FromIDs(episodeIndexes)
-	header, records, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, true)
+	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Profiles)
 	if err != nil || !ok {
 		return SummaryResponse{}, false, err
 	}
-	doc := profilesDocument{profilesHeader: header, Characters: records}
-	processed, err := committedProfileFrontier(tx, doc.ProcessedUpToEpisodeIndex, episodeIndexes, order)
+	processed, err := committedProfileFrontier(tx, header.Frontier, episodeIndexes, order)
 	if err != nil {
 		return SummaryResponse{}, false, err
 	}
@@ -46,19 +45,10 @@ func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []
 	}
 	characters := []Character{}
 	if status == "ready" || status == "partial" {
-		profiles := doc.Characters
-		if len(doc.IdentityMergeEvents) > 0 {
-			records := mergeIdentityCharacterEventRecordsAtBoundary(profilesToEventRecords(doc.Characters), doc.IdentityMergeEvents, visibilityBoundary, order)
-			profiles = eventRecordsToProfiles(records)
+		visibleProfiles, importanceByCharacterID, err := readRankedProfiles(tx, episodeIndexes, visibilityBoundary, order)
+		if err != nil {
+			return SummaryResponse{}, false, err
 		}
-		visibleProfiles := []characterProfile{}
-		for _, profile := range profiles {
-			if !order.Within(profile.FirstAppearanceEpisodeIndex, visibilityBoundary) {
-				continue
-			}
-			visibleProfiles = append(visibleProfiles, profile)
-		}
-		importanceByCharacterID := buildImportanceClassifications(visibleProfiles, episodeIndexes, visibilityBoundary)
 		for _, profile := range visibleProfiles {
 			character := profile.toCharacter(visibilityBoundary, importanceByCharacterID[profile.CharacterID], order)
 			if character.CanonicalName != "" {
@@ -88,11 +78,11 @@ func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []
 }
 
 func CommittedFrontier(tx *sql.Tx, ids []string) (string, error) {
-	header, _, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, false)
+	header, ok, err := extractiondb.ReadHeader(tx, extractiondb.Profiles)
 	if err != nil || !ok {
 		return "", err
 	}
-	frontier, err := committedProfileFrontier(tx, header.ProcessedUpToEpisodeIndex, ids, episodeorder.FromIDs(ids))
+	frontier, err := committedProfileFrontier(tx, header.Frontier, ids, episodeorder.FromIDs(ids))
 	if err != nil || frontier == nil {
 		return "", err
 	}
@@ -103,11 +93,11 @@ func committedProfileFrontier(tx *sql.Tx, processed *string, episodeIndexes []st
 	if processed == nil || order == nil {
 		return processed, nil
 	}
-	events, _, err := readCharacterEventsTx(tx, false)
+	events, err := readEventFrontier(tx)
 	if err != nil {
 		return nil, err
 	}
-	prefix, err := committedTOC(events.characterEventsHeader, *processed, episodeIndexes, order)
+	prefix, err := committedTOC(events, *processed, episodeIndexes, order)
 	if err != nil && !errors.Is(err, episodeorder.ErrStateBoundary) {
 		return nil, err
 	}
@@ -118,7 +108,7 @@ func committedProfileFrontier(tx *sql.Tx, processed *string, episodeIndexes []st
 }
 
 func SaveHeuristicSummaryTx(tx *sql.Tx, novelID, boundary string, episodes []HeuristicEpisode) error {
-	return extractiondb.Replace(tx, extractiondb.Profiles, profilesHeader{
+	return replaceProfiles(tx, profilesHeader{
 		SchemaVersion: characterProfilesSchemaVersion, NovelID: novelID, ProcessedUpToEpisodeIndex: &boundary,
 	}, buildHeuristicProfiles(novelID, boundary, episodes))
 }
@@ -167,14 +157,14 @@ func TrimGeneratedTailTx(tx *sql.Tx, novelID, boundary, cutoff string, order epi
 }
 
 func writeGeneratedEventsAndProfiles(tx *sql.Tx, novelID string, eventsDoc characterEventsDocument) error {
-	if err := extractiondb.Replace(tx, extractiondb.Events, eventsDoc.characterEventsHeader, eventsDoc.Characters); err != nil {
+	if err := replaceEvents(tx, eventsDoc); err != nil {
 		return err
 	}
 	return writeProfilesFromEvents(tx, novelID, eventsDoc)
 }
 
 func writeProfilesFromEvents(tx *sql.Tx, novelID string, doc characterEventsDocument) error {
-	return extractiondb.Replace(tx, extractiondb.Profiles, profilesHeader{
+	return replaceProfiles(tx, profilesHeader{
 		SchemaVersion: characterProfilesSchemaVersion, NovelID: novelID,
 		ProcessedUpToEpisodeIndex: doc.ProcessedUpToEpisodeIndex, IdentityMergeEvents: doc.IdentityMergeEvents,
 	}, eventRecordsToProfiles(doc.Characters))

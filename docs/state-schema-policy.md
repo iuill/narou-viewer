@@ -192,7 +192,7 @@ path は `data/` からの相対 path を表す。
 | `VA-WORLD-MAP-SESSIONS` | `schema_version: 2`、legacy v1 | v1 のプロンプト専用セッションも読み取る。新規作成と既存セッションへの候補画像追加は v2 で保存する。未知 version は拒否 | データルートのバックアップから復元 |
 | `VA-EXTRACTION-JOBS` | `schema_version: 2`、supported legacy なし | current job はfile名と`job_id`の一致、安全な単一componentの`novel_id`、非負整数のrequested boundary、既知statusをtyped decode後に検証し、作品ごとのactive jobを最大1件に制限する。`queued` / `running` / `pausing`をactiveとし、pause後は`paused`、起動時の旧running/pausingは`interrupted`へ確定して明示resumeを待つ。cancelは`canceled`へ確定して自動再実行しない。違反時は一覧・実行・recovery・overwriteを拒否して元bytesを維持する。未知 version を一覧では `incompatible` と表示し、同一作品のcurrent jobも含む自動 queue / background実行 / resume / recovery / overwrite / prune を拒否。未知versionの`novel_id`が文字列かつ安全な単一path componentとして特定できなければbackground実行・recovery・全作品のqueueを停止。malformed job は一覧・queue・recovery・全作品の prune を停止 | 対応 build、migration、または明示的な破棄・再投入。状態遷移と停止境界は [`extraction.md`](extraction.md) を参照 |
 | `VA-EXTRACTION-INDEX` | `schema_version: 2`、derived | mismatch / malformed / 未知 version を quarantine し、current job file から rebuild | job file から rebuild |
-| `VA-EXTRACTION-RESULTS` | `PRAGMA user_version = 1` | 作品ごとのトランザクションで確定。未知 version は読み込み、更新、削除を拒否。旧 YAML は存在だけを検出し、明示クリアまで利用しない | 対応 build またはバックアップ。旧 YAML の自動移行・再生成・削除はしない |
+| `VA-EXTRACTION-RESULTS` | `PRAGMA user_version = 2` | 作品ごとのトランザクションで確定。未知 version は読み込み、更新、削除を拒否。旧 YAML と認識済みの旧 SQLite v1 は明示クリアまで利用しない | 対応 build またはバックアップ。旧形式の自動移行・再生成・削除はしない |
 | `VA-EXTRACTION-CHECKPOINT` | `schemaVersion: 5` + generation fingerprint、supported legacy なし | 順次抽出の集約済み状態に加え、`parallel_identity` は成功した runtime batch の正規化済み delta を保存する。schema、typed payload、novel、boundary、strategy、fingerprint mismatch では、running jobの自動再開停止を先に保存してからquarantineする。provider 呼出し前に停止し、空 checkpoint として自動再実行しない | 重複 request / cost を確認し、対応 build または明示再実行を使う |
 | `VA-AI-USAGE` | `schema_migrations`、既知 latest `1` | migration 1 が既存3テーブルを検証・採用し、旧 request metadata 列を補完する。viewer-api startup と write / prune の RW open で supported migration を適用し、read は read-only open で検証だけを行う。future version は全経路で拒否し、自動 drop しない。transaction、process 内 write mutex、`journal_mode=DELETE` | 対応する新しい build または supported backup を使う。writer 停止・connection close 後に main DB を cold backup する |
 | `VA-READER-AI-PROOFREAD` | JSON `formatVersion: 1` + `promptVersion: 5` | writer は current version を保存する。reader は JSON decode 後に format version と novel / episode ID を検証し、原文 ETag または prompt version が一致しない結果も表示しない。未知 format version は未生成として扱い、利用者が再生成すると current version で上書きする | 再生成する |
@@ -258,7 +258,7 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 - 人物イベントと用語履歴は生成正本、人物プロフィールは表示用データとする。AI 生成では人物イベント・プロフィール・用語履歴と処理済み境界を作品単位の SQLite で同時に確定する。ヒューリスティックでは同じトランザクション内でプロフィールと用語を確定する。
 - 一覧と地図の用語確認は、同じ読み取りトランザクションで目次との一致範囲と処理済み境界を確認する。地図のプレビューは行を展開しない。生成開始時には用語の行も読み取り、検証する。
 - `journal_mode=DELETE` を用いる。SQLite のロック待ち上限は一覧などの読み取りで5秒、保存で30秒とし、読み取りと競合しただけで課金済みの抽出結果を失う可能性を下げる。サービス停止後に DB をデータルートごとバックアップし、人物・用語を別々に復元しない。明示クリア時は残存する rollback journal も削除する。
-- 旧抽出 YAML の非移行は [upgrade 方針](quality-goals.md#upgrade-と互換性) の一度限りの例外とする。
+- 旧抽出 YAML と旧抽出 SQLite v1 の非移行は [upgrade 方針](quality-goals.md#upgrade-と互換性) の例外とする。
 - job file は cache ではなく、利用者に見せる状態と重複実行防止の運用正本である。unreadable / unknown job を黙って一覧から消さない。
 - checkpoint mismatch は correctness 上再計算できても、既に発生した provider request と cost を戻せない。単に「破棄・再実行が安全」としない。
 - extraction job は `queued`、`running`、`pausing`、`paused`、`interrupted`、`canceled`、`completed`、`failed`、`incompatible` の状態を区別し、schema version と状態遷移を一体で検証する。
