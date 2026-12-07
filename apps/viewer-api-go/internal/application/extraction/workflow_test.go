@@ -407,6 +407,46 @@ func TestUsageRecorderReindexesRuntimeRequestsBeforePersistence(t *testing.T) {
 	}
 }
 
+func TestExtractionUsageRecordsAttemptMetadataAndParentLinks(t *testing.T) {
+	ports := &workflowFakePorts{}
+	recorder := newUsageRecorder(context.Background(), ports, "test", "novel-a", "2")
+	recorder.Enabled = true
+	recorder.UseActualRequests([]ai.UsageRequest{
+		{Kind: "parallel_identity_discovery"},
+		{Kind: "extraction_batch", ExtractionAttempt: &ai.ExtractionAttemptUsage{BatchIndex: 1, ModelID: "test/main", Outcome: "timeout"}},
+		{Kind: "extraction_batch_fallback_2", Cost: 0.01, ExtractionAttempt: &ai.ExtractionAttemptUsage{BatchIndex: 1, ModelID: "test/alternate", Outcome: "adopted", ElapsedMs: 123, CostReported: true}},
+		{Kind: "extraction_batch", ExtractionAttempt: &ai.ExtractionAttemptUsage{BatchIndex: 1, ModelID: "test/main", Outcome: "invalid_output"}},
+		{Kind: "extraction_batch_retry", ExtractionAttempt: &ai.ExtractionAttemptUsage{BatchIndex: 1, ModelID: "test/main", Outcome: "adopted"}},
+	})
+	recorder.Finish(nil)
+	if len(ports.recordedUsage) != 1 {
+		t.Fatalf("expected a recorded run: %+v", ports.recordedUsage)
+	}
+	run := ports.recordedUsage[0]
+	snapshotcontracttest.AssertSafeProducerSnapshot(t, run.Snapshot, 1000)
+	dbPath := filepath.Join(t.TempDir(), "ai_usage.sqlite")
+	if err := ai.SaveUsageRun(dbPath, run); err != nil {
+		t.Fatal(err)
+	}
+	loaded, ok, err := ai.LoadUsageRun(dbPath, run.RunID)
+	if err != nil || !ok || loaded.TotalCost != 0.01 {
+		t.Fatalf("recorded run missing: %+v ok=%v err=%v", loaded, ok, err)
+	}
+	records := loaded.Snapshot.(map[string]any)["extractionAttempts"].([]any)
+	expected := map[string]any{
+		"requestIndex": float64(2), "batchIndex": float64(1), "modelId": "test/alternate",
+		"outcome": "adopted", "elapsedMs": float64(123), "costReported": true,
+	}
+	if len(records) != 4 || !reflect.DeepEqual(records[1], expected) {
+		t.Fatalf("persisted attempt records = %+v", records)
+	}
+	for child, parent := range map[int]int{2: 1, 4: 3} {
+		if got := loaded.Requests[child].ParentRequestIndex; got == nil || *got != parent {
+			t.Fatalf("request %d should link to initial request %d, got %v", child, parent, got)
+		}
+	}
+}
+
 func TestWorkflowGenerateAndSaveParallelIdentityUsesStrategy(t *testing.T) {
 	ports := &workflowFakePorts{
 		settings: ai.SettingsResponse{EffectiveGenerationMode: "openrouter"},

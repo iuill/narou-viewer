@@ -21,6 +21,7 @@ type SettingsMetadata struct {
 type ExtractionStrategyModels struct {
 	NameDiscoveryModelID *string `json:"nameDiscoveryModelId"`
 	FallbackModelID      *string `json:"fallbackModelId"`
+	FallbackModel2ID     *string `json:"fallbackModel2Id"`
 }
 
 type ExtractionRuntime struct {
@@ -133,6 +134,17 @@ type UsageRequest struct {
 	CachedInputTokens     int      `json:"cachedInputTokens"`
 	ReasoningOutputTokens int      `json:"reasoningOutputTokens"`
 	Cost                  float64  `json:"cost"`
+	// ExtractionAttempt is carried to the extraction run snapshot. Request
+	// totals and parent links stay in the existing request ledger.
+	ExtractionAttempt *ExtractionAttemptUsage `json:"-"`
+}
+
+type ExtractionAttemptUsage struct {
+	BatchIndex   int    `json:"batchIndex"`
+	ModelID      string `json:"modelId"`
+	Outcome      string `json:"outcome"`
+	ElapsedMs    int64  `json:"elapsedMs"`
+	CostReported bool   `json:"costReported"`
 }
 
 type Job struct {

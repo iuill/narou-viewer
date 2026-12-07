@@ -339,25 +339,30 @@ export function AiSettingsView({
                 </p>
               ) : null}
             </label>
-            <div className="download-form-field">
-              <label htmlFor="extraction-fallback-model">予備モデル</label>
-              <input
-                aria-describedby="extraction-fallback-model-description"
-                id="extraction-fallback-model"
-                onChange={(event) =>
-                  onSetExtractionStrategyModelsDraft({
-                    ...extractionStrategyModelsDraft,
-                    fallbackModelId: event.target.value
-                  })
-                }
-                placeholder="未指定なら無効"
-                type="text"
-                value={extractionStrategyModelsDraft.fallbackModelId}
-              />
-              <p className="field-help-text" id="extraction-fallback-model-description">
-                主モデルと異なる OpenRouter モデルID（提供元/モデル）を指定します。詳細抽出で応答が不正、またはタイムアウトしたときに、主モデルの再試行と並行して使います。対象バッチの本文が予備モデルの提供元にも送信され、両方で課金される場合があります。
-              </p>
-            </div>
+            {([
+              ["fallbackModelId", "予備モデル1"],
+              ["fallbackModel2Id", "予備モデル2"]
+            ] as const).map(([key, label]) => (
+              <div className="download-form-field" key={key}>
+                <label htmlFor={`extraction-${key}`}>{label}</label>
+                <input
+                  aria-describedby="extraction-fallback-model-description"
+                  id={`extraction-${key}`}
+                  onChange={(event) =>
+                    onSetExtractionStrategyModelsDraft({
+                      ...extractionStrategyModelsDraft,
+                      [key]: event.target.value
+                    })
+                  }
+                  placeholder="未指定なら無効"
+                  type="text"
+                  value={extractionStrategyModelsDraft[key]}
+                />
+              </div>
+            ))}
+            <p className="field-help-text" id="extraction-fallback-model-description">
+              OpenRouter のモデルID（提供元/モデル）を指定します。詳細抽出で最初の応答が不正、またはタイムアウトしたときに、主モデルの再試行と設定済みの予備モデルを並行実行します。対象バッチの本文は予備モデルの提供元にも送信され、各試行で課金される場合があります。
+            </p>
           </section>
           {editingAiGenerationProfileDraft ? (
             <form

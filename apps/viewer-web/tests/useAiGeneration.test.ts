@@ -111,7 +111,8 @@ function createSettings(): AiGenerationSettingsResponse {
       ],
       extractionStrategyModels: {
         nameDiscoveryModelId: "openai/gpt-5-nano",
-        fallbackModelId: "example/alternate"
+        fallbackModelId: "example/alternate",
+        fallbackModel2Id: "example/alternate-2"
       },
       extractionRuntime: {
         parallelRequestConcurrency: 4
@@ -231,6 +232,7 @@ describe("useAiGeneration", () => {
     expect(latest?.profileDrafts).toHaveLength(1);
     expect(latest?.extractionStrategyModelsDraft.nameDiscoveryModelId).toBe("openai/gpt-5-nano");
     expect(latest?.extractionStrategyModelsDraft.fallbackModelId).toBe("example/alternate");
+    expect(latest?.extractionStrategyModelsDraft.fallbackModel2Id).toBe("example/alternate-2");
     expect(latest?.extractionRuntimeDraft.parallelRequestConcurrency).toBe(4);
     expect(latest?.activeJobs).toHaveLength(1);
     expect(latest?.playgroundNovelId).toBe("novel-a");
@@ -249,15 +251,15 @@ describe("useAiGeneration", () => {
       root = renderHookHarness({ onRender: (result) => { latest = result; } });
       await flushAsyncWork();
     });
-    for (const fallbackModelId of [" example/other ", " "]) {
+    for (const fallbackModel2Id of [" example/other ", " "]) {
       await act(async () => {
-        latest?.setExtractionStrategyModelsDraft({ nameDiscoveryModelId: "openai/gpt-5-nano", fallbackModelId });
+        latest?.setExtractionStrategyModelsDraft({ nameDiscoveryModelId: "openai/gpt-5-nano", fallbackModelId: "example/alternate", fallbackModel2Id });
       });
       await act(async () => {
         await latest?.saveSettings();
       });
       expect(putAiGenerationSettings).toHaveBeenLastCalledWith(expect.objectContaining({
-        extractionStrategyModels: { nameDiscoveryModelId: "openai/gpt-5-nano", fallbackModelId: fallbackModelId.trim() || null }
+        extractionStrategyModels: { nameDiscoveryModelId: "openai/gpt-5-nano", fallbackModelId: "example/alternate", fallbackModel2Id: fallbackModel2Id.trim() || null }
       }));
     }
   });

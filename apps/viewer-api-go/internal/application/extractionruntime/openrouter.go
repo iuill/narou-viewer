@@ -124,8 +124,9 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 		}
 		return normalizeExtractionOpenRouterResponseForEpisodes(normalizedAnswer, novelID, fallbackEpisodeIndex, batch.EpisodeIndexes)
 	}
-	if config.ExtractionFallbackModelID != "" {
-		return r.generateExtractionBatchWithFallback(ctx, requestConfig, config.ExtractionFallbackModelID, prepared.Messages, batch, decode)
+	fallbackModels := [2]string{config.ExtractionFallbackModelID, config.ExtractionFallbackModel2ID}
+	if fallbackModels[0] != "" || fallbackModels[1] != "" {
+		return r.generateExtractionBatchWithFallback(ctx, requestConfig, fallbackModels, prepared.Messages, batch, decode)
 	}
 	var delta extractionDelta
 	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, requestConfig, prepared.Messages, func(result ai.ChatResult) error {

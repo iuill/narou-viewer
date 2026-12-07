@@ -20,7 +20,7 @@ type extractionBatchAttempt struct {
 func (r *Runtime) generateExtractionBatchWithFallback(
 	ctx context.Context,
 	main ai.OpenRouterConfig,
-	fallbackModelID string,
+	fallbackModels [2]string,
 	messages []ai.ChatMessage,
 	batch extractionBatch,
 	decode func(ai.ChatResult) (extractionDelta, error),
@@ -43,7 +43,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 			RequestIndex: batch.BatchIndex - 1, Kind: kind,
 			InputTokens: chat.InputTokens, OutputTokens: chat.OutputTokens, TotalTokens: chat.TotalTokens, Cost: chat.Cost,
 		}
-		status := "ok"
+		status := "valid_not_adopted"
 		if out.err != nil {
 			switch {
 			case ctx.Err() != nil:
@@ -52,9 +52,15 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 				status = "invalid_output"
 			case ai.IsOpenRouterRequestTimeout(out.err):
 				status = "timeout"
+			case ai.IsOpenRouterRateLimit(out.err):
+				status = "rate_limited"
 			default:
 				status = "error"
 			}
+		}
+		out.usage.ExtractionAttempt = &ai.ExtractionAttemptUsage{
+			BatchIndex: batch.BatchIndex, ModelID: config.ModelID, Outcome: status,
+			ElapsedMs: time.Since(startedAt).Milliseconds(), CostReported: chat.CostReported,
 		}
 		r.log("batch_openrouter_attempt", startedAt, "batch", batch.BatchIndex, "kind", kind, "model", config.ModelID, "status", status, "totalTokens", chat.TotalTokens)
 		return out
@@ -66,6 +72,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 		return result, err
 	}
 	if first.err == nil {
+		result.Usage.ExtractionAttempt.Outcome = "adopted"
 		return result, nil
 	}
 	if !first.outputError && !ai.IsOpenRouterRequestTimeout(first.err) {
@@ -87,6 +94,9 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 			}
 		}
 		result.Delta = last.delta
+		if last.err == nil {
+			last.usage.ExtractionAttempt.Outcome = "adopted"
+		}
 		return result, last.err
 	}
 
@@ -101,54 +111,72 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 		index int
 		extractionBatchAttempt
 	}
-	completed := make(chan completedAttempt, 2)
+	completed := make(chan completedAttempt, 1+len(fallbackModels))
+	started := 1
 	go func() {
 		completed <- completedAttempt{0, attempt(retryCtx, main, mainMessages, "extraction_batch_retry")}
 	}()
-	go func() {
-		fallback := ai.OpenRouterConfig{
-			APIKey: main.APIKey, ModelID: fallbackModelID, AllowFallbacks: true,
-			ResponseFormat: main.ResponseFormat,
+	promptTokens := estimateOpenRouterChatRequestTokens(messages, nil, main.ResponseFormat)
+	for slot, modelID := range fallbackModels {
+		if modelID == "" {
+			continue
 		}
-		promptTokens := estimateOpenRouterChatRequestTokens(messages, nil, fallback.ResponseFormat)
-		maxTokens, err := resolveOpenRouterMaxOutputTokens(retryCtx, fallback.APIKey, fallback.ModelID, nil, extractionDefaultMaxTokens, promptTokens)
-		if err == nil && maxTokens < extractionMinimumCompletionTokens {
-			err = errOpenRouterContextTooLarge
-		}
-		if err != nil {
-			completed <- completedAttempt{1, extractionBatchAttempt{err: err}}
-			return
-		}
-		fallback.MaxTokens = maxTokens
-		completed <- completedAttempt{1, attempt(retryCtx, fallback, messages, "extraction_batch_fallback")}
-	}()
+		index := slot + 1
+		started++
+		go func() {
+			fallback := ai.OpenRouterConfig{
+				APIKey: main.APIKey, ModelID: modelID, AllowFallbacks: true,
+				ResponseFormat: main.ResponseFormat,
+			}
+			maxTokens, err := resolveOpenRouterMaxOutputTokens(retryCtx, fallback.APIKey, fallback.ModelID, nil, extractionDefaultMaxTokens, promptTokens)
+			if err == nil && maxTokens < extractionMinimumCompletionTokens {
+				err = errOpenRouterContextTooLarge
+			}
+			if err != nil {
+				completed <- completedAttempt{index, extractionBatchAttempt{err: err}}
+				return
+			}
+			fallback.MaxTokens = maxTokens
+			kind := "extraction_batch_fallback"
+			if index == 2 {
+				kind = "extraction_batch_fallback_2"
+			}
+			completed <- completedAttempt{index, attempt(retryCtx, fallback, messages, kind)}
+		}()
+	}
 
 	// Cancel immediately on the first validated result. Collect any usage
-	// already received by the other attempt before returning to the batch worker.
-	var attempts [2]extractionBatchAttempt
-	winner := ""
-	for range attempts {
+	// already received by the other attempts before returning to the worker.
+	var attempts [3]extractionBatchAttempt
+	winner := -1
+	for range started {
 		out := <-completed
 		attempts[out.index] = out.extractionBatchAttempt
-		if out.err == nil && winner == "" {
-			result.Delta = out.delta
-			winner = out.usage.Kind
+		if out.err == nil && winner == -1 {
+			winner = out.index
 			cancel()
 		}
 	}
-	for _, out := range attempts {
-		if out.usage.Kind != "" {
-			result.RetryUsage = append(result.RetryUsage, out.usage)
+	contextErr := ctx.Err()
+	for index, out := range attempts {
+		if out.usage.Kind == "" {
+			continue
 		}
+		if index == winner && contextErr == nil {
+			out.usage.ExtractionAttempt.Outcome = "adopted"
+		}
+		result.RetryUsage = append(result.RetryUsage, out.usage)
 	}
-	if err := ctx.Err(); err != nil {
-		return result, err
+	if contextErr != nil {
+		return result, contextErr
 	}
-	if winner != "" {
-		r.log("batch_retry_selected", retryStartedAt, "batch", batch.BatchIndex, "kind", winner)
+	if winner != -1 {
+		out := attempts[winner]
+		result.Delta = out.delta
+		r.log("batch_retry_selected", retryStartedAt, "batch", batch.BatchIndex, "kind", out.usage.Kind)
 		return result, nil
 	}
 	// Keep the first failure for diagnosis without appending raw errors from
 	// multiple providers to job history.
-	return result, fmt.Errorf("抽出バッチを主モデルと予備モデルで再試行しましたが、どちらも成功しませんでした: %w", first.err)
+	return result, fmt.Errorf("抽出バッチを主モデルと予備モデルで再試行しましたが、成功した試行がありませんでした: %w", first.err)
 }

@@ -75,6 +75,7 @@ type ChatResult struct {
 	OutputTokens     int
 	TotalTokens      int
 	Cost             float64
+	CostReported     bool
 	FinishReason     string
 	ToolCalls        []ToolCall
 	Reasoning        json.RawMessage
@@ -168,6 +169,11 @@ func IsOpenRouterRequestTimeout(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) ||
 		(errors.As(err, &netErr) && netErr.Timeout()) ||
 		(errors.As(err, &httpErr) && (httpErr.statusCode == http.StatusRequestTimeout || httpErr.statusCode == http.StatusGatewayTimeout))
+}
+
+func IsOpenRouterRateLimit(err error) bool {
+	var httpErr openRouterHTTPError
+	return errors.As(err, &httpErr) && httpErr.statusCode == http.StatusTooManyRequests
 }
 
 func generateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messages []ChatMessage, singleAttempt bool) (ChatResult, bool, error) {
@@ -418,10 +424,10 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
 		Usage struct {
-			PromptTokens     int     `json:"prompt_tokens"`
-			CompletionTokens int     `json:"completion_tokens"`
-			TotalTokens      int     `json:"total_tokens"`
-			Cost             float64 `json:"cost"`
+			PromptTokens     int      `json:"prompt_tokens"`
+			CompletionTokens int      `json:"completion_tokens"`
+			TotalTokens      int      `json:"total_tokens"`
+			Cost             *float64 `json:"cost"`
 		} `json:"usage"`
 		Error *struct {
 			Message string `json:"message"`
@@ -437,7 +443,10 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 		InputTokens:  decoded.Usage.PromptTokens,
 		OutputTokens: decoded.Usage.CompletionTokens,
 		TotalTokens:  totalTokens(decoded.Usage.TotalTokens, decoded.Usage.PromptTokens, decoded.Usage.CompletionTokens),
-		Cost:         decoded.Usage.Cost,
+	}
+	if decoded.Usage.Cost != nil {
+		result.Cost = *decoded.Usage.Cost
+		result.CostReported = true
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if decoded.Error != nil && strings.TrimSpace(decoded.Error.Message) != "" {

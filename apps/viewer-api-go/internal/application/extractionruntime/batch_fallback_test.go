@@ -18,7 +18,7 @@ import (
 const validFallbackBatchOutput = `{"processedUpToEpisodeIndex":"ep1","newCharacters":[],"characterUpdates":[],"mergeProposals":[],"unresolvedMentions":[],"terms":[]}`
 const termFallbackBatchOutput = `{"processedUpToEpisodeIndex":"ep1","newCharacters":[],"characterUpdates":[],"mergeProposals":[],"unresolvedMentions":[],"terms":[{"term":"合成用語","reading":null,"category":{"value":"item","episodeIndex":"ep1"},"descriptionHistory":[{"text":"合成用の説明","episodeIndex":"ep1"}]}]}`
 
-func runFallbackTestBatch(t *testing.T, ctx context.Context, complete func(http.ResponseWriter, *http.Request, string)) (extractionBatchResult, error) {
+func runFallbackTestBatch(t *testing.T, ctx context.Context, complete func(http.ResponseWriter, *http.Request, string), fallback2 ...string) (extractionBatchResult, error) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
@@ -41,6 +41,9 @@ func runFallbackTestBatch(t *testing.T, ctx context.Context, complete func(http.
 	t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
 	config := &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "test/main", ExtractionFallbackModelID: "test/fallback"}
+	if len(fallback2) > 0 {
+		config.ExtractionFallbackModel2ID = fallback2[0]
+	}
 	batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"20"}, Chunks: []extractionChunk{{EpisodeIndex: "20", Text: "合成本文"}}}
 	return runtime.GenerateBatch(ctx, config, "novel-1", "20", nil, nil, batch, nil)
 }
@@ -131,7 +134,7 @@ func TestExtractionFallbackWaitsForValidOutputFromEitherBranch(t *testing.T) {
 			close(fallbackFinished)
 		}
 	})
-	if err != nil || len(result.Delta.Terms) != 1 || len(result.RetryUsage) != 2 {
+	if err != nil || len(result.Delta.Terms) != 1 || len(result.RetryUsage) != 2 || result.RetryUsage[0].ExtractionAttempt.Outcome != "adopted" {
 		t.Fatalf("main should win despite fallback output: result=%+v err=%v", result, err)
 	}
 }
@@ -182,5 +185,56 @@ func TestExtractionFallbackDoesNotSendAlternateForOtherOutcomes(t *testing.T) {
 				t.Fatalf("want cancellation, got %v", err)
 			}
 		})
+	}
+}
+
+func TestExtractionFallbackTwoModelsParallelAndRecordOutcomes(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	mainStarted, fallback1Started := make(chan struct{}), make(chan struct{})
+	var mainCalls atomic.Int32
+	result, err := runFallbackTestBatch(t, ctx, func(w http.ResponseWriter, request *http.Request, model string) {
+		switch model {
+		case "test/main":
+			if mainCalls.Add(1) == 1 {
+				w.WriteHeader(http.StatusGatewayTimeout)
+				return
+			}
+			close(mainStarted)
+			<-request.Context().Done()
+		case "test/fallback":
+			close(fallback1Started)
+			<-request.Context().Done()
+		case "test/fallback-2":
+			for _, started := range []chan struct{}{mainStarted, fallback1Started} {
+				select {
+				case <-started:
+				case <-request.Context().Done():
+					return
+				}
+			}
+			writeFallbackTestOutput(w, termFallbackBatchOutput)
+		default:
+			t.Errorf("unexpected model: %s", model)
+		}
+	}, "test/fallback-2")
+	if err != nil || len(result.Delta.Terms) != 1 {
+		t.Fatalf("second fallback should win: result=%+v err=%v", result, err)
+	}
+	usages := result.AppendUsage(nil)
+	wantModels := []string{"test/main", "test/main", "test/fallback", "test/fallback-2"}
+	wantOutcomes := []string{"timeout", "canceled", "canceled", "adopted"}
+	if len(usages) != len(wantModels) {
+		t.Fatalf("expected four logged requests: %+v", usages)
+	}
+	for index, usage := range usages {
+		attempt := usage.ExtractionAttempt
+		if attempt == nil || attempt.ModelID != wantModels[index] || attempt.Outcome != wantOutcomes[index] ||
+			attempt.BatchIndex != 1 || attempt.CostReported != (index == 3) || attempt.ElapsedMs < 0 {
+			t.Fatalf("request %d logged incorrectly: %+v", index, attempt)
+		}
+	}
+	if usages[3].Kind != "extraction_batch_fallback_2" || usages[3].Cost != 0.01 {
+		t.Fatalf("second fallback usage = %+v", usages[3])
 	}
 }

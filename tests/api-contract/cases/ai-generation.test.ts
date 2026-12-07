@@ -110,9 +110,9 @@ describe("AI generation settings contract", () => {
     expectErrorShape(emptyProfiles.json);
   });
 
-  it.skipIf(!MUTATING_CONTRACT_TESTS_ENABLED)("round-trips an optional extraction fallback model", async () => {
+  it.skipIf(!MUTATING_CONTRACT_TESTS_ENABLED)("round-trips both optional extraction fallback models", async () => {
     const path = "/api/ai-generation/settings";
-    type StrategyModels = { nameDiscoveryModelId: string | null; fallbackModelId: string | null };
+    type StrategyModels = { nameDiscoveryModelId: string | null; fallbackModelId: string | null; fallbackModel2Id: string | null };
     const initial = await requestJson<{ settings: { extractionStrategyModels: StrategyModels } }>(path);
     expectJsonResponse(initial);
     const original = initial.json.settings.extractionStrategyModels;
@@ -122,22 +122,30 @@ describe("AI generation settings contract", () => {
     });
 
     try {
-      const saved = await update({ ...original, fallbackModelId: " example/alternate " });
+      const saved = await update({ ...original, fallbackModelId: " example/alternate ", fallbackModel2Id: " example/alternate-2 " });
       expectJsonResponse(saved);
       expect(saved.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", "example/alternate");
 
       const readBack = await requestJson(path);
       expectJsonResponse(readBack);
       expect(readBack.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", "example/alternate");
+      expect(readBack.json).toHaveProperty("settings.extractionStrategyModels.fallbackModel2Id", "example/alternate-2");
 
       const oldClient = await update({ nameDiscoveryModelId: original.nameDiscoveryModelId });
       expectJsonResponse(oldClient);
       expect(oldClient.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", "example/alternate");
+      expect(oldClient.json).toHaveProperty("settings.extractionStrategyModels.fallbackModel2Id", "example/alternate-2");
 
-      const invalid = await update({ ...original, fallbackModelId: "openrouter/auto" });
+      const invalid = await update({ ...original, fallbackModel2Id: "openrouter/auto" });
       expectJsonResponse(invalid, 400);
 
-      const cleared = await update({ ...original, fallbackModelId: null });
+      const clearedSecond = await update({ fallbackModel2Id: null });
+      expectJsonResponse(clearedSecond);
+      expect(clearedSecond.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", "example/alternate");
+      expect(clearedSecond.json).toHaveProperty("settings.extractionStrategyModels.fallbackModel2Id", null);
+      expect(clearedSecond.json).toHaveProperty("settings.extractionStrategyModels.nameDiscoveryModelId", original.nameDiscoveryModelId);
+
+      const cleared = await update({ ...original, fallbackModelId: null, fallbackModel2Id: null });
       expectJsonResponse(cleared);
       expect(cleared.json).toHaveProperty("settings.extractionStrategyModels.fallbackModelId", null);
     } finally {

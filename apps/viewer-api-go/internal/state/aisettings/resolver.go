@@ -23,6 +23,7 @@ type ResolvedAIGenerationConfig struct {
 	SystemPrompt                   *string
 	ExtractionNameDiscoveryModelID string
 	ExtractionFallbackModelID      string
+	ExtractionFallbackModel2ID     string
 	ExtractionParallelConcurrency  int
 }
 
@@ -143,6 +144,11 @@ func resolveAIGenerationConfigFromDocument(doc aiGenerationSettingsDocument, pro
 	if strings.TrimSpace(apiKey) == "" || modelID == nil || strings.TrimSpace(*modelID) == "" {
 		return nil, nil
 	}
+	fallback := extractionFallbackModelID(*modelID, stringValue(doc.ExtractionStrategyModels.FallbackModelID))
+	fallback2 := extractionFallbackModelID(*modelID, stringValue(doc.ExtractionStrategyModels.FallbackModel2ID))
+	if fallback2 == fallback {
+		fallback2 = ""
+	}
 	return &ResolvedAIGenerationConfig{
 		ProfileID:                      profile.ID,
 		ProfileLabel:                   profile.Label,
@@ -155,7 +161,8 @@ func resolveAIGenerationConfigFromDocument(doc aiGenerationSettingsDocument, pro
 		ReasoningEffort:                reasoningEffort,
 		SystemPrompt:                   systemPrompt,
 		ExtractionNameDiscoveryModelID: stringValue(doc.ExtractionStrategyModels.NameDiscoveryModelID),
-		ExtractionFallbackModelID:      extractionFallbackModelID(*modelID, stringValue(doc.ExtractionStrategyModels.FallbackModelID)),
+		ExtractionFallbackModelID:      fallback,
+		ExtractionFallbackModel2ID:     fallback2,
 		ExtractionParallelConcurrency:  normalizeParallelRequestConcurrency(doc.ExtractionRuntime.ParallelRequestConcurrency),
 	}, nil
 }

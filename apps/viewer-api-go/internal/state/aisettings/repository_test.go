@@ -728,12 +728,15 @@ func TestResolveAIGenerationConfigOverrideBranches(t *testing.T) {
 	modelID := "openrouter/base"
 	sharedKey := "sk-shared-secret-value"
 	nameDiscoveryModelID := "openai/gpt-5-nano"
+	fallback1, fallback2 := "test/fallback-1", "test/fallback-2"
 	profileID := "shared-profile"
 	if _, err := stateStore.PutAIGenerationSettings(AIGenerationSettingsUpdate{
 		PreferredMode:     strPtr("heuristic"),
 		SelectedProfileID: &profileID,
 		ExtractionStrategyModels: &AIExtractionStrategyModelsInput{
 			NameDiscoveryModelID: &nameDiscoveryModelID,
+			FallbackModelID:      &fallback1,
+			FallbackModel2ID:     &fallback2,
 		},
 		SharedProviders: &AISharedProvidersInput{
 			OpenRouter: AIProviderCredentialInput{APIKey: &sharedKey, APIKeySet: true},
@@ -780,8 +783,25 @@ func TestResolveAIGenerationConfigOverrideBranches(t *testing.T) {
 		config.ReasoningEffort != "xhigh" ||
 		config.SystemPrompt == nil ||
 		*config.SystemPrompt != systemPrompt ||
-		config.ExtractionNameDiscoveryModelID != nameDiscoveryModelID {
+		config.ExtractionNameDiscoveryModelID != nameDiscoveryModelID ||
+		config.ExtractionFallbackModelID != fallback1 || config.ExtractionFallbackModel2ID != fallback2 {
 		t.Fatalf("unexpected override config: %+v", config)
+	}
+
+	sameModel, err := stateStore.ResolveAIGenerationConfigOverride(&profileID, &AIGenerationTransientConfig{ModelID: &fallback2})
+	if err != nil || sameModel == nil || sameModel.ExtractionFallbackModelID != fallback1 || sameModel.ExtractionFallbackModel2ID != "" {
+		t.Fatal("the primary model must not also be used as a fallback")
+	}
+	_, err = stateStore.PutAIGenerationSettings(AIGenerationSettingsUpdate{ExtractionStrategyModels: &AIExtractionStrategyModelsInput{
+		PreserveNameDiscoveryModelID: true, FallbackModelID: &fallback2,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate, err := stateStore.ResolveAIGenerationConfigOverride(&profileID, nil)
+	if err != nil || duplicate == nil || duplicate.ExtractionFallbackModelID != fallback2 || duplicate.ExtractionFallbackModel2ID != "" ||
+		duplicate.ExtractionNameDiscoveryModelID != nameDiscoveryModelID {
+		t.Fatal("duplicate fallback slots must resolve to one model without changing name discovery")
 	}
 
 	missingProfile := "missing"

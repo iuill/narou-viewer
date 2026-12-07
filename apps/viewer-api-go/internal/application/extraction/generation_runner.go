@@ -347,6 +347,7 @@ func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) 
 		SystemPrompt      string   `json:"systemPrompt"`
 		ContractVersion   int      `json:"contractVersion"`
 		FallbackModelID   string   `json:"fallbackModelId,omitempty"`
+		FallbackModel2ID  string   `json:"fallbackModel2Id,omitempty"`
 		Extra             any      `json:"extra"`
 	}{
 		Extra: extra, ContractVersion: extractionContractVersion,
@@ -355,6 +356,7 @@ func CheckpointFingerprint(config *store.ResolvedAIGenerationConfig, extra any) 
 		input.ProfileID = config.ProfileID
 		input.ModelID = config.ModelID
 		input.FallbackModelID = config.ExtractionFallbackModelID
+		input.FallbackModel2ID = config.ExtractionFallbackModel2ID
 		input.ProviderOrder = append([]string{}, config.ProviderOrder...)
 		input.AllowFallbacks = config.AllowFallbacks
 		input.RequireParameters = config.RequireParameters

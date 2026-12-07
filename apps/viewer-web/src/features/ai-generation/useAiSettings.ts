@@ -46,7 +46,8 @@ export function useAiSettings({
   const [profileDrafts, setProfileDrafts] = useState<AiGenerationProfileDraft[]>([]);
   const [extractionStrategyModelsDraft, setExtractionStrategyModelsDraft] = useState<ExtractionStrategyModelsDraft>({
     nameDiscoveryModelId: "",
-    fallbackModelId: ""
+    fallbackModelId: "",
+    fallbackModel2Id: ""
   });
   const [extractionRuntimeDraft, setExtractionRuntimeDraft] = useState<ExtractionRuntimeDraft>({
     parallelRequestConcurrency: 0
@@ -92,7 +93,8 @@ export function useAiSettings({
     setProfileDrafts(nextDrafts);
     setExtractionStrategyModelsDraft({
       nameDiscoveryModelId: nextSettings.settings.extractionStrategyModels?.nameDiscoveryModelId ?? "",
-      fallbackModelId: nextSettings.settings.extractionStrategyModels?.fallbackModelId ?? ""
+      fallbackModelId: nextSettings.settings.extractionStrategyModels?.fallbackModelId ?? "",
+      fallbackModel2Id: nextSettings.settings.extractionStrategyModels?.fallbackModel2Id ?? ""
     });
     setExtractionRuntimeDraft({
       parallelRequestConcurrency: nextSettings.settings.extractionRuntime?.parallelRequestConcurrency ?? 0
@@ -211,7 +213,8 @@ export function useAiSettings({
         })),
         extractionStrategyModels: {
           nameDiscoveryModelId: extractionStrategyModelsDraft.nameDiscoveryModelId.trim() || null,
-          fallbackModelId: extractionStrategyModelsDraft.fallbackModelId.trim() || null
+          fallbackModelId: extractionStrategyModelsDraft.fallbackModelId.trim() || null,
+          fallbackModel2Id: extractionStrategyModelsDraft.fallbackModel2Id.trim() || null
         },
         extractionRuntime: {
           parallelRequestConcurrency: extractionRuntimeDraft.parallelRequestConcurrency
@@ -232,6 +235,7 @@ export function useAiSettings({
   }, [
     extractionStrategyModelsDraft.nameDiscoveryModelId,
     extractionStrategyModelsDraft.fallbackModelId,
+    extractionStrategyModelsDraft.fallbackModel2Id,
     extractionRuntimeDraft.parallelRequestConcurrency,
     profileDrafts,
     refreshRuntimeStatus,

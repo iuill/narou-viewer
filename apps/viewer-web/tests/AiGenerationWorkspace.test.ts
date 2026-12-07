@@ -79,7 +79,8 @@ function createProps(overrides: WorkspaceOverrides = {}): WorkspaceProps {
       aiGenerationProfileDrafts: [defaultProfile, secondaryProfile],
       extractionStrategyModelsDraft: {
         nameDiscoveryModelId: "openai/gpt-5-nano",
-        fallbackModelId: "example/alternate"
+        fallbackModelId: "example/alternate",
+        fallbackModel2Id: ""
       },
       extractionRuntimeDraft: {
         parallelRequestConcurrency: 3

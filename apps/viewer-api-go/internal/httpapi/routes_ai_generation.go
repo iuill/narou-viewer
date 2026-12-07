@@ -317,10 +317,19 @@ func parseAIExtractionStrategyModels(value any) (store.AIExtractionStrategyModel
 		return store.AIExtractionStrategyModelsInput{}, false
 	}
 	_, fallbackModelIDSet := record["fallbackModelId"]
+	fallbackModel2ID, ok := nullableStringField(record, "fallbackModel2Id")
+	if !ok || (fallbackModel2ID != nil && !ai.IsOpenRouterConcreteModelID(*fallbackModel2ID)) {
+		return store.AIExtractionStrategyModelsInput{}, false
+	}
+	_, fallbackModel2IDSet := record["fallbackModel2Id"]
+	_, nameDiscoveryModelIDSet := record["nameDiscoveryModelId"]
 	return store.AIExtractionStrategyModelsInput{
-		NameDiscoveryModelID: nameDiscoveryModelID,
-		FallbackModelID:      fallbackModelID,
-		FallbackModelIDSet:   fallbackModelIDSet,
+		NameDiscoveryModelID:         nameDiscoveryModelID,
+		PreserveNameDiscoveryModelID: !nameDiscoveryModelIDSet && (fallbackModelIDSet || fallbackModel2IDSet),
+		FallbackModelID:              fallbackModelID,
+		FallbackModelIDSet:           fallbackModelIDSet,
+		FallbackModel2ID:             fallbackModel2ID,
+		FallbackModel2IDSet:          fallbackModel2IDSet,
 	}, true
 }
 

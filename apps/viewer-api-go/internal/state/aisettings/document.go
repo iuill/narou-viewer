@@ -42,6 +42,7 @@ type aiAPIKeyDocument struct {
 type aiExtractionStrategyModelsDocument struct {
 	NameDiscoveryModelID *string `yaml:"name_discovery_model_id,omitempty"`
 	FallbackModelID      *string `yaml:"fallback_model_id,omitempty"`
+	FallbackModel2ID     *string `yaml:"fallback_model_2_id,omitempty"`
 }
 
 type aiExtractionRuntimeDocument struct {
@@ -157,6 +158,7 @@ func normalizeAIGenerationSettingsDocument(raw aiGenerationSettingsDocument) aiG
 	doc.ExtractionStrategyModels = aiExtractionStrategyModelsDocument{
 		NameDiscoveryModelID: normalizeStringPtr(raw.ExtractionStrategyModels.NameDiscoveryModelID),
 		FallbackModelID:      normalizeStringPtr(raw.ExtractionStrategyModels.FallbackModelID),
+		FallbackModel2ID:     normalizeStringPtr(raw.ExtractionStrategyModels.FallbackModel2ID),
 	}
 	doc.ExtractionRuntime = aiExtractionRuntimeDocument{
 		ParallelRequestConcurrency: normalizeParallelRequestConcurrency(raw.ExtractionRuntime.ParallelRequestConcurrency),
@@ -250,6 +252,7 @@ func toAIGenerationSettingsResponse(doc aiGenerationSettingsDocument) ai.Setting
 			ExtractionStrategyModels: ai.ExtractionStrategyModels{
 				NameDiscoveryModelID: normalizeStringPtr(doc.ExtractionStrategyModels.NameDiscoveryModelID),
 				FallbackModelID:      normalizeStringPtr(doc.ExtractionStrategyModels.FallbackModelID),
+				FallbackModel2ID:     normalizeStringPtr(doc.ExtractionStrategyModels.FallbackModel2ID),
 			},
 			ExtractionRuntime: ai.ExtractionRuntime{
 				ParallelRequestConcurrency: normalizeParallelRequestConcurrency(doc.ExtractionRuntime.ParallelRequestConcurrency),
