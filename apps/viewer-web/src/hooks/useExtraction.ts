@@ -8,6 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { ApiResponseError } from "../api/errors";
 import { fetchCharacterSummary } from "../features/characters/api";
 import type { CharacterSummaryResponse } from "../features/characters/types";
 import {
@@ -41,6 +42,7 @@ type ListSnapshot = {
   version: number;
   response: ListResponse | null;
   error: string | null;
+  legacyMessage?: string;
 };
 
 const ACTIVE_EXTRACTION_POLL_INTERVAL_MS = 2000;
@@ -154,11 +156,6 @@ export function useExtraction({
     const requestedOrder = Number.parseInt(requestedUpToEpisodeOrder, 10);
     return toc.episodes[requestedOrder - 1]?.episodeIndex ?? null;
   }, [requestedUpToEpisodeOrder, toc]);
-  const legacyYaml = jobs?.scope === selectionScope && jobs.response.legacyYaml === true;
-  const canGenerate = !legacyYaml && isCharacterSummaryRequestAllowed({
-    defaultUpToEpisodeIndex,
-    requestedUpToEpisodeIndex: requestedUpToEpisodeOrder,
-  });
   const displayOrder = resolveCharacterSummaryRefreshTarget({
     defaultUpToEpisodeIndex,
     requestedUpToEpisodeIndex: submittedBoundary?.defaultBoundary === defaultUpToEpisodeIndex
@@ -187,18 +184,21 @@ export function useExtraction({
   const data = characterList?.response && "characters" in characterList.response ? characterList.response : null;
   const termsData = termList?.response && "terms" in termList.response ? termList.response : null;
   const visibleList = activeTab === "characters" ? characterList : activeTab === "terms" ? termList : null;
+  const legacyMessage = characterList?.legacyMessage ?? termList?.legacyMessage;
+  const legacyYaml = scopedJobs?.legacyYaml === true || legacyMessage !== undefined;
+  const canGenerate = !legacyYaml && isCharacterSummaryRequestAllowed({
+    defaultUpToEpisodeIndex,
+    requestedUpToEpisodeIndex: requestedUpToEpisodeOrder,
+  });
   const isLoading = open && !legacyYaml && currentBoundary !== null && visibleList?.version !== listVersion;
   const visibleResponse = visibleList?.response;
   let notice: string | null = null;
   if (legacyYaml) {
-    notice = "旧形式の人物・用語データがあります。「生成データをクリア」してから再生成してください。";
+    notice = legacyMessage ?? "旧形式の人物・用語データがあります。「生成データをクリア」してから再生成してください。";
   } else if (!isLoading && visibleResponse?.status === "partial" && visibleResponse.processedUpToEpisodeIndex !== null && currentBoundary !== null) {
     const name = activeTab === "characters" ? "人物" : "用語";
     notice = `第${formatEpisodeOrderLabel(visibleResponse.processedUpToEpisodeIndex)}話時点までの生成済み${name}一覧を表示しています。`
       + `第${formatEpisodeOrderLabel(currentBoundary)}話時点まではまだ生成されていません。`;
-  } else if (!isLoading && activeTab === "terms" && data?.status === "ready" &&
-    termsData?.status === "not_generated" && termsData.processedUpToEpisodeIndex === null) {
-    notice = "旧生成データには用語が含まれないため、抽出データをクリアして再生成してください。";
   }
 
   const canClear = selectedNovelId !== null && activeJobs.length === 0 &&
@@ -217,9 +217,9 @@ export function useExtraction({
   ) => {
     const previous = matchingList(tab);
     if (!scope.novelId || (previous?.version === version && previous.error === null)) return;
-    const setSnapshot = (response: ListResponse | null, error: string | null) => {
+    const setSnapshot = (response: ListResponse | null, error: string | null, legacyMessage?: string) => {
       if (signal.aborted || scope.token !== selectionScopeRef.current.token) return;
-      setLists((current) => ({ ...current, [tab]: { scope, boundary: target, tocOrder: order, version, response, error } }));
+      setLists((current) => ({ ...current, [tab]: { scope, boundary: target, tocOrder: order, version, response, error, legacyMessage } }));
     };
     try {
       const response = tab === "characters"
@@ -227,6 +227,10 @@ export function useExtraction({
         : await fetchTerms(scope.novelId, target, signal);
       setSnapshot(response, null);
     } catch (error) {
+      if (error instanceof ApiResponseError && error.code === "EXTRACTION_LEGACY_YAML") {
+        setSnapshot(null, null, error.message);
+        return;
+      }
       const previousResponse = previous?.response;
       setSnapshot(previousResponse?.status === "ready" || previousResponse?.status === "partial" ? previousResponse : null,
         error instanceof Error ? error.message : "一覧を取得できませんでした。");

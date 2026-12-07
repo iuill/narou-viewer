@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -553,10 +554,10 @@ func TestStoreRetainsLegacyJobsWhileRefusingLegacyResults(t *testing.T) {
 		t.Fatalf("unexpected failed job: %+v", failed)
 	}
 
-	if err := characters.SaveGeneratedSummary(stateDir, "novel-character", "4", nil); !errors.Is(err, extractiondb.ErrLegacy) {
+	if err := extractiontest.SaveGeneratedSummary(stateDir, "novel-character", "4", nil); !errors.Is(err, extractiondb.ErrLegacy) {
 		t.Fatalf("legacy work must not overwrite its saved results: %v", err)
 	}
-	if err := characters.SaveGeneratedSummary(stateDir, "other-character", "4", nil); err != nil {
+	if err := extractiontest.SaveGeneratedSummary(stateDir, "other-character", "4", nil); err != nil {
 		t.Fatalf("unrelated works should save normally: %v", err)
 	}
 	reloadedJobs, ok, err := extractdomain.LoadJobs(stateDir, "novel-character")
@@ -696,7 +697,7 @@ func TestCharacterStateDirInitializationFailsForBlockedManagedDirectories(t *tes
 			if err := os.WriteFile(blockedPath, []byte("not a directory"), 0o644); err != nil {
 				t.Fatalf("write blocked path: %v", err)
 			}
-			if err := characters.EnsureStateDirs(stateDir); err == nil {
+			if err := extractiontest.EnsureLegacyDirs(stateDir); err == nil {
 				t.Fatal("EnsureStateDirs should fail when a managed directory is blocked by a file")
 			}
 		})

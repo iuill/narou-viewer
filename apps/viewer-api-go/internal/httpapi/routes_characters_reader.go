@@ -538,7 +538,7 @@ func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID str
 	}
 	response, err := storyknowledge.TermsForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
 	if errors.Is(err, extractiondb.ErrLegacy) {
-		writeError(w, http.StatusConflict, err.Error())
+		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
 		return
 	}
 	if err != nil {
@@ -573,7 +573,7 @@ func (s *Server) handleExtraction(w http.ResponseWriter, r *http.Request, novelI
 		return
 	}
 	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); errors.Is(err, extractiondb.ErrLegacy) {
-		writeError(w, http.StatusConflict, err.Error())
+		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
 		return
 	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
@@ -680,7 +680,7 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 	}
 	switch {
 	case errors.Is(err, extractiondb.ErrLegacy):
-		writeError(w, http.StatusConflict, err.Error())
+		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
 		return
 	case errors.Is(err, extractionjobs.ErrNovelNotFound), errors.Is(err, extractionjobs.ErrJobNotFound):
 		writeError(w, http.StatusNotFound, "Character job not found.")
@@ -725,7 +725,7 @@ func (s *Server) writeCharacterJobEnqueueResult(w http.ResponseWriter, result ex
 	}
 	switch {
 	case errors.Is(err, extractiondb.ErrLegacy):
-		writeError(w, http.StatusConflict, err.Error())
+		writeAPIError(w, http.StatusConflict, "EXTRACTION_LEGACY_YAML", err.Error(), nil)
 		return false
 
 	case errors.Is(err, extractionjobs.ErrInvalidUpToEpisodeIndex):

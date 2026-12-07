@@ -28,7 +28,7 @@ const STAGE_LABELS: Record<string, string> = {
   reusingCharacterIds: "再生成した人物を既存の人物と照合中",
   checkingEpisodeOrder: "保存前に目次を再確認中",
   savingTerms: "用語一覧を保存中",
-  savingCharacters: "人物一覧を保存中",
+  savingCharacters: "人物・用語を保存中",
   recordingUsage: "AIの利用履歴を記録中",
   cleaningCheckpoint: "再開用データを片付け中",
   refreshingList: "生成済みの人物一覧を再構築中",

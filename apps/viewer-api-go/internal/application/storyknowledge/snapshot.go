@@ -4,7 +4,6 @@ package storyknowledge
 import (
 	"database/sql"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
-	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -19,34 +18,21 @@ func TermsAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary
 }
 
 func TermsForEpisodes(stateDir, novelID, boundary string, ids []string) (result terms.TermsResponse, err error) {
+	return termsAt(stateDir, novelID, boundary, ids, true)
+}
+
+// PreviewTermsAt checks the same snapshot frontier without decoding term rows.
+func PreviewTermsAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary string) (terms.TermsResponse, error) {
+	return termsAt(stateDir, novelID, boundary, episodeIndexes(toc), false)
+}
+
+func termsAt(stateDir, novelID, boundary string, ids []string, includeRecords bool) (result terms.TermsResponse, err error) {
 	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
 		var readErr error
-		result, readErr = terms.BuildResponseTx(tx, novelID, boundary, ids)
+		result, readErr = terms.BuildResponseTx(tx, novelID, boundary, ids, includeRecords)
 		return readErr
 	})
 	return
-}
-
-// PreviewTermsThrough returns the verified TOC position without reading term
-// histories. Generation must load and validate the actual snapshot separately.
-func PreviewTermsThrough(stateDir, novelID string, toc []library.TocEpisodeSummary) (int, error) {
-	termFrontier, err := terms.PreviewGeneratedTermsFrontier(stateDir, novelID)
-	if err != nil || termFrontier == "" {
-		return 0, err
-	}
-	ids := episodeIndexes(toc)
-	order := episodeorder.FromIDs(ids)
-	commit, err := characters.PreviewCommittedTOC(stateDir, novelID, ids, order)
-	if err != nil || commit.Through == "" {
-		return 0, err
-	}
-	if order.Contains(termFrontier) {
-		return min(order[termFrontier], order[commit.Through]), nil
-	}
-	if commit.SavedOrder != nil && commit.SavedOrder.Within(commit.Through, termFrontier) {
-		return order[commit.Through], nil
-	}
-	return 0, nil
 }
 
 func episodeIndexes(toc []library.TocEpisodeSummary) []string {

@@ -3,11 +3,11 @@ package extractionjobs
 import (
 	"context"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"testing"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
@@ -45,7 +45,7 @@ func (f fakeSettings) GetAIGenerationSettings() (ai.SettingsResponse, error) {
 
 func TestEnqueueCreatesJobAndReturnsActiveJobOnSecondRequest(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := characters.EnsureStateDirs(stateDir); err != nil {
+	if err := extractiontest.EnsureLegacyDirs(stateDir); err != nil {
 		t.Fatalf("EnsureStateDirs returned error: %v", err)
 	}
 	profileID := "profile-1"
@@ -83,7 +83,7 @@ func TestEnqueueCreatesJobAndReturnsActiveJobOnSecondRequest(t *testing.T) {
 
 func TestListAndClearJobs(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := characters.EnsureStateDirs(stateDir); err != nil {
+	if err := extractiontest.EnsureLegacyDirs(stateDir); err != nil {
 		t.Fatalf("EnsureStateDirs returned error: %v", err)
 	}
 	service := NewService(stateDir, fakeLibrary{workFound: true, episodeOK: true}, fakeSettings{})
@@ -133,7 +133,7 @@ func TestCharacterJobValidationErrors(t *testing.T) {
 
 func TestClearRejectsActiveJob(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := characters.EnsureStateDirs(stateDir); err != nil {
+	if err := extractiontest.EnsureLegacyDirs(stateDir); err != nil {
 		t.Fatalf("EnsureStateDirs returned error: %v", err)
 	}
 	if err := extractdomain.SaveJob(stateDir, "novel-1", extractdomain.Job{JobID: "job-running", RequestedUpToEpisodeIndex: "1", Status: "running", CreatedAt: "2026-01-01T00:00:00Z"}); err != nil {
@@ -148,7 +148,7 @@ func TestClearRejectsActiveJob(t *testing.T) {
 
 func TestEnqueueAllowsEmptyProfilesAndExplicitStrategy(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := characters.EnsureStateDirs(stateDir); err != nil {
+	if err := extractiontest.EnsureLegacyDirs(stateDir); err != nil {
 		t.Fatalf("EnsureStateDirs returned error: %v", err)
 	}
 	strategy := "parallel_identity"

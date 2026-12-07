@@ -7,7 +7,7 @@
 - 話 ID（`episodeIndex`）は識別子として照合する。抽出、処理済み範囲、人物・用語の表示境界は目次（掲載順）を使い、指定話と保存済み境界のうち目次上で先の位置へは進まない。
 - 本文画面では「現在話を含む」を既定で無効にし、直前話を生成・表示境界とする。有効にした場合だけ現在表示中の話を境界へ含める。第1話では、有効にするまで生成を実行できない。 「現在話を含む」は読書AIと地図でも共有し、作品を開き直すと既定値に戻る。
 - `GET /api/library/novels/{novelId}/characters` は人物一覧、`GET .../terms` は用語一覧を返す。
-- 両 API は character profile の committed frontier を共有する。term profile が先行しても、人物保存済み話より未来の用語は公開しない。
+- 両 API は人物と用語を同時に確定した SQLite の処理済み境界を使う。目次の変更があれば、現在の目次と保存済み目次が一致する範囲内だけを公開する。
 - 用語 API は人物の表示一覧を組み立てず、保存済み境界と目次の一致範囲だけを使う。SQLite の処理済み境界は人物履歴の行を展開せずに取得する。
 - 用語の `reading`、`category`、`description` は履歴として保持し、境界以下の最新 snapshot を選ぶ。読みは本文に明示された場合だけ保存する。
 - 生成済みで用語が0件の場合も `terms: []` の document を保存し、API は `ready` を返す。
@@ -53,7 +53,7 @@
 - `state/extraction_jobs/index/*.yaml`
 - `state/extraction_jobs/checkpoints/*.json`。並列抽出の新規完了分は1ファイルに1バッチを保存する。新しい viewer-api は従来の単一ファイルとバッチ単位ファイルを合わせて読み、どちらも同じ生成 fingerprint を要求する。
 
-SQLite の人物イベントと用語履歴は生成正本で、行の JSON キーは API やチェックポイントの名前とは独立した snake_case の保存契約とする。同じ DB の人物プロフィールと YAML の job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
+SQLite の人物イベントと用語履歴は生成正本で、行の JSON キーは API やチェックポイントの名前とは独立した snake_case の保存契約とする。人物の内部保存構造体はそのキーを直接定義し、用語はチェックポイントやモデル出力に用いる型と保存用の型を分ける。同じ DB の人物プロフィールと YAML の job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
 
@@ -92,18 +92,7 @@ VIEWER_EXTRACTION_TIMING_LOG=1 docker compose -p narou-viewer -f docker-compose.
 docker compose -p narou-viewer -f docker-compose.prod.yml logs -f --tail=50 viewer-api
 ```
 
-## 長編の一覧読み込みの計測
-
-`BenchmarkExtractionListRead` は合成の2000話・5000話を使い、人物一覧と用語一覧の実際の API ハンドラを単独・同時に実行する。人物の履歴は1人120話分、用語の事実は1件24話分とする。AIや取得先サイトへのリクエストは行わない。ハンドラが JSON を生成するまでの時間と、プロセスのピーク RSS を分けて記録する。ブラウザーの JSON 解析・描画時間は含まない。
-
-```sh
-cd apps/viewer-api-go
-go test -c -o /tmp/narou-extraction-list-bench ./internal/httpapi
-/usr/bin/time -f 'peak_kib=%M' /tmp/narou-extraction-list-bench \
-  -test.run='^$' -test.bench='^BenchmarkExtractionListRead$/^5000$/^characters$' -test.benchtime=1x
-```
-
-RSS を比較する場合は、ベンチマーク名の末尾を `characters`、`terms`、`both` と変え、それぞれ別プロセスで実行する。
+長編の一覧読み込みを測る方法は [テスト方針](testing/testing-strategy.md#長編の人物用語一覧の計測) を参照する。
 
 ## API
 

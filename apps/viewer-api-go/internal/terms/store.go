@@ -3,28 +3,13 @@ package terms
 import (
 	"cmp"
 	"database/sql"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 )
-
-func EnsureStateDirs(stateDir string) error {
-	return os.MkdirAll(filepath.Join(stateDir, "term_profiles"), 0o755)
-}
-
-func SaveGeneratedTerms(stateDir, novelID, boundary string, incoming []GeneratedTerm, replaceFrom *string, order episodeorder.Order) error {
-	return novelstate.WithLock(novelID, func() error {
-		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
-			return SaveGeneratedTermsTx(tx, boundary, incoming, replaceFrom, order)
-		})
-	})
-}
 
 func SaveGeneratedTermsTx(tx *sql.Tx, boundary string, incoming []GeneratedTerm, replaceFrom *string, order episodeorder.Order) error {
 	existing, _, _, err := loadGeneratedTermsTx(tx)
@@ -53,16 +38,6 @@ func loadGeneratedTermsTx(tx *sql.Tx) ([]GeneratedTerm, *string, bool, error) {
 		return []GeneratedTerm{}, nil, false, err
 	}
 	return mapSQLiteValues(records, sqliteTerm.generated), &header.ProcessedUpToEpisodeIndex, true, nil
-}
-
-func PreviewGeneratedTermsFrontier(stateDir, novelID string) (string, error) {
-	var result string
-	err := extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
-		header, _, _, err := extractiondb.Read[sqliteMetadata, sqliteTerm](tx, extractiondb.Terms, false)
-		result = header.ProcessedUpToEpisodeIndex
-		return err
-	})
-	return result, err
 }
 
 func LoadGeneratedTermsAtOrBefore(stateDir string, novelID string, committedFrontier string, order episodeorder.Order) ([]GeneratedTerm, *string, bool, error) {
@@ -318,35 +293,36 @@ func BuildScopedResponse(stateDir, novelID, requestedBoundary, committedFrontier
 func buildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string, allowed map[string]bool, order episodeorder.Order) (result TermsResponse, err error) {
 	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
 		var buildErr error
-		result, buildErr = buildResponseTx(tx, novelID, requestedBoundary, committedFrontier, allowed, order)
+		result, buildErr = buildResponseTx(tx, novelID, requestedBoundary, committedFrontier, allowed, order, true)
 		return buildErr
 	})
 	return
 }
 
-func BuildResponseTx(tx *sql.Tx, novelID, boundary string, ids []string) (TermsResponse, error) {
+func BuildResponseTx(tx *sql.Tx, novelID, boundary string, ids []string, includeRecords bool) (TermsResponse, error) {
 	frontier, err := characters.CommittedFrontier(tx, ids)
 	if err != nil {
 		return TermsResponse{}, err
 	}
-	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids))
+	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), includeRecords)
 }
 
-func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order) (TermsResponse, error) {
-	generated, termFrontier, ok, err := loadGeneratedTermsTx(tx)
+func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order, includeRecords bool) (TermsResponse, error) {
+	header, records, ok, err := extractiondb.Read[sqliteMetadata, sqliteTerm](tx, extractiondb.Terms, includeRecords)
+	termFrontier := header.ProcessedUpToEpisodeIndex
 	if err != nil {
 		return TermsResponse{}, err
 	}
 	response := TermsResponse{Status: "not_generated", NovelID: novelID, UpToEpisodeIndex: requestedBoundary, Terms: []Term{}}
-	if !ok || termFrontier == nil || strings.TrimSpace(committedFrontier) == "" {
+	if !ok || termFrontier == "" || strings.TrimSpace(committedFrontier) == "" {
 		return response, nil
 	}
 	if !order.Contains(committedFrontier) || !order.Contains(requestedBoundary) {
 		return response, nil
 	}
 	effectiveFrontier := committedFrontier
-	if order.Contains(*termFrontier) {
-		effectiveFrontier = minEpisode(*termFrontier, committedFrontier, order)
+	if order.Contains(termFrontier) {
+		effectiveFrontier = minEpisode(termFrontier, committedFrontier, order)
 	} else {
 		// A deleted term frontier can still cover the verified character prefix.
 		// Only trust it when the saved digests prove that relationship.
@@ -360,7 +336,7 @@ func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier s
 			if digest.EpisodeIndex == committedFrontier {
 				covered = true
 			}
-			if digest.EpisodeIndex == *termFrontier {
+			if digest.EpisodeIndex == termFrontier {
 				if covered {
 					effectiveFrontier = committedFrontier
 				}
@@ -372,11 +348,13 @@ func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier s
 		}
 	}
 	response.ProcessedUpToEpisodeIndex = stringPointer(effectiveFrontier)
-	visibilityCap := minEpisode(requestedBoundary, effectiveFrontier, order)
-	if allowed != nil {
-		generated = filterGeneratedTerms(generated, func(index string) bool { return allowed[index] })
+	if includeRecords {
+		generated := mapSQLiteValues(records, sqliteTerm.generated)
+		if allowed != nil {
+			generated = filterGeneratedTerms(generated, func(index string) bool { return allowed[index] })
+		}
+		response.Terms = ProjectTerms(generated, minEpisode(requestedBoundary, effectiveFrontier, order), order)
 	}
-	response.Terms = ProjectTerms(generated, visibilityCap, order)
 	if order.Within(requestedBoundary, effectiveFrontier) {
 		response.Status = "ready"
 	} else {
@@ -529,10 +507,6 @@ func minEpisode(left string, right string, order episodeorder.Order) string {
 		return strings.TrimSpace(left)
 	}
 	return strings.TrimSpace(right)
-}
-
-func profilePath(stateDir string, novelID string) string {
-	return filepath.Join(stateDir, "term_profiles", strings.TrimSpace(novelID)+".yaml")
 }
 
 func valueOrEmpty(value *string) string {

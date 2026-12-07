@@ -859,7 +859,7 @@ func (s *Service) executeReaderAssistantTool(ctx context.Context, contextInfo re
 		return readerAssistantToolResult{Name: name, Result: s.loadEpisodeResult(ctx, contextInfo.NovelID, episodeIndex)}
 	case "get_character_snapshot":
 		lookup := ""
-		if value, exists := args["name"]; exists {
+		if value := args["name"]; value != nil {
 			text, ok := value.(string)
 			lookup = characters.NormalizeLookupName(text)
 			if !ok || lookup == "" || utf8.RuneCountInString(text) > 120 {

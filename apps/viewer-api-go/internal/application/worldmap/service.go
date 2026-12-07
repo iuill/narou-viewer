@@ -17,6 +17,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
@@ -44,16 +45,14 @@ type Request struct {
 }
 
 type Preview struct {
-	Boundary              string   `json:"boundaryEpisodeIndex"`
-	BoundaryNumber        int      `json:"boundaryEpisodeNumber"`
-	TermsReady            bool     `json:"termsReady"`
-	TermsStatusUnknown    bool     `json:"termsStatusUnknown,omitempty"`
-	TermsProcessedThrough int      `json:"termsProcessedThrough"`
-	ToolLimit             int      `json:"toolLimit"`
-	TextModel             string   `json:"textModel,omitempty"`
-	ImageModel            string   `json:"imageModel,omitempty"`
-	ImageCostMinUSD       *float64 `json:"imageCostMinUsd,omitempty"`
-	ImageCostMaxUSD       *float64 `json:"imageCostMaxUsd,omitempty"`
+	Boundary              string `json:"boundaryEpisodeIndex"`
+	BoundaryNumber        int    `json:"boundaryEpisodeNumber"`
+	TermsReady            bool   `json:"termsReady"`
+	TermsStatusUnknown    bool   `json:"termsStatusUnknown,omitempty"`
+	TermsProcessedThrough int    `json:"termsProcessedThrough"`
+	ToolLimit             int    `json:"toolLimit"`
+	TextModel             string `json:"textModel,omitempty"`
+	ImageModel            string `json:"imageModel,omitempty"`
 }
 
 type ImagePricing struct {
@@ -117,11 +116,15 @@ func (s *Service) prepare(ctx context.Context, novelID string, input Request) (s
 		return term.Category != terms.CategoryPlace && term.Category != terms.CategoryOrganization && term.Category != terms.CategoryRace
 	})
 	prepared.terms = mapTerms[:min(len(mapTerms), 80)]
+	prepared.setTermsAvailability(toc, snapshot)
+	return prepared, nil
+}
+
+func (prepared *scope) setTermsAvailability(toc []library.TocEpisodeSummary, snapshot terms.TermsResponse) {
 	if snapshot.ProcessedUpToEpisodeIndex != nil {
 		prepared.TermsProcessedThrough = episodeNumber(toc, *snapshot.ProcessedUpToEpisodeIndex)
 	}
-	prepared.TermsReady = snapshot.Status == "ready" && prepared.TermsProcessedThrough >= prepared.BoundaryNumber
-	return prepared, nil
+	prepared.TermsReady = snapshot.Status == "ready"
 }
 
 func episodeNumber(episodes []library.TocEpisodeSummary, index string) int {
@@ -129,22 +132,16 @@ func episodeNumber(episodes []library.TocEpisodeSummary, index string) int {
 }
 
 func (s *Service) Preview(ctx context.Context, novelID string, input Request) (Preview, error) {
-	preview, err := s.PreviewAvailability(ctx, novelID, input)
-	if err == nil && preview.ImageModel != "" {
-		preview.ImageCostMinUSD, preview.ImageCostMaxUSD = estimateImageCost(ctx, preview.ImageModel)
-	}
-	return preview, err
-}
-
-func (s *Service) PreviewAvailability(ctx context.Context, novelID string, input Request) (Preview, error) {
 	prepared, toc, err := s.resolveBoundary(ctx, novelID, input)
 	if err != nil {
 		return Preview{}, err
 	}
-	through, termsErr := storyknowledge.PreviewTermsThrough(s.stateDir, novelID, toc)
-	prepared.TermsStatusUnknown = termsErr != nil
-	prepared.TermsProcessedThrough = through
-	prepared.TermsReady = termsErr == nil && through >= prepared.BoundaryNumber
+	snapshot, termsErr := storyknowledge.PreviewTermsAt(s.stateDir, novelID, toc, prepared.Boundary)
+	if termsErr == nil {
+		prepared.setTermsAvailability(toc, snapshot)
+	} else if !errors.Is(termsErr, extractiondb.ErrLegacy) {
+		prepared.TermsStatusUnknown = true
+	}
 	if config, _ := s.assistant.ResolveConfig(); config != nil {
 		prepared.TextModel = config.ModelID
 		prepared.ImageModel = config.ImageModel

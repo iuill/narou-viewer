@@ -34,6 +34,10 @@ func TestCommitAndRollbackKeepTheSamePublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := Snapshot(dir, novel, func(tx *sql.Tx) error {
+		var mode string
+		if err := tx.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "delete" {
+			t.Fatalf("journal mode = %q, err = %v", mode, err)
+		}
 		for _, kind := range []string{Terms, Events, Profiles} {
 			header, records, ok, err := Read[string, string](tx, kind, true)
 			if err != nil || !ok || header != "1" || len(records) != 1 || !strings.HasSuffix(records[0], "1") {

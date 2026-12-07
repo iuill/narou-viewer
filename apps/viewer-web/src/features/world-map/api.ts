@@ -19,8 +19,6 @@ export type WorldMapPreview = {
   toolLimit: number;
   textModel?: string;
   imageModel?: string;
-  imageCostMinUsd?: number;
-  imageCostMaxUsd?: number;
 };
 
 export type WorldMapCandidate = {
@@ -52,12 +50,12 @@ function path(novelId: string) {
 }
 
 export function previewWorldMap(novelId: string, current: string, includeCurrent: boolean, signal: AbortSignal) {
-  const query = new URLSearchParams({ currentEpisodeIndex: current, includeImageCost: "false" });
+  const query = new URLSearchParams({ currentEpisodeIndex: current });
   if (includeCurrent) query.set("spoilerBoundaryEpisodeIndex", current);
   return requestJson<WorldMapPreview>(`${path(novelId)}/preview?${query}`, { signal }, "ネタバレ境界を確認できませんでした。");
 }
 
-export type WorldMapImagePricing = Pick<WorldMapPreview, "imageModel" | "imageCostMinUsd" | "imageCostMaxUsd">;
+export type WorldMapImagePricing = { imageModel?: string; imageCostMinUsd?: number; imageCostMaxUsd?: number };
 
 export function getWorldMapImagePricing(novelId: string, signal: AbortSignal) {
   return requestJson<WorldMapImagePricing>(`${path(novelId)}/image-pricing`, { signal }, "画像料金の目安を取得できませんでした。");

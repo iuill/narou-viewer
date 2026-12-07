@@ -37,7 +37,7 @@ AI 生成設定のプロファイルに OpenRouter Images API 対応のモデル
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |
-| GET | `/preview` | `currentEpisodeIndex` と任意の `spoilerBoundaryEpisodeIndex` から境界、用語抽出状況、利用できるテキスト・画像モデルと画像料金の目安を確認。`includeImageCost=false` で料金を除く。ヘッダーで用語抽出状況を確認できない場合は `termsStatusUnknown: true` |
+| GET | `/preview` | `currentEpisodeIndex` と任意の `spoilerBoundaryEpisodeIndex` から境界、用語抽出状況、利用できるテキスト・画像モデルを確認。用語の境界判定は生成開始時と共通で、プレビューでは用語の行を読まない。保存状態を確認できない場合は `termsStatusUnknown: true`。旧 YAML は利用できる用語なしとして扱う |
 | GET | `/image-pricing` | 現在の画像モデルと、取得できる場合は画像1枚の目安料金を返す |
 | POST | `/sessions` | 同じ境界指定、`stylePreset`、`mode` を送り 202 とセッションを受け取る。画像付きは `mode: "full"` と `candidateCount`、プロンプトのみは `mode: "prompt_only"`。本文検索だけで続ける場合は `searchOnly: true` |
 | GET | `/sessions` | 作品の生成履歴 |

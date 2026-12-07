@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -899,7 +900,7 @@ func TestParallelCorrectionPersistsAliasPromotedToCanonicalName(t *testing.T) {
 		t.Fatalf("canonical promotion was not reproducible at episode 20: %+v", atTwenty)
 	}
 	stateDir := t.TempDir()
-	if err := characters.SaveGeneratedSummary(stateDir, "novel-1", "20", persisted); err != nil {
+	if err := extractiontest.SaveGeneratedSummary(stateDir, "novel-1", "20", persisted); err != nil {
 		t.Fatalf("save promoted canonical: %v", err)
 	}
 	reloaded, _, ok, err := characters.LoadGeneratedCharacters(stateDir, "novel-1")

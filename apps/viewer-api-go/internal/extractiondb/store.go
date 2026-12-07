@@ -3,6 +3,7 @@ package extractiondb
 
 import (
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,9 @@ const (
 	Profiles = "character_profiles"
 	Terms    = "term_profiles"
 )
+
+//go:embed schema.sql
+var schemaSQL string
 
 var ErrLegacy = errors.New("旧形式の人物・用語データがあります。「生成データをクリア」してから再生成してください。")
 
@@ -150,6 +154,13 @@ func Update(dir, id string, fn func(*sql.Tx) error) error {
 	if err := schema(tx, true); err != nil {
 		return err
 	}
+	var journalMode string
+	if err := tx.QueryRow("PRAGMA journal_mode=DELETE").Scan(&journalMode); err != nil {
+		return err
+	}
+	if journalMode != "delete" {
+		return fmt.Errorf("unsupported extraction SQLite journal mode %q", journalMode)
+	}
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -182,12 +193,7 @@ func schema(tx *sql.Tx, init bool) error {
 	if !init {
 		return nil
 	}
-	_, err := tx.Exec(`
-		CREATE TABLE documents (kind TEXT PRIMARY KEY, metadata BLOB NOT NULL) STRICT;
-		CREATE TABLE records (kind TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL,
-			PRIMARY KEY (kind, ordinal)) STRICT, WITHOUT ROWID;
-		PRAGMA user_version=1;
-	`)
+	_, err := tx.Exec(schemaSQL)
 	return err
 }
 

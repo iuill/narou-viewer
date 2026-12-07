@@ -31,7 +31,7 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   const previewGate = new Promise<void>((resolve) => { releasePreview = resolve; });
   await page.route("**/world-maps/preview?*", async (route) => {
     const query = new URL(route.request().url()).searchParams;
-    expect(query.get("includeImageCost")).toBe("false");
+    expect(query.has("includeImageCost")).toBe(false);
     expect(query.get("currentEpisodeIndex")).toBe("2");
     expect(query.has("spoilerBoundaryEpisodeIndex")).toBe(false);
     await previewGate;

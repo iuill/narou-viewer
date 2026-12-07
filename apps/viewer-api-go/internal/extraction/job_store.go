@@ -234,8 +234,11 @@ func pruneNovelStateUnlocked(stateDir string, novelID string) (NovelStatePruneRe
 	if err != nil {
 		return NovelStatePruneResult{}, err
 	}
-	if _, err := removeIfExists(extractiondb.Path(stateDir, novelID)); err != nil {
-		return NovelStatePruneResult{}, err
+	dbPath := extractiondb.Path(stateDir, novelID)
+	for _, path := range []string{dbPath + "-journal", dbPath} {
+		if _, err := removeIfExists(path); err != nil {
+			return NovelStatePruneResult{}, err
+		}
 	}
 	result := NovelStatePruneResult{ProfileDeleted: kinds[extractiondb.Profiles], EventsDeleted: kinds[extractiondb.Events], TermProfileDeleted: kinds[extractiondb.Terms]}
 

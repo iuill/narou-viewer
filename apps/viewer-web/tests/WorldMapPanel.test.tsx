@@ -1,7 +1,7 @@
 import { JSDOM } from "jsdom";
 import { act, useState } from "react";
 import type { Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResponseError } from "../src/api/errors";
 import { WorldMapPanel } from "../src/features/world-map/WorldMapPanel";
 import type { WorldMapPreview, WorldMapSession } from "../src/features/world-map/api";
@@ -48,7 +48,6 @@ async function render(extra: Partial<React.ComponentProps<typeof WorldMapPanel>>
   const onOpenTerms = vi.fn();
   const onDirtyChange = vi.fn();
   listMemos.mockResolvedValue({ memos: [] });
-  api.getWorldMapImagePricing.mockResolvedValue({});
   function Harness() {
     const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
     return <WorldMapPanel novelId="fixture" episodeIndex="3" isFirstEpisode={false} includeCurrentEpisode={includeCurrentEpisode} onIncludeCurrentEpisodeChange={onIncludeCurrentEpisodeChange} onOpenImage={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} {...extra} />;
@@ -66,6 +65,10 @@ function button(container: HTMLElement,label: string) {
 async function click(container: HTMLElement,label: string) {
   await act(async () => button(container,label).click());
 }
+
+beforeEach(() => {
+  api.getWorldMapImagePricing.mockResolvedValue({});
+});
 
 afterEach(async () => {
   await act(async () => root?.unmount());
@@ -154,7 +157,10 @@ describe("地図用プロンプト", () => {
     const memo = { id: "memo_fixture", title: "   ", body: "", updatedAt: "", version: 2 };
     const onOpenImage = vi.fn();
     api.previewWorldMap.mockResolvedValue({
-      ...preview, termsReady: true, imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.04
+      ...preview, termsReady: true, imageModel: "fixture/images"
+    });
+    api.getWorldMapImagePricing.mockResolvedValue({
+      imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.04
     });
     api.listWorldMaps.mockResolvedValue({ sessions: [] });
     api.startWorldMap.mockResolvedValue(images);
@@ -207,7 +213,10 @@ describe("地図用プロンプト", () => {
     const active: WorldMapSession = {
       ...ready, status: "images_running", candidates: [{ candidateId: "image_a", promptVersion: 1, status: "pending" }]
     };
-    api.previewWorldMap.mockResolvedValue({ ...preview, termsReady: true, imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.02 });
+    api.previewWorldMap.mockResolvedValue({ ...preview, termsReady: true, imageModel: "fixture/images" });
+    api.getWorldMapImagePricing.mockResolvedValue({
+      imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.02
+    });
     api.listWorldMaps.mockResolvedValue({ sessions: [active] });
     api.cancelWorldMap.mockResolvedValue({
       ...active, status: "canceled", candidates: [{ candidateId: "image_a", promptVersion: 1, status: "canceled" }]

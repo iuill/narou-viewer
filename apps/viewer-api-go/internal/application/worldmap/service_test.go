@@ -65,7 +65,7 @@ type fixtureSettings struct {
 	config *store.ResolvedAIGenerationConfig
 }
 
-func TestPreviewAvailabilityReadsOnlyExtractionHeaders(t *testing.T) {
+func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 	dir := t.TempDir()
 	write := func(folder, content string) {
 		t.Helper()
@@ -80,21 +80,29 @@ func TestPreviewAvailabilityReadsOnlyExtractionHeaders(t *testing.T) {
 	testfixture.Write(t, dir, "fixture", extractiondb.Profiles, head+"characters: []\n")
 	testfixture.Write(t, dir, "fixture", extractiondb.Events, head+"episode_etags:\n- episode_index: '1'\n- episode_index: '3'\ncharacters: []\n")
 	testfixture.Write(t, dir, "fixture", extractiondb.Terms, head+"terms: []\n")
-	if err := extractiondb.Update(dir, "fixture", func(tx *sql.Tx) error {
-		_, err := tx.Exec("INSERT INTO records VALUES (?,0,?)", extractiondb.Terms, []byte("invalid"))
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
 	lib := &fixtureLibrary{}
 	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, Settings: fixtureSettings{
 		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
 	}})
 	s := NewService(lib, assistant, dir, "")
 	input := Request{Current: "2"}
-	preview, err := s.PreviewAvailability(t.Context(), "fixture", input)
-	if err != nil || !preview.TermsReady || preview.TermsProcessedThrough != 2 || preview.ImageModel != "fixture/images" || preview.ImageCostMinUSD != nil {
+	preview, err := s.Preview(t.Context(), "fixture", input)
+	if err != nil || !preview.TermsReady || preview.TermsProcessedThrough != 2 || preview.ImageModel != "fixture/images" {
 		t.Fatalf("preview read an extraction payload or pricing: %+v, %v", preview, err)
+	}
+	prepared, err := s.prepare(t.Context(), "fixture", input)
+	if err != nil || prepared.TermsReady != preview.TermsReady || prepared.TermsProcessedThrough != preview.TermsProcessedThrough {
+		t.Fatalf("preview and generation disagree about committed terms: %+v %+v %v", preview, prepared, err)
+	}
+	if err := extractiondb.Update(dir, "fixture", func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO records VALUES (?,0,?)", extractiondb.Terms, []byte("invalid"))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = s.Preview(t.Context(), "fixture", input)
+	if err != nil || !preview.TermsReady {
+		t.Fatalf("preview must not decode term rows: %+v %v", preview, err)
 	}
 	if _, err := s.prepare(t.Context(), "fixture", input); err == nil {
 		t.Fatal("generation should still validate the full extraction records")
@@ -104,14 +112,27 @@ func TestPreviewAvailabilityReadsOnlyExtractionHeaders(t *testing.T) {
 		t.Fatalf("search-only should not read extraction data: %+v, %v", prepared, err)
 	}
 	lib.firstEpisode = "7"
-	preview, err = s.PreviewAvailability(t.Context(), "fixture", input)
+	preview, err = s.Preview(t.Context(), "fixture", input)
 	if err != nil || preview.TermsReady || preview.TermsProcessedThrough != 0 {
 		t.Fatalf("preview should not trust a mismatched TOC prefix: %+v, %v", preview, err)
 	}
 	write("term_profiles", "unknown format\n")
-	preview, err = s.PreviewAvailability(t.Context(), "fixture", input)
-	if err != nil || preview.TermsReady || !preview.TermsStatusUnknown || preview.ImageModel == "" {
-		t.Fatalf("invalid extraction header should not block search-only availability: %+v, %v", preview, err)
+	preview, err = s.Preview(t.Context(), "fixture", input)
+	if err != nil || preview.TermsReady || preview.TermsStatusUnknown || preview.ImageModel == "" {
+		t.Fatalf("legacy YAML has no usable terms and should not block search-only: %+v, %v", preview, err)
+	}
+	if err := os.Remove(filepath.Join(dir, "term_profiles", "fixture.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := extractiondb.Update(dir, "fixture", func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE documents SET metadata=? WHERE kind=?", []byte("invalid"), extractiondb.Terms)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = s.Preview(t.Context(), "fixture", input)
+	if err != nil || preview.TermsReady || !preview.TermsStatusUnknown {
+		t.Fatalf("malformed current storage should be unknown: %+v, %v", preview, err)
 	}
 }
 
@@ -327,9 +348,9 @@ func TestFullSessionTransitionsDirectlyFromPromptToImages(t *testing.T) {
 	}})
 	service := NewService(lib, assistant, dir, filepath.Join(dir, "usage.sqlite"))
 	request := Request{Current: "3", Mode: "full", Style: "atlas", SearchOnly: true, CandidateCount: 1}
-	preview, err := service.Preview(t.Context(), "fixture", request)
-	if err != nil || preview.ImageModel != "fixture/images" || preview.ImageCostMinUSD == nil || *preview.ImageCostMinUSD != 0.05 {
-		t.Fatalf("image preview: %+v %v", preview, err)
+	pricing := service.ImagePricing(t.Context())
+	if pricing.ImageModel != "fixture/images" || pricing.ImageCostMinUSD == nil || *pricing.ImageCostMinUSD != 0.05 {
+		t.Fatalf("image pricing: %+v", pricing)
 	}
 	doc, err := service.Start(t.Context(), t.Context(), "fixture", request)
 	if err != nil {

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"strconv"
 	"strings"
 	"testing"
@@ -281,7 +282,7 @@ func TestExtractionPromptIncludesUnresolvedMentions(t *testing.T) {
 	}
 	stateDir := t.TempDir()
 	server := &Server{dataDir: stateDir}
-	if err := characters.SaveGeneratedSummaryWithEpisodes(server.stateDir(), "novel-unresolved-cutoff", "12", nil, nil, []characters.GeneratedUnresolvedMention{
+	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(server.stateDir(), "novel-unresolved-cutoff", "12", nil, nil, []characters.GeneratedUnresolvedMention{
 		{Mention: "残る影", EpisodeIndex: "10"},
 		{Mention: "消える影", EpisodeIndex: "12"},
 	}); err != nil {
@@ -328,7 +329,7 @@ func TestExtractionMergeProposalRetiresMergedGeneratedID(t *testing.T) {
 
 func TestGeneratedExtractionPreviewKeepsExistingEventMentions(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := characters.SaveGeneratedSummaryWithEpisodes(stateDir, "novel-preview", "2", []characters.GeneratedCharacter{{
+	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(stateDir, "novel-preview", "2", []characters.GeneratedCharacter{{
 		CharacterID:                 "char_alice",
 		CanonicalName:               "アリス",
 		CanonicalEpisodeIndex:       "1",

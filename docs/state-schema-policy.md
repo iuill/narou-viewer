@@ -81,8 +81,6 @@ additive field の追加で version を維持できるのは、次をすべて�
 - field 消失が correctness、機密性、課金、rollback に影響しない
 - 新旧 fixture の read と round-trip test がある
 
-`term_profiles` の `description_facts` と character state の `identity_merge_events` を同一 version のまま追加した現状は、旧 writer による field 消失があり得る既存の rollback hazard であり、将来変更の標準例にはしない。
-
 ### 2.3 旧 version と migration
 
 - 読込可能な旧 version を schema ごとに列挙する。
@@ -257,11 +255,10 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 
 ### 4.3 character / term / extraction state
 
-- character events は AI 生成人物 state の正本、character profiles は表示用 derived view である。
-- heuristic profile が events より新しい場合があるため、events materialize で無条件に巻き戻さない。
-- generated save は events を先、profiles を後に書く。途中 crash では events を正本として profiles を rebuild する。
-- extraction pipeline は term profile を先に保存し、character frontier を commit marker とする。term が先行した partial write は frontier より未来を公開しない。
-- profiles-only restore は禁止する。現行 legacy migration が profile を events の seed として扱う可能性があるため、対応 events を restore するか profile を削除する。
+- 人物イベントと用語履歴は生成正本、人物プロフィールは表示用データとする。AI 生成では人物イベント・プロフィール・用語履歴と処理済み境界を作品単位の SQLite で同時に確定する。ヒューリスティックでは同じトランザクション内でプロフィールと用語を確定する。
+- 一覧と地図の用語確認は、同じ読み取りトランザクションで目次との一致範囲と処理済み境界を確認する。地図のプレビューは行を展開しない。生成開始時には用語の行も読み取り、検証する。
+- `journal_mode=DELETE` を用いる。サービス停止後に DB をデータルートごとバックアップし、人物・用語を別々に復元しない。明示クリア時は残存する rollback journal も削除する。
+- 旧抽出 YAML の非移行は [upgrade 方針](quality-goals.md#upgrade-と互換性) の一度限りの例外とする。
 - job file は cache ではなく、利用者に見せる状態と重複実行防止の運用正本である。unreadable / unknown job を黙って一覧から消さない。
 - checkpoint mismatch は correctness 上再計算できても、既に発生した provider request と cost を戻せない。単に「破棄・再実行が安全」としない。
 - extraction job は `queued`、`running`、`pausing`、`paused`、`interrupted`、`canceled`、`completed`、`failed`、`incompatible` の状態を区別し、schema version と状態遷移を一体で検証する。
@@ -317,7 +314,7 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 5. ワールドマップセッションと、作品メモおよび添付画像を削除
 6. `ai_usage.sqlite` の作品紐づき run / request / snapshot を削除
 
-reader preferences と AI settings は作品非依存なので prune しない。derived character profile / job index / reader search は正本の unknown version fence を妨げず削除できる。再 prune は reading tombstone の世代だけを加算し、他の削除対象を復活させない。複数 file / DB を跨ぐ全体 transaction はないため、preflight 後の I/O failure や process crash では先行変更を rollback しない。orphan / partial failure は次回の runtime access と service log で確認する。
+reader preferences と AI settings は作品非依存なので prune しない。derived job index / reader search は正本の unknown version fence を妨げず削除できる。再 prune は reading tombstone の世代だけを加算し、他の削除対象を復活させない。複数 file / DB を跨ぐ全体 transaction はないため、preflight 後の I/O failure や process crash では先行変更を rollback しない。orphan / partial failure は次回の runtime access と service log で確認する。
 
 ### 5.2 cache version
 
@@ -326,7 +323,7 @@ reader preferences と AI settings は作品非依存なので prune しない�
 ### 5.3 診断
 
 runtime repository は parse error と unknown version を読み書き時に fail-closed で検出し、元 file や DB を変更せず、path、observed version、supported version、復旧案を error に含める。
-job index、character profile、reader search cache などの派生 state は、各 runtime 経路が正本から再構築または quarantine する。
+job index や reader search cache は再構築または quarantine する。人物プロフィールは抽出結果 SQLite の一部として保存し、診断時に自動再構築しない。
 SQLite の手動 `PRAGMA quick_check` は [`deployment.md`](deployment.md#state-の診断) を参照する。
 
 ## 6. backup、restore、rollback

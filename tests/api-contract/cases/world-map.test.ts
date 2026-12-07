@@ -13,7 +13,7 @@ describe("world map contract", () => {
     const previous = await requestJson(`${path}/preview?currentEpisodeIndex=2`);
     expectJsonResponse(previous);
     expect(previous.json).toMatchObject({ boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1, toolLimit: 20 });
-    const current = await requestJson(`${path}/preview?currentEpisodeIndex=2&spoilerBoundaryEpisodeIndex=2&includeImageCost=false`);
+    const current = await requestJson(`${path}/preview?currentEpisodeIndex=2&spoilerBoundaryEpisodeIndex=2`);
     expectJsonResponse(current);
     expect(current.json).toMatchObject({ boundaryEpisodeIndex: "2", boundaryEpisodeNumber: 2 });
     expect(current.json).not.toHaveProperty("imageCostMinUsd");

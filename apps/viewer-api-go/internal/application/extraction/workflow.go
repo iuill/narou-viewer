@@ -17,8 +17,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
-var ErrLegacyExtractionStateIncomplete = errors.New("旧生成データには用語が含まれないため、抽出データをクリアして再生成してください。")
-
 type Workflow struct {
 	ports WorkflowPorts
 }
@@ -447,17 +445,11 @@ func (w *Workflow) loadSeedTerms(novelID string, processed *string, plan Reproce
 		coverageOrder = plan.SavedOrder
 	}
 	seed, frontier, exists, err := w.ports.LoadGeneratedTermsAtOrBefore(novelID, plan.Through, coverageOrder)
-	// Term writes precede character writes, so a previous attempt may already
-	// have written a frontier that exists only in the new TOC.
-	if err == nil && exists && frontier != nil && !coverageOrder.Contains(*frontier) {
-		coverageOrder = order
-		seed, frontier, exists, err = w.ports.LoadGeneratedTermsAtOrBefore(novelID, plan.Through, coverageOrder)
-	}
 	if err != nil {
 		return nil, err
 	}
 	if !exists || frontier == nil || !coverageOrder.Within(plan.Through, *frontier) {
-		return nil, ErrLegacyExtractionStateIncomplete
+		return nil, errors.New("人物・用語の保存済み範囲が一致しません。抽出データを確認してください。")
 	}
 	return seed, nil
 }

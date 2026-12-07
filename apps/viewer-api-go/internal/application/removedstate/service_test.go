@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"fmt"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,7 +12,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/ai/usagemigration"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -72,7 +72,7 @@ func TestServicePrunesReaderBookmarksAndUsage(t *testing.T) {
 		t.Fatalf("SaveUsageRun returned error: %v", err)
 	}
 	stateDir := filepath.Join(dataDir, "state")
-	if err := characters.EnsureStateDirs(stateDir); err != nil {
+	if err := extractiontest.EnsureLegacyDirs(stateDir); err != nil {
 		t.Fatalf("EnsureStateDirs returned error: %v", err)
 	}
 	if err := extractdomain.EnsureStateDirs(stateDir); err != nil {

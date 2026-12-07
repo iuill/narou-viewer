@@ -3,6 +3,7 @@ package extractionruntime
 import (
 	"context"
 	"encoding/json"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -126,7 +127,7 @@ func TestRuntimeGeneratedStateHelpers(t *testing.T) {
 		t.Fatal("CheckpointPath should return a path")
 	}
 
-	if err := characters.SaveGeneratedSummaryWithEpisodes(stateDir, "novel-1", "3", []characters.GeneratedCharacter{{
+	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(stateDir, "novel-1", "3", []characters.GeneratedCharacter{{
 		CanonicalName:               "アリス",
 		CanonicalEpisodeIndex:       "1",
 		FirstAppearanceEpisodeIndex: "1",
@@ -140,7 +141,7 @@ func TestRuntimeGeneratedStateHelpers(t *testing.T) {
 	if len(identityMergeEvents) != 0 {
 		t.Fatalf("unexpected identity merge events: %+v", identityMergeEvents)
 	}
-	if err := terms.SaveGeneratedTerms(stateDir, "novel-1", "3", []terms.GeneratedTerm{{
+	if err := extractiontest.SaveGeneratedTerms(stateDir, "novel-1", "3", []terms.GeneratedTerm{{
 		Term:               "聖剣",
 		DescriptionHistory: []terms.HistoryVersion{{Text: "王家の剣。", EpisodeIndex: "1"}},
 	}}, nil, nil); err != nil {

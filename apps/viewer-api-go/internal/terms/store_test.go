@@ -4,7 +4,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
+	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -13,9 +16,6 @@ import (
 
 func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := EnsureStateDirs(stateDir); err != nil {
-		t.Fatalf("EnsureStateDirs returned error: %v", err)
-	}
 	if _, _, ok, err := LoadGeneratedTerms(stateDir, "novel-1"); err != nil || ok {
 		t.Fatalf("missing state should return ok=false: ok=%v err=%v", ok, err)
 	}
@@ -319,4 +319,20 @@ func TestBuildScopedResponseExcludesHistoryOutsideTOCPrefix(t *testing.T) {
 	if err != nil || len(result.Terms) != 1 || result.Terms[0].Description != "古い港" {
 		t.Fatalf("scoped terms: %+v %v", result, err)
 	}
+}
+
+func EnsureStateDirs(stateDir string) error {
+	return os.MkdirAll(filepath.Join(stateDir, "term_profiles"), 0o755)
+}
+
+func SaveGeneratedTerms(stateDir, novelID, boundary string, incoming []GeneratedTerm, replaceFrom *string, order episodeorder.Order) error {
+	return novelstate.WithLock(novelID, func() error {
+		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
+			return SaveGeneratedTermsTx(tx, boundary, incoming, replaceFrom, order)
+		})
+	})
+}
+
+func profilePath(stateDir string, novelID string) string {
+	return filepath.Join(stateDir, "term_profiles", novelID+".yaml")
 }

@@ -8,7 +8,6 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 )
 
 func LoadSummary(stateDir string, novelID string, upToEpisodeIndex string) (SummaryResponse, bool, error) {
@@ -88,16 +87,6 @@ func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []
 	}, true, nil
 }
 
-func LoadCommittedFrontierForEpisodes(stateDir, novelID, _ string, episodeIndexes []string) (string, error) {
-	var frontier string
-	err := extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
-		var err error
-		frontier, err = CommittedFrontier(tx, episodeIndexes)
-		return err
-	})
-	return frontier, err
-}
-
 func CommittedFrontier(tx *sql.Tx, ids []string) (string, error) {
 	header, _, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, false)
 	if err != nil || !ok {
@@ -108,23 +97,6 @@ func CommittedFrontier(tx *sql.Tx, ids []string) (string, error) {
 		return "", err
 	}
 	return *frontier, nil
-}
-
-func PreviewCommittedTOC(stateDir, novelID string, episodeIndexes []string, order episodeorder.Order) (CommittedTOC, error) {
-	var result CommittedTOC
-	err := extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
-		header, _, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, false)
-		if err != nil || !ok || header.ProcessedUpToEpisodeIndex == nil {
-			return err
-		}
-		events, _, err := readCharacterEventsTx(tx, false)
-		if err != nil {
-			return err
-		}
-		result, err = committedTOC(events.characterEventsHeader, *header.ProcessedUpToEpisodeIndex, episodeIndexes, order)
-		return err
-	})
-	return result, err
 }
 
 func committedProfileFrontier(tx *sql.Tx, processed *string, episodeIndexes []string, order episodeorder.Order) (*string, error) {
@@ -145,39 +117,10 @@ func committedProfileFrontier(tx *sql.Tx, processed *string, episodeIndexes []st
 	return &prefix.Through, nil
 }
 
-func SaveHeuristicSummary(stateDir, novelID, boundary string, episodes []HeuristicEpisode) error {
-	return novelstate.WithLock(novelID, func() error {
-		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
-			return SaveHeuristicSummaryTx(tx, novelID, boundary, episodes)
-		})
-	})
-}
-
 func SaveHeuristicSummaryTx(tx *sql.Tx, novelID, boundary string, episodes []HeuristicEpisode) error {
 	return extractiondb.Replace(tx, extractiondb.Profiles, profilesHeader{
 		SchemaVersion: characterProfilesSchemaVersion, NovelID: novelID, ProcessedUpToEpisodeIndex: &boundary,
 	}, buildHeuristicProfiles(novelID, boundary, episodes))
-}
-
-func SaveGeneratedSummary(stateDir string, novelID string, processedUpToEpisodeIndex string, generated []GeneratedCharacter) error {
-	return SaveGeneratedSummaryWithEpisodes(stateDir, novelID, processedUpToEpisodeIndex, generated, nil)
-}
-
-func SaveGeneratedSummaryWithEpisodes(stateDir string, novelID string, processedUpToEpisodeIndex string, generated []GeneratedCharacter, episodes []HeuristicEpisode, unresolvedMentions ...[]GeneratedUnresolvedMention) error {
-	options := SaveGeneratedSummaryOptions{}
-	if len(unresolvedMentions) > 0 {
-		options.UnresolvedMentions = unresolvedMentions[0]
-		options.SetUnresolvedMentions = true
-	}
-	return SaveGeneratedSummaryWithOptions(stateDir, novelID, processedUpToEpisodeIndex, generated, episodes, options)
-}
-
-func SaveGeneratedSummaryWithOptions(stateDir string, novelID string, processedUpToEpisodeIndex string, generated []GeneratedCharacter, episodes []HeuristicEpisode, options SaveGeneratedSummaryOptions) error {
-	return novelstate.WithLock(novelID, func() error {
-		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
-			return SaveGeneratedSummaryTx(tx, novelID, processedUpToEpisodeIndex, generated, episodes, options)
-		})
-	})
 }
 
 func SaveGeneratedSummaryTx(tx *sql.Tx, novelID, processedUpToEpisodeIndex string, generated []GeneratedCharacter, episodes []HeuristicEpisode, options SaveGeneratedSummaryOptions) error {
@@ -208,16 +151,6 @@ func truncateGeneratedEvents(doc *characterEventsDocument, cutoff string, order 
 	doc.IdentityMergeEvents = truncateIdentityMergeEventsBeforeEpisode(doc.IdentityMergeEvents, cutoff, order)
 	doc.UnresolvedMentions = truncateUnresolvedMentionsBeforeEpisode(doc.UnresolvedMentions, cutoff, order)
 	doc.EpisodeEtags = truncateEpisodeEtagsBeforeEpisode(doc.EpisodeEtags, cutoff, order)
-}
-
-// TrimGeneratedTail prunes existing records directly, without rebuilding facts
-// and mentions from generated characters or reassigning their IDs.
-func TrimGeneratedTail(stateDir, novelID, boundary, cutoff string, order episodeorder.Order) error {
-	return novelstate.WithLock(novelID, func() error {
-		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
-			return TrimGeneratedTailTx(tx, novelID, boundary, cutoff, order)
-		})
-	})
 }
 
 func TrimGeneratedTailTx(tx *sql.Tx, novelID, boundary, cutoff string, order episodeorder.Order) error {

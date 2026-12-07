@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1134,7 +1135,9 @@ func buildGeneratedExtractionPreview(stateDir string, novelID string, upToEpisod
 		if err := copyExtractionPreviewEvents(stateDir, tempDir, novelID); err != nil {
 			return err
 		}
-		return characters.SaveGeneratedSummaryWithOptions(tempDir, novelID, upToEpisodeIndex, generated, episodes, options)
+		return extractiondb.Update(tempDir, novelID, func(tx *sql.Tx) error {
+			return characters.SaveGeneratedSummaryTx(tx, novelID, upToEpisodeIndex, generated, episodes, options)
+		})
 	})
 }
 

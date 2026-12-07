@@ -219,7 +219,7 @@ export function WorldMapPanel({
   const imageEstimate = estimateImageCost(
     pricing?.imageModel === imageModel ? pricing : null,
     imageCount
-  ) || estimateImageCost(preview, imageCount);
+  );
 
   const boundary = resolveSpoilerBoundary(
     preview ? String(preview.boundaryEpisodeNumber) : null,

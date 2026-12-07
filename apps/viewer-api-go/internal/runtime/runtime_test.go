@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"narou-viewer/apps/viewer-api-go/internal/characters"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 
 	_ "modernc.org/sqlite"
@@ -108,7 +108,7 @@ func TestNewHandlerRejectsFutureUsageSchemaDuringStartup(t *testing.T) {
 func TestHandlerResultStartsBackgroundAfterInitialization(t *testing.T) {
 	dataDir := t.TempDir()
 	stateDir := filepath.Join(dataDir, "state")
-	if err := characters.EnsureStateDirs(stateDir); err != nil {
+	if err := extractiontest.EnsureLegacyDirs(stateDir); err != nil {
 		t.Fatalf("EnsureStateDirs returned error: %v", err)
 	}
 	startedAt := "2026-01-01T00:00:00Z"

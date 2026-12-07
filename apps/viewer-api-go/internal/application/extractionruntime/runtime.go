@@ -436,14 +436,6 @@ func (r *Runtime) GenerateBatch(ctx context.Context, config *store.ResolvedAIGen
 	return appextraction.BatchResult{Delta: result.Delta, Usage: result.Usage}, err
 }
 
-func (r *Runtime) SaveGeneratedTerms(novelID string, upToEpisodeIndex string, generated []terms.GeneratedTerm, replaceFromEpisodeIndex string, order episodeorder.Order) error {
-	var replaceFrom *string
-	if strings.TrimSpace(replaceFromEpisodeIndex) != "" {
-		replaceFrom = &replaceFromEpisodeIndex
-	}
-	return terms.SaveGeneratedTerms(r.stateDir, novelID, upToEpisodeIndex, generated, replaceFrom, order)
-}
-
 func (r *Runtime) LoadCheckpoint(novelID string, upToEpisodeIndex string) (checkpointstore.Checkpoint, error) {
 	return checkpointstore.NewFileStore(r.stateDir).Load(novelID, upToEpisodeIndex)
 }
@@ -478,21 +470,6 @@ func (r *Runtime) DeleteCheckpoint(novelID string, upToEpisodeIndex string) erro
 	return checkpointstore.NewFileStore(r.stateDir).Delete(novelID, upToEpisodeIndex)
 }
 
-func (r *Runtime) TrimGeneratedTail(novelID, boundary, cutoff string, order episodeorder.Order) error {
-	return characters.TrimGeneratedTail(r.stateDir, novelID, boundary, cutoff, order)
-}
-
-func (r *Runtime) SaveGeneratedSummary(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, options characters.SaveGeneratedSummaryOptions) error {
-	startedAt := time.Now()
-	err := characters.SaveGeneratedSummaryWithOptions(r.stateDir, novelID, upToEpisodeIndex, generated, episodes, options)
-	status := "ok"
-	if err != nil {
-		status = "error"
-	}
-	r.log("save_generated_summary", startedAt, "status", status, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "characterCount", len(generated), "episodeCount", len(episodes))
-	return err
-}
-
 func (r *Runtime) BuildGeneratedPreview(novelID string, upToEpisodeIndex string, generated []characters.GeneratedCharacter, episodes []characters.HeuristicEpisode, episodeIndexes []string, options characters.SaveGeneratedSummaryOptions) (characters.SummaryResponse, error) {
 	startedAt := time.Now()
 	result, err := buildGeneratedExtractionPreview(r.stateDir, novelID, upToEpisodeIndex, generated, episodes, episodeIndexes, options)
@@ -502,10 +479,6 @@ func (r *Runtime) BuildGeneratedPreview(novelID string, upToEpisodeIndex string,
 	}
 	r.log("build_generated_preview", startedAt, "status", status, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "characterCount", len(generated), "episodeCount", len(episodes))
 	return result, err
-}
-
-func (r *Runtime) SaveHeuristicSummary(novelID string, upToEpisodeIndex string, episodes []characters.HeuristicEpisode) error {
-	return characters.SaveHeuristicSummary(r.stateDir, novelID, upToEpisodeIndex, episodes)
 }
 
 func (r *Runtime) BuildHeuristicPreview(novelID string, upToEpisodeIndex string, episodes []characters.HeuristicEpisode, episodeIndexes []string) (characters.SummaryResponse, error) {
@@ -599,13 +572,17 @@ func buildGeneratedExtractionPreview(stateDir string, novelID string, upToEpisod
 		if err := copyExtractionPreviewEvents(stateDir, tempDir, novelID); err != nil {
 			return err
 		}
-		return characters.SaveGeneratedSummaryWithOptions(tempDir, novelID, upToEpisodeIndex, generated, episodes, options)
+		return extractiondb.Update(tempDir, novelID, func(tx *sql.Tx) error {
+			return characters.SaveGeneratedSummaryTx(tx, novelID, upToEpisodeIndex, generated, episodes, options)
+		})
 	})
 }
 
 func buildHeuristicExtractionPreview(novelID string, upToEpisodeIndex string, episodes []characters.HeuristicEpisode, episodeIndexes []string) (characters.SummaryResponse, error) {
 	return buildExtractionPreview(novelID, upToEpisodeIndex, episodeIndexes, func(tempDir string) error {
-		return characters.SaveHeuristicSummary(tempDir, novelID, upToEpisodeIndex, episodes)
+		return extractiondb.Update(tempDir, novelID, func(tx *sql.Tx) error {
+			return characters.SaveHeuristicSummaryTx(tx, novelID, upToEpisodeIndex, episodes)
+		})
 	})
 }
 

@@ -1,3 +1,4 @@
+import { ApiResponseError } from "../src/api/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -692,17 +693,12 @@ describe("useExtraction", () => {
     await act(async () => root?.unmount());
   });
 
-  it("shows an actionable notice for legacy character-only state", async () => {
+  it("shows the legacy YAML notice before the job list is available", async () => {
     installDom();
-    vi.mocked(fetchExtractionJobs).mockResolvedValue({ jobs: [] });
-    vi.mocked(fetchCharacterSummary).mockResolvedValue(createReadySummary("2"));
-    vi.mocked(fetchTerms).mockResolvedValue({
-      status: "not_generated",
-      novelId: "novel-a",
-      upToEpisodeIndex: "2",
-      processedUpToEpisodeIndex: null,
-      terms: [],
-    });
+    vi.mocked(fetchExtractionJobs).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(fetchCharacterSummary).mockRejectedValue(
+      new ApiResponseError("生成データをクリアしてください。", 409, "EXTRACTION_LEGACY_YAML", null, null, false),
+    );
 
     let latest: HookResult | null = null;
     let root: Root | null = null;
@@ -719,8 +715,9 @@ describe("useExtraction", () => {
       await latest?.handleOpen();
       await flushAsyncWork();
     });
-    await act(async () => latest?.handleOpenTerms());
-    expect(latest?.notice).toContain("旧生成データには用語が含まれないため");
+    expect(latest?.notice).toContain("生成データをクリア");
+    expect(latest?.error).toBeNull();
+    expect(latest?.canGenerate).toBe(false);
     expect(latest?.canClear).toBe(true);
     await act(async () => root?.unmount());
   });

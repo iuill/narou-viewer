@@ -3,6 +3,7 @@ package extraction
 import (
 	"context"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
@@ -185,7 +186,7 @@ func TestServiceSmallHelpers(t *testing.T) {
 
 func TestFilesystemSummaryRepositoryLoadsSavedSummary(t *testing.T) {
 	stateDir := t.TempDir()
-	if err := characters.SaveHeuristicSummary(stateDir, "novel-a", "1", []characters.HeuristicEpisode{{EpisodeIndex: "1", Text: "Alice appears."}}); err != nil {
+	if err := extractiontest.SaveHeuristicSummary(stateDir, "novel-a", "1", []characters.HeuristicEpisode{{EpisodeIndex: "1", Text: "Alice appears."}}); err != nil {
 		t.Fatalf("SaveHeuristicSummary returned error: %v", err)
 	}
 	summary, ok, err := filesystemSummaryRepository{}.LoadForEpisodes(stateDir, "novel-a", "1", []string{"1"})

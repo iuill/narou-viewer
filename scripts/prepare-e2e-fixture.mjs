@@ -390,15 +390,12 @@ async function writeTermProfilesFixture() {
 }
 
 async function writeExtractionFixture(novelId, kind, header, rows) {
-  const fixturePath = path.join(extractionResultsDir, novelId + ".sqlite");
+  const fixturePath = path.join(extractionResultsDir, `${novelId}.sqlite`);
   const db = new Database(fixturePath);
   try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS documents (kind TEXT PRIMARY KEY, metadata BLOB NOT NULL) STRICT;
-      CREATE TABLE IF NOT EXISTS records (kind TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL,
-        PRIMARY KEY (kind, ordinal)) STRICT, WITHOUT ROWID;
-      PRAGMA user_version=1;
-    `);
+    if (db.query("PRAGMA user_version").get().user_version === 0) {
+      db.exec(await fs.readFile(path.join(repoRoot, "apps/viewer-api-go/internal/extractiondb/schema.sql"), "utf8"));
+    }
     db.transaction(() => {
       db.query("INSERT INTO documents VALUES (?, ?)").run(kind, Buffer.from(JSON.stringify(header)));
       const insert = db.query("INSERT INTO records VALUES (?, ?, ?)");
