@@ -5,6 +5,10 @@ set -euo pipefail
 common_script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 playwright_repo_root_dir="$(cd "${common_script_dir}/.." && pwd)"
 
+run_playwright_cli() {
+  bun ./node_modules/@playwright/test/cli.js "$@"
+}
+
 read_devcontainer_env_value() {
   local key="$1"
   local env_file="${playwright_repo_root_dir}/.devcontainer/.env"

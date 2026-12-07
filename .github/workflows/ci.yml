@@ -41,11 +41,6 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .node-version
-
       - name: Install dependencies
         run: bun run install:locked
 
@@ -73,11 +68,6 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
-
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .node-version
 
       - name: Install dependencies
         run: bun run install:locked
@@ -175,11 +165,6 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Setup Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version-file: .node-version
-
       - name: Install dependencies
         run: bun run install:locked
 
@@ -209,7 +194,7 @@ jobs:
           API_CONTRACT_REQUIRE_FIXTURE: "1"
           API_CONTRACT_DESTRUCTIVE_FETCHER: "1"
           API_CONTRACT_DESTRUCTIVE_FETCHER_TARGET_NOVEL_ID: c2l0ZTpzeW9zZXR1Om4xMjM0YWI
-        run: node ./node_modules/vitest/vitest.mjs run --config tests/api-contract/vitest.config.ts tests/api-contract/cases/zz-fetcher-mutating.test.ts
+        run: bun run test:api-contract tests/api-contract/cases/zz-fetcher-mutating.test.ts
 
       - name: Dump E2E service logs
         if: failure()
