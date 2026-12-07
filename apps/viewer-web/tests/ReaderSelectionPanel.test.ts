@@ -2,6 +2,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiResponseError } from "../src/api/errors";
 import { requestJson } from "../src/api/http";
 import { ReaderSelectionPanel } from "../src/ReaderSelectionPanel";
 
@@ -77,6 +78,17 @@ describe("ReaderSelectionPanel", () => {
     const { container, root } = await renderSelection();
     expect(container.textContent).toContain("人物・用語情報を取得できませんでした");
     expect(container.textContent).not.toContain("一致する人物・用語はありません");
+    await act(async () => root.unmount());
+  });
+
+  it.each(["EXTRACTION_LEGACY_YAML", "EXTRACTION_OBSOLETE_SQLITE"])("旧形式ではサーバーの案内を表示する (%s)", async (code) => {
+    const message = "旧形式のデータがあります。「生成データをクリア」してから再生成してください。";
+    vi.mocked(requestJson).mockRejectedValue(new ApiResponseError(message, 409, code, null, null, false));
+    const { container, root } = await renderSelection();
+    expect(container.textContent).toContain(message);
+    expect(container.textContent).not.toContain("人物・用語情報を取得できませんでした");
+    expect(container.textContent).not.toContain("一致する人物・用語はありません");
+    expect(container.querySelector<HTMLButtonElement>(".reader-overlay-panel-body button")?.disabled).toBe(false);
     await act(async () => root.unmount());
   });
 

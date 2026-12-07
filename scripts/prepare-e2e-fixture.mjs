@@ -140,11 +140,7 @@ async function hasCharacterProfilesFixture() {
     databases.every((entry) => {
       const db = new Database(path.join(extractionResultsDir, entry.name), { readonly: true });
       try {
-        return (
-          db.query("PRAGMA user_version").get().user_version === 2 &&
-          // Refresh synthetic state left by earlier, unpublished v2 layouts.
-          db.query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='character_allocator'").get() !== null
-        );
+        return db.query("PRAGMA user_version").get().user_version === 2;
       } finally {
         db.close();
       }

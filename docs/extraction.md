@@ -54,7 +54,7 @@
 
 SQLite の人物イベントと用語履歴は生成正本、人物プロフィールは派生データとする。作品ごとの DB で、人物 ID・初登場話、名前・履歴・登場情報、名寄せ、用語表記・読み・カテゴリ・説明の履歴、抽出時の目次順・本文 ETag をそれぞれ SQL 列として保存する。説明文は TEXT とし、検索用の正規化名に索引を付ける。 正規化規則を変更する場合は、既存の検索キーも再計算する SQLite スキーマ移行を同時に行う。保存用の列は API やチェックポイントの JSON 形式とは独立する。人物・用語一覧はカテゴリとページを選び、表示する項目だけ履歴から詳細を組み立てる。選択検索は索引で候補を絞り、目次の一致範囲と表示話で名前の公開可否を再確認し、一致分だけ返す。
 
-旧 SQLite v1 は移行対象外とする。既存ファイルは自動削除しない。該当作品で新形式を使う場合は、必要に応じてバックアップを取得し、進行中の抽出ジョブを停止または取り消してから「生成データをクリア」し、必要な場合だけ再生成する。明示クリアでは旧 SQLite と抽出ジョブ・チェックポイントを削除する。現行 version、未知 version、backup / restore、prune の横断方針は [状態スキーマ](state-schema-policy.md) を参照する。
+旧 SQLite v1 は移行対象外とする。既存ファイルは自動削除しない。旧形式が残っている場合は、作品ガイドと本文の選択検索にクリアと再生成の案内を表示する。該当作品で新形式を使う場合は、必要に応じてバックアップを取得し、進行中の抽出ジョブを停止または取り消してから「生成データをクリア」し、必要な場合だけ再生成する。明示クリアでは旧 SQLite と抽出ジョブ・チェックポイントを削除する。現行 version、未知 version、backup / restore、prune の横断方針は [状態スキーマ](state-schema-policy.md) を参照する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
 

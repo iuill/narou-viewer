@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
+import { ApiResponseError } from "./api/errors";
 import { requestJson } from "./api/http";
 import type { CharacterSummaryEntry } from "./features/characters/types";
 import type { EpisodeIndex } from "./features/reader/types";
@@ -8,7 +9,7 @@ import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 const MAX_SELECTION_LOOKUP_LENGTH = 100;
 
 type Match = { key: string; name: string; detail: string | null };
-type LookupResult = { matches: Match[]; failed: boolean };
+type LookupResult = { matches: Match[]; error: string | null };
 
 type Props = {
   boundary: EpisodeIndex | null;
@@ -34,7 +35,7 @@ async function lookup(novelId: string, boundary: EpisodeIndex, text: string, sig
     "人物・用語の取得に失敗しました。"
   );
   return {
-    failed: false,
+    error: null,
     matches: [
       ...response.characters.map((character) => ({
         key: `character-${character.characterId}`,
@@ -57,7 +58,15 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
     setResult(null);
     void lookup(novelId, boundary, text, controller.signal).then(
       (next) => { if (!controller.signal.aborted) setResult(next); },
-      () => { if (!controller.signal.aborted) setResult({ matches: [], failed: true }); }
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        const obsolete = error instanceof ApiResponseError &&
+          (error.code === "EXTRACTION_LEGACY_YAML" || error.code === "EXTRACTION_OBSOLETE_SQLITE");
+        setResult({
+          matches: [],
+          error: obsolete ? error.message : "人物・用語情報を取得できませんでした。"
+        });
+      }
     );
     return () => controller.abort();
   }, [boundary, isSelectionTooLong, novelId, text]);
@@ -75,8 +84,8 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
         {isSelectionTooLong ? <p className="message">人物・用語を探すには、100文字以内を選択してください。</p> : null}
         {!isSelectionTooLong && boundary === null ? <p className="message">人物・用語情報を参照できる話がありません。</p> : null}
         {!isSelectionTooLong && boundary !== null && result === null ? <p className="message">人物・用語を確認中…</p> : null}
-        {result?.failed ? <p className="message">一部またはすべての人物・用語情報を取得できませんでした。</p> : null}
-        {result && !result.failed && result.matches.length === 0 ? (
+        {result?.error ? <p className="message">{result.error}</p> : null}
+        {result && result.error === null && result.matches.length === 0 ? (
           <p className="message">一致する人物・用語はありません。</p>
         ) : null}
         {result?.matches.map((match) => (
