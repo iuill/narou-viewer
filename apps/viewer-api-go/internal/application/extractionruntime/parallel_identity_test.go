@@ -945,7 +945,7 @@ func TestParallelIdentityUpdateDoesNotWriteVisibleMergedHistoryIntoRawSeed(t *te
 func TestResolveParallelIdentityClustersSingleCandidateAvoidsOpenRouter(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
 	candidate := parallelIdentityCandidate{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "ソロ"}}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", []parallelIdentityCandidate{candidate}, nil)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", []parallelIdentityCandidate{candidate}, nil, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -959,7 +959,7 @@ func TestResolveParallelIdentityClustersSingleCandidateAvoidsOpenRouter(t *testi
 
 func TestResolveParallelIdentityClustersEmptyAndMissingOpenRouterConfig(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", nil, nil)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "1", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("empty candidates returned error: %v", err)
 	}
@@ -971,7 +971,7 @@ func TestResolveParallelIdentityClustersEmptyAndMissingOpenRouterConfig(t *testi
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス姫"}},
 	}
-	clusters, usage, err = runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "2", candidates, nil)
+	clusters, usage, err = runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-1", "2", candidates, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "OpenRouter API key and modelId are required") {
 		t.Fatalf("err = %v", err)
 	}
@@ -987,7 +987,7 @@ func TestParallelIdentityReduceGuardsRejectLargeOneShotPayloads(t *testing.T) {
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "ボブ"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil, nil)
 	if err != nil {
 		t.Fatalf("resolve should fall back to name-grouped singletons: %v", err)
 	}
@@ -1004,8 +1004,31 @@ func TestParallelIdentityReduceGuardsRejectLargeOneShotPayloads(t *testing.T) {
 
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_ITEMS", "100")
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_TOKENS", "1")
-	if _, _, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil, false, &extractionReduceTiming{}); err == nil || !strings.Contains(err.Error(), "estimated prompt tokens") {
+	if _, _, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", candidates, nil, false, &extractionReduceTiming{}, nil); err == nil || !strings.Contains(err.Error(), "estimated prompt tokens") {
 		t.Fatalf("resolve token guard err = %v", err)
+	}
+}
+
+func TestIdentityProgressReportsOneShotWaitWithoutCounts(t *testing.T) {
+	openrouter := newExtractionOpenRouterTestServer(t, `{"clusters":[]}`)
+	defer openrouter.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
+	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_ITEMS", "240")
+	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_TOKENS", "50000")
+
+	var stages []string
+	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
+	_, _, err := runtime.resolveParallelIdentityClusters(t.Context(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model-a"}, "novel-1", "2", []parallelIdentityCandidate{
+		{LocalID: "one", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
+		{LocalID: "two", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
+	}, nil, func(progress appextraction.BatchProgress) {
+		stages = append(stages, progress.Stage)
+		if progress.StageProgress != nil {
+			t.Errorf("one-shot progress cannot report counts: %+v", progress)
+		}
+	})
+	if err != nil || !reflect.DeepEqual(stages, []string{"preparingIdentityResolution", "awaitingIdentityResolution"}) {
+		t.Fatalf("stages=%v err=%v", stages, err)
 	}
 }
 
@@ -1021,7 +1044,7 @@ func TestResolveParallelIdentityClustersFallsBackToNameGroups(t *testing.T) {
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", Aliases: []characters.GeneratedTextVersion{{Text: "姫様"}}}},
 		{LocalID: "b3-c1", Character: characters.GeneratedCharacter{CanonicalName: "ボブ"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -1054,9 +1077,17 @@ func TestResolveParallelIdentityClustersPacksDisjointGroups(t *testing.T) {
 		{LocalID: "c1", Character: characters.GeneratedCharacter{CanonicalName: "キャロル"}},
 	}
 	runtime := NewRuntime(RuntimeDependencies{})
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(t.Context(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "synthetic/reduce"}, "novel-1", "5", candidates, nil)
+	var progressCounts []core.StageProgress
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(t.Context(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "synthetic/reduce"}, "novel-1", "5", candidates, nil, func(progress appextraction.BatchProgress) {
+		if progress.Stage == "resolvingIdentityGroups" && progress.StageProgress != nil {
+			progressCounts = append(progressCounts, *progress.StageProgress)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(progressCounts, []core.StageProgress{{Completed: 0, Total: 2}, {Completed: 2, Total: 2}}) {
+		t.Fatalf("expected two comparison groups in one request, got %+v", progressCounts)
 	}
 	want := [][]string{{"a1", "a2"}, {"b1", "b2"}, {"c1"}}
 	got := [][]string{}
@@ -1073,9 +1104,17 @@ func TestResolveParallelIdentityClustersSplitsOversizedGroupWithSharedCandidate(
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_ITEMS", "240")
 	t.Setenv("EXTRACTION_PARALLEL_MAX_REDUCE_TOKENS", "3000")
 	candidates := makeReduceBenchmarkCandidates(10, 1, true)
-	clusters, _, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "10", candidates, nil)
+	var progressCounts []core.StageProgress
+	clusters, _, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "10", candidates, nil, func(progress appextraction.BatchProgress) {
+		if progress.Stage == "resolvingIdentityGroups" && progress.StageProgress != nil {
+			progressCounts = append(progressCounts, *progress.StageProgress)
+		}
+	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(progressCounts, []core.StageProgress{{Completed: 0, Total: 1}, {Completed: 1, Total: 1}}) {
+		t.Fatalf("a retry split must not count as an extra group: %+v", progressCounts)
 	}
 	if calls.Load() < 2 || len(clusters) != 1 || len(clusters[0].LocalIDs) != len(candidates) {
 		t.Fatalf("calls = %d, clusters = %+v", calls.Load(), clusters)
@@ -1128,7 +1167,7 @@ func TestParallelIdentityReduceSplitsTruncatedOutputAndKeepsUsage(t *testing.T) 
 			candidates := makeReduceBenchmarkCandidates(3, 1, false)
 			var usage ai.UsageRequest
 			if mode == "identity" {
-				clusters, identityUsage, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "3", candidates, nil)
+				clusters, identityUsage, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "3", candidates, nil, nil)
 				if err != nil || len(clusters) != 1 || len(clusters[0].LocalIDs) != 3 {
 					t.Fatalf("clusters = %+v, err = %v", clusters, err)
 				}
@@ -1175,7 +1214,7 @@ func TestParallelIdentityReduceTimingReportsSkippedItemsWithoutRequests(t *testi
 		}
 	}
 	candidates := makeReduceBenchmarkCandidates(2, 1, false)
-	if _, _, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "2", candidates, nil); err != nil {
+	if _, _, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "2", candidates, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := runtime.correctParallelIdentityCharacters(t.Context(), config, "novel-1", "2", []characters.GeneratedCharacter{candidates[0].Character}, nil); err != nil {
@@ -1232,7 +1271,7 @@ func TestParallelIdentityReduceCapsOutputRecoveryAndKeepsSuccessfulResults(t *te
 			candidates := makeReduceBenchmarkCandidates(64, 1, false)
 			var usage ai.UsageRequest
 			if mode == "identity" {
-				clusters, identityUsage, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "64", candidates, nil)
+				clusters, identityUsage, err := runtime.resolveParallelIdentityClusters(t.Context(), config, "novel-1", "64", candidates, nil, nil)
 				if err != nil || len(clusters) != 63 || !reflect.DeepEqual(clusters[0].LocalIDs, []string{"candidate-1", "candidate-2"}) {
 					t.Fatalf("successful cluster was not retained: got %d clusters, err=%v", len(clusters), err)
 				}
@@ -1304,7 +1343,7 @@ func TestResolveParallelIdentityClustersRetriesInvalidJSON(t *testing.T) {
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "ボブ"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{})
+	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{}, nil)
 	if err != nil || len(clusters) != 2 {
 		t.Fatalf("identity resolution should recover from invalid JSON: clusters=%+v err=%v", clusters, err)
 	}
@@ -1327,7 +1366,7 @@ func TestResolveParallelIdentityClustersRetriesOutOfRangeConfidence(t *testing.T
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}},
 	}
 
-	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{})
+	clusters, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{}, nil)
 	if err != nil || len(clusters) != 1 || clusters[0].Confidence != 0.95 {
 		t.Fatalf("out-of-range confidence should be rejected and recovered by retry: clusters=%+v err=%v", clusters, err)
 	}
@@ -1352,7 +1391,7 @@ func TestResolveParallelIdentityClustersFallbackKeepsSeedIdentityAcrossSplitName
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "2", FirstAppearanceEpisodeIndex: "2"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "3", FirstAppearanceEpisodeIndex: "3"}},
 	}
-	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil)
+	clusters, usage, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -1392,7 +1431,7 @@ func TestResolveParallelIdentityClustersFallbackIgnoresHallucinatedLocalIDsBefor
 		{LocalID: "b1-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "2", FirstAppearanceEpisodeIndex: "2"}},
 		{LocalID: "b2-c1", Character: characters.GeneratedCharacter{CanonicalName: "アリス", CanonicalEpisodeIndex: "3", FirstAppearanceEpisodeIndex: "3"}},
 	}
-	clusters, _, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil)
+	clusters, _, err := runtime.resolveParallelIdentityClusters(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "openai/gpt-5.4-mini", AllowFallbacks: true}, "novel-1", "3", candidates, nil, nil)
 	if err != nil {
 		t.Fatalf("resolveParallelIdentityClusters returned error: %v", err)
 	}
@@ -1679,7 +1718,7 @@ func TestIdentityAndCorrectionReturnUsageOnInvalidJSON(t *testing.T) {
 		t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 		runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
 		candidates := []parallelIdentityCandidate{{LocalID: "a", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}}, {LocalID: "b", Character: characters.GeneratedCharacter{CanonicalName: "アリス"}}}
-		_, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{})
+		_, usage, err := runtime.resolveParallelIdentityClustersRequest(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "1", candidates, nil, false, &extractionReduceTiming{}, nil)
 		if err == nil || usage.TotalTokens == 0 {
 			t.Fatalf("identity usage lost: usage=%+v err=%v", usage, err)
 		}

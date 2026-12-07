@@ -226,7 +226,15 @@ export function WorldMapPanel({
     isFirstEpisode && !includeCurrentEpisode,
     { message: previewError || "ネタバレ境界を確認中…", error: Boolean(previewError) }
   );
-  const canStart = boundary.canSubmit && preview !== null && (preview.termsReady || preview.termsStatusUnknown || searchOnly) && !busy && !running;
+  const hasExtractedTerms = preview !== null && (preview.termsReady || preview.termsProcessedThrough > 0);
+  const canStart = boundary.canSubmit && preview !== null && (hasExtractedTerms || preview.termsStatusUnknown || searchOnly) && !busy && !running;
+  const termsNotice = preview?.termsStatusUnknown
+    ? "用語の抽出状況は生成開始時に確認します。本文検索だけで続けることもできます。"
+    : preview && preview.termsProcessedThrough > 0
+      ? searchOnly
+        ? `抽出済み用語は使わず、第${preview.boundaryEpisodeNumber}話までの本文を検索します。`
+        : `第${preview.termsProcessedThrough}話までの抽出済み用語と、第${preview.boundaryEpisodeNumber}話までの本文検索で生成できます。`
+      : "この範囲の用語抽出はまだありません。";
 
   async function start(candidateCount?: number) {
     if (!preview || !canStart || !mayReplaceDraft()) return;
@@ -345,7 +353,7 @@ export function WorldMapPanel({
         }}>再読み込み</button></div> : null}
         {preview && !preview.termsReady ? (
           <>
-            <p>{preview.termsStatusUnknown ? "用語の抽出状況は生成開始時に確認します。本文検索だけで続けることもできます。" : preview.termsProcessedThrough ? `用語抽出は第${preview.termsProcessedThrough}話までです。` : "この範囲の用語抽出はまだありません。"}</p>
+            <p>{termsNotice}</p>
             <div className="reader-actions">
               <button type="button" onClick={() => void onOpenTerms()}>用語タブを開く</button>
             </div>
@@ -357,7 +365,7 @@ export function WorldMapPanel({
             setImageConfirmation(null);
           }} /> 本文検索だけで続ける</span>
         </label> : null}
-        {preview && (!preview.termsReady || searchOnly) ? <p>本文検索だけで進めると、地名や位置関係の精度が下がる場合があります。</p> : null}
+        {preview && (searchOnly || (!hasExtractedTerms && !preview.termsStatusUnknown)) ? <p>本文検索だけで進めると、地名や位置関係の精度が下がる場合があります。</p> : null}
         <label>
           画風
           <select value={style} onChange={(event) => setStyle(event.target.value as WorldMapStyle)}>

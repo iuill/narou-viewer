@@ -103,21 +103,20 @@ describe("地図用プロンプト", () => {
     expect(container.textContent).toContain("用語抽出はまだありません");
     expect(container.textContent).not.toContain("境界未確認");
   });
-  it("用語抽出の不足を通知し、同意後に境界付きで生成して結果を表示する", async () => {
+  it("抽出済み用語と残りの本文検索でプロンプトを生成する", async () => {
     api.previewWorldMap.mockResolvedValue(preview);
     api.listWorldMaps.mockResolvedValue({ sessions: [] });
     api.startWorldMap.mockResolvedValue(running);
     api.getWorldMap.mockResolvedValue(ready);
     const { container, onOpenTerms } = await render();
     expect(api.previewWorldMap).toHaveBeenCalledWith("fixture", "3", false, expect.any(AbortSignal));
-    expect(container.textContent).toContain("用語抽出は第1話まで");
-    expect(button(container, "地理情報とプロンプトを生成").disabled).toBe(true);
+    expect(container.textContent).toContain("第1話までの抽出済み用語と、第2話までの本文検索で生成できます。");
+    expect(button(container, "地理情報とプロンプトを生成").disabled).toBe(false);
     await click(container, "用語タブを開く");
     expect(onOpenTerms).toHaveBeenCalled();
 
-    await act(async () => container.querySelectorAll("input")[1]?.click());
     await click(container, "地理情報とプロンプトを生成");
-    expect(api.startWorldMap).toHaveBeenCalledWith("fixture", "3", "2", "parchment", true);
+    expect(api.startWorldMap).toHaveBeenCalledWith("fixture", "3", "2", "parchment", false);
     expect(container.textContent).toContain("地理情報を調べています");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1300)); });
     expect(container.textContent).toContain("合成の港（根拠: 第1話）");
@@ -147,7 +146,7 @@ describe("地図用プロンプト", () => {
     expect(container.querySelector("textarea")?.value).toBe(ready.prompts[0]?.text);
   });
 
-  it("画像生成の枚数と料金を確認し、候補を選択してメモへ追加できる", async () => {
+  it("用語が途中まででも画像の料金を確認して生成し、メモへ追加できる", async () => {
     const images = {
       ...ready, status: "ready", candidates: [
         { candidateId: "map_image", promptVersion: 1, status: "ready" },
@@ -157,7 +156,7 @@ describe("地図用プロンプト", () => {
     const memo = { id: "memo_fixture", title: "   ", body: "", updatedAt: "", version: 2 };
     const onOpenImage = vi.fn();
     api.previewWorldMap.mockResolvedValue({
-      ...preview, termsReady: true, imageModel: "fixture/images"
+      ...preview, imageModel: "fixture/images"
     });
     api.getWorldMapImagePricing.mockResolvedValue({
       imageModel: "fixture/images", imageCostMinUsd: 0.02, imageCostMaxUsd: 0.04

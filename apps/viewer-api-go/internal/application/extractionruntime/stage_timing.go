@@ -56,7 +56,10 @@ func timingStage(phase, stage string) string {
 		return "discovery"
 	case "dispatchingBatches", "batch", "applyingBatch", "batchComplete", "savingCheckpoint", "collectingBatches":
 		return "extraction"
-	case "resolvingIdentities", "mergingCharacters", "correctingCharacters", "mergingTerms", "reusingCharacterIds":
+	case "resolvingIdentities":
+		// For saved jobs from before the identity progress stages were split.
+		return "integration"
+	case "preparingIdentityResolution", "awaitingIdentityResolution", "planningIdentityGroups", "resolvingIdentityGroups", "mergingCharacters", "correctingCharacters", "mergingTerms", "reusingCharacterIds":
 		return "integration"
 	case "savingTerms", "refreshingList":
 		// These stages can still occur in saved jobs from before SQLite.
