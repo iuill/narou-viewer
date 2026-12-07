@@ -106,7 +106,6 @@ function renderHookHarness(
       isReaderBookmarksOpen: false,
       isReaderExperimentalFontOpen: false,
       isReaderFullscreen: false,
-      isReaderInfoOpen: false,
       isReaderKeyboardPagingBlocked: false,
       isReaderModalOpen: false,
       isReaderSettingsOpen: false,

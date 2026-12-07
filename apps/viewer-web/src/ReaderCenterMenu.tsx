@@ -4,6 +4,7 @@ import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 
 type Props = {
   actions: ReaderControlAction[];
+  animateEntrance: boolean;
   novelTitle: string;
   novelSiteName: string | null;
   novelAuthor: string | null;
@@ -18,7 +19,8 @@ type Props = {
 };
 
 export function ReaderCenterMenu({
-  actions, novelTitle, novelSiteName, novelAuthor, episodeOrder, totalEpisodes, episodeTitle, notice, pageLabel, sourceUrl, panelRef, onClose
+  actions, animateEntrance, novelTitle, novelSiteName, novelAuthor, episodeOrder, totalEpisodes, episodeTitle, notice, pageLabel, sourceUrl,
+  panelRef, onClose
 }: Props) {
   function renderActions(ids: ReaderControlAction["id"][], iconOnly = false) {
     return ids.map((id) => {
@@ -54,12 +56,12 @@ export function ReaderCenterMenu({
 
   return (
     <ReaderFloatingPanel
-      className="reader-overlay-panel--center-menu"
+      className={`reader-overlay-panel--center-menu${animateEntrance ? " reader-center-menu-entering" : ""}`}
       onClose={onClose}
       ref={panelRef}
       title="読書メニュー"
     >
-      <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-panel-card--accent reader-center-menu-summary">
+      <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-center-menu-summary">
         <strong className="reader-center-menu-novel-title">{novelTitle}</strong>
         <p className="reader-center-menu-meta">{novelSiteName ?? "掲載サイト未取得"} <span aria-hidden="true">·</span> {novelAuthor ? `作者 ${novelAuthor}` : "作者未設定"}</p>
         <p className="reader-center-menu-episode">{episodeTitle}</p>

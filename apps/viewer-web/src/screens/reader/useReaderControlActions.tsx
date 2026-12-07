@@ -40,7 +40,6 @@ type UseReaderControlActionsOptions = {
   isReaderBookmarksOpen: boolean;
   isReaderExperimentalFontOpen: boolean;
   isReaderFullscreen: boolean;
-  isReaderInfoOpen: boolean;
   isReaderModalOpen: boolean;
   isReaderSettingsOpen: boolean;
   isReaderSpeechOpen: boolean;
@@ -84,7 +83,6 @@ export function useReaderControlActions({
   isReaderBookmarksOpen,
   isReaderExperimentalFontOpen,
   isReaderFullscreen,
-  isReaderInfoOpen,
   isReaderModalOpen,
   isReaderSettingsOpen,
   isReaderSpeechOpen,
@@ -306,18 +304,6 @@ export function useReaderControlActions({
           <rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.75" />
           <circle cx="8.5" cy="9" r="1.35" fill="currentColor" />
           <path d="m4 16 4-3.5 3 2.5 4.5-5 4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )
-    },
-    "info": {
-      label: "情報",
-      title: "情報",
-      className: "reader-info-button",
-      ariaExpanded: isReaderInfoOpen,
-      onClick: () => toggleReaderPanel("info"),
-      icon: (
-        <svg aria-hidden="true" className="reader-info-icon" viewBox="0 0 24 24">
-          <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 4.2a1.3 1.3 0 1 1-1.3 1.3A1.3 1.3 0 0 1 12 6.2Zm1.7 11.6h-3.4v-1.7h.85v-4.25h-.85v-1.7h2.55v5.95h.85Z" />
         </svg>
       )
     },

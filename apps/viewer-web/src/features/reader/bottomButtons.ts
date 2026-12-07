@@ -15,8 +15,7 @@ export const READER_BOTTOM_BUTTONS = {
   speech: "読み上げ",
   settings: "読書設定",
   "experimental-font": "実験フォント",
-  fullscreen: "フルスクリーン",
-  info: "情報"
+  fullscreen: "フルスクリーン"
 } as const;
 
 export type ReaderBottomButton = keyof typeof READER_BOTTOM_BUTTONS;

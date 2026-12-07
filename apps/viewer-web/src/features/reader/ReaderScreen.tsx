@@ -23,7 +23,6 @@ import { ReaderTermListPanel } from "../../ReaderTermListPanel";
 import { ReaderExperimentalFontPanel } from "../../ReaderExperimentalFontPanel";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { ReaderImageViewer, type ImageViewerState } from "../../ReaderImageViewer";
-import { ReaderInfoPanel } from "../../ReaderInfoPanel";
 import { ReaderPager } from "../../ReaderPager";
 import { ReaderSelectionPanel } from "../../ReaderSelectionPanel";
 import { ReaderSettingsPanel } from "../../ReaderSettingsPanel";
@@ -106,6 +105,7 @@ export type ReaderScreenState = {
   isReaderMemoOpen: boolean;
   isReaderBookmarksOpen: boolean;
   isReaderCenterMenuOpen: boolean;
+  animateReaderMenuEntrance: boolean;
   isReaderPanelOpen: boolean;
   isReaderCorrectionUnavailable: boolean;
   readerAIProofreadState: ReaderAIProofreadState;
@@ -113,7 +113,6 @@ export type ReaderScreenState = {
   isShowingReaderAIProofread: boolean;
   isReaderExperimentalFontOpen: boolean;
   isReaderFullscreen: boolean;
-  isReaderInfoOpen: boolean;
   isReaderLoadingOverlayVisible: boolean;
   isReaderOverflowOpen: boolean;
   isReaderPseudoFullscreen: boolean;
@@ -142,7 +141,6 @@ export type ReaderScreenState = {
   readerInfoEpisodeTitle: string;
   readerInfoPageLabel: string;
   readerInfoSourceUrl: string | null;
-  readerInfoUpdatedAtLabel: string;
   readerLetterSpacingEm: number;
   readerLoadingEpisodeTitle: string;
   readerNotice: string | null;
@@ -361,6 +359,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isReaderMemoOpen,
     isReaderBookmarksOpen,
     isReaderCenterMenuOpen,
+    animateReaderMenuEntrance,
     isReaderPanelOpen,
     isReaderCorrectionUnavailable,
     readerAIProofreadState,
@@ -368,7 +367,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isShowingReaderAIProofread,
     isReaderExperimentalFontOpen,
     isReaderFullscreen,
-    isReaderInfoOpen,
     isReaderLoadingOverlayVisible,
     isReaderOverflowOpen,
     isReaderPseudoFullscreen,
@@ -402,7 +400,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
     readerInfoEpisodeTitle,
     readerInfoPageLabel,
     readerInfoSourceUrl,
-    readerInfoUpdatedAtLabel,
     readerLetterSpacingEm,
     readerLoadingEpisodeTitle,
     readerNotice,
@@ -527,10 +524,10 @@ export function ReaderScreen(props: ReaderScreenProps) {
           overflowRef={readerOverflowRef}
           visibleActions={readerVisibleActions}
         />
-        {isReaderPanelOpen && !isReaderSelectionOpen && !isReaderMemoOpen && !isReaderIllustrationOpen ? (
+        {isReaderPanelOpen && !isReaderSelectionOpen ? (
           <button
             aria-hidden="true"
-            className={`reader-panel-workspace-backdrop${isReaderCenterMenuOpen ? " reader-panel-workspace-backdrop--center-menu" : ""}`}
+            className="reader-panel-workspace-backdrop"
             data-reader-panel-interactive
             onClick={dismissWorkspace}
             tabIndex={-1}
@@ -540,6 +537,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
         {isReaderCenterMenuOpen ? (
           <ReaderCenterMenu
             actions={readerCenterMenuActions}
+            animateEntrance={animateReaderMenuEntrance}
             episodeOrder={selectedTocEpisodePosition >= 0 ? selectedTocEpisodePosition + 1 : null}
             episodeTitle={readerInfoEpisodeTitle}
             novelAuthor={selectedToc?.author.trim() || currentNovel?.author.trim() || null}
@@ -804,18 +802,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
               readerExperimentalFontWeight={readerExperimentalFontWeight}
             />
           </section>
-        ) : null}
-        {isReaderInfoOpen ? (
-          <ReaderInfoPanel
-            currentNovel={currentNovel}
-            episodeReferenceLabel={readerInfoEpisodeReferenceLabel}
-            episodeTitle={readerInfoEpisodeTitle}
-            onClose={closeReaderPanel}
-            pageLabel={readerInfoPageLabel}
-            ref={readerPanelRef}
-            sourceUrl={readerInfoSourceUrl}
-            updatedAtLabel={readerInfoUpdatedAtLabel}
-          />
         ) : null}
         {isCharacterSummaryOpen ? (
           <section ref={readerPanelRef}>
