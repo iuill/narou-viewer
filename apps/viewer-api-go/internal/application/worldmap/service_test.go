@@ -9,8 +9,6 @@ import (
 	"errors"
 	"image"
 	"image/png"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,6 +21,8 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -164,7 +164,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 			return
 		}
 		payload, _ := json.Marshal(input.Messages)
-		if strings.Contains(string(payload), "境界外限定地名") || strings.Contains(string(payload), "未来の題名") {
+		if strings.Contains(string(payload), "境界外限定地名") || strings.Contains(string(payload), "未来の題名") || strings.Contains(string(payload), "未確定の用語") {
 			t.Error("outside-boundary information reached the provider")
 		}
 		if !input.Usage["include"] {
@@ -175,6 +175,9 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 		var toolCalls []ai.ToolCall
 		switch calls {
 		case 1:
+			if !strings.Contains(string(payload), "抽出済みの合成地名") {
+				t.Error("saved terms were not included in the geography prompt")
+			}
 			select {
 			case <-release:
 			case <-r.Context().Done():
@@ -248,7 +251,20 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	if _, err := s.Start(ctx, ctx, "fixture", input); !errors.Is(err, ErrTerms) {
 		t.Fatalf("terms consent %v", err)
 	}
-	input.SearchOnly = true
+	head := "processed_up_to_episode_index: '1'\n"
+	testfixture.Write(t, dir, "fixture", extractiondb.Profiles, head+"characters: []\n")
+	testfixture.Write(t, dir, "fixture", extractiondb.Terms, head+`terms:
+- term: 抽出済みの合成地名
+  category_history: [{episode_index: '1', category: place}]
+  description_history: [{episode_index: '1', text: 既知の場所。}]
+- term: 未確定の用語
+  category_history: [{episode_index: '3', category: place}]
+  description_history: [{episode_index: '3', text: 抽出境界より先の未確定履歴。}]
+`)
+	preview, err = s.Preview(ctx, "fixture", input)
+	if err != nil || preview.TermsReady || preview.TermsProcessedThrough != 1 || preview.BoundaryNumber != 2 {
+		t.Fatalf("expected a usable partial terms snapshot, got %+v %v", preview, err)
+	}
 	doc, err := s.Start(ctx, ctx, "fixture", input)
 	if err != nil || doc.Status != specRunning {
 		t.Fatalf("start %+v %v", doc, err)
@@ -275,12 +291,17 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 		}
 	}
 	lib.mu.Lock()
+	sawLatest := false
 	for _, index := range lib.loads {
+		sawLatest = sawLatest || index == "3"
 		if index == "2" {
 			t.Error("out-of-bound episode was read")
 		}
 	}
 	lib.mu.Unlock()
+	if !sawLatest {
+		t.Error("text search did not reach the newer episode inside the map boundary")
+	}
 	for _, feature := range []string{"world_map_spec", "world_map_prompt"} {
 		run, found, err := ai.LoadUsageRun(usageDB, doc.ID+"-"+feature)
 		if err != nil || !found || run.HasSnapshot || run.Snapshot != nil || run.TotalCost <= 0 || run.TotalTokens <= 0 {

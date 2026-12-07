@@ -190,7 +190,9 @@ func (s *Service) Start(ctx, workerCtx context.Context, novelID string, input Re
 	if err != nil {
 		return Session{}, err
 	}
-	if !prepared.TermsReady && !input.SearchOnly {
+	// A partial terms snapshot is still safe to use. The snapshot has already
+	// capped its history at the committed frontier, and text search uses prepared.episodes.
+	if !prepared.TermsReady && prepared.TermsProcessedThrough == 0 && !input.SearchOnly {
 		return Session{}, ErrTerms
 	}
 	var session Session

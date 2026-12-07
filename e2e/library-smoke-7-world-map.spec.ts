@@ -182,7 +182,7 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
     localStorage.setItem("narou-viewer.reader-local-preferences.v1", JSON.stringify({ bottomButtons: ["home", "characters"] }));
   });
   const initial = {
-    sessionId: "map_images", boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1,
+    sessionId: "map_images", boundaryEpisodeIndex: "2", boundaryEpisodeNumber: 2,
     status: "images_running", stylePreset: "parchment", prompts: [{ version: 1, text: "合成の港を描く" }],
     candidates: [{ candidateId: "image_synthetic", status: "pending", promptVersion: 1 }]
   };
@@ -190,7 +190,7 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
     ...initial, status: "ready", candidates: [{ ...initial.candidates[0], status: "ready" }]
   };
   await page.route("**/world-maps/preview?*", (route) => route.fulfill({ json: {
-    boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1, termsReady: true, termsProcessedThrough: 1,
+    boundaryEpisodeIndex: "2", boundaryEpisodeNumber: 2, termsReady: false, termsProcessedThrough: 1,
     toolLimit: 20, imageModel: "fixture/images"
   } }));
   let releasePricing = () => {};
@@ -203,7 +203,7 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
     if (route.request().method() === "GET") {
       await route.fulfill({ json: { sessions: [] } });
     } else {
-      expect(route.request().postDataJSON()).toMatchObject({ mode: "full", candidateCount: 1 });
+      expect(route.request().postDataJSON()).toMatchObject({ mode: "full", candidateCount: 1, spoilerBoundaryEpisodeIndex: "2", searchOnly: false });
       await route.fulfill({ status: 202, json: initial });
     }
   });
@@ -212,7 +212,7 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
     contentType: "image/png",
     body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=", "base64")
   }));
-  const adoptedMemo = { id: "memo_map", title: "ワールドマップ（第1話時点）", body: "合成の港", version: 1 };
+  const adoptedMemo = { id: "memo_map", title: "ワールドマップ（第2話時点）", body: "合成の港", version: 1 };
   let adopted = false;
   await page.route("**/memos", (route) => route.fulfill({
     json: { memos: adopted ? [adoptedMemo] : [], memoCount: adopted ? 1 : 0, assetCount: adopted ? 1 : 0 }
@@ -229,6 +229,8 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   await page.locator(".reader-bottom-controls").getByRole("button", { name: "作品ガイド", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
   await panel.getByRole("button", { name: "地図", exact: true }).click();
+  await panel.getByRole("checkbox", { name: "現在話を含む" }).check();
+  await expect(panel.getByText("第1話までの抽出済み用語と、第2話までの本文検索で生成できます。")).toBeVisible();
   await panel.getByLabel("画像の枚数").selectOption("1");
   await panel.getByRole("button", { name: "地図画像まで生成" }).click();
   const confirmation = panel.getByRole("region", { name: "送信内容と料金の確認" });
@@ -244,7 +246,7 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   await panel.getByRole("button", { name: "メモに追加" }).click();
   await panel.getByRole("checkbox", { name: "地名一覧も追加する" }).check();
   await panel.getByRole("button", { name: "追加する" }).click();
-  await expect(panel.getByText("「ワールドマップ（第1話時点）」に追加しました。")).toBeVisible();
+  await expect(panel.getByText("「ワールドマップ（第2話時点）」に追加しました。")).toBeVisible();
   await panel.getByRole("button", { name: "読書メニュー" }).click();
   await clickReaderActionButton(page, "作品メモ");
   const memo = page.getByRole("dialog", { name: "作品メモ", exact: true });
