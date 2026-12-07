@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1080,8 +1082,10 @@ func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
 	server.cancel()
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	loaded := 1
 	if err := extractdomain.SaveJob(server.stateDir(), novelID, extractdomain.Job{
 		JobID: "timed-job", RequestedUpToEpisodeIndex: "1", Status: extractdomain.JobStatusCompleted,
+		TargetEpisodeNumber: 2, LoadedEpisodeCount: &loaded,
 		CreatedAt: "2026-01-01T00:00:00Z", StageDurationsMs: map[string]int64{"loadingEpisodes": 2000, "extraction": 42000},
 	}); err != nil {
 		t.Fatal(err)
@@ -1099,6 +1103,9 @@ func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
 		timing, ok := job["stageDurationsMs"].(map[string]any)
 		if !ok || timing["loadingEpisodes"] != float64(2000) || timing["extraction"] != float64(42000) {
 			t.Fatalf("%s: stageDurationsMs = %+v", path, job["stageDurationsMs"])
+		}
+		if job["targetEpisodeNumber"] != float64(2) || job["loadedEpisodeCount"] != float64(1) {
+			t.Fatalf("%s: missing input counts: %+v", path, job)
 		}
 	}
 }
@@ -2177,7 +2184,7 @@ job_ids:
 		"episodeIndex": "1",
 		"position":     12,
 	}, http.StatusGone)
-	if _, err := os.Stat(filepath.Join(server.stateDir(), "character_profiles", novelID+".yaml")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(extractiondb.Path(server.stateDir(), novelID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("character profile should be pruned: %v", err)
 	}
 	for _, path := range []string{assetDir, filepath.Join(server.stateDir(), "novel_memos", novelID+".yaml")} {
@@ -2853,7 +2860,7 @@ func TestServerDegradedDependencies(t *testing.T) {
 
 func TestServerFallbackStateBranches(t *testing.T) {
 	dataDir := newHTTPAPITestData(t)
-	if err := os.RemoveAll(filepath.Join(dataDir, "state", "character_profiles")); err != nil {
+	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
 	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_jobs")); err != nil {
@@ -3513,7 +3520,7 @@ func TestAIGenerationEnabledRoutesUseSettingsEndpointAndFakeOpenRouter(t *testin
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dataDir := newHTTPAPITestData(t)
-	if err := os.RemoveAll(filepath.Join(dataDir, "state", "character_profiles")); err != nil {
+	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
 	if err := os.Remove(filepath.Join(dataDir, "state", "ai_usage.sqlite")); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -3758,7 +3765,7 @@ func TestPlaygroundExtractionUsesConfiguredOpenRouterProvider(t *testing.T) {
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dataDir := newHTTPAPITestData(t)
-	if err := os.RemoveAll(filepath.Join(dataDir, "state", "character_profiles")); err != nil {
+	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
 	if err := os.Remove(filepath.Join(dataDir, "state", "ai_usage.sqlite")); err != nil {
@@ -3809,7 +3816,7 @@ func TestPlaygroundExtractionUsesConfiguredOpenRouterProvider(t *testing.T) {
 	if server.extractionCheckpointExists(novelID, "1") {
 		t.Fatal("playground preview should not create a checkpoint")
 	}
-	if _, err := os.Stat(filepath.Join(server.stateDir(), "character_profiles", novelID+".yaml")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(extractiondb.Path(server.stateDir(), novelID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("playground preview should not persist reader-facing profiles, stat err=%v", err)
 	}
 	usage, ok, err := ai.LoadUsage(server.aiUsageDBPath())
@@ -3865,8 +3872,7 @@ func TestGenerateAndSaveExtractionPreservesOpenRouterTokenUsage(t *testing.T) {
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	_ = os.Remove(filepath.Join(dataDir, "state", "character_profiles", novelID+".yaml"))
-	_ = os.Remove(filepath.Join(dataDir, "state", "character_events", novelID+".yaml"))
+	_ = os.Remove(extractiondb.Path(filepath.Join(dataDir, "state"), novelID))
 
 	if err := server.generateAndSaveExtraction(context.Background(), novelID, "1", nil, nil); err != nil {
 		t.Fatalf("generateAndSaveExtraction returned error: %v", err)
@@ -3899,7 +3905,7 @@ func TestPlaygroundExtractionReportsOpenRouterSchemaMismatch(t *testing.T) {
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dataDir := newHTTPAPITestData(t)
-	if err := os.RemoveAll(filepath.Join(dataDir, "state", "character_profiles")); err != nil {
+	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
 	if err := os.Remove(filepath.Join(dataDir, "state", "ai_usage.sqlite")); err != nil {
@@ -3987,7 +3993,7 @@ func TestPlaygroundExtractionUsesTransientOverrides(t *testing.T) {
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dataDir := newHTTPAPITestData(t)
-	if err := os.RemoveAll(filepath.Join(dataDir, "state", "character_profiles")); err != nil {
+	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
 	stateStore := store.New(dataDir)
@@ -4058,7 +4064,7 @@ func TestPlaygroundExtractionStreamUsesTransientPromptPreviewAndBatchProgress(t 
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dataDir := newHTTPAPITestData(t)
-	if err := os.RemoveAll(filepath.Join(dataDir, "state", "character_profiles")); err != nil {
+	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
 	stateStore := store.New(dataDir)
@@ -5569,33 +5575,36 @@ func TestServerGoogleBooksRuntimeStatusService(t *testing.T) {
 	}
 }
 
-func TestServerAIGenerationQuarantinesCorruptDerivedProfile(t *testing.T) {
+func TestLegacyExtractionRequiresExplicitClear(t *testing.T) {
 	dataDir := newHTTPAPITestData(t)
-	novels := requestJSON(t, newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), store.New(dataDir)), http.MethodGet, "/api/library/novels", nil, http.StatusOK)
-	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	if err := os.WriteFile(filepath.Join(dataDir, "state", "character_profiles", novelID+".yaml"), []byte("characters: ["), 0o644); err != nil {
-		t.Fatalf("overwrite character profile: %v", err)
-	}
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
-		t.Fatalf("initialize store: %v", err)
+		t.Fatal(err)
 	}
 	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
-	requestJSON(t, handler, http.MethodPost, "/api/ai-generation/playground/extraction", map[string]any{
-		"novelId":          novelID,
-		"upToEpisodeIndex": "1",
-	}, http.StatusOK)
-	stream := requestRaw(t, handler, http.MethodPost, "/api/ai-generation/playground/extraction/stream", map[string]any{
-		"novelId":          novelID,
-		"upToEpisodeIndex": "1",
-	}, http.StatusOK)
-	if !strings.Contains(stream, `"type":"result"`) {
-		t.Fatalf("expected recovered stream result, got %s", stream)
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	id := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	legacy := filepath.Join(dataDir, "state", "character_profiles", id+".yaml")
+	if err := os.WriteFile(legacy, []byte("cannot be decoded: ["), 0600); err != nil {
+		t.Fatal(err)
 	}
-	quarantined, err := filepath.Glob(filepath.Join(dataDir, "state", "character_profiles", novelID+".yaml.unsupported-*"))
-	if err != nil || len(quarantined) != 1 {
-		t.Fatalf("quarantined profiles = %v, err=%v", quarantined, err)
+	base := "/api/library/novels/" + id
+	for _, kind := range []string{"characters", "terms"} {
+		requestJSON(t, handler, http.MethodGet, base+"/"+kind+"?upToEpisodeIndex=1", nil, http.StatusConflict)
 	}
+	jobs := requestJSON(t, handler, http.MethodGet, base+"/extraction-jobs", nil, http.StatusOK)
+	if jobs["legacyYaml"] != true {
+		t.Fatalf("missing legacy guidance: %+v", jobs)
+	}
+	requestJSON(t, handler, http.MethodPost, base+"/extraction-jobs", map[string]any{"upToEpisodeIndex": "1"}, http.StatusConflict)
+	if raw, err := os.ReadFile(legacy); err != nil || string(raw) != "cannot be decoded: [" {
+		t.Fatalf("legacy file was modified: %q %v", raw, err)
+	}
+	requestJSON(t, handler, http.MethodDelete, base+"/extraction", nil, http.StatusOK)
+	if _, err := os.Stat(legacy); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy still exists: %v", err)
+	}
+	requestJSON(t, handler, http.MethodPost, base+"/extraction-jobs", map[string]any{"upToEpisodeIndex": "1"}, http.StatusAccepted)
 }
 
 func TestServerFetcherStatusFallbacksWhenFetcherUnavailable(t *testing.T) {
@@ -6483,6 +6492,11 @@ error_message: null
 
 func writeHTTPFixtureFile(t *testing.T, path string, content string) {
 	t.Helper()
+	kind := filepath.Base(filepath.Dir(path))
+	if kind == extractiondb.Events || kind == extractiondb.Profiles || kind == extractiondb.Terms {
+		testfixture.Write(t, filepath.Dir(filepath.Dir(path)), strings.TrimSuffix(filepath.Base(path), ".yaml"), kind, content)
+		return
+	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write fixture file: %v", err)
 	}

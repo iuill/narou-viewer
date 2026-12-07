@@ -108,6 +108,7 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 		job.ErrorMessage = nil
 		SetExtractionJobProgress(&job, 0, "preparing", nil, nil, nil, nil)
 		job.CompletedBatchCount = nil
+		job.LoadedEpisodeCount = nil
 		saveStartedAt := time.Now()
 		saved, err := p.store.SaveIfCurrentStatus(novelID, job, extractdomain.JobStatusQueued, extractdomain.JobStatusRunning)
 		if err != nil || !saved {
@@ -125,6 +126,13 @@ func (p *Processor) Process(ctx context.Context, novelID string, job extractdoma
 			return
 		}
 		stageProgress := progress.StageProgress
+		if progress.TargetEpisodeNumber > 0 {
+			job.TargetEpisodeNumber = progress.TargetEpisodeNumber
+		}
+		if progress.Stage == "loadingEpisodes" && stageProgress != nil {
+			loaded := stageProgress.Completed
+			job.LoadedEpisodeCount = &loaded
+		}
 		switch progress.Phase {
 		case "discoveryStart":
 			SetExtractionJobProgress(&job, ExtractionJobDiscoveryProgressPercent(progress.CompletedBatchCount, progress.Batch.BatchCount), "discovery", nil, nil, job.GeneratedCharacterCount, job.GeneratedTermCount)

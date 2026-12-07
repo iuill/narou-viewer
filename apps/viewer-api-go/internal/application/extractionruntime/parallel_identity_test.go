@@ -405,6 +405,7 @@ func TestExtractParallelIdentityCandidatesReturnsUsageFromSuccessfulAndNormaliza
 		`{"processedUpToEpisodeIndex":"1","newCharacters":[],"characterUpdates":[],"mergeProposals":[],"unresolvedMentions":[],"terms":[]}`,
 		`not-json`,
 		`not-json`,
+		`not-json`,
 	)
 	defer openrouter.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
@@ -1097,11 +1098,11 @@ func TestParallelIdentityReduceSplitsTruncatedOutputAndKeepsUsage(t *testing.T) 
 				}
 				call := calls.Add(1)
 				content, finish := `{"characters":[]}`, "stop"
-				if call <= 2 {
+				if call <= extractionOutputAttempts {
 					content, finish = "{", "length"
 				} else if mode == "identity" {
 					id := "candidate-2"
-					if call == 4 {
+					if call == extractionOutputAttempts+2 {
 						id = "candidate-3"
 					}
 					content = fmt.Sprintf(`{"clusters":[{"localIds":["candidate-1",%q],"canonicalName":"星庭の旅人0000","confidence":1,"reason":"same"}]}`, id)
@@ -1144,11 +1145,11 @@ func TestParallelIdentityReduceSplitsTruncatedOutputAndKeepsUsage(t *testing.T) 
 				}
 				usage = correctionUsage
 			}
-			if calls.Load() != 4 || usage.TotalTokens != 72 {
+			if calls.Load() != 5 || usage.TotalTokens != 90 {
 				t.Fatalf("calls = %d, usage = %+v", calls.Load(), usage)
 			}
 			summary := logged[len(logged)-1]
-			for _, field := range []string{"_summary ", "requestCount=3", "attemptCount=4", "outputRetryCount=1", "truncatedOutputCount=1", "status=ok", "inputTokens=44", "outputTokens=28"} {
+			for _, field := range []string{"_summary ", "requestCount=3", "attemptCount=5", "outputRetryCount=2", "truncatedOutputCount=1", "status=ok", "inputTokens=55", "outputTokens=35"} {
 				if !strings.Contains(summary, field) {
 					t.Errorf("summary missing %q: %s", field, summary)
 				}
@@ -1203,7 +1204,7 @@ func TestParallelIdentityReduceCapsOutputRecoveryAndKeepsSuccessfulResults(t *te
 				// The first split succeeds. All other requests repeatedly truncate,
 				// including requests split further from a previously charged request.
 				content, finish := "{", "length"
-				if calls.Add(1) == 3 {
+				if calls.Add(1) == extractionOutputAttempts+1 {
 					finish = "stop"
 					if mode == "identity" {
 						content = `{"clusters":[{"localIds":["candidate-1","candidate-2"],"canonicalName":"旅人","confidence":1,"reason":"fixture match"}]}`
@@ -1248,7 +1249,7 @@ func TestParallelIdentityReduceCapsOutputRecoveryAndKeepsSuccessfulResults(t *te
 				}
 				usage = correctionUsage
 			}
-			wantAttempts := int64((1+maxReduceOutputRecoveryRequests)*2 - 1)
+			wantAttempts := int64(maxReduceOutputRecoveryRequests*extractionOutputAttempts + 1)
 			if calls.Load() != wantAttempts || usage.TotalTokens != int(wantAttempts)*18 {
 				t.Fatalf("calls=%d want=%d, usage=%+v", calls.Load(), wantAttempts, usage)
 			}
@@ -1598,7 +1599,7 @@ func TestDiscoverParallelIdentityNamesUsesOpenRouter(t *testing.T) {
 
 func TestDiscoverParallelIdentityNamesRejectsEpisodeOutsideBatch(t *testing.T) {
 	invalid := `{"characters":[{"name":"王女セリア","aliases":[],"episodeIndex":"1","reason":"第20話で正体を明かした王女"}]}`
-	openrouter := newExtractionOpenRouterTestServer(t, invalid, invalid)
+	openrouter := newExtractionOpenRouterTestServer(t, invalid, invalid, invalid)
 	defer openrouter.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
@@ -1624,10 +1625,10 @@ func TestDiscoverParallelIdentityNamesDefaultsEmptyEpisodeToBatchBoundary(t *tes
 }
 
 func TestDiscoverParallelIdentityNamesReturnsPartialUsageOnFailure(t *testing.T) {
+	invalid := `{"characters":[{"name":"セリア","aliases":[],"episodeIndex":"1","reason":"誤った話数"}]}`
 	openrouter := newExtractionOpenRouterTestServer(t,
 		`{"characters":[{"name":"アリス","aliases":[],"episodeIndex":"1","reason":"登場"}]}`,
-		`{"characters":[{"name":"セリア","aliases":[],"episodeIndex":"1","reason":"誤った話数"}]}`,
-		`{"characters":[{"name":"セリア","aliases":[],"episodeIndex":"1","reason":"誤った話数"}]}`,
+		invalid, invalid, invalid,
 	)
 	defer openrouter.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
@@ -1638,7 +1639,7 @@ func TestDiscoverParallelIdentityNamesReturnsPartialUsageOnFailure(t *testing.T)
 		{EpisodeIndexes: []string{"2"}, Chunks: []extractionChunk{{EpisodeIndex: "2", Text: "本文2"}}},
 	}
 	_, usage, err := runtime.discoverParallelIdentityNames(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model", ExtractionParallelConcurrency: 1}, "novel-1", "2", batches, nil)
-	if err == nil || len(usage) != 2 || usage[0].TotalTokens == 0 || usage[1].TotalTokens == 0 {
+	if err == nil || len(usage) != 2 || usage[0].TotalTokens != 18 || usage[1].TotalTokens != 54 {
 		t.Fatalf("discovery usage lost: usage=%+v err=%v", usage, err)
 	}
 }
@@ -1672,7 +1673,7 @@ func TestCorrectParallelIdentityCharactersUsesOpenRouter(t *testing.T) {
 
 func TestIdentityAndCorrectionReturnUsageOnInvalidJSON(t *testing.T) {
 	t.Run("identity", func(t *testing.T) {
-		openrouter := newExtractionOpenRouterTestServer(t, `not-json`, `not-json`)
+		openrouter := newExtractionOpenRouterTestServer(t, `not-json`, `not-json`, `not-json`)
 		defer openrouter.Close()
 		t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 		runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
@@ -1683,7 +1684,7 @@ func TestIdentityAndCorrectionReturnUsageOnInvalidJSON(t *testing.T) {
 		}
 	})
 	t.Run("correction", func(t *testing.T) {
-		openrouter := newExtractionOpenRouterTestServer(t, `not-json`, `not-json`)
+		openrouter := newExtractionOpenRouterTestServer(t, `not-json`, `not-json`, `not-json`)
 		defer openrouter.Close()
 		t.Setenv("OPENROUTER_API_BASE_URL", openrouter.URL)
 		runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})

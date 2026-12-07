@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -28,6 +29,7 @@ const extractionJobsIndexDir = path.join(extractionJobsDir, "index");
 const characterProfilesDir = path.join(stateDir, "character_profiles");
 const characterEventsDir = path.join(stateDir, "character_events");
 const termProfilesDir = path.join(stateDir, "term_profiles");
+const extractionResultsDir = path.join(stateDir, "extraction_results");
 const command = process.argv[2] ?? "rebuild";
 const novelFetcherServiceDir = path.join(repoRoot, "services", "novel-fetcher");
 
@@ -130,14 +132,9 @@ async function readTextIfExists(targetPath) {
 }
 
 async function hasCharacterProfilesFixture() {
-  if (!(await pathExists(characterProfilesDir))) {
-    return false;
-  }
-
-  const entries = await fs.readdir(characterProfilesDir, {
-    withFileTypes: true,
-  });
-  return entries.some((entry) => entry.isFile() && entry.name.endsWith(".yaml"));
+  if (!(await pathExists(extractionResultsDir))) return false;
+  const entries = await fs.readdir(extractionResultsDir, { withFileTypes: true });
+  return entries.some((entry) => entry.isFile() && entry.name.endsWith(".sqlite"));
 }
 
 async function hasExtractionJobsFixture() {
@@ -151,14 +148,6 @@ async function hasExtractionJobsFixture() {
   return entries.some((entry) => entry.isFile() && entry.name.endsWith(".yaml"));
 }
 
-async function hasTermProfilesFixture() {
-  if (!(await pathExists(termProfilesDir))) {
-    return false;
-  }
-  const entries = await fs.readdir(termProfilesDir, { withFileTypes: true });
-  return entries.some((entry) => entry.isFile() && entry.name.endsWith(".yaml"));
-}
-
 async function hasStateFixture() {
   const statuses = await Promise.all([
     pathExists(readingStatePath),
@@ -167,7 +156,6 @@ async function hasStateFixture() {
     pathExists(aiGenerationSettingsPath),
     pathExists(aiUsagePath),
     hasCharacterProfilesFixture(),
-    hasTermProfilesFixture(),
     hasExtractionJobsFixture(),
   ]);
   return statuses.every(Boolean);
@@ -234,6 +222,7 @@ async function writeStateDocuments() {
     fs.rm(characterProfilesDir, { recursive: true, force: true }),
     fs.rm(characterEventsDir, { recursive: true, force: true }),
     fs.rm(termProfilesDir, { recursive: true, force: true }),
+    fs.rm(extractionResultsDir, { recursive: true, force: true }),
     fs.rm(path.join(stateDir, "novel_memos"), { recursive: true, force: true }),
     fs.rm(path.join(stateDir, "novel_memo_assets"), { recursive: true, force: true }),
   ]);
@@ -290,8 +279,8 @@ async function writeCharacterProfilesFixture() {
     return;
   }
 
-  await fs.mkdir(characterProfilesDir, { recursive: true });
-  await fs.chmod(characterProfilesDir, 0o777);
+  await fs.mkdir(extractionResultsDir, { recursive: true });
+  await fs.chmod(extractionResultsDir, 0o777);
 
   for (const row of fixtureRows) {
     const novelId = createSiteNovelId(row.site, row.site_work_id);
@@ -350,16 +339,18 @@ async function writeCharacterProfilesFixture() {
         },
       ],
     };
-    const profilePath = path.join(characterProfilesDir, `${novelId}.yaml`);
-    await fs.writeFile(profilePath, stringify(document), "utf8");
-    await fs.chmod(profilePath, 0o666);
+    await writeExtractionFixture(
+      novelId,
+      "character_profiles",
+      { SchemaVersion: 1, NovelID: novelId, ProcessedUpToEpisodeIndex: episodeIndex },
+      document.characters,
+    );
   }
 }
 
 async function writeTermProfilesFixture() {
   const fixtureRows = await readCharacterFixtureRows();
-  await fs.mkdir(termProfilesDir, { recursive: true });
-  await fs.chmod(termProfilesDir, 0o777);
+
   for (const row of fixtureRows) {
     const novelId = createSiteNovelId(row.site, row.site_work_id);
     if (!novelId || typeof row.episode_index !== "string" || row.episode_index.length === 0) {
@@ -389,19 +380,46 @@ async function writeTermProfilesFixture() {
             },
           ]
         : [];
-    const profilePath = path.join(termProfilesDir, `${novelId}.yaml`);
-    await fs.writeFile(
-      profilePath,
-      stringify({
-        schema_version: 1,
-        novel_id: novelId,
-        processed_up_to_episode_index: processedEpisodeIndex,
-        terms: generatedTerms,
-      }),
-      "utf8",
+    await writeExtractionFixture(
+      novelId,
+      "term_profiles",
+      { ProcessedUpToEpisodeIndex: processedEpisodeIndex },
+      generatedTerms,
     );
-    await fs.chmod(profilePath, 0o666);
   }
+}
+
+function extractionFixtureKeys(value) {
+  if (Array.isArray(value)) return value.map(extractionFixtureKeys);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key.replaceAll("_", ""), extractionFixtureKeys(item)]),
+    );
+  }
+  return value;
+}
+
+async function writeExtractionFixture(novelId, kind, header, rows) {
+  const fixturePath = path.join(extractionResultsDir, novelId + ".sqlite");
+  const db = new Database(fixturePath);
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS documents (kind TEXT PRIMARY KEY, metadata BLOB NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS records (kind TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL,
+        PRIMARY KEY (kind, ordinal)) STRICT, WITHOUT ROWID;
+      PRAGMA user_version=1;
+    `);
+    db.transaction(() => {
+      db.query("INSERT INTO documents VALUES (?, ?)").run(kind, Buffer.from(JSON.stringify(header)));
+      const insert = db.query("INSERT INTO records VALUES (?, ?, ?)");
+      for (const [ordinal, row] of rows.entries()) {
+        insert.run(kind, ordinal, Buffer.from(JSON.stringify(extractionFixtureKeys(row))));
+      }
+    })();
+  } finally {
+    db.close();
+  }
+  await fs.chmod(fixturePath, 0o666);
 }
 
 async function writeExtractionJobsFixture() {

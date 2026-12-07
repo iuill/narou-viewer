@@ -8,14 +8,17 @@ import (
 	"log"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
+	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -662,7 +665,7 @@ func buildReaderAssistantInstructions(context readerAssistantContext) string {
 		"search_full_text の結果で重要そうな hitId を選び、根拠を深く読む必要がある場合は load_passages を使ってください。",
 		"load_passages の hitIds は一度に最大5件です。6件以上読みたい場合は複数回に分けて呼び出してください。",
 		"search_episodes は範囲が明確な小さな検索だけに使い、ユーザー発話全文を検索語にしないでください。",
-		"人物関係や呼称を整理したいときは get_character_snapshot を使ってください。",
+		"人物関係や呼称を整理したいときは get_character_snapshot を使ってください。特定の人物なら name に作中の呼び名を指定し、同名候補があれば本文などで区別してください。",
 		"作品固有の用語、地名、組織、物品などの説明を確認したいときは get_term_snapshot を使ってください。",
 		"人物について get_character_snapshot が未生成または情報不足なら、具体的な人物名を query にして search_full_text で既読範囲を探してください。",
 		"用語について get_term_snapshot が未生成または情報不足なら、具体的な用語を query にして search_full_text で既読範囲を探してください。",
@@ -764,7 +767,11 @@ func readerAssistantToolDefinitions() []ai.ToolDefinition {
 			"properties": map[string]any{"episodeIndex": map[string]any{"type": "string"}},
 			"required":   []string{"episodeIndex"},
 		}),
-		readerAssistantTool("get_character_snapshot", "生成済みの人物情報スナップショットを取得する。", map[string]any{"type": "object", "properties": map[string]any{}, "required": []string{}}),
+		readerAssistantTool("get_character_snapshot", "生成済みの人物情報を取得する。name を指定すると境界までに判明した名前・別名で完全一致検索する。省略すると一覧の先頭20件を返す。", map[string]any{
+			"type": "object", "properties": map[string]any{
+				"name": map[string]any{"type": "string", "description": "境界内で使われている人物名または別名。", "minLength": 1, "maxLength": 120},
+			}, "required": []string{},
+		}),
 		readerAssistantTool("get_term_snapshot", "生成済みの用語情報スナップショットを取得する。", map[string]any{"type": "object", "properties": map[string]any{}, "required": []string{}}),
 	}
 }
@@ -851,7 +858,15 @@ func (s *Service) executeReaderAssistantTool(ctx context.Context, contextInfo re
 		}
 		return readerAssistantToolResult{Name: name, Result: s.loadEpisodeResult(ctx, contextInfo.NovelID, episodeIndex)}
 	case "get_character_snapshot":
-		return readerAssistantToolResult{Name: name, Result: s.characterSnapshotResult(contextInfo.NovelID, contextInfo.spoilerBoundaryEpisodeIndex(), contextInfo.TocEpisodes)}
+		lookup := ""
+		if value, exists := args["name"]; exists {
+			text, ok := value.(string)
+			lookup = characters.NormalizeLookupName(text)
+			if !ok || lookup == "" || utf8.RuneCountInString(text) > 120 {
+				return readerAssistantToolRecovery(name, errors.New("name は1〜120文字の人物名を指定してください。"))
+			}
+		}
+		return readerAssistantToolResult{Name: name, Result: s.characterSnapshotResultForName(contextInfo.NovelID, contextInfo.spoilerBoundaryEpisodeIndex(), contextInfo.TocEpisodes, lookup)}
 	case "get_term_snapshot":
 		return readerAssistantToolResult{Name: name, Result: s.termSnapshotResult(contextInfo.NovelID, contextInfo.spoilerBoundaryEpisodeIndex(), contextInfo.TocEpisodes)}
 	default:
@@ -1474,6 +1489,10 @@ func (s *Service) loadPassagesResult(ctx context.Context, contextInfo readerAssi
 }
 
 func (s *Service) characterSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
+	return s.characterSnapshotResultForName(novelID, currentEpisodeIndex, tocEpisodes, "")
+}
+
+func (s *Service) characterSnapshotResultForName(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary, lookup string) map[string]any {
 	summary, ok, err := storyknowledge.CharactersAt(s.stateDir, novelID, tocEpisodes, currentEpisodeIndex)
 	if err != nil || !ok || summary.Status == "not_generated" {
 		return map[string]any{
@@ -1486,25 +1505,58 @@ func (s *Service) characterSnapshotResult(novelID string, currentEpisodeIndex st
 		}
 	}
 	items := []map[string]any{}
+	count := len(summary.Characters)
+	if lookup != "" {
+		count = 0
+	}
 	for _, character := range summary.Characters {
-		if len(items) >= 20 {
-			break
+		if lookup != "" {
+			if !slices.ContainsFunc(characters.VisibleLookupNames(character), func(candidate string) bool {
+				return characters.NormalizeLookupName(candidate) == lookup
+			}) {
+				continue
+			}
+			count++
 		}
-		items = append(items, map[string]any{
+		if len(items) >= 20 {
+			if lookup == "" {
+				break
+			}
+			continue
+		}
+		item := map[string]any{
 			"canonicalName": character.CanonicalName,
 			"aliases":       character.Aliases,
 			"summary":       character.Summary,
-		})
+		}
+		if lookup != "" {
+			item["fullName"] = character.FullName
+			item["firstAppearanceEpisodeIndex"] = character.FirstAppearanceEpisodeIndex
+		}
+		items = append(items, item)
 	}
 	result := map[string]any{
 		"status":                    summary.Status,
 		"processedUpToEpisodeIndex": summary.ProcessedUpToEpisodeIndex,
-		"characterCount":            len(summary.Characters),
+		"characterCount":            count,
 		"characters":                items,
 	}
 	if summary.Status == "partial" {
 		result["fallbackTool"] = "search_full_text"
 		result["fallbackHint"] = "人物一覧は生成済みの話までの内容です。現在のネタバレ境界までを確認する場合は、search_full_text で既読範囲を検索できます。"
+	}
+	if lookup != "" {
+		result["matchStatus"] = "found"
+		if count == 0 {
+			result["matchStatus"] = "not_found"
+			result["fallbackTool"] = "search_full_text"
+			result["fallbackHint"] = "生成済みの境界内の名前に一致しません。既読範囲の本文を検索してください。"
+		} else if count > 1 {
+			result["matchStatus"] = "ambiguous"
+		}
+		if count > len(items) {
+			result["truncated"] = true
+		}
 	}
 	return result
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ReaderExtractionControls } from "./ReaderExtractionControls";
+import { ReaderExtractionListPagination, useExtractionListPage } from "./ReaderExtractionListPagination";
 import { ReaderExtractionJobs } from "./ReaderExtractionJobs";
 import type { CharacterSummaryEntry, CharacterSummaryResponse } from "./features/characters/types";
 import type { ExtractionGenerationStrategy, ExtractionJobSummary } from "./features/extraction/types";
@@ -66,7 +67,7 @@ export function ReaderCharacterSummaryPanel({
   onRequestedUpToEpisodeIndexChange,
   onSubmit
 }: Props) {
-  const [selectedCategory, setSelectedCategory] = useState<"all" | CharacterImportanceCategory>("all");
+  const [selectedCategory, setSelectedCategory] = useState<"all" | CharacterImportanceCategory>("main");
   const displayedBoundary =
     data?.status === "partial"
       ? (data.processedUpToEpisodeIndex ?? data.upToEpisodeIndex)
@@ -80,6 +81,7 @@ export function ReaderCharacterSummaryPanel({
       selectedCategory === "all" ? true : character.importance?.category === selectedCategory
     );
   }, [data, selectedCategory]);
+  const page = useExtractionListPage(visibleCharacters.length, `${displayedBoundary ?? ""}:${selectedCategory}`);
 
   return (
     <>
@@ -90,9 +92,6 @@ export function ReaderCharacterSummaryPanel({
             : "第1話より前には生成対象がありません。"}</p>
       {error ? <p className="message error">{error}</p> : null}
       {notice ? <p className="message">{notice}</p> : null}
-      <p aria-live="polite" className={`reader-character-status${isLoading ? " is-visible" : ""}`}>
-        <span>{isLoading ? "人物と用語の抽出情報を読み込み中..." : "読み込み完了"}</span>
-      </p>
       <ReaderExtractionControls
         canClear={canClear}
         canGenerate={canGenerate}
@@ -116,6 +115,9 @@ export function ReaderCharacterSummaryPanel({
         onControlJob={onControlJob}
       />
 
+      {isLoading ? (
+        <p role="status" className="reader-panel-card reader-panel-card--compact">人物一覧を読み込み中…</p>
+      ) : null}
       {data?.status === "ready" || data?.status === "partial" ? (
         data.characters.length > 0 ? (
           <section className="reader-character-list">
@@ -125,6 +127,7 @@ export function ReaderCharacterSummaryPanel({
                 <p className="reader-extraction-list-summary">
                   <span>第{formatEpisodeOrderLabel(displayedBoundary ?? data.upToEpisodeIndex)}話時点</span>
                   <span>人物 {visibleCharacters.length} of {data.characters.length}</span>
+                  {page.count > 1 ? <span>{page.start + 1}〜{page.end}件を表示</span> : null}
                 </p>
               </div>
               <label className="reader-extraction-filter">
@@ -142,9 +145,10 @@ export function ReaderCharacterSummaryPanel({
                 </select>
               </label>
             </div>
+            <ReaderExtractionListPagination page={page} />
             {visibleCharacters.length > 0 ? (
               <div className="reader-character-cards">
-                {visibleCharacters.map((character) => (
+                {visibleCharacters.slice(page.start, page.end).map((character) => (
                   <article className="reader-panel-card reader-character-card" key={character.characterId}>
                     <header>
                       <div className="reader-character-title">
@@ -196,13 +200,20 @@ export function ReaderCharacterSummaryPanel({
                 ))}
               </div>
             ) : (
-              <p className="message">このカテゴリに一致するキャラクターはいません。</p>
+              <>
+                <p className="message">{selectedCategory === "main"
+                  ? "この範囲にメインキャラとして分類された人物はいません。"
+                  : "このカテゴリに一致するキャラクターはいません。"}</p>
+                <div className="reader-actions">
+                  <button type="button" onClick={() => setSelectedCategory("all")}>すべての人物を表示</button>
+                </div>
+              </>
             )}
           </section>
         ) : (
           <p className="message">キャラクターは抽出されませんでした。必要なら対象話数を変えて再生成できます。</p>
         )
-      ) : (
+      ) : !isLoading && (defaultUpToEpisodeIndex === null || data?.status === "not_generated") ? (
         <p className="reader-panel-card reader-panel-card--compact">
           {defaultUpToEpisodeIndex === null
             ? includeCurrentEpisode
@@ -210,7 +221,7 @@ export function ReaderCharacterSummaryPanel({
               : "「現在話を含む」を有効にすると第1話を生成できます。"
             : "人物一覧はまだ生成されていません。"}
         </p>
-      )}
+      ) : null}
     </>
   );
 }

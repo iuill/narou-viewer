@@ -45,7 +45,7 @@ const STAGE_LABELS: Record<string, string> = {
 
 const STAGE_PROGRESS_UNITS: Record<string, string> = {
   loadingEpisodes: "話",
-  planningBatches: "本文片",
+  planningBatches: "チャンク",
   dispatchingDiscovery: "バッチ",
   discovery: "バッチ"
 };

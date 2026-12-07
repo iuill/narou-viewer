@@ -1,13 +1,15 @@
 package characters
 
 import (
+	"database/sql"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguardtest"
 )
 
@@ -17,7 +19,7 @@ func TestLoadSummaryReadsCharacterProfiles(t *testing.T) {
 	if err := os.MkdirAll(profileDir, 0o755); err != nil {
 		t.Fatalf("mkdir profile dir: %v", err)
 	}
-	writeFile(t, filepath.Join(profileDir, "novel-1.yaml"), `
+	testfixture.Write(t, stateDir, "novel-1", extractiondb.Profiles, `
 schema_version: 1
 novel_id: novel-1
 processed_up_to_episode_index: "3"
@@ -103,7 +105,7 @@ func TestSaveHeuristicSummaryWritesReadableProfiles(t *testing.T) {
 		t.Fatalf("heuristic summary should include repeated candidate only: %+v", summary.Characters)
 	}
 	var document profilesDocument
-	if ok, _, err := readCharacterProfilesIfExists(filepath.Join(stateDir, "character_profiles", "novel-1.yaml"), &document); err != nil || !ok || document.SchemaVersion != characterProfilesSchemaVersion {
+	if ok, err := readTestProfiles(stateDir, "novel-1", &document); err != nil || !ok || document.SchemaVersion != characterProfilesSchemaVersion {
 		t.Fatalf("heuristic profile schema = %d, ok=%v err=%v", document.SchemaVersion, ok, err)
 	}
 }
@@ -128,7 +130,7 @@ func TestLoadSummaryDoesNotOverwriteNewerHeuristicProfileWithOlderEvents(t *test
 		t.Fatalf("LoadSummary should keep newer heuristic processed index: ok=%v summary=%+v err=%v", ok, summary, err)
 	}
 	var profiles profilesDocument
-	if ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_profiles", "novel-mixed.yaml"), &profiles); err != nil || !ok || profiles.ProcessedUpToEpisodeIndex == nil || *profiles.ProcessedUpToEpisodeIndex != "120" {
+	if ok, err := readTestProfiles(stateDir, "novel-mixed", &profiles); err != nil || !ok || profiles.ProcessedUpToEpisodeIndex == nil || *profiles.ProcessedUpToEpisodeIndex != "120" {
 		t.Fatalf("profile should not be rematerialized from older events: ok=%v profiles=%+v err=%v", ok, profiles, err)
 	}
 }
@@ -189,7 +191,7 @@ func TestSaveGeneratedSummaryWritesReadableProfiles(t *testing.T) {
 		len(character.Aliases) != 2 {
 		t.Fatalf("unexpected generated character: %+v", character)
 	}
-	if _, err := os.Stat(filepath.Join(stateDir, "character_events", "novel-1.yaml")); err != nil {
+	if _, err := os.Stat(extractiondb.Path(stateDir, "novel-1")); err != nil {
 		t.Fatalf("generated summary should write event source: %v", err)
 	}
 	generated, processed, ok, err := LoadGeneratedCharacters(stateDir, "novel-1")
@@ -247,7 +249,7 @@ func TestSaveGeneratedSummaryKeepsJapaneseOneRuneNames(t *testing.T) {
 	}
 }
 
-func TestGeneratedSummaryDisplayNameRespectsEpisodeBoundaryAndRematerializes(t *testing.T) {
+func TestGeneratedSummaryDisplayNameRespectsEpisodeBoundary(t *testing.T) {
 	stateDir := t.TempDir()
 	if err := SaveGeneratedSummary(stateDir, "novel-1", "20", []GeneratedCharacter{{
 		CharacterID:           "char_mystery",
@@ -281,13 +283,6 @@ func TestGeneratedSummaryDisplayNameRespectsEpisodeBoundaryAndRematerializes(t *
 		t.Fatalf("late summary should use the newer canonical name and facts: %+v", late.Characters[0])
 	}
 
-	if err := os.Remove(filepath.Join(stateDir, "character_profiles", "novel-1.yaml")); err != nil {
-		t.Fatalf("remove materialized profile: %v", err)
-	}
-	rematerialized, ok, err := LoadSummary(stateDir, "novel-1", "20")
-	if err != nil || !ok || len(rematerialized.Characters) != 1 || rematerialized.Characters[0].CanonicalName != "アリス" {
-		t.Fatalf("missing profile should be rematerialized from events: ok=%v summary=%+v err=%v", ok, rematerialized, err)
-	}
 }
 
 func TestCharacterProfileDisplayNameFallsBackWithoutFutureLeak(t *testing.T) {
@@ -408,70 +403,6 @@ func TestLoadGeneratedCharactersTreatsEmptyProcessedEventsAsGenerated(t *testing
 	}
 }
 
-func TestLoadGeneratedCharactersMigratesLegacyProfiles(t *testing.T) {
-	stateDir := t.TempDir()
-	profileDir := filepath.Join(stateDir, "character_profiles")
-	if err := os.MkdirAll(profileDir, 0o755); err != nil {
-		t.Fatalf("mkdir profile dir: %v", err)
-	}
-	writeFile(t, filepath.Join(profileDir, "novel-1.yaml"), `
-novel_id: novel-1
-processed_up_to_episode_index: "4"
-characters:
-  - character_id: char_bob
-    canonical_name:
-      text: ボブ
-      episode_index: "2"
-    full_name: null
-    gender: null
-    first_appearance_episode_index: "2"
-    aliases:
-      - text: ボブ
-        episode_index: "2"
-    appearance_history: []
-    personality_history: []
-    summary_history:
-      - episode_index: "4"
-        text: 後から加わる。
-  - character_id: char_alice
-    canonical_name:
-      text: アリス
-      episode_index: "1"
-    full_name:
-      text: アリス・リデル
-      episode_index: "3"
-    gender:
-      text: 女性
-      episode_index: "1"
-    first_appearance_episode_index: "1"
-    aliases:
-      - text: アリス
-        episode_index: "1"
-      - text: リデル
-        episode_index: "3"
-    appearance_history:
-      - episode_index: "1"
-        text: 青い服。
-    personality_history:
-      - episode_index: "2"
-        text: 好奇心旺盛。
-    summary_history:
-      - episode_index: "4"
-        text: 仲間を導く。
-`)
-
-	generated, processed, ok, err := LoadGeneratedCharacters(stateDir, "novel-1")
-	if err != nil || !ok || processed == nil || *processed != "4" {
-		t.Fatalf("LoadGeneratedCharacters should migrate legacy profiles: ok=%v processed=%v err=%v", ok, processed, err)
-	}
-	if len(generated) != 2 || generated[0].CharacterID != "char_alice" || generated[0].FullName == nil || len(generated[0].AppearanceHistory) != 1 || generated[1].CharacterID != "char_bob" {
-		t.Fatalf("unexpected migrated generated characters: %+v", generated)
-	}
-	if _, err := os.Stat(filepath.Join(stateDir, "character_events", "novel-1.yaml")); !os.IsNotExist(err) {
-		t.Fatalf("legacy migration read should not write event file eagerly: %v", err)
-	}
-}
-
 func TestAssignGeneratedCharacterIDsKeepsExplicitIDsAndSeparatesNameMatches(t *testing.T) {
 	existing := []GeneratedCharacter{{
 		CharacterID:                 "char_existing",
@@ -565,7 +496,7 @@ func TestSaveGeneratedSummaryWithEpisodesBuildsImportanceMetrics(t *testing.T) {
 		t.Fatalf("SaveGeneratedSummaryWithEpisodes returned error: %v", err)
 	}
 	var doc profilesDocument
-	ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_profiles", "novel-1.yaml"), &doc)
+	ok, err := readTestProfiles(stateDir, "novel-1", &doc)
 	if err != nil || !ok || len(doc.Characters) != 1 || doc.Characters[0].ImportanceMetrics == nil {
 		t.Fatalf("generated profile should include importance metrics: ok=%v err=%v doc=%+v", ok, err, doc)
 	}
@@ -614,7 +545,7 @@ func TestSaveGeneratedSummaryDoesNotReuseRetiredStableIDs(t *testing.T) {
 		t.Fatalf("new character should not reuse retired id: deleted=%s updated=%+v", deletedID, updated)
 	}
 	var events characterEventsDocument
-	if ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_events", "novel-ids.yaml"), &events); err != nil || !ok {
+	if ok, err := readTestEvents(stateDir, "novel-ids", &events); err != nil || !ok {
 		t.Fatalf("events should load: ok=%v err=%v", ok, err)
 	}
 	if len(events.RetiredCharacterIDs) != 1 || events.RetiredCharacterIDs[0].CharacterID != deletedID {
@@ -656,7 +587,7 @@ func TestSaveGeneratedSummaryWithEpisodesMaterializesMergedEventMentions(t *test
 		t.Fatalf("delta SaveGeneratedSummaryWithEpisodes returned error: %v", err)
 	}
 	var profiles profilesDocument
-	if ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_profiles", "novel-mentions.yaml"), &profiles); err != nil || !ok || len(profiles.Characters) != 1 {
+	if ok, err := readTestProfiles(stateDir, "novel-mentions", &profiles); err != nil || !ok || len(profiles.Characters) != 1 {
 		t.Fatalf("profiles should load: ok=%v doc=%+v err=%v", ok, profiles, err)
 	}
 	mentions := profiles.Characters[0].ImportanceMetrics.EpisodeMentions
@@ -690,7 +621,7 @@ func TestSaveGeneratedSummaryPreservesAttributeHistoryFromSameRun(t *testing.T) 
 		t.Fatalf("SaveGeneratedSummaryWithEpisodes returned error: %v", err)
 	}
 	var savedProfiles profilesDocument
-	if ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_profiles", "novel-attribute-history.yaml"), &savedProfiles); err != nil || !ok || len(savedProfiles.Characters) != 1 || len(savedProfiles.Characters[0].FullNameHistory) != 2 || len(savedProfiles.Characters[0].GenderHistory) != 2 {
+	if ok, err := readTestProfiles(stateDir, "novel-attribute-history", &savedProfiles); err != nil || !ok || len(savedProfiles.Characters) != 1 || len(savedProfiles.Characters[0].FullNameHistory) != 2 || len(savedProfiles.Characters[0].GenderHistory) != 2 {
 		t.Fatalf("saved profile should retain attribute histories: ok=%v profiles=%+v err=%v", ok, savedProfiles, err)
 	}
 	mentions := savedProfiles.Characters[0].ImportanceMetrics.EpisodeMentions
@@ -751,7 +682,7 @@ func TestSaveGeneratedSummaryMergesRetiredSourceEventHistory(t *testing.T) {
 		t.Fatalf("merge SaveGeneratedSummaryWithOptions returned error: %v", err)
 	}
 	var profiles profilesDocument
-	if ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_profiles", "novel-merge-events.yaml"), &profiles); err != nil || !ok || len(profiles.Characters) != 1 {
+	if ok, err := readTestProfiles(stateDir, "novel-merge-events", &profiles); err != nil || !ok || len(profiles.Characters) != 1 {
 		t.Fatalf("profiles should load after merge: ok=%v profiles=%+v err=%v", ok, profiles, err)
 	}
 	mentions := profiles.Characters[0].ImportanceMetrics.EpisodeMentions
@@ -902,7 +833,7 @@ func TestSaveGeneratedSummaryWithOptionsReplacesReprocessedEventRange(t *testing
 		t.Fatalf("replacement SaveGeneratedSummaryWithOptions returned error: %v", err)
 	}
 	var profiles profilesDocument
-	if ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_profiles", "novel-reprocess.yaml"), &profiles); err != nil || !ok || len(profiles.Characters) != 1 {
+	if ok, err := readTestProfiles(stateDir, "novel-reprocess", &profiles); err != nil || !ok || len(profiles.Characters) != 1 {
 		t.Fatalf("profiles should load after replacement: ok=%v doc=%+v err=%v", ok, profiles, err)
 	}
 	mentions := profiles.Characters[0].ImportanceMetrics.EpisodeMentions
@@ -982,7 +913,7 @@ func TestSaveGeneratedSummaryPersistsIssuedRetiredIDsBeforeDurableCharacters(t *
 		t.Fatalf("allocator should not reuse issued or retired ids: issued=%s retired=%s assigned=%+v", issuedOnlyID, retiredID, assigned)
 	}
 	var events characterEventsDocument
-	if ok, err := readYAMLIfExists(filepath.Join(stateDir, "character_events", "novel-run-ids.yaml"), &events); err != nil || !ok {
+	if ok, err := readTestEvents(stateDir, "novel-run-ids", &events); err != nil || !ok {
 		t.Fatalf("events should load: ok=%v err=%v", ok, err)
 	}
 	if events.NextCharacterOrdinal < 3 || len(events.RetiredCharacterIDs) != 1 || events.RetiredCharacterIDs[0].CharacterID != retiredID {
@@ -1063,7 +994,7 @@ func TestLoadSummaryFiltersFutureCharacterDetails(t *testing.T) {
 	if err := os.MkdirAll(profileDir, 0o755); err != nil {
 		t.Fatalf("mkdir profile dir: %v", err)
 	}
-	writeFile(t, filepath.Join(profileDir, "novel-1.yaml"), `
+	testfixture.Write(t, stateDir, "novel-1", extractiondb.Profiles, `
 novel_id: novel-1
 processed_up_to_episode_index: "3"
 characters:
@@ -1265,62 +1196,7 @@ func TestCharacterHelpersCoverEmptyAndComparisonCases(t *testing.T) {
 	}
 }
 
-func TestLoadSummaryQuarantinesInvalidYAML(t *testing.T) {
-	stateDir := t.TempDir()
-	profileDir := filepath.Join(stateDir, "character_profiles")
-	if err := os.MkdirAll(profileDir, 0o755); err != nil {
-		t.Fatalf("mkdir profile dir: %v", err)
-	}
-	path := filepath.Join(profileDir, "novel-1.yaml")
-	writeFile(t, path, "characters: [")
-	if _, ok, err := LoadSummary(stateDir, "novel-1", "1"); err != nil || ok {
-		t.Fatalf("invalid derived profile should be quarantined, ok=%v err=%v", ok, err)
-	}
-	quarantined, err := filepath.Glob(path + ".unsupported-*")
-	if err != nil || len(quarantined) != 1 {
-		t.Fatalf("quarantined profiles = %v, err=%v", quarantined, err)
-	}
-	raw, err := os.ReadFile(quarantined[0])
-	if err != nil || string(raw) != "characters: [" {
-		t.Fatalf("quarantined bytes = %q, err=%v", raw, err)
-	}
-}
-
-func TestLoadSummaryQuarantinesFutureProfileAndRebuildsFromEvents(t *testing.T) {
-	stateDir := t.TempDir()
-	if err := SaveGeneratedSummary(stateDir, "novel-future-profile", "1", []GeneratedCharacter{{
-		CharacterID:                 "character-1",
-		CanonicalName:               "合成人物",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-	}}); err != nil {
-		t.Fatalf("SaveGeneratedSummary: %v", err)
-	}
-	path := filepath.Join(stateDir, "character_profiles", "novel-future-profile.yaml")
-	future := []byte("schema_version: 99\nnovel_id: novel-future-profile\ncharacters: []\n")
-	if err := os.WriteFile(path, future, 0o644); err != nil {
-		t.Fatalf("write future profile: %v", err)
-	}
-
-	summary, ok, err := LoadSummary(stateDir, "novel-future-profile", "1")
-	if err != nil || !ok || len(summary.Characters) != 1 || summary.Characters[0].CanonicalName != "合成人物" {
-		t.Fatalf("rebuilt summary = %+v, ok=%v err=%v", summary, ok, err)
-	}
-	quarantined, err := filepath.Glob(path + ".unsupported-*")
-	if err != nil || len(quarantined) != 1 {
-		t.Fatalf("quarantined profiles = %v, err=%v", quarantined, err)
-	}
-	raw, err := os.ReadFile(quarantined[0])
-	if err != nil || string(raw) != string(future) {
-		t.Fatalf("quarantined future bytes = %q, err=%v", raw, err)
-	}
-	var rebuilt profilesDocument
-	if ok, _, err := readCharacterProfilesIfExists(path, &rebuilt); err != nil || !ok || rebuilt.SchemaVersion != characterProfilesSchemaVersion {
-		t.Fatalf("rebuilt profile = %+v, ok=%v err=%v", rebuilt, ok, err)
-	}
-}
-
-func TestCharacterEventsSchemaGuardRejectsMutationWithoutTouchingFile(t *testing.T) {
+func TestLegacyYAMLRejectsMutationWithoutTouchingFile(t *testing.T) {
 	stateDir := t.TempDir()
 	eventsDir := filepath.Join(stateDir, "character_events")
 	if err := os.MkdirAll(eventsDir, 0o755); err != nil {
@@ -1333,30 +1209,29 @@ func TestCharacterEventsSchemaGuardRejectsMutationWithoutTouchingFile(t *testing
 	err := schemaguardtest.AssertFileUntouched(t, path, func() error {
 		return SaveGeneratedSummary(stateDir, "novel-future-events", "1", []GeneratedCharacter{{CanonicalName: "合成人物"}})
 	})
-	var guardError *schemaguard.GuardError
-	if !errors.As(err, &guardError) || guardError.Result.Status != schemaguard.StatusFutureUnknown {
-		t.Fatalf("error = %#v, want future GuardError", err)
+	if !errors.Is(err, extractiondb.ErrLegacy) {
+		t.Fatalf("expected clear and regenerate guidance, got %v", err)
+	}
+	if _, _, err := LoadSummary(stateDir, "novel-future-events", "1"); !errors.Is(err, extractiondb.ErrLegacy) {
+		t.Fatal(err)
 	}
 	if _, statErr := os.Stat(filepath.Join(stateDir, "character_profiles", "novel-future-events.yaml")); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("profile should not be written after event rejection: %v", statErr)
 	}
 }
 
-func TestCharacterEventsLegacyVersionZeroMigratesOnWrite(t *testing.T) {
-	stateDir := t.TempDir()
-	eventsDir := filepath.Join(stateDir, "character_events")
-	if err := os.MkdirAll(eventsDir, 0o755); err != nil {
-		t.Fatalf("mkdir events: %v", err)
-	}
-	path := filepath.Join(eventsDir, "novel-legacy-events.yaml")
-	if err := os.WriteFile(path, []byte("novel_id: novel-legacy-events\nnext_character_ordinal: 1\ncharacters: []\n"), 0o644); err != nil {
-		t.Fatalf("write legacy events: %v", err)
-	}
-	if err := SaveGeneratedSummary(stateDir, "novel-legacy-events", "1", []GeneratedCharacter{{CanonicalName: "合成人物"}}); err != nil {
-		t.Fatalf("SaveGeneratedSummary: %v", err)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(raw), "schema_version: 1") {
-		t.Fatalf("migrated event bytes = %q, err=%v", raw, err)
-	}
+func readTestProfiles(dir, id string, doc *profilesDocument) (bool, error) {
+	var exists bool
+	err := extractiondb.Snapshot(dir, id, func(tx *sql.Tx) error {
+		header, records, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, true)
+		*doc = profilesDocument{profilesHeader: header, Characters: records}
+		exists = ok
+		return err
+	})
+	return exists, err
+}
+func readTestEvents(dir, id string, doc *characterEventsDocument) (bool, error) {
+	value, ok, err := loadCharacterEvents(dir, id, true)
+	*doc = value
+	return ok, err
 }

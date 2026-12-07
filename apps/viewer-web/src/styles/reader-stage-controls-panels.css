@@ -1380,19 +1380,6 @@
   gap: 12px;
 }
 
-.reader-character-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  clip-path: inset(50%);
-  border: 0;
-  white-space: nowrap;
-}
-
 .reader-ai-panel-body,
 .reader-ai-messages {
   display: grid;
@@ -1889,7 +1876,8 @@
 .reader-extraction-filter select {
   height: 2.35rem;
   min-height: 2.35rem;
-  padding: 0.45rem 0.7rem;
+  padding: 0 0.7rem;
+  line-height: 2.35rem;
   border: 1px solid var(--reader-surface-border);
   border-radius: 12px;
   background: color-mix(in srgb, var(--reader-surface) 92%, white 8%);

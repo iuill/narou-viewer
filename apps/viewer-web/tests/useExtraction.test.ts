@@ -118,15 +118,16 @@ function renderSwitchableHookHarness(onRender: (result: HookResult) => void, not
   const root = createRoot(rootElement);
   function Harness({ novelId }: { novelId: string }) {
     const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
+    const [activeTab, setActiveTab] = useState<"characters" | "terms" | null>(null);
     const result = useExtraction({
       includeCurrentEpisode,
       onIncludeCurrentEpisodeChange,
       currentTocEpisodeIndex: 2,
       formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
-      isOpen: true,
-      onClosePanel: vi.fn(),
-      onOpenPanel: vi.fn(() => true),
-      onOpenTermsPanel: vi.fn(() => true),
+      activeTab,
+      onClosePanel: () => setActiveTab(null),
+      onOpenPanel: () => { setActiveTab("characters"); return true; },
+      onOpenTermsPanel: () => { setActiveTab("terms"); return true; },
       screenMode: "reader",
       selectedNovelId: novelId,
       setReaderNotice: (nextNotice) => {
@@ -181,18 +182,20 @@ function renderHookHarness(props: {
 
   function Harness() {
     const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
+    const [activeTab, setActiveTab] = useState<"characters" | "terms" | null>(null);
     const result = useExtraction({
       includeCurrentEpisode,
       onIncludeCurrentEpisodeChange,
       currentTocEpisodeIndex: props.currentTocEpisodeIndex ?? 1,
       formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
-      isOpen: true,
-      onClosePanel: vi.fn(),
+      activeTab,
+      onClosePanel: () => setActiveTab(null),
       onOpenPanel: () => {
         openCalls += 1;
+        setActiveTab("characters");
         return true;
       },
-      onOpenTermsPanel: vi.fn(() => true),
+      onOpenTermsPanel: () => { setActiveTab("terms"); return true; },
       screenMode: "reader",
       selectedNovelId: "novel-a",
       setReaderNotice: (nextNotice) => {
@@ -221,7 +224,105 @@ describe("useExtraction", () => {
     vi.restoreAllMocks();
   });
 
-  it("polls only jobs sequentially and refreshes all data after completion", async () => {
+  const runningJob = {
+    jobId: "ongoing",
+    requestedUpToEpisodeIndex: "3",
+    generationMode: "openrouter" as const,
+    generationStrategy: "parallel_identity" as const,
+    modelId: null,
+    status: "running" as const,
+    progressStage: "resolvingIdentities",
+    createdAt: "2026-07-11T00:00:00Z",
+    startedAt: "2026-07-11T00:00:01Z",
+    finishedAt: null,
+    errorMessage: null,
+  };
+
+  it("offers explicit clearing for legacy YAML without submitting a regeneration", async () => {
+    const dom = installDom();
+    vi.mocked(fetchExtractionJobs).mockResolvedValue({ jobs: [], legacyYaml: true });
+    vi.mocked(fetchCharacterSummary).mockRejectedValue(new Error("旧形式"));
+    let latest!: HookResult;
+    let root!: Root;
+    await act(async () => {
+      root = renderHookHarness({ currentTocEpisodeIndex: 2, onRender: (result) => { latest = result; } });
+    });
+    await act(async () => latest.handleOpen());
+    expect(latest.notice).toContain("生成データをクリア");
+    expect(latest.canClear).toBe(true);
+    expect(latest.canGenerate).toBe(false);
+    await act(async () => { await latest.handleGenerate(); });
+    expect(submitExtraction).not.toHaveBeenCalled();
+    expect(clearExtraction).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+    dom.window.close();
+  });
+
+  it("loads and polls existing progress on the first episode without requesting a spoiler boundary", async () => {
+    const dom = installDom();
+    const timers = vi.spyOn(dom.window, "setTimeout");
+    vi.mocked(fetchExtractionJobs)
+      .mockResolvedValueOnce({ jobs: [runningJob] })
+      .mockResolvedValue({ jobs: [{ ...runningJob, progressStage: "mergingCharacters" }] });
+    let latest!: HookResult;
+    let root!: Root;
+    await act(async () => {
+      root = renderHookHarness({ currentTocEpisodeIndex: 0, onRender: (result) => { latest = result; } });
+    });
+    await act(async () => {
+      await latest.handleOpenTerms();
+    });
+    expect(latest.activeJobs[0]?.progressStage).toBe("resolvingIdentities");
+    expect(fetchCharacterSummary).not.toHaveBeenCalled();
+    expect(fetchTerms).not.toHaveBeenCalled();
+    const poll = timers.mock.calls.find(([, delay]) => delay === 2000)?.[0];
+    expect(typeof poll).toBe("function");
+    await act(async () => {
+      if (typeof poll === "function") poll();
+      await flushAsyncWork();
+    });
+    expect(latest.activeJobs[0]?.progressStage).toBe("mergingCharacters");
+    await act(async () => root.unmount());
+  });
+
+  it("loads only the active tab, preserves its cache, and shows jobs independently of list failures", async () => {
+    installDom();
+    const terms = deferred<TermsResponse>();
+    vi.mocked(fetchExtractionJobs).mockResolvedValue({ jobs: [runningJob] });
+    vi.mocked(fetchCharacterSummary).mockResolvedValue(createReadySummary("2"));
+    vi.mocked(fetchTerms).mockReturnValue(terms.promise);
+    let latest!: HookResult;
+    let root!: Root;
+    await act(async () => {
+      root = renderHookHarness({ currentTocEpisodeIndex: 2, onRender: (result) => { latest = result; } });
+    });
+    await act(async () => {
+      latest.handleOpen();
+      await flushAsyncWork();
+    });
+    expect(latest.isLoading).toBe(false);
+    expect(latest.data?.status).toBe("ready");
+    expect(fetchTerms).not.toHaveBeenCalled();
+    expect(latest.activeJobs[0]?.jobId).toBe(runningJob.jobId);
+    await act(async () => latest.handleOpenTerms());
+    expect(latest.isLoading).toBe(true);
+    expect(latest.termsData).toBeNull();
+    expect(fetchCharacterSummary).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      terms.reject(new Error("用語一覧を読み込めませんでした。"));
+      await flushAsyncWork();
+    });
+    expect(latest.error).toBe("用語一覧を読み込めませんでした。");
+    expect(latest.isLoading).toBe(false);
+    expect(latest.activeJobs[0]?.jobId).toBe(runningJob.jobId);
+    await act(async () => latest.handleOpen());
+    expect(fetchCharacterSummary).toHaveBeenCalledTimes(1);
+    expect(latest.data?.status).toBe("ready");
+    expect(latest.error).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it("polls jobs sequentially and refreshes only the visible list after completion", async () => {
     const dom = installDom();
     const scheduledTimers = new Map<
       number,
@@ -328,7 +429,7 @@ describe("useExtraction", () => {
       await flushAsyncWork();
     });
 
-    expect(timersWithDelay(4000)).toHaveLength(1);
+    expect(timersWithDelay(4000)).toHaveLength(0);
 
     await act(async () => {
       await latest?.handleOpen();
@@ -337,7 +438,7 @@ describe("useExtraction", () => {
 
     expect(timersWithDelay(2000)).toHaveLength(1);
     expect(fetchCharacterSummary).toHaveBeenCalledTimes(1);
-    expect(fetchTerms).toHaveBeenCalledTimes(1);
+    expect(fetchTerms).not.toHaveBeenCalled();
 
     await act(async () => {
       runNextTimer(2000);
@@ -376,7 +477,7 @@ describe("useExtraction", () => {
     expect(latest?.error).toBeNull();
     expect(timersWithDelay(2000)).toHaveLength(1);
     expect(fetchCharacterSummary).toHaveBeenCalledTimes(1);
-    expect(fetchTerms).toHaveBeenCalledTimes(1);
+    expect(fetchTerms).not.toHaveBeenCalled();
 
     await act(async () => {
       runNextTimer(2000);
@@ -384,10 +485,12 @@ describe("useExtraction", () => {
     });
 
     expect(maxInFlightJobRequests).toBe(1);
-    expect(jobRequestCount).toBe(5);
+    expect(jobRequestCount).toBe(4);
     expect(timersWithDelay(4000)).toHaveLength(1);
     expect(fetchCharacterSummary).toHaveBeenCalledTimes(2);
-    expect(fetchTerms).toHaveBeenCalledTimes(2);
+    expect(fetchTerms).not.toHaveBeenCalled();
+    expect(latest?.isLoading).toBe(true);
+    expect(latest?.data?.status).toBe("ready");
 
     await act(async () => {
       runNextTimer(4000);
@@ -395,7 +498,7 @@ describe("useExtraction", () => {
     });
 
     expect(fetchCharacterSummary).toHaveBeenCalledTimes(2);
-    expect(fetchTerms).toHaveBeenCalledTimes(2);
+    expect(fetchTerms).not.toHaveBeenCalled();
     expect(jobRequestCount).toBe(5);
     expect(timersWithDelay(4000)).toHaveLength(1);
 
@@ -408,7 +511,7 @@ describe("useExtraction", () => {
 
     expect(latest?.activeJobs).toHaveLength(0);
     expect(fetchCharacterSummary).toHaveBeenCalledTimes(2);
-    expect(fetchTerms).toHaveBeenCalledTimes(2);
+    expect(fetchTerms).not.toHaveBeenCalled();
 
     await act(async () => {
       root?.unmount();
@@ -448,7 +551,7 @@ describe("useExtraction", () => {
     });
 
     expect(openCalls).toBe(1);
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2");
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2", expect.any(AbortSignal));
     expect(fetchCharacterSummary).toHaveBeenCalledTimes(1);
     expect(latest?.data?.status).toBe("partial");
     expect(latest?.notice).toContain(
@@ -531,6 +634,7 @@ describe("useExtraction", () => {
       await flushAsyncWork();
     });
 
+    await act(async () => latest?.handleOpen());
     await act(async () => {
       latest?.setRequestedUpToEpisodeIndex("2");
       await flushAsyncWork();
@@ -542,7 +646,7 @@ describe("useExtraction", () => {
       generationStrategy: "parallel_identity",
       upToEpisodeIndex: "2",
     });
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2");
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "2", expect.any(AbortSignal));
     expect(latestNotices).toContain("生成を開始しました。");
 
     await act(async () => {
@@ -574,11 +678,11 @@ describe("useExtraction", () => {
       await flushAsyncWork();
     });
     await act(async () => {
-      await latest?.handleOpen();
+      await latest?.handleOpenTerms();
       await flushAsyncWork();
     });
 
-    expect(latest?.data?.upToEpisodeIndex).toBe("2");
+    expect(fetchCharacterSummary).not.toHaveBeenCalled();
     expect(latest?.termsData?.upToEpisodeIndex).toBe("2");
     expect(latest?.termsData?.status).toBe("partial");
     expect(latest?.notice).toContain(
@@ -615,6 +719,7 @@ describe("useExtraction", () => {
       await latest?.handleOpen();
       await flushAsyncWork();
     });
+    await act(async () => latest?.handleOpenTerms());
     expect(latest?.notice).toContain("旧生成データには用語が含まれないため");
     expect(latest?.canClear).toBe(true);
     await act(async () => root?.unmount());
@@ -638,6 +743,7 @@ describe("useExtraction", () => {
       await flushAsyncWork();
     });
 
+    await act(async () => latest?.handleOpen());
     expect(latest?.includeCurrentEpisode).toBe(false);
     expect(latest?.defaultUpToEpisodeIndex).toBe("2");
     await act(async () => {
@@ -647,7 +753,7 @@ describe("useExtraction", () => {
     expect(latest?.includeCurrentEpisode).toBe(true);
     expect(latest?.defaultUpToEpisodeIndex).toBe("3");
     expect(latest?.requestedUpToEpisodeIndex).toBe("3");
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "3");
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "3", expect.any(AbortSignal));
 
     await act(async () => root?.unmount());
   });

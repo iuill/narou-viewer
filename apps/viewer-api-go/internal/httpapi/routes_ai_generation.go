@@ -20,7 +20,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
-	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -641,6 +641,8 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 			NovelTitle:                novelTitle,
 			NovelAuthor:               novelAuthor,
 			RequestedUpToEpisodeIndex: record.Job.RequestedUpToEpisodeIndex,
+			TargetEpisodeNumber:       record.Job.TargetEpisodeNumber,
+			LoadedEpisodeCount:        record.Job.LoadedEpisodeCount,
 			ProfileID:                 record.Job.ProfileID,
 			ProfileLabel:              record.Job.ProfileLabel,
 			GenerationMode:            record.Job.GenerationMode,
@@ -1173,23 +1175,11 @@ func filterGeneratedUnresolvedMentionsBeforeEpisode(values []characters.Generate
 	return result
 }
 
-func copyExtractionPreviewEvents(sourceStateDir string, targetStateDir string, novelID string) error {
+func copyExtractionPreviewEvents(sourceStateDir, targetStateDir, novelID string) error {
 	if strings.TrimSpace(sourceStateDir) == "" || strings.TrimSpace(targetStateDir) == "" || strings.TrimSpace(novelID) == "" {
 		return nil
 	}
-	sourcePath := filepath.Join(sourceStateDir, "character_events", novelID+".yaml")
-	raw, err := os.ReadFile(sourcePath)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	targetPath := filepath.Join(targetStateDir, "character_events", novelID+".yaml")
-	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
-		return err
-	}
-	return fsatomic.WriteFile(targetPath, raw, 0o600)
+	return extractiondb.Copy(sourceStateDir, targetStateDir, novelID)
 }
 
 func loadRequiredExtractionPreview(stateDir string, novelID string, upToEpisodeIndex string, episodeIndexes []string) (characters.SummaryResponse, error) {

@@ -236,7 +236,7 @@ func TestLoadInputsRespectsLargeNumericEpisodeBoundary(t *testing.T) {
 	}
 	var counts []core.StageProgress
 	remaining, err := runtime.LoadInputs(t.Context(), "fixture", boundary, 1000, 1000, earlier, func(progress appextraction.BatchProgress) {
-		if progress.Stage != "loadingEpisodes" || progress.StageProgress == nil {
+		if progress.Stage != "loadingEpisodes" || progress.StageProgress == nil || progress.TargetEpisodeNumber != 2 {
 			t.Fatalf("unexpected progress: %+v", progress)
 		}
 		counts = append(counts, *progress.StageProgress)

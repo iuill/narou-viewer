@@ -47,12 +47,19 @@ type Preview struct {
 	Boundary              string   `json:"boundaryEpisodeIndex"`
 	BoundaryNumber        int      `json:"boundaryEpisodeNumber"`
 	TermsReady            bool     `json:"termsReady"`
+	TermsStatusUnknown    bool     `json:"termsStatusUnknown,omitempty"`
 	TermsProcessedThrough int      `json:"termsProcessedThrough"`
 	ToolLimit             int      `json:"toolLimit"`
 	TextModel             string   `json:"textModel,omitempty"`
 	ImageModel            string   `json:"imageModel,omitempty"`
 	ImageCostMinUSD       *float64 `json:"imageCostMinUsd,omitempty"`
 	ImageCostMaxUSD       *float64 `json:"imageCostMaxUsd,omitempty"`
+}
+
+type ImagePricing struct {
+	ImageModel      string   `json:"imageModel,omitempty"`
+	ImageCostMinUSD *float64 `json:"imageCostMinUsd,omitempty"`
+	ImageCostMaxUSD *float64 `json:"imageCostMaxUsd,omitempty"`
 }
 
 type Service struct {
@@ -73,16 +80,16 @@ type scope struct {
 	terms    []terms.Term
 }
 
-func (s *Service) prepare(ctx context.Context, novelID string, input Request) (scope, error) {
+func (s *Service) resolveBoundary(ctx context.Context, novelID string, input Request) (scope, []library.TocEpisodeSummary, error) {
 	if !memos.ValidNovelID(novelID) || s.library == nil {
-		return scope{}, os.ErrNotExist
+		return scope{}, nil, os.ErrNotExist
 	}
 	toc, err := s.library.GetToc(ctx, novelID)
 	if err != nil {
-		return scope{}, err
+		return scope{}, nil, err
 	}
 	if toc == nil || toc.NovelID != novelID {
-		return scope{}, os.ErrNotExist
+		return scope{}, nil, os.ErrNotExist
 	}
 	current := episodeNumber(toc.Episodes, input.Current)
 	boundary := current - 1
@@ -90,23 +97,31 @@ func (s *Service) prepare(ctx context.Context, novelID string, input Request) (s
 		boundary = episodeNumber(toc.Episodes, input.Boundary)
 	}
 	if current < 1 || boundary < 1 || boundary > current {
-		return scope{}, ErrBoundary
+		return scope{}, nil, ErrBoundary
 	}
 	episodes := toc.Episodes[:boundary]
 	index := episodes[len(episodes)-1].EpisodeIndex
-	snapshot, err := storyknowledge.TermsAt(s.stateDir, novelID, toc.Episodes, index)
+	return scope{Preview: Preview{Boundary: index, BoundaryNumber: boundary, ToolLimit: worldMapToolLimit}, episodes: episodes}, toc.Episodes, nil
+}
+
+func (s *Service) prepare(ctx context.Context, novelID string, input Request) (scope, error) {
+	prepared, toc, err := s.resolveBoundary(ctx, novelID, input)
+	if err != nil || input.SearchOnly {
+		return prepared, err
+	}
+	snapshot, err := storyknowledge.TermsAt(s.stateDir, novelID, toc, prepared.Boundary)
 	if err != nil {
 		return scope{}, err
 	}
 	mapTerms := slices.DeleteFunc(snapshot.Terms, func(term terms.Term) bool {
 		return term.Category != terms.CategoryPlace && term.Category != terms.CategoryOrganization && term.Category != terms.CategoryRace
 	})
-	mapTerms = mapTerms[:min(len(mapTerms), 80)]
-	through := 0
+	prepared.terms = mapTerms[:min(len(mapTerms), 80)]
 	if snapshot.ProcessedUpToEpisodeIndex != nil {
-		through = episodeNumber(toc.Episodes, *snapshot.ProcessedUpToEpisodeIndex)
+		prepared.TermsProcessedThrough = episodeNumber(toc, *snapshot.ProcessedUpToEpisodeIndex)
 	}
-	return scope{Preview: Preview{Boundary: index, BoundaryNumber: boundary, TermsReady: snapshot.Status == "ready" && through >= boundary, TermsProcessedThrough: through, ToolLimit: worldMapToolLimit}, episodes: episodes, terms: mapTerms}, nil
+	prepared.TermsReady = snapshot.Status == "ready" && prepared.TermsProcessedThrough >= prepared.BoundaryNumber
+	return prepared, nil
 }
 
 func episodeNumber(episodes []library.TocEpisodeSummary, index string) int {
@@ -114,21 +129,45 @@ func episodeNumber(episodes []library.TocEpisodeSummary, index string) int {
 }
 
 func (s *Service) Preview(ctx context.Context, novelID string, input Request) (Preview, error) {
-	prepared, err := s.prepare(ctx, novelID, input)
-	if err == nil {
-		config, _ := s.assistant.ResolveConfig()
-		if config != nil {
-			prepared.TextModel = config.ModelID
-			prepared.ImageModel = config.ImageModel
-			if config.ImageModel != "" {
-				low, high, ok := ai.EstimateOpenRouterImageUSD(ctx, config.ImageModel)
-				if ok {
-					prepared.ImageCostMinUSD, prepared.ImageCostMaxUSD = &low, &high
-				}
-			}
+	preview, err := s.PreviewAvailability(ctx, novelID, input)
+	if err == nil && preview.ImageModel != "" {
+		preview.ImageCostMinUSD, preview.ImageCostMaxUSD = estimateImageCost(ctx, preview.ImageModel)
+	}
+	return preview, err
+}
+
+func (s *Service) PreviewAvailability(ctx context.Context, novelID string, input Request) (Preview, error) {
+	prepared, toc, err := s.resolveBoundary(ctx, novelID, input)
+	if err != nil {
+		return Preview{}, err
+	}
+	through, termsErr := storyknowledge.PreviewTermsThrough(s.stateDir, novelID, toc)
+	prepared.TermsStatusUnknown = termsErr != nil
+	prepared.TermsProcessedThrough = through
+	prepared.TermsReady = termsErr == nil && through >= prepared.BoundaryNumber
+	if config, _ := s.assistant.ResolveConfig(); config != nil {
+		prepared.TextModel = config.ModelID
+		prepared.ImageModel = config.ImageModel
+	}
+	return prepared.Preview, nil
+}
+
+func (s *Service) ImagePricing(ctx context.Context) ImagePricing {
+	var result ImagePricing
+	if config, _ := s.assistant.ResolveConfig(); config != nil {
+		result.ImageModel = config.ImageModel
+		result.ImageCostMinUSD, result.ImageCostMaxUSD = estimateImageCost(ctx, config.ImageModel)
+	}
+	return result
+}
+
+func estimateImageCost(ctx context.Context, model string) (*float64, *float64) {
+	if model != "" {
+		if low, high, ok := ai.EstimateOpenRouterImageUSD(ctx, model); ok {
+			return &low, &high
 		}
 	}
-	return prepared.Preview, err
+	return nil, nil
 }
 
 func (s *Service) Start(ctx, workerCtx context.Context, novelID string, input Request) (Session, error) {
@@ -156,9 +195,6 @@ func (s *Service) Start(ctx, workerCtx context.Context, novelID string, input Re
 	}
 	if !prepared.TermsReady && !input.SearchOnly {
 		return Session{}, ErrTerms
-	}
-	if input.SearchOnly {
-		prepared.terms = nil
 	}
 	var session Session
 	var runCtx context.Context

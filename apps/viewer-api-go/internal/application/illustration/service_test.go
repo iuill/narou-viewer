@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb/testfixture"
 	"os"
 	"path/filepath"
 	"slices"
@@ -192,11 +194,7 @@ func TestAppearanceEnrichmentUsesScopedProfileAndOlderBodyWithoutChangingScene(t
 				"12": "将来リオは白髪になった。",
 			}}
 			if mode != "without profile" {
-				path := filepath.Join(dir, "character_profiles")
-				if err := os.Mkdir(path, 0o700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(path, "novel.yaml"), []byte(`
+				testfixture.Write(t, dir, "novel", extractiondb.Profiles, `
 schema_version: 1
 novel_id: novel
 processed_up_to_episode_index: "12"
@@ -209,9 +207,7 @@ characters:
     appearance_history:
       - {text: 茶色の瞳。, episode_index: "4"}
       - {text: 白髪になった。, episode_index: "12"}
-`), 0o600); err != nil {
-					t.Fatal(err)
-				}
+`)
 			} else {
 				lib.texts["4"] = "リオは灰色の髪を結んだ。"
 			}

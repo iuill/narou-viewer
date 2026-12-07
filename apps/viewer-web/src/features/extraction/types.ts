@@ -18,6 +18,7 @@ export type ExtractionClearResponse = {
 export type ExtractionJobSummary = {
   jobId: string;
   requestedUpToEpisodeIndex: EpisodeIndex;
+  loadedEpisodeCount?: number;
   generationMode: "openrouter" | "heuristic" | "disabled" | null;
   generationStrategy?: ExtractionGenerationStrategy | null;
   modelId: string | null;
@@ -60,7 +61,10 @@ export type ExtractionJobSummary = {
   errorMessage: string | null;
 };
 
-export type ExtractionJobsResponse = { jobs: ExtractionJobSummary[] };
+export type ExtractionJobsResponse = {
+  legacyYaml?: boolean;
+  jobs: ExtractionJobSummary[];
+};
 
 export type ExtractionSubmitRequest = {
   upToEpisodeIndex: EpisodeIndex;

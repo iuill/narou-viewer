@@ -2,12 +2,12 @@ package extractionruntime
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log"
 	"maps"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -20,8 +20,9 @@ import (
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
-	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
+	"narou-viewer/apps/viewer-api-go/internal/novelstate"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
@@ -241,7 +242,20 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 	if !positions.Contains(upToEpisodeIndex) || (afterEpisodeIndex != "" && !positions.Contains(afterEpisodeIndex)) {
 		return appextraction.Inputs{}, episodeorder.ErrBoundary
 	}
-	report := stageCounter(progressSink, "loadingEpisodes", max(0, positions[upToEpisodeIndex]-positions[afterEpisodeIndex]))
+	var report func(int)
+	if progressSink != nil {
+		targetNumber := positions[upToEpisodeIndex]
+		total := max(0, targetNumber-positions[afterEpisodeIndex])
+		sink := func(progress appextraction.BatchProgress) {
+			progress.TargetEpisodeNumber = targetNumber
+			progressSink(progress)
+		}
+		if total == 0 {
+			sink(appextraction.BatchProgress{Stage: "loadingEpisodes", StageProgress: &core.StageProgress{}})
+		} else {
+			report = stageCounter(sink, "loadingEpisodes", total)
+		}
+	}
 	tocReader, canReuseToc := r.library.(tocEpisodeReader)
 	for _, episodeSummary := range toc.Episodes {
 		if !positions.Within(episodeSummary.EpisodeIndex, upToEpisodeIndex) {
@@ -618,23 +632,11 @@ func buildExtractionPreview(novelID string, upToEpisodeIndex string, episodeInde
 	return loadRequiredExtractionPreview(tempDir, novelID, upToEpisodeIndex, episodeIndexes)
 }
 
-func copyExtractionPreviewEvents(sourceStateDir string, targetStateDir string, novelID string) error {
+func copyExtractionPreviewEvents(sourceStateDir, targetStateDir, novelID string) error {
 	if strings.TrimSpace(sourceStateDir) == "" || strings.TrimSpace(targetStateDir) == "" || strings.TrimSpace(novelID) == "" {
 		return nil
 	}
-	sourcePath := filepath.Join(sourceStateDir, "character_events", novelID+".yaml")
-	raw, err := os.ReadFile(sourcePath)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	targetPath := filepath.Join(targetStateDir, "character_events", novelID+".yaml")
-	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
-		return err
-	}
-	return fsatomic.WriteFile(targetPath, raw, 0o600)
+	return extractiondb.Copy(sourceStateDir, targetStateDir, novelID)
 }
 
 func loadRequiredExtractionPreview(stateDir string, novelID string, upToEpisodeIndex string, episodeIndexes []string) (characters.SummaryResponse, error) {
@@ -690,4 +692,50 @@ func extractionStateFromAllocator(unresolved []characters.GeneratedUnresolvedMen
 
 func compareEpisodeString(left string, right string) int {
 	return core.CompareEpisodeString(left, right)
+}
+
+func (r *Runtime) commit(novelID string, write func(*sql.Tx) error) error {
+	return novelstate.WithLock(novelID, func() error { return extractiondb.Update(r.stateDir, novelID, write) })
+}
+
+func (r *Runtime) CommitGenerated(novelID, boundary string, result appextraction.CommitResult) error {
+	start := time.Now()
+	err := r.commit(novelID, func(tx *sql.Tx) error {
+		var from *string
+		if result.ReplaceTermsFrom != "" {
+			from = &result.ReplaceTermsFrom
+		}
+		if err := terms.SaveGeneratedTermsTx(tx, boundary, result.Terms, from, result.Options.TOCPositions); err != nil {
+			return err
+		}
+		return characters.SaveGeneratedSummaryTx(tx, novelID, boundary, result.Characters, result.Episodes, result.Options)
+	})
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	r.log("save_generated_summary", start, "status", status, "novelId", novelID, "upToEpisodeIndex", boundary, "characterCount", len(result.Characters), "termCount", len(result.Terms))
+	return err
+}
+
+func (r *Runtime) CommitRemovedTail(novelID, boundary, cutoff string, order episodeorder.Order) error {
+	return r.commit(novelID, func(tx *sql.Tx) error {
+		if err := terms.SaveGeneratedTermsTx(tx, boundary, nil, &cutoff, order); err != nil {
+			return err
+		}
+		return characters.TrimGeneratedTailTx(tx, novelID, boundary, cutoff, order)
+	})
+}
+
+func (r *Runtime) CommitHeuristic(novelID, boundary string, inputs appextraction.Inputs) error {
+	var from *string
+	if len(inputs.Episodes) > 0 {
+		from = &inputs.Episodes[0].EpisodeIndex
+	}
+	return r.commit(novelID, func(tx *sql.Tx) error {
+		if err := terms.SaveGeneratedTermsTx(tx, boundary, nil, from, inputs.TOCPositions); err != nil {
+			return err
+		}
+		return characters.SaveHeuristicSummaryTx(tx, novelID, boundary, inputs.Episodes)
+	})
 }

@@ -137,6 +137,7 @@ type UsageRequest struct {
 type Job struct {
 	Kind                      string            `json:"kind"`
 	TargetEpisodeNumber       int               `json:"targetEpisodeNumber,omitempty"`
+	LoadedEpisodeCount        *int              `json:"loadedEpisodeCount,omitempty"`
 	JobID                     string            `json:"jobId"`
 	NovelID                   string            `json:"novelId"`
 	NovelTitle                *string           `json:"novelTitle"`

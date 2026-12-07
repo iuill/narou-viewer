@@ -129,8 +129,7 @@ registry で version guard 実装済みとする viewer-api の YAML / JSON stat
 | 境界 | 現行方式 | 注意点 |
 | --- | --- | --- |
 | core singleton YAML | `Store` と各 repository の mutex。最新読込、正規化、temp file、file fsync、rename、parent directory fsync | process 内のみ。typed struct は未知 field を保持しない |
-| generated character / term | `novelstate.WithLock(novelID)` と atomic file write | events、profiles、terms の複数 file 更新は1 transactionではない |
-| heuristic character profile | atomic file write。profile store 自体には novel 単位 lock がない | 同一作品・異なる境界の caller 間を store 単体では直列化しない |
+| 生成済み人物・用語 | `novelstate.WithLock(novelID)` と作品ごとの SQLite transaction | 人物イベント、プロフィール、用語と公開境界を同時に確定 |
 | extraction job / index | process-wide `jobsMu`、一部 novel lock、atomic file write | job と index の crash 差分を許容し、index は job file から rebuild する |
 | checkpoint | atomic JSON write。workflow が処理順を調停 | mismatch 後の再実行は外部 cost を伴い得る |
 | `ai_usage.sqlite` | process-wide write mutex、SQLite transaction、`schema_migrations`、`busy_timeout`、file mode `0600`、`journal_mode=DELETE` | service 停止中の data root copy を前提に rollback journal を明示。複数 process writer は対象外 |
@@ -161,9 +160,7 @@ path は `data/` からの相対 path を表す。
 | `VA-NOVEL-SETTINGS` | `state/novel_reader_settings.yaml` | viewer-api / 実装済み | 利用者正本 | 元設定は再構築不能 | 作品単位で削除 | 利用者設定 |
 | `VA-AI-SETTINGS` | `state/ai_generation_settings.yaml` | viewer-api / 実装済み | 設定正本 | profile / model は再構築不能。credential 復号には同じ passphrase が必要 | 対象外 | credentials、provider / model 設定 |
 | `VA-PUBLICATIONS` | `state/publications.yaml` | viewer-api / 実装済み | 利用者・補完 metadata 正本 | override や選択状態は再構築不能 | 作品単位で削除 | 外部 publication metadata |
-| `VA-CHAR-EVENTS` | `state/character_events/*.yaml` | viewer-api / 実装済み | AI 生成正本・commit frontier | 再生成は有償・非決定的。stable ID、merge、履歴を失う | 作品単位で削除 | model output、作品由来情報 |
-| `VA-CHAR-PROFILES` | `state/character_profiles/*.yaml` | viewer-api / 実装済み | 派生 view | AI 部分は events から materialize 可。heuristic 部分は本文から再計算可能だが現行自動復旧は限定的 | 作品単位で削除 | model output、作品由来情報 |
-| `VA-TERM-PROFILES` | `state/term_profiles/*.yaml` | viewer-api / 実装済み | AI 生成正本 | 再生成は有償・非決定的 | 作品単位で削除 | model output、作品由来情報 |
+| `VA-EXTRACTION-RESULTS` | `state/extraction_results/<novelId>.sqlite` | viewer-api / 実装済み | AI 生成結果と処理済み公開境界の正本 | 再生成は有償・非決定的。stable ID や名寄せ履歴を失う | 作品単位で削除 | model output、作品由来情報 |
 | `VA-NOVEL-MEMOS` | `state/novel_memos/*.yaml` | viewer-api / 実装済み | 利用者のメモの正本 | 再生成不能 | 作品単位で削除 | 作品由来情報、利用者の記述 |
 | `VA-NOVEL-MEMO-ASSETS` | `state/novel_memo_assets/<novelId>/` | viewer-api / 実装済み | メモ添付画像の正本 | 再生成不能 | 作品単位で削除、参照されない画像は猶予後に掃除 | 第三者作品の画像を含み得る |
 | `VA-WORLD-MAP-SESSIONS` | `state/world_map_sessions/*/*/session.yaml` と `candidates/` | viewer-api / 実装済み | AI 生成正本と利用者の編集版 | 再生成は有償・非決定的 | 作品単位で削除、最終更新から30日間保存 | 作品由来の地名・位置関係、プロンプト、候補画像 |
@@ -192,14 +189,12 @@ path は `data/` からの相対 path を表す。
 | `VA-NOVEL-SETTINGS` | `schema_version: 5`、legacy v3 / v4 | v3 / v4をreadし、次回writeでv5化する。v5では作品単位の任意文字列置換ルールを追加する。その他の未知versionを作品単位pruneで上書きしない | v3 / v4は対応buildでmigration。その他は対応buildまたはsupported backupを使う |
 | `VA-AI-SETTINGS` | document `schema_version: 3`、legacy v2、credential `api_key_version: 1` | document / crypto を独立判定。v2 は画像モデル未設定として読み取り、次回の書き込みで v3 を保存する。平文 key は passphrase があれば encrypted v1 へ lazy migration し、未知 crypto payload は decrypt・消去・再保存しない | document または crypto に対応する build と同じ master passphrase を使う |
 | `VA-PUBLICATIONS` | `schema_version: 1`、legacy v0（field 欠落 / `0`） | v0 を read し、次回 materialize / write で v1 化。その他の未知 version は write / prune を拒否 | v0 は対応 build で migration。未知 version は対応 build / backup を使う |
-| `VA-CHAR-EVENTS` | `schema_version: 1`、legacy v0（field 欠落 / `0`） | v0 を legacy profile migration として read。未知 version は生成、materialize、prune を拒否 | events を生成正本として復旧。fence 前 build への rollback は新 field 消失の危険がある |
-| `VA-CHAR-PROFILES` | `schema_version: 1`、legacy v0（field 欠落 / `0`） | writer は v1。非対応 / malformed profile は `.unsupported-*` へ quarantine し、events があれば rebuild。events がなければ heuristic 情報を quarantine に保持 | events から rebuild。profiles-only restore は禁止 |
-| `VA-TERM-PROFILES` | `schema_version: 1`、supported legacy なし | current のみ typed read / write / prune。未知 version は拒否。`description_facts` は同一 v1 内の既存 rollback hazard | 対応 build / backup を使う。fence 前 build へ rollback しない |
 | `VA-NOVEL-MEMOS` | `schema_version: 2` | version 1 / 2 を typed read。保存時に version 2 へ更新。未知 version は read / write / prune を拒否 | メモ画像と同じバックアップから復元 |
 | `VA-NOVEL-MEMO-ASSETS` | SHA-256 + 検出画像形式の拡張子 | PNG / JPEG / WebP / GIF の元 bytes | メモ YAML と同じバックアップから復元 |
 | `VA-WORLD-MAP-SESSIONS` | `schema_version: 2`、legacy v1 | v1 のプロンプト専用セッションも読み取る。新規作成と既存セッションへの候補画像追加は v2 で保存する。未知 version は拒否 | データルートのバックアップから復元 |
 | `VA-EXTRACTION-JOBS` | `schema_version: 2`、supported legacy なし | current job はfile名と`job_id`の一致、安全な単一componentの`novel_id`、非負整数のrequested boundary、既知statusをtyped decode後に検証し、作品ごとのactive jobを最大1件に制限する。`queued` / `running` / `pausing`をactiveとし、pause後は`paused`、起動時の旧running/pausingは`interrupted`へ確定して明示resumeを待つ。cancelは`canceled`へ確定して自動再実行しない。違反時は一覧・実行・recovery・overwriteを拒否して元bytesを維持する。未知 version を一覧では `incompatible` と表示し、同一作品のcurrent jobも含む自動 queue / background実行 / resume / recovery / overwrite / prune を拒否。未知versionの`novel_id`が文字列かつ安全な単一path componentとして特定できなければbackground実行・recovery・全作品のqueueを停止。malformed job は一覧・queue・recovery・全作品の prune を停止 | 対応 build、migration、または明示的な破棄・再投入。状態遷移と停止境界は [`extraction.md`](extraction.md) を参照 |
 | `VA-EXTRACTION-INDEX` | `schema_version: 2`、derived | mismatch / malformed / 未知 version を quarantine し、current job file から rebuild | job file から rebuild |
+| `VA-EXTRACTION-RESULTS` | `PRAGMA user_version = 1` | 作品ごとのトランザクションで確定。未知 version は読み込み、更新、削除を拒否。旧 YAML は存在だけを検出し、明示クリアまで利用しない | 対応 build またはバックアップ。旧 YAML の自動移行・再生成・削除はしない |
 | `VA-EXTRACTION-CHECKPOINT` | `schemaVersion: 5` + generation fingerprint、supported legacy なし | 順次抽出の集約済み状態に加え、`parallel_identity` は成功した runtime batch の正規化済み delta を保存する。schema、typed payload、novel、boundary、strategy、fingerprint mismatch では、running jobの自動再開停止を先に保存してからquarantineする。provider 呼出し前に停止し、空 checkpoint として自動再実行しない | 重複 request / cost を確認し、対応 build または明示再実行を使う |
 | `VA-AI-USAGE` | `schema_migrations`、既知 latest `1` | migration 1 が既存3テーブルを検証・採用し、旧 request metadata 列を補完する。viewer-api startup と write / prune の RW open で supported migration を適用し、read は read-only open で検証だけを行う。future version は全経路で拒否し、自動 drop しない。transaction、process 内 write mutex、`journal_mode=DELETE` | 対応する新しい build または supported backup を使う。writer 停止・connection close 後に main DB を cold backup する |
 | `VA-READER-AI-PROOFREAD` | JSON `formatVersion: 1` + `promptVersion: 5` | writer は current version を保存する。reader は JSON decode 後に format version と novel / episode ID を検証し、原文 ETag または prompt version が一致しない結果も表示しない。未知 format version は未生成として扱い、利用者が再生成すると current version で上書きする | 再生成する |
@@ -213,7 +208,7 @@ path は `data/` からの相対 path を表す。
 
 `VA-NOVEL-SETTINGS`をschema v5対応前のbuildへロールバックする場合、旧buildはv5を読み込めないため、そのまま再保存して移行することはできない。サービスを停止してから対象buildが対応するv3またはv4のbackupを復元する。作品別読書設定を失ってよい場合は`state/novel_reader_settings.yaml`を退避または削除し、旧buildに対応schemaで再作成させてもよい。v4へ手動で戻す場合は`schema_version`を4へ変更し、v5で追加した`custom_replacements`を全作品から削除する。v3へ戻す場合はさらに`tilde_normalization`と`consecutive_period_normalization`も削除する。いずれも取得済み原文には影響しない。
 
-人物・用語抽出では、`VA-CHAR-EVENTS` の既存の `episode_etags` を目次順に保存し、処理済み範囲の先頭から保存済み境界までを照合する。表示・追加抽出では両方の目次が先頭から一致する範囲だけを使い、変更された範囲は再抽出時に置き換える。末尾が削除されただけなら、再抽出時に不要な履歴を削除し、残りは再送しない。目次順が話 ID の数値順と異なる抽出では、`VA-EXTRACTION-CHECKPOINT` の generation fingerprint に対象範囲の順序を含める。互換性と復旧手順は [人物・用語抽出機能](extraction.md) を参照。
+人物・用語抽出では、`VA-EXTRACTION-RESULTS` の人物イベントに話 ID と本文識別値を目次順に保存し、処理済み範囲の先頭から保存済み境界までを照合する。表示・追加抽出では両方の目次が先頭から一致する範囲だけを使い、変更された範囲は再抽出時に置き換える。末尾が削除されただけなら、再抽出時に不要な履歴を削除し、残りは再送しない。目次順が話 ID の数値順と異なる抽出では、`VA-EXTRACTION-CHECKPOINT` の generation fingerprint に対象範囲の順序を含める。互換性と復旧手順は [人物・用語抽出機能](extraction.md) を参照。
 
 ## 4. schema 別の重要事項
 
@@ -308,7 +303,7 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 作品削除成功後、`viewer-api` は対象 ID を正規化・重複排除し、全対象について次を read-only preflight する。
 
 1. reading、bookmarks、novel settings
-2. character events、term profiles、extraction jobs、checkpoints
+2. 抽出結果 SQLite、extraction jobs、checkpoints
 3. publications
 4. `ai_usage.sqlite` の future migration と baseline migration 可能性
 5. 作品メモとワールドマップセッションの YAML の schema version と識別子
@@ -316,7 +311,7 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 いずれかに unknown version、malformed document、I/O error、partial usage schema があれば最初の mutation 前に全体を拒否する。特に malformed extraction job / checkpoint は `novel_id` を安全に特定できないため、対象外作品の削除も停止する。malformed job はさらにjob一覧・新規queue・起動 recoveryを停止し、checkpointは対象生成・対応jobのrecoveryでprovider呼出し前に停止する。preflight 後は再生成可能な `reader_search.sqlite` の作品 row を先に削除し、各作品について次の順に処理する。
 
 1. reading state を tombstone 化し、bookmarks と novel reader settings を削除
-2. derived character profile、character events、term profile、derived job index、job、checkpoint を削除
+2. 抽出結果 SQLite、旧抽出 YAML、derived job index、job、checkpoint を削除
 3. publications の作品 entry を削除
 4. AI 校正の派生データを削除
 5. ワールドマップセッションと、作品メモおよび添付画像を削除

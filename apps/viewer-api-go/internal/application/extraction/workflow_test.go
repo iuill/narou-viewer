@@ -361,8 +361,7 @@ func TestWorkflowGenerateAndSaveOpenRouterRecordsUsageAndSaves(t *testing.T) {
 		t.Fatalf("GenerateAndSave returned error: %v", err)
 	}
 	want := []string{"lockingTarget", "preparing", "checkingGenerationRange", "loadingEpisodes", "planningBatches", "loadingCheckpoint",
-		"planningBatches", "start", "applyingBatch", "savingCheckpoint", "complete", "checkingEpisodeOrder",
-		"savingTerms", "savingCharacters", "cleaningCheckpoint", "recordingUsage"}
+		"planningBatches", "start", "applyingBatch", "savingCheckpoint", "complete", "checkingEpisodeOrder", "savingCharacters", "cleaningCheckpoint", "recordingUsage"}
 	if !reflect.DeepEqual(operations, want) {
 		t.Fatalf("progress operations = %v, want %v", operations, want)
 	}
@@ -834,4 +833,25 @@ func TestWorkflowCharacterSaveFailureKeepsCheckpointAfterTermsSave(t *testing.T)
 
 func (*workflowFakePorts) EpisodeOrder(context.Context, string) (episodeorder.Order, error) {
 	return nil, nil
+}
+
+func (p *workflowFakePorts) CommitGenerated(novelID, boundary string, result CommitResult) error {
+	if err := p.SaveGeneratedTerms(novelID, boundary, result.Terms, result.ReplaceTermsFrom, result.Options.TOCPositions); err != nil {
+		return err
+	}
+	return p.SaveGeneratedSummary(novelID, boundary, result.Characters, result.Episodes, result.Options)
+}
+
+func (p *workflowFakePorts) CommitRemovedTail(novelID, boundary, cutoff string, order episodeorder.Order) error {
+	if err := p.SaveGeneratedTerms(novelID, boundary, nil, cutoff, order); err != nil {
+		return err
+	}
+	return p.TrimGeneratedTail(novelID, boundary, cutoff, order)
+}
+
+func (p *workflowFakePorts) CommitHeuristic(novelID, boundary string, inputs Inputs) error {
+	if err := p.SaveGeneratedTerms(novelID, boundary, []terms.GeneratedTerm{}, firstInputEpisode(inputs), inputs.TOCPositions); err != nil {
+		return err
+	}
+	return p.SaveHeuristicSummary(novelID, boundary, inputs.Episodes)
 }

@@ -1,14 +1,14 @@
 package characters
 
 import (
+	"database/sql"
 	"errors"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
-	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
 )
 
 func LoadSummary(stateDir string, novelID string, upToEpisodeIndex string) (SummaryResponse, bool, error) {
@@ -16,12 +16,24 @@ func LoadSummary(stateDir string, novelID string, upToEpisodeIndex string) (Summ
 }
 
 func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex string, episodeIndexes []string) (SummaryResponse, bool, error) {
+	var result SummaryResponse
+	var found bool
+	err := extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var err error
+		result, found, err = loadSummary(tx, novelID, upToEpisodeIndex, episodeIndexes)
+		return err
+	})
+	return result, found, err
+}
+
+func loadSummary(tx *sql.Tx, novelID, upToEpisodeIndex string, episodeIndexes []string) (SummaryResponse, bool, error) {
 	order := episodeorder.FromIDs(episodeIndexes)
-	doc, ok, err := loadReadableProfiles(stateDir, novelID, upToEpisodeIndex, order, true)
+	header, records, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, true)
 	if err != nil || !ok {
 		return SummaryResponse{}, false, err
 	}
-	processed, err := committedProfileFrontier(stateDir, novelID, doc.ProcessedUpToEpisodeIndex, episodeIndexes, order)
+	doc := profilesDocument{profilesHeader: header, Characters: records}
+	processed, err := committedProfileFrontier(tx, doc.ProcessedUpToEpisodeIndex, episodeIndexes, order)
 	if err != nil {
 		return SummaryResponse{}, false, err
 	}
@@ -76,26 +88,54 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 	}, true, nil
 }
 
-// LoadCommittedFrontierForEpisodes applies the same profile recovery and TOC
-// boundary as the character list without retaining or projecting any characters.
-func LoadCommittedFrontierForEpisodes(stateDir, novelID, upToEpisodeIndex string, episodeIndexes []string) (string, error) {
-	order := episodeorder.FromIDs(episodeIndexes)
-	doc, ok, err := loadReadableProfiles(stateDir, novelID, upToEpisodeIndex, order, false)
+func LoadCommittedFrontierForEpisodes(stateDir, novelID, _ string, episodeIndexes []string) (string, error) {
+	var frontier string
+	err := extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		var err error
+		frontier, err = CommittedFrontier(tx, episodeIndexes)
+		return err
+	})
+	return frontier, err
+}
+
+func CommittedFrontier(tx *sql.Tx, ids []string) (string, error) {
+	header, _, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, false)
 	if err != nil || !ok {
 		return "", err
 	}
-	frontier, err := committedProfileFrontier(stateDir, novelID, doc.ProcessedUpToEpisodeIndex, episodeIndexes, order)
+	frontier, err := committedProfileFrontier(tx, header.ProcessedUpToEpisodeIndex, ids, episodeorder.FromIDs(ids))
 	if err != nil || frontier == nil {
 		return "", err
 	}
 	return *frontier, nil
 }
 
-func committedProfileFrontier(stateDir, novelID string, processed *string, episodeIndexes []string, order episodeorder.Order) (*string, error) {
+func PreviewCommittedTOC(stateDir, novelID string, episodeIndexes []string, order episodeorder.Order) (CommittedTOC, error) {
+	var result CommittedTOC
+	err := extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
+		header, _, ok, err := extractiondb.Read[profilesHeader, characterProfile](tx, extractiondb.Profiles, false)
+		if err != nil || !ok || header.ProcessedUpToEpisodeIndex == nil {
+			return err
+		}
+		events, _, err := readCharacterEventsTx(tx, false)
+		if err != nil {
+			return err
+		}
+		result, err = committedTOC(events.characterEventsHeader, *header.ProcessedUpToEpisodeIndex, episodeIndexes, order)
+		return err
+	})
+	return result, err
+}
+
+func committedProfileFrontier(tx *sql.Tx, processed *string, episodeIndexes []string, order episodeorder.Order) (*string, error) {
 	if processed == nil || order == nil {
 		return processed, nil
 	}
-	prefix, err := LoadCommittedTOC(stateDir, novelID, *processed, episodeIndexes, order)
+	events, _, err := readCharacterEventsTx(tx, false)
+	if err != nil {
+		return nil, err
+	}
+	prefix, err := committedTOC(events.characterEventsHeader, *processed, episodeIndexes, order)
 	if err != nil && !errors.Is(err, episodeorder.ErrStateBoundary) {
 		return nil, err
 	}
@@ -105,64 +145,18 @@ func committedProfileFrontier(stateDir, novelID string, processed *string, episo
 	return &prefix.Through, nil
 }
 
-func loadReadableProfiles(stateDir, novelID, boundary string, order episodeorder.Order, keepRecords bool) (profilesDocument, bool, error) {
-	path := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
-	var doc profilesDocument
-	ok, _, err := readCharacterProfiles(path, &doc, keepRecords)
-	if err != nil {
-		if _, isGuardError := schemaguard.AsGuardError(err); !isGuardError {
-			return profilesDocument{}, false, err
-		}
-		materialized, materializeErr := MaterializeGeneratedSummary(stateDir, novelID)
-		if materializeErr != nil || !materialized {
-			return profilesDocument{}, false, materializeErr
-		}
-		ok, _, err = readCharacterProfiles(path, &doc, keepRecords)
-		if err != nil {
-			return profilesDocument{}, false, err
-		}
-	}
-	if shouldMaterializeGeneratedSummary(stateDir, novelID, boundary, ok, doc.profilesHeader, order) {
-		materialized, err := MaterializeGeneratedSummary(stateDir, novelID)
-		if err != nil {
-			return profilesDocument{}, false, err
-		}
-		if materialized {
-			ok, _, err = readCharacterProfiles(path, &doc, keepRecords)
-			if err != nil {
-				return profilesDocument{}, false, err
-			}
-		}
-	}
-	return doc, ok, nil
-}
-
-func shouldMaterializeGeneratedSummary(stateDir string, novelID string, upToEpisodeIndex string, profileExists bool, profile profilesHeader, order episodeorder.Order) bool {
-	if !profileExists || profile.ProcessedUpToEpisodeIndex == nil {
-		return true
-	}
-	if order.Within(upToEpisodeIndex, *profile.ProcessedUpToEpisodeIndex) {
-		return false
-	}
-	events, ok, err := loadCharacterEventsMetadata(stateDir, novelID)
-	if err != nil || !ok || events.ProcessedUpToEpisodeIndex == nil {
-		return false
-	}
-	return order.Within(*profile.ProcessedUpToEpisodeIndex, *events.ProcessedUpToEpisodeIndex)
-}
-
-func SaveHeuristicSummary(stateDir string, novelID string, processedUpToEpisodeIndex string, episodes []HeuristicEpisode) error {
+func SaveHeuristicSummary(stateDir, novelID, boundary string, episodes []HeuristicEpisode) error {
 	return novelstate.WithLock(novelID, func() error {
-		path := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
-		if err := prepareCharacterProfileForWrite(path); err != nil {
-			return err
-		}
-		return writeCharacterYAMLAtomic(path, profilesHeader{
-			SchemaVersion:             characterProfilesSchemaVersion,
-			NovelID:                   novelID,
-			ProcessedUpToEpisodeIndex: &processedUpToEpisodeIndex,
-		}, buildHeuristicProfiles(novelID, processedUpToEpisodeIndex, episodes))
+		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
+			return SaveHeuristicSummaryTx(tx, novelID, boundary, episodes)
+		})
 	})
+}
+
+func SaveHeuristicSummaryTx(tx *sql.Tx, novelID, boundary string, episodes []HeuristicEpisode) error {
+	return extractiondb.Replace(tx, extractiondb.Profiles, profilesHeader{
+		SchemaVersion: characterProfilesSchemaVersion, NovelID: novelID, ProcessedUpToEpisodeIndex: &boundary,
+	}, buildHeuristicProfiles(novelID, boundary, episodes))
 }
 
 func SaveGeneratedSummary(stateDir string, novelID string, processedUpToEpisodeIndex string, generated []GeneratedCharacter) error {
@@ -180,27 +174,33 @@ func SaveGeneratedSummaryWithEpisodes(stateDir string, novelID string, processed
 
 func SaveGeneratedSummaryWithOptions(stateDir string, novelID string, processedUpToEpisodeIndex string, generated []GeneratedCharacter, episodes []HeuristicEpisode, options SaveGeneratedSummaryOptions) error {
 	return novelstate.WithLock(novelID, func() error {
-		assigned, eventsDoc, err := assignGeneratedCharacterIDs(stateDir, novelID, processedUpToEpisodeIndex, generated)
-		if err != nil {
-			return err
-		}
-		replaceFromEpisodeIndex := strings.TrimSpace(options.ReplaceFromEpisodeIndex)
-		if replaceFromEpisodeIndex != "" {
-			truncateGeneratedEvents(&eventsDoc, replaceFromEpisodeIndex, options.TOCPositions)
-		}
-		applyGeneratedCharacterIDState(&eventsDoc, novelID, options)
-		eventsDoc.Characters = mergeRetiredCharacterEventRecords(eventsDoc.Characters, eventsDoc.RetiredCharacterIDs)
-		profiles := generatedCharactersToProfiles(novelID, processedUpToEpisodeIndex, assigned)
-		applyGeneratedImportanceMetrics(profiles, episodes)
-		existingEventRecords := eventsDoc.Characters
-		eventsDoc.Characters = generatedCharactersToEventRecordsWithExisting(profiles, assigned, processedUpToEpisodeIndex, existingEventRecords)
-		eventsDoc.Characters = preserveIdentityMergeSourceRecords(eventsDoc.Characters, eventsDoc.IdentityMergeEvents, existingEventRecords)
-		if options.SetUnresolvedMentions {
-			eventsDoc.UnresolvedMentions = unresolvedMentionsToEventRecords(options.UnresolvedMentions)
-		}
-		eventsDoc.EpisodeEtags = mergeEpisodeEtags(eventsDoc.EpisodeEtags, episodes, options.TOCPositions)
-		return writeGeneratedEventsAndProfiles(stateDir, novelID, eventsDoc)
+		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
+			return SaveGeneratedSummaryTx(tx, novelID, processedUpToEpisodeIndex, generated, episodes, options)
+		})
 	})
+}
+
+func SaveGeneratedSummaryTx(tx *sql.Tx, novelID, processedUpToEpisodeIndex string, generated []GeneratedCharacter, episodes []HeuristicEpisode, options SaveGeneratedSummaryOptions) error {
+	assigned, eventsDoc, err := assignGeneratedCharacterIDs(tx, novelID, processedUpToEpisodeIndex, generated)
+	if err != nil {
+		return err
+	}
+	replaceFromEpisodeIndex := strings.TrimSpace(options.ReplaceFromEpisodeIndex)
+	if replaceFromEpisodeIndex != "" {
+		truncateGeneratedEvents(&eventsDoc, replaceFromEpisodeIndex, options.TOCPositions)
+	}
+	applyGeneratedCharacterIDState(&eventsDoc, novelID, options)
+	eventsDoc.Characters = mergeRetiredCharacterEventRecords(eventsDoc.Characters, eventsDoc.RetiredCharacterIDs)
+	profiles := generatedCharactersToProfiles(novelID, processedUpToEpisodeIndex, assigned)
+	applyGeneratedImportanceMetrics(profiles, episodes)
+	existingEventRecords := eventsDoc.Characters
+	eventsDoc.Characters = generatedCharactersToEventRecordsWithExisting(profiles, assigned, processedUpToEpisodeIndex, existingEventRecords)
+	eventsDoc.Characters = preserveIdentityMergeSourceRecords(eventsDoc.Characters, eventsDoc.IdentityMergeEvents, existingEventRecords)
+	if options.SetUnresolvedMentions {
+		eventsDoc.UnresolvedMentions = unresolvedMentionsToEventRecords(options.UnresolvedMentions)
+	}
+	eventsDoc.EpisodeEtags = mergeEpisodeEtags(eventsDoc.EpisodeEtags, episodes, options.TOCPositions)
+	return writeGeneratedEventsAndProfiles(tx, novelID, eventsDoc)
 }
 
 func truncateGeneratedEvents(doc *characterEventsDocument, cutoff string, order episodeorder.Order) {
@@ -214,57 +214,43 @@ func truncateGeneratedEvents(doc *characterEventsDocument, cutoff string, order 
 // and mentions from generated characters or reassigning their IDs.
 func TrimGeneratedTail(stateDir, novelID, boundary, cutoff string, order episodeorder.Order) error {
 	return novelstate.WithLock(novelID, func() error {
-		doc, ok, err := loadCharacterEventsDocument(stateDir, novelID)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return episodeorder.ErrStateBoundary
-		}
-		truncateGeneratedEvents(&doc, cutoff, order)
-		doc.ProcessedUpToEpisodeIndex = &boundary
-		return writeGeneratedEventsAndProfiles(stateDir, novelID, doc)
+		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
+			return TrimGeneratedTailTx(tx, novelID, boundary, cutoff, order)
+		})
 	})
 }
 
-func writeGeneratedEventsAndProfiles(stateDir, novelID string, eventsDoc characterEventsDocument) error {
-	profilePath := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
-	if err := prepareCharacterProfileForWrite(profilePath); err != nil {
+func TrimGeneratedTailTx(tx *sql.Tx, novelID, boundary, cutoff string, order episodeorder.Order) error {
+	doc, ok, err := readCharacterEventsTx(tx, true)
+	if err != nil {
 		return err
 	}
-	if err := writeCharacterYAMLAtomic(filepath.Join(stateDir, "character_events", novelID+".yaml"), eventsDoc.characterEventsHeader, eventsDoc.Characters); err != nil {
-		return err
+	if !ok {
+		return episodeorder.ErrStateBoundary
 	}
-	return writeProfilesFromEvents(profilePath, novelID, eventsDoc)
+	truncateGeneratedEvents(&doc, cutoff, order)
+	doc.ProcessedUpToEpisodeIndex = &boundary
+	return writeGeneratedEventsAndProfiles(tx, novelID, doc)
 }
 
-func writeProfilesFromEvents(path string, novelID string, doc characterEventsDocument) error {
-	return writeCharacterYAMLAtomic(path, profilesHeader{
-		SchemaVersion:             characterProfilesSchemaVersion,
-		NovelID:                   novelID,
-		ProcessedUpToEpisodeIndex: doc.ProcessedUpToEpisodeIndex,
-		IdentityMergeEvents:       doc.IdentityMergeEvents,
+func writeGeneratedEventsAndProfiles(tx *sql.Tx, novelID string, eventsDoc characterEventsDocument) error {
+	if err := extractiondb.Replace(tx, extractiondb.Events, eventsDoc.characterEventsHeader, eventsDoc.Characters); err != nil {
+		return err
+	}
+	return writeProfilesFromEvents(tx, novelID, eventsDoc)
+}
+
+func writeProfilesFromEvents(tx *sql.Tx, novelID string, doc characterEventsDocument) error {
+	return extractiondb.Replace(tx, extractiondb.Profiles, profilesHeader{
+		SchemaVersion: characterProfilesSchemaVersion, NovelID: novelID,
+		ProcessedUpToEpisodeIndex: doc.ProcessedUpToEpisodeIndex, IdentityMergeEvents: doc.IdentityMergeEvents,
 	}, eventRecordsToProfiles(doc.Characters))
 }
 
 func MaterializeGeneratedSummary(stateDir string, novelID string) (bool, error) {
-	materialized := false
-	err := novelstate.WithLock(novelID, func() error {
-		profilePath := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
-		if err := prepareCharacterProfileForWrite(profilePath); err != nil {
-			return err
-		}
-		doc, ok, err := loadCharacterEventsDocument(stateDir, novelID)
-		if err != nil || !ok || doc.ProcessedUpToEpisodeIndex == nil {
-			return err
-		}
-		if err := writeProfilesFromEvents(profilePath, novelID, doc); err != nil {
-			return err
-		}
-		materialized = true
-		return nil
-	})
-	return materialized, err
+	// The SQLite commit already publishes the derived profile atomically.
+	_, exists, err := loadCharacterEvents(stateDir, novelID, false)
+	return exists, err
 }
 
 func LoadGeneratedCharacters(stateDir string, novelID string) ([]GeneratedCharacter, *string, bool, error) {

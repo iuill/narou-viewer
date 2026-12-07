@@ -14,6 +14,7 @@ export type WorldMapPreview = {
   boundaryEpisodeIndex: string;
   boundaryEpisodeNumber: number;
   termsReady: boolean;
+  termsStatusUnknown?: boolean;
   termsProcessedThrough: number;
   toolLimit: number;
   textModel?: string;
@@ -51,9 +52,15 @@ function path(novelId: string) {
 }
 
 export function previewWorldMap(novelId: string, current: string, includeCurrent: boolean, signal: AbortSignal) {
-  const query = new URLSearchParams({ currentEpisodeIndex: current });
+  const query = new URLSearchParams({ currentEpisodeIndex: current, includeImageCost: "false" });
   if (includeCurrent) query.set("spoilerBoundaryEpisodeIndex", current);
   return requestJson<WorldMapPreview>(`${path(novelId)}/preview?${query}`, { signal }, "ネタバレ境界を確認できませんでした。");
+}
+
+export type WorldMapImagePricing = Pick<WorldMapPreview, "imageModel" | "imageCostMinUsd" | "imageCostMaxUsd">;
+
+export function getWorldMapImagePricing(novelId: string, signal: AbortSignal) {
+  return requestJson<WorldMapImagePricing>(`${path(novelId)}/image-pricing`, { signal }, "画像料金の目安を取得できませんでした。");
 }
 
 export function listWorldMaps(novelId: string, signal: AbortSignal) {

@@ -44,7 +44,7 @@
 - `search_episodes`: 最大50話の範囲で作品内検索し、話数、話タイトル、スニペット、本文位置を返す。
 - `search_full_text`: 現在のネタバレ境界内を広く検索し、本文全体ではなく run 内限定の `hitId`、話数、話タイトル、スニペット、本文位置、score を返す。初出、過去の言及、長編全体の具体語探索に使う。検索結果は score 上位の `topMatches` と、既読範囲を話数帯で横断する `coverageMatches` に分け、`matches` には両者を統合して返す。`maxResults` は `topMatches` の最大数で、`matches` は `coverageMatches` 追加により `maxResults` を超える場合がある。候補総数、マッチした話数、最初/最後のマッチ話数、score 上位枠の打ち切り有無、未返却候補数は metadata として返す。query は短い具体語検索に限定し、長すぎる query や term 過多の query は回復可能な tool error とする。
 - `load_passages`: 同一 reader-assistant run 内で `search_full_text` が返した `hitId` の周辺本文だけを読み込む。未知 `hitId` や境界外 context は回復可能な tool error とし、再検索を促す。
-- `get_character_snapshot`: 生成済みキャラクター一覧から、指定話時点で見える情報だけを返す。生成済み frontier が境界より手前なら `partial` と生成済み範囲の人物を返し、本文検索への fallback を案内する。
+- `get_character_snapshot`: 生成済みキャラクター一覧から、ネタバレ境界時点で見える情報だけを返す。任意の `name`（1〜120文字）を指定すると、境界内で見える表示名・フルネーム・別名に対し、前後の空白と大文字小文字を無視した完全一致で最大20件を返す。同名候補が複数なら `matchStatus: "ambiguous"`、該当なしなら `matchStatus: "not_found"` と本文検索への案内を返す。`name` を省略すると従来どおり重要度カテゴリなどで並べた一覧の先頭20件を返す。生成済み frontier が境界より手前なら `partial` と生成済み範囲の人物を返す。
 - `get_term_snapshot`: 生成済み用語一覧から、指定話時点で見える用語名、読み、カテゴリ、説明を最大30件返す。人物側の committed frontier を共有し、用語profileだけが先行した未コミット分は返さない。frontier が境界より手前なら人物と同様に `partial` を返す。
 
 20話または50話を超える範囲指定は agent loop 内で回復可能な tool output として返し、モデルに分割再実行を促す。境界違反や危険な入力は安全上のエラーとして扱う。

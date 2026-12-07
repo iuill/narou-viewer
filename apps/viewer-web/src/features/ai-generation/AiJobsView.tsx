@@ -1,7 +1,7 @@
 import { formatExtractionJobStage } from "../extraction/jobStage";
 import { formatDate } from "../../shared/date";
 import { getAiGenerationModeLabel, getCharacterGenerationStrategyLabel, type AiGenerationJobFilter } from "./model";
-import { ExtractionJobTiming } from "./ExtractionJobTiming";
+import { ExtractionJobTiming, formatExtractionTimingTarget } from "./ExtractionJobTiming";
 import type { AiGenerationJobSummary } from "./types";
 
 export type AiJobsViewProps = {
@@ -69,7 +69,9 @@ export function AiJobsView({
                         {job.profileLabel ? `${job.profileLabel} / ` : ""}
                         {job.kind === "illustration"
                           ? (job.targetEpisodeNumber ? `第${job.targetEpisodeNumber}話` : "対象話不明")
-                          : formatAiGenerationJobTarget(job.targetEpisodeNumber ? String(job.targetEpisodeNumber) : job.requestedUpToEpisodeIndex)}
+                          : isExtractionJob(job)
+                            ? (formatExtractionTimingTarget(job) ?? "対象範囲不明")
+                            : formatAiGenerationJobTarget(job.targetEpisodeNumber ? String(job.targetEpisodeNumber) : job.requestedUpToEpisodeIndex)}
                         {isExtractionJob(job) ? ` / ${getAiGenerationModeLabel(job.generationMode)} / ${formatAiGenerationJobStrategy(job)}` : ""}
                         {job.modelId ? ` / ${job.modelId}` : ""}
                       </p>

@@ -10,7 +10,7 @@ const listMemos = vi.hoisted(() => vi.fn());
 vi.mock("../src/features/memos/api", () => ({ listMemos }));
 
 const api = vi.hoisted(() => ({
-  previewWorldMap: vi.fn(), listWorldMaps: vi.fn(), startWorldMap: vi.fn(),
+  previewWorldMap: vi.fn(), getWorldMapImagePricing: vi.fn(), listWorldMaps: vi.fn(), startWorldMap: vi.fn(),
   getWorldMap: vi.fn(), saveWorldMapPrompt: vi.fn(), candidateImageUrl: vi.fn(() => "/fixture.png"),
   startWorldMapCandidates: vi.fn(), adoptWorldMapCandidate: vi.fn(), cancelWorldMap: vi.fn(), deleteWorldMap: vi.fn(),
   worldMapStyles: { parchment: "古地図・羊皮紙風", fantasy: "ファンタジー小説の見返し地図風", atlas: "地図帳風", watercolor: "水彩" }
@@ -48,6 +48,7 @@ async function render(extra: Partial<React.ComponentProps<typeof WorldMapPanel>>
   const onOpenTerms = vi.fn();
   const onDirtyChange = vi.fn();
   listMemos.mockResolvedValue({ memos: [] });
+  api.getWorldMapImagePricing.mockResolvedValue({});
   function Harness() {
     const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
     return <WorldMapPanel novelId="fixture" episodeIndex="3" isFirstEpisode={false} includeCurrentEpisode={includeCurrentEpisode} onIncludeCurrentEpisodeChange={onIncludeCurrentEpisodeChange} onOpenImage={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} {...extra} />;
@@ -184,7 +185,7 @@ describe("地図用プロンプト", () => {
     await act(async () => {
       target.value = memo.id;
       target.dispatchEvent(new window.Event("change", { bubbles: true }));
-      container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1]?.click();
+      [...container.querySelectorAll("label")].find((label) => label.textContent?.includes("地名一覧も追加する"))?.querySelector("input")?.click();
     });
     await click(container, "追加する");
     expect(api.adoptWorldMapCandidate).toHaveBeenCalledWith("fixture", images.sessionId, "map_image", memo, true);

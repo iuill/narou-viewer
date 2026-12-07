@@ -19,13 +19,14 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
+	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
-	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
 const (
@@ -535,12 +536,11 @@ func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID str
 		writeError(w, http.StatusBadGateway, "Library data could not be read.")
 		return
 	}
-	committedFrontier, err := characters.LoadCommittedFrontierForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
+	response, err := storyknowledge.TermsForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
+	if errors.Is(err, extractiondb.ErrLegacy) {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	response, err := terms.BuildResponse(s.stateDir(), novelID, upToEpisodeIndex, committedFrontier, episodeorder.FromIDs(episodeIndexes))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Term profiles could not be read.")
 		return
@@ -572,7 +572,10 @@ func (s *Server) handleExtraction(w http.ResponseWriter, r *http.Request, novelI
 		writeError(w, http.StatusBadGateway, "Library data could not be read.")
 		return
 	}
-	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); err != nil {
+	if summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes); errors.Is(err, extractiondb.ErrLegacy) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
 		return
 	} else if ok {
@@ -676,6 +679,9 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	switch {
+	case errors.Is(err, extractiondb.ErrLegacy):
+		writeError(w, http.StatusConflict, err.Error())
+
 	case errors.Is(err, extractionjobs.ErrNovelNotFound), errors.Is(err, extractionjobs.ErrJobNotFound):
 		writeError(w, http.StatusNotFound, "Character job not found.")
 		return
@@ -718,6 +724,10 @@ func (s *Server) writeCharacterJobEnqueueResult(w http.ResponseWriter, result ex
 		return false
 	}
 	switch {
+	case errors.Is(err, extractiondb.ErrLegacy):
+		writeError(w, http.StatusConflict, err.Error())
+		return false
+
 	case errors.Is(err, extractionjobs.ErrInvalidUpToEpisodeIndex):
 		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is required and must be a non-negative integer string.")
 		return false
