@@ -583,3 +583,32 @@ func TestListForHistoryReadsOnlyRetainedSessions(t *testing.T) {
 		t.Fatal("strict per-work listing accepted malformed session")
 	}
 }
+
+func TestPreviewDistinguishesObsoleteSQLiteFromUnknownVersion(t *testing.T) {
+	dir := t.TempDir()
+	const id = "fixture"
+	if err := extractiondb.EnsureStateDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", extractiondb.Path(dir, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE documents(kind TEXT); CREATE TABLE records(kind TEXT); PRAGMA user_version=1"); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(&fixtureLibrary{}, readerassistant.NewService(readerassistant.Dependencies{}), dir, "")
+	input := Request{Current: "2"}
+	preview, err := service.Preview(t.Context(), id, input)
+	if err != nil || preview.TermsReady || preview.TermsStatusUnknown {
+		t.Fatalf("recognized v1 should not be unknown: %+v %v", preview, err)
+	}
+	if _, err := db.Exec("PRAGMA user_version=3"); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = service.Preview(t.Context(), id, input)
+	if err != nil || preview.TermsReady || !preview.TermsStatusUnknown {
+		t.Fatalf("future version should remain unknown: %+v %v", preview, err)
+	}
+}

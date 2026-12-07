@@ -140,7 +140,13 @@ async function hasCharacterProfilesFixture() {
     databases.every((entry) => {
       const db = new Database(path.join(extractionResultsDir, entry.name), { readonly: true });
       try {
-        return db.query("PRAGMA user_version").get().user_version === 2;
+        return (
+          db.query("PRAGMA user_version").get().user_version === 2 &&
+          db
+            .query("PRAGMA index_list(character_records)")
+            .all()
+            .some((index) => index.name === "character_records_by_id" && index.unique === 1)
+        );
       } finally {
         db.close();
       }
@@ -320,6 +326,7 @@ async function writeCharacterProfilesFixture() {
               text: characterName,
               episode_index: episodeIndex,
             },
+            { text: "Ｆｉｘｔｕｒｅ Ｌｕｎａ", episode_index: episodeIndex },
           ],
           importance_metrics: {
             episode_mentions: [
@@ -400,6 +407,13 @@ async function writeTermProfilesFixture() {
   }
 }
 
+// Match the runtime's NFKC, Unicode trim and simple lowercase. Lowercase each
+// code point so contextual casing and multi-character expansions do not change keys.
+function normalizeFixtureLookupName(name) {
+  const trimmed = name.normalize("NFKC").replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+  return Array.from(trimmed, (character) => (character === "İ" ? "i" : character.toLowerCase())).join("");
+}
+
 async function writeExtractionFixture(novelId, kind, header, rows) {
   const fixturePath = path.join(extractionResultsDir, `${novelId}.sqlite`);
   const db = new Database(fixturePath);
@@ -412,10 +426,20 @@ async function writeExtractionFixture(novelId, kind, header, rows) {
       path.join(repoRoot, "apps/viewer-api-go/internal/extractiondb/testfixture/seed.sql"),
       "utf8",
     );
+    const applyLookupNames = await fs.readFile(
+      path.join(repoRoot, "apps/viewer-api-go/internal/extractiondb/testfixture/apply_lookup_names.sql"),
+      "utf8",
+    );
     db.transaction(() => {
       db.exec("CREATE TEMP TABLE fixture_input(kind,header,records)");
       db.query("INSERT INTO fixture_input VALUES (?, ?, ?)").run(kind, JSON.stringify(header), JSON.stringify(rows));
       db.exec(seed);
+      const names = db
+        .query("SELECT value AS name FROM character_names WHERE kind=? UNION SELECT name FROM terms WHERE kind=?")
+        .all(kind, kind);
+      const lookup = Object.fromEntries(names.map(({ name }) => [name, normalizeFixtureLookupName(name)]));
+      db.query("INSERT INTO fixture_lookup_names SELECT key,value FROM json_each(?)").run(JSON.stringify(lookup));
+      db.exec(applyLookupNames);
     })();
   } finally {
     db.close();

@@ -16,6 +16,9 @@ import (
 //go:embed seed.sql
 var seedSQL string
 
+//go:embed apply_lookup_names.sql
+var applyLookupNamesSQL string
+
 func Write(t testing.TB, dir, id, kind, data string) {
 	t.Helper()
 	var doc map[string]any
@@ -57,6 +60,25 @@ func Insert(tx *sql.Tx, kind string, header, rows any) error {
 	if _, err = tx.Exec(seedSQL); err != nil {
 		return err
 	}
-	_, err = tx.Exec("DROP TABLE fixture_input")
+	names := map[string]string{}
+	err = extractiondb.Rows(tx, "SELECT value FROM character_names WHERE kind=? UNION SELECT name FROM terms WHERE kind=?", func(rows *sql.Rows) error {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return err
+		}
+		names[name] = extractiondb.LookupName(name)
+		return nil
+	}, kind, kind)
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(names)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec("INSERT INTO fixture_lookup_names SELECT key,value FROM json_each(?)", string(encoded)); err != nil {
+		return err
+	}
+	_, err = tx.Exec(applyLookupNamesSQL)
 	return err
 }

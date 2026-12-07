@@ -44,14 +44,14 @@ func replaceTerms(tx *sql.Tx, boundary string, terms []GeneratedTerm) error {
 func readTerms(tx *sql.Tx, name *string) ([]GeneratedTerm, error) {
 	const kind = extractiondb.Terms
 	arg := []any{kind}
-	query := "SELECT term_id,name FROM terms WHERE kind=?"
+	query := "SELECT ordinal,name FROM terms WHERE kind=?"
 	if name != nil {
 		query += " AND lookup_name=?"
 		arg = append(arg, *name)
 	}
 	var result []GeneratedTerm
 	positions := map[int]int{}
-	err := extractiondb.Rows(tx, query+" ORDER BY term_id", func(rows *sql.Rows) error {
+	err := extractiondb.Rows(tx, query+" ORDER BY ordinal", func(rows *sql.Rows) error {
 		var id int
 		var v GeneratedTerm
 		if err := rows.Scan(&id, &v.Term); err != nil {
@@ -64,12 +64,12 @@ func readTerms(tx *sql.Tx, name *string) ([]GeneratedTerm, error) {
 	if err != nil || len(result) == 0 {
 		return result, err
 	}
-	query = "SELECT term_id,field,episode_id,value FROM term_versions WHERE kind=?"
+	query = "SELECT term_ordinal,field,episode_id,value FROM term_versions WHERE kind=?"
 	if name != nil {
-		query += " AND term_id IN (SELECT term_id FROM terms WHERE kind=? AND lookup_name=?)"
+		query += " AND term_ordinal IN (SELECT ordinal FROM terms WHERE kind=? AND lookup_name=?)"
 		arg = []any{kind, kind, *name}
 	}
-	err = extractiondb.Rows(tx, query+" ORDER BY term_id,field,ordinal", func(rows *sql.Rows) error {
+	err = extractiondb.Rows(tx, query+" ORDER BY term_ordinal,field,ordinal", func(rows *sql.Rows) error {
 		var id int
 		var field, episode, text string
 		if err := rows.Scan(&id, &field, &episode, &text); err != nil {

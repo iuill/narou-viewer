@@ -1,4 +1,5 @@
 -- Synthetic fixture adapter only. Runtime storage never serializes these rows.
+CREATE TEMP TABLE fixture_lookup_names (name TEXT PRIMARY KEY, normalized TEXT NOT NULL) WITHOUT ROWID;
 DELETE FROM result_sets WHERE kind IN (SELECT kind FROM fixture_input);
 INSERT INTO result_sets
 SELECT kind, COALESCE(header->>'novel_id',''), COALESCE(header->>'schema_version',0),
@@ -14,21 +15,25 @@ INSERT INTO character_names
 WITH fields(role,path,single) AS (VALUES
  ('canonical','$.canonical_name',1), ('preferred','$.preferred_names',0),
  ('full','$.full_name',1), ('full_history','$.full_name_history',0),
- ('gender','$.gender',1), ('gender_history','$.gender_history',0), ('alias','$.aliases',0))
+ ('alias','$.aliases',0))
 SELECT kind,r.key,role,n.key,COALESCE(n.value->>'episode_index',''),COALESCE(n.value->>'text',''),
-       lower(trim(COALESCE(n.value->>'text','')))
+       ''
 FROM fixture_input,json_each(records) r,fields,
  json_each(CASE WHEN single THEN json_array(json_extract(r.value,fields.path))
                 ELSE json_extract(r.value,fields.path) END) n
 WHERE kind <> 'term_profiles' AND n.type='object';
 
 INSERT INTO character_versions
-WITH fields(field,path) AS (VALUES ('appearance','$.appearance_history'),
- ('personality','$.personality_history'),('summary','$.summary_history'),('','$.facts'))
-SELECT kind,r.key,COALESCE(NULLIF(field,''),h.value->>'kind','summary'),h.key,
+WITH fields(field,path,single,position) AS (VALUES ('appearance','$.appearance_history',0,0),
+ ('personality','$.personality_history',0,1),('summary','$.summary_history',0,2),('','$.facts',0,3),
+ ('gender','$.gender',1,4),('gender_history','$.gender_history',0,5))
+SELECT kind,r.key,COALESCE(NULLIF(field,''),h.value->>'kind','summary'),
+       row_number() OVER (PARTITION BY kind,r.key ORDER BY fields.position,h.key)-1,
        COALESCE(h.value->>'episode_index',''),COALESCE(h.value->>'text','')
-FROM fixture_input,json_each(records) r,fields,json_each(r.value,fields.path) h
-WHERE kind <> 'term_profiles';
+FROM fixture_input,json_each(records) r,fields,
+ json_each(CASE WHEN single THEN json_array(json_extract(r.value,fields.path))
+                ELSE json_extract(r.value,fields.path) END) h
+WHERE kind <> 'term_profiles' AND h.type='object';
 
 INSERT INTO character_mentions
 SELECT kind,r.key,m.key,COALESCE(m.value->>'episode_index',''),COALESCE(m.value->>'text',''),
@@ -46,7 +51,7 @@ SELECT kind,e.key,e.value->>'episode_index',COALESCE(e.value->>'content_etag',''
 FROM fixture_input,json_each(header,'$.episode_etags') e;
 
 INSERT INTO terms
-SELECT kind,r.key,r.value->>'term',lower(trim(r.value->>'term'))
+SELECT kind,r.key,r.value->>'term',''
 FROM fixture_input,json_each(records) r WHERE kind='term_profiles';
 
 INSERT INTO term_versions

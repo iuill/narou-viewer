@@ -304,3 +304,13 @@ go test -c -o /tmp/narou-extraction-list-bench ./internal/httpapi
 ```
 
 RSS を比較する場合は、ベンチマーク名の末尾を `characters`、`terms`、`both` と変え、それぞれ別プロセスで実行する。
+
+## 長編の人物・用語の保存時間
+
+`BenchmarkCommitGenerated` は、389人・659用語を含む2,000話と5,000話の合成データで、実際の最終確定処理を計測する。初回保存と既存結果の置換を別々に測り、外部 AI 呼び出し、取得、バッチごとのチェックポイント書き込みは含めない。
+
+```sh
+cd apps/viewer-api-go
+go test ./internal/application/extractionruntime -run '^$' \
+  -bench '^BenchmarkCommitGenerated$' -benchtime=3x
+```

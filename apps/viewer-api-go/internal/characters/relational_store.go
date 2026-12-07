@@ -22,7 +22,7 @@ func storeCharacterRows(w *extractiondb.Writer, kind string, ordinal int, value 
 		role   string
 		values []textVersion
 	}{
-		{"canonical", []textVersion{r.CanonicalName}}, {"preferred", r.PreferredNames}, {"full", derefTextVersion(r.FullName)}, {"full_history", r.FullNameHistory}, {"gender", derefTextVersion(r.Gender)}, {"gender_history", r.GenderHistory}, {"alias", r.Aliases},
+		{"canonical", []textVersion{r.CanonicalName}}, {"preferred", r.PreferredNames}, {"full", derefTextVersion(r.FullName)}, {"full_history", r.FullNameHistory}, {"alias", r.Aliases},
 	}
 	for _, group := range names {
 		for i, v := range group.values {
@@ -36,6 +36,21 @@ func storeCharacterRows(w *extractiondb.Writer, kind string, ordinal int, value 
 			return err
 		}
 	}
+	nextVersion := len(r.Facts)
+	for _, group := range []struct {
+		field  string
+		values []textVersion
+	}{
+		{"gender", derefTextVersion(r.Gender)}, {"gender_history", r.GenderHistory},
+	} {
+		for _, v := range group.values {
+			if err := w.Exec("INSERT INTO character_versions VALUES(?,?,?,?,?,?)", kind, ordinal, group.field, nextVersion, v.EpisodeIndex, v.Text); err != nil {
+				return err
+			}
+			nextVersion++
+		}
+	}
+
 	for i, v := range r.Mentions {
 		if err := w.Exec("INSERT INTO character_mentions VALUES(?,?,?,?,?,?)", kind, ordinal, i, v.EpisodeIndex, v.Text, v.Count); err != nil {
 			return err
@@ -91,10 +106,6 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 			r.FullName = &v
 		case "full_history":
 			r.FullNameHistory = append(r.FullNameHistory, v)
-		case "gender":
-			r.Gender = &v
-		case "gender_history":
-			r.GenderHistory = append(r.GenderHistory, v)
 		case "alias":
 			r.Aliases = append(r.Aliases, v)
 		default:
@@ -105,14 +116,21 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 	if err != nil {
 		return nil, err
 	}
-	err = scan("SELECT owner,field,episode_id,value FROM character_versions", "owner", "owner,ordinal,field", func(rows *sql.Rows) error {
+	err = scan("SELECT owner,field,episode_id,value FROM character_versions", "owner", "owner,ordinal", func(rows *sql.Rows) error {
 		var owner int
 		var v characterFact
 		if err := rows.Scan(&owner, &v.Kind, &v.EpisodeIndex, &v.Text); err != nil {
 			return err
 		}
 		r := &result[positions[owner]].record
-		r.Facts = append(r.Facts, v)
+		switch v.Kind {
+		case "gender":
+			r.Gender = &textVersion{EpisodeIndex: v.EpisodeIndex, Text: v.Text}
+		case "gender_history":
+			r.GenderHistory = append(r.GenderHistory, textVersion{EpisodeIndex: v.EpisodeIndex, Text: v.Text})
+		default:
+			r.Facts = append(r.Facts, v)
+		}
 		return nil
 	})
 	if err != nil {

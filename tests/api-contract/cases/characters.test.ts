@@ -130,6 +130,15 @@ describe("selection lookup contract", () => {
       expect(match.json.characters[0]).toMatchObject({ canonicalName: "契約テスト人物", importance: null });
     }
 
+    const normalizedAlias = await requestJson<{ characters: unknown[]; terms: unknown[] }>(path, {
+      method: "POST",
+      body: { upToEpisodeIndex: fixture.episodeIndex, text: " fixture luna " },
+    });
+    expectJsonResponse(normalizedAlias);
+    if (REQUIRE_CONTRACT_FIXTURE) {
+      expect(normalizedAlias.json).toEqual(match.json);
+    }
+
     const absent = await requestJson(path, {
       method: "POST",
       body: { upToEpisodeIndex: fixture.episodeIndex, text: "一覧にない合成検索語" },

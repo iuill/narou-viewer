@@ -31,6 +31,9 @@ var ErrOldSQLite = errors.New("旧形式の人物・用語 SQLite データが�
 
 var ErrLegacy = errors.New("旧形式の人物・用語データがあります。「生成データをクリア」してから再生成してください。")
 
+// IsObsolete reports a recognized old format that may be explicitly cleared.
+func IsObsolete(err error) bool { return errors.Is(err, ErrLegacy) || errors.Is(err, ErrOldSQLite) }
+
 func validID(id string) bool {
 	return id != "" && strings.TrimSpace(id) == id && id != "." && id != ".." && !strings.ContainsAny(id, "/\\\x00")
 }
@@ -274,7 +277,8 @@ func Preflight(dir, id string) error {
 	return read(dir, id, true, func(*sql.Tx) error { return nil })
 }
 
-func CheckWritable(dir, id string) error {
+// CheckFormat rejects obsolete and unsupported formats before scheduling extraction.
+func CheckFormat(dir, id string) error {
 	return Snapshot(dir, id, func(*sql.Tx) error { return nil })
 }
 

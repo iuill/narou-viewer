@@ -32,7 +32,7 @@ func LookupTx(tx *sql.Tx, novelID, boundary string, ids []string, name string) (
 	matches := map[string]bool{}
 	err = extractiondb.Rows(tx, `SELECT r.character_id,n.episode_id FROM character_names n
  JOIN character_records r ON r.kind=n.kind AND r.ordinal=n.owner
- WHERE n.kind=? AND n.lookup_name=? AND n.role NOT IN ('gender','gender_history')`, func(rows *sql.Rows) error {
+ WHERE n.kind=? AND n.lookup_name=?`, func(rows *sql.Rows) error {
 		var id, ep string
 		if err := rows.Scan(&id, &ep); err != nil {
 			return err

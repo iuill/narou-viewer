@@ -4,6 +4,7 @@ package storyknowledge
 import (
 	"database/sql"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -44,7 +45,11 @@ func LookupAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundar
 		if lookupErr != nil {
 			return lookupErr
 		}
-		words, lookupErr = terms.LookupTx(tx, novelID, boundary, ids, name)
+		frontier := ""
+		if people.ProcessedUpToEpisodeIndex != nil {
+			frontier = *people.ProcessedUpToEpisodeIndex
+		}
+		words, lookupErr = terms.LookupTx(tx, novelID, boundary, frontier, episodeorder.FromIDs(ids), name)
 		return lookupErr
 	})
 	return
@@ -61,8 +66,12 @@ func LookupCharacterAt(stateDir, novelID string, toc []library.TocEpisodeSummary
 
 func LookupTermAt(stateDir, novelID string, toc []library.TocEpisodeSummary, boundary, name string) (result terms.TermsResponse, err error) {
 	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
-		var lookupErr error
-		result, lookupErr = terms.LookupTx(tx, novelID, boundary, episodeIndexes(toc), name)
+		ids := episodeIndexes(toc)
+		frontier, lookupErr := characters.CommittedFrontier(tx, ids)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		result, lookupErr = terms.LookupTx(tx, novelID, boundary, frontier, episodeorder.FromIDs(ids), name)
 		return lookupErr
 	})
 	return

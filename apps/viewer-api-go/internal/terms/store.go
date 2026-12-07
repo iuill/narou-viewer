@@ -307,12 +307,9 @@ func BuildResponseTx(tx *sql.Tx, novelID, boundary string, ids []string, include
 	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), includeRecords, nil)
 }
 
-func LookupTx(tx *sql.Tx, novelID, boundary string, ids []string, name string) (TermsResponse, error) {
-	frontier, err := characters.CommittedFrontier(tx, ids)
-	if err != nil {
-		return TermsResponse{}, err
-	}
-	return buildResponseTx(tx, novelID, boundary, frontier, nil, episodeorder.FromIDs(ids), true, &name)
+// LookupTx reads term candidates under the caller's verified character frontier.
+func LookupTx(tx *sql.Tx, novelID, boundary, frontier string, order episodeorder.Order, name string) (TermsResponse, error) {
+	return buildResponseTx(tx, novelID, boundary, frontier, nil, order, true, &name)
 }
 
 func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order, includeRecords bool, name *string) (TermsResponse, error) {

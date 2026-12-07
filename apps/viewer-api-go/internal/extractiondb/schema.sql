@@ -13,11 +13,11 @@ CREATE TABLE character_records (
     has_metrics INTEGER NOT NULL CHECK (has_metrics IN (0,1)),
     PRIMARY KEY (kind, ordinal)
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX character_records_by_id ON character_records(kind, character_id);
+CREATE UNIQUE INDEX character_records_by_id ON character_records(kind, character_id);
 CREATE TABLE character_names (
     kind TEXT NOT NULL,
     owner INTEGER NOT NULL,
-    role TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('canonical','preferred','full','full_history','alias')),
     ordinal INTEGER NOT NULL,
     episode_id TEXT NOT NULL,
     value TEXT NOT NULL,
@@ -29,11 +29,11 @@ CREATE INDEX character_names_lookup ON character_names(kind, lookup_name, owner)
 CREATE TABLE character_versions (
     kind TEXT NOT NULL,
     owner INTEGER NOT NULL,
-    field TEXT NOT NULL,
+    field TEXT NOT NULL CHECK (field IN ('appearance','personality','summary','gender','gender_history')),
     ordinal INTEGER NOT NULL,
     episode_id TEXT NOT NULL,
     value TEXT NOT NULL,
-    PRIMARY KEY (kind, owner, field, ordinal),
+    PRIMARY KEY (kind, owner, ordinal),
     FOREIGN KEY (kind, owner) REFERENCES character_records(kind, ordinal) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE character_mentions (
@@ -86,21 +86,21 @@ CREATE TABLE extracted_episodes (
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE terms (
     kind TEXT NOT NULL REFERENCES result_sets(kind) ON DELETE CASCADE,
-    term_id INTEGER NOT NULL,
+    ordinal INTEGER NOT NULL,
     name TEXT NOT NULL,
     lookup_name TEXT NOT NULL,
-    PRIMARY KEY (kind, term_id),
+    PRIMARY KEY (kind, ordinal),
     UNIQUE (kind, name)
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX terms_lookup ON terms(kind, lookup_name, term_id);
+CREATE INDEX terms_lookup ON terms(kind, lookup_name, ordinal);
 CREATE TABLE term_versions (
     kind TEXT NOT NULL,
-    term_id INTEGER NOT NULL,
+    term_ordinal INTEGER NOT NULL,
     field TEXT NOT NULL CHECK (field IN ('reading','category','description','fact')),
     ordinal INTEGER NOT NULL,
     episode_id TEXT NOT NULL,
     value TEXT NOT NULL,
-    PRIMARY KEY (kind, term_id, field, ordinal),
-    FOREIGN KEY (kind, term_id) REFERENCES terms(kind, term_id) ON DELETE CASCADE
+    PRIMARY KEY (kind, term_ordinal, field, ordinal),
+    FOREIGN KEY (kind, term_ordinal) REFERENCES terms(kind, ordinal) ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
 PRAGMA user_version=2;
