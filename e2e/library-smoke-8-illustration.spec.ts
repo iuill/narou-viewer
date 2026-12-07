@@ -10,7 +10,7 @@ import {
 setupLibrarySmokeSuite(test);
 test.use({ serviceWorkers: "block" });
 
-test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚ずつ削除できる", async ({ page, request }) => {
+test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚ずつ削除できる", async ({ page, request }, testInfo) => {
   const scenes = [
     { assetId: `${"a".repeat(64)}.png`, memoId: "memo_fixture_first", scene: "門で待つ旅人" },
     { assetId: `${"b".repeat(64)}.png`, memoId: "memo_fixture_second", scene: "夜の橋" }
@@ -71,6 +71,18 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   const preview = dialog.getByRole("img", { name: "この話のAI挿絵" });
   const generate = dialog.getByRole("button", { name: "画像を生成して保存" });
   await expect(dialog).toBeVisible();
+  await dialog.getByText("AI挿絵", { exact: true }).click();
+  await expect(dialog).toBeVisible();
+  const outsideY = await page.evaluate(() => window.innerHeight / 2);
+  if (testInfo.project.use.hasTouch) {
+    await page.touchscreen.tap(4, outsideY);
+  } else {
+    await page.mouse.click(4, outsideY);
+  }
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "読書メニュー", exact: true })).toBeHidden();
+  expect((await readPageIndicator(page)).current).toBe(current);
+  await clickReaderActionButton(page, "AI挿絵");
   expect(planRequests).toBe(0);
   await dialog.getByRole("button", { name: "挿絵案を作る" }).click();
   await expect(dialog.getByText("本文の描写（第1話・参考）「青い外套を着た。」")).toBeVisible();

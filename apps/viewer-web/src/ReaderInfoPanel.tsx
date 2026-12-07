@@ -24,7 +24,7 @@ export const ReaderInfoPanel = forwardRef<HTMLElement, ReaderInfoPanelProps>(fun
       ref={ref}
       title="情報"
     >
-      <section className="reader-panel-card reader-panel-card--hero reader-info-hero">
+      <section className="reader-panel-card reader-panel-card--hero reader-panel-card--accent reader-info-hero">
         <p className="reader-info-site">{currentNovel?.siteName ?? "作品情報未取得"}</p>
         <h3>{currentNovel?.title ?? "未取得"}</h3>
         <p className="reader-info-author">{currentNovel?.author || "著者未設定"}</p>

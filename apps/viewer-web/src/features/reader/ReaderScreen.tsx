@@ -530,7 +530,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
         {isReaderPanelOpen && !isReaderSelectionOpen && !isReaderMemoOpen && !isReaderIllustrationOpen ? (
           <button
             aria-hidden="true"
-            className="reader-panel-workspace-backdrop"
+            className={`reader-panel-workspace-backdrop${isReaderCenterMenuOpen ? " reader-panel-workspace-backdrop--center-menu" : ""}`}
             data-reader-panel-interactive
             onClick={dismissWorkspace}
             tabIndex={-1}
@@ -546,10 +546,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
             novelSiteName={selectedToc?.siteName.trim() || currentNovel?.siteName.trim() || null}
             novelTitle={sourceNovelTitle}
             totalEpisodes={selectedToc?.totalEpisodes ?? currentNovel?.totalEpisodes ?? null}
-            bookmarkDisabled={!hasStableReaderEpisode || isBookmarkSaving}
             notice={readerNotice}
             onClose={dismissWorkspace}
-            onCreateBookmark={() => { void handleCreateBookmark(); }}
             pageLabel={readerInfoPageLabel}
             panelRef={readerPanelRef}
             sourceUrl={readerInfoSourceUrl}

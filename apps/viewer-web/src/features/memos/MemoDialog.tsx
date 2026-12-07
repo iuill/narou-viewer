@@ -1,9 +1,10 @@
 import { notifyEpisodeIllustrationChanged } from "./illustrationEvents";
-import { type MouseEvent, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ReaderPanelWorkspaceContext } from "../reader/readerPanelWorkspace";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { ReaderImageViewer } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
+import { useDialogBackdropDismiss } from "../../hooks/useDialogBackdropDismiss";
 import { useReaderImageViewer } from "../../hooks/useReaderImageViewer";
 import { type EpisodeMemoImage, type Memo, type MemoDraft, copyEpisodeMemoAsset, listMemos, reorderMemos, uploadMemoAsset, writeMemo } from "./api";
 import { calculateImageViewerWidth } from "../reader/imageViewer";
@@ -12,12 +13,6 @@ import { MemoMarkdown } from "./MemoMarkdown";
 import { displayMemoTitle } from "./model";
 
 const emptyDraft = { title: "", body: "" };
-
-function isBackdropEvent(event: MouseEvent<HTMLDialogElement>) {
-  if (event.target !== event.currentTarget) return false;
-  const { top, right, bottom, left } = event.currentTarget.getBoundingClientRect();
-  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
-}
 
 export function MemoDialog({
   novelId,
@@ -35,7 +30,7 @@ export function MemoDialog({
   const [worldMapDirty, setWorldMapDirty] = useState(false);
   const [pendingEpisodeImage, setPendingEpisodeImage] = useState(episodeImage);
   const dialog = useRef<HTMLDialogElement>(null);
-  const pressedBackdrop = useRef(false);
+  const backdropEvents = useDialogBackdropDismiss(close);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const imageStage = useRef<HTMLDivElement>(null);
   const [memos, setMemos] = useState<Memo[] | null>(null);
@@ -229,11 +224,7 @@ export function MemoDialog({
       aria-label="作品メモ"
       className={inReaderWorkspace ? "memo-dialog reader-panel-native" : "memo-dialog"}
       data-reader-panel-interactive
-      onPointerDown={(event) => { pressedBackdrop.current = isBackdropEvent(event); }}
-      onClick={(event) => {
-        if (pressedBackdrop.current && isBackdropEvent(event)) close();
-        pressedBackdrop.current = false;
-      }}
+      {...backdropEvents}
       onKeyDown={(event) => {
         if (event.key === "Escape" && viewer.imageViewer) {
           event.preventDefault();

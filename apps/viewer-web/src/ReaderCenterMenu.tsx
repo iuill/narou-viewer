@@ -4,7 +4,6 @@ import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 
 type Props = {
   actions: ReaderControlAction[];
-  bookmarkDisabled: boolean;
   novelTitle: string;
   novelSiteName: string | null;
   novelAuthor: string | null;
@@ -16,12 +15,10 @@ type Props = {
   sourceUrl: string | null;
   panelRef: RefObject<HTMLElement | null>;
   onClose: () => void;
-  onCreateBookmark: () => void;
 };
 
 export function ReaderCenterMenu({
-  actions, bookmarkDisabled, novelTitle, novelSiteName, novelAuthor, episodeOrder, totalEpisodes, episodeTitle, notice, pageLabel, sourceUrl,
-  panelRef, onClose, onCreateBookmark
+  actions, novelTitle, novelSiteName, novelAuthor, episodeOrder, totalEpisodes, episodeTitle, notice, pageLabel, sourceUrl, panelRef, onClose
 }: Props) {
   function renderActions(ids: ReaderControlAction["id"][], iconOnly = false) {
     return ids.map((id) => {
@@ -48,7 +45,6 @@ export function ReaderCenterMenu({
     });
   }
 
-  const infoAction = actions.find(({ id }) => id === "info");
   const episodeProgress = episodeOrder !== null
     ? (totalEpisodes === null ? `${episodeOrder}話目` : `全${totalEpisodes}話中 ${episodeOrder}話目`)
     : (totalEpisodes === null ? null : `全${totalEpisodes}話`);
@@ -59,42 +55,23 @@ export function ReaderCenterMenu({
   return (
     <ReaderFloatingPanel
       className="reader-overlay-panel--center-menu"
-      headerActions={
-        <section aria-label="表示設定" className="reader-center-menu-tools">
-          {renderActions(["settings", "experimental-font", "fullscreen"], true)}
-        </section>
-      }
       onClose={onClose}
       ref={panelRef}
       title="読書メニュー"
     >
-      <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-center-menu-summary">
-        <strong>{novelTitle}</strong>
-        <div className="reader-center-menu-meta">
-          <p>{novelSiteName ?? "掲載サイト未取得"} <span aria-hidden="true">·</span> {novelAuthor ? `作者 ${novelAuthor}` : "作者未設定"}</p>
-          {infoAction ? (
-            <button className="reader-panel-link reader-panel-link-button" onClick={infoAction.onClick} type="button">
-              作品情報
-            </button>
-          ) : null}
-        </div>
-        <div className="reader-center-menu-episode">
-          <p>{episodeTitle}</p>
-          {episodeProgress ? <span className="reader-panel-chip">{episodeProgress}</span> : null}
-        </div>
-        <div className="reader-panel-chip-row">
-          <span className="reader-panel-chip">{pageLabel} ページ</span>
-          <button
-            className="reader-panel-link reader-panel-link-button reader-center-menu-bookmark"
-            disabled={bookmarkDisabled}
-            onClick={onCreateBookmark}
-            type="button"
-          >
-            ここに栞を追加
-          </button>
-          {sourceUrl ? <a className="reader-panel-link" href={sourceUrl} rel="noreferrer" target="_blank">元の作品</a> : null}
-        </div>
+      <section aria-label="読書の進み具合" className="reader-panel-card reader-panel-card--compact reader-panel-card--accent reader-center-menu-summary">
+        <strong className="reader-center-menu-novel-title">{novelTitle}</strong>
+        <p className="reader-center-menu-meta">{novelSiteName ?? "掲載サイト未取得"} <span aria-hidden="true">·</span> {novelAuthor ? `作者 ${novelAuthor}` : "作者未設定"}</p>
+        <p className="reader-center-menu-episode">{episodeTitle}</p>
+        <p className="reader-center-menu-progress">
+          {episodeProgress ? <><span>{episodeProgress}</span> <span aria-hidden="true">·</span>{" "}</> : null}
+          <span>{pageLabel} ページ</span>
+        </p>
+        {sourceUrl ? <a className="reader-panel-link reader-center-menu-source" href={sourceUrl} rel="noreferrer" target="_blank">{sourceUrl}</a> : null}
         <div aria-live="polite" className="reader-center-menu-notice">{notice}</div>
+      </section>
+      <section aria-label="表示設定" className="reader-center-menu-tools">
+        {renderActions(["settings", "experimental-font", "fullscreen"], true)}
       </section>
       <section aria-label="移動" className="reader-center-menu-navigation">
         {renderActions(navigationIds)}
