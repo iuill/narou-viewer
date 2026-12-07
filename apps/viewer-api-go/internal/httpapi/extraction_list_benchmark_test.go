@@ -100,7 +100,7 @@ func extractionListFixture(b *testing.B, dataDir string, size int) extractionLis
 		ids[i] = strconv.Itoa(i + 1)
 		f.episodes[i] = fetcher.LibraryEpisode{EpisodeID: ids[i], SiteEpisodeID: ids[i], SortOrder: i, DisplayIndex: ids[i], BodyStatus: "complete"}
 	}
-	err := extractiondb.Update(dataDir, extractionListNovelID, func(tx *sql.Tx) error {
+	err := extractiondb.Update(filepath.Join(dataDir, "state"), extractionListNovelID, func(tx *sql.Tx) error {
 		publish := func(kind string, header any, total int, generate func(int) any) error {
 			if err := extractiondb.Replace(tx, kind, header, []any{}); err != nil {
 				return err
