@@ -3551,7 +3551,7 @@ func TestAIGenerationEnabledRoutesUseSettingsEndpointAndFakeOpenRouter(t *testin
 		run := rawRun.(map[string]any)
 		features[run["feature"].(string)] = true
 	}
-	if !features["reader-assistant"] || !features["extraction"] {
+	if !features[ai.FeatureReaderAssistant] || !features["extraction"] {
 		t.Fatalf("usage should include reader assistant and character summary runs: %+v", usage)
 	}
 	if providerCalls < 2 {

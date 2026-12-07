@@ -34,7 +34,7 @@ func TestLoadUsageReadsSQLiteRunsAndRequests(t *testing.T) {
 		t.Fatalf("expected one run, got %d", len(usage.Runs))
 	}
 	run := usage.Runs[0]
-	if run.RunID != "run-1" || run.Feature != "reader-assistant" || len(run.Requests) != 1 {
+	if run.RunID != "run-1" || run.Feature != FeatureReaderAssistant || len(run.Requests) != 1 {
 		t.Fatalf("unexpected run: %+v", run)
 	}
 	if run.StartedAt != "2026-01-01T00:00:00Z" || run.FinishedAt != "2026-01-01T00:00:02Z" || run.ElapsedMs != 2000 || run.GenerationMode != "openrouter" || !run.HasSnapshot {
@@ -57,7 +57,7 @@ func TestLoadUsageReadsSQLiteRunsAndRequests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadUsageRun returned error: %v", err)
 	}
-	if !ok || detail.RunID != "run-1" || len(detail.Requests) != 1 {
+	if !ok || detail.RunID != "run-1" || detail.Feature != FeatureReaderAssistant || len(detail.Requests) != 1 {
 		t.Fatalf("unexpected detail: ok=%v detail=%+v", ok, detail)
 	}
 	snapshot, ok := detail.Snapshot.(map[string]any)

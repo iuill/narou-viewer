@@ -196,7 +196,7 @@ export type AiUsageSummary = {
 
 export type AiUsageRunSummary = {
   runId: string;
-  feature: "reader-assistant" | "extraction" | string;
+  feature: string;
   workflowName: string;
   status: "completed" | "failed";
   startedAt: string;

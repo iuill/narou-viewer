@@ -103,7 +103,7 @@ func SaveUsageRun(dbPath string, run UsageRun) error {
 			error_message
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
-		run.RunID, run.Feature, run.WorkflowName, run.Status, run.StartedAt, run.FinishedAt, run.ElapsedMs,
+		run.RunID, normalizeUsageFeature(run.Feature), run.WorkflowName, run.Status, run.StartedAt, run.FinishedAt, run.ElapsedMs,
 		run.NovelID, run.NovelTitle, run.CurrentEpisodeIndex, run.ModelID, run.ProfileID, run.ProfileLabel,
 		run.GenerationMode, run.AnswerChars, run.RequestCount, run.InputTokens, run.OutputTokens, run.TotalTokens,
 		run.CachedInputTokens, run.ReasoningOutputTokens, run.TotalCost, run.ToolCallCount, run.ToolResultCount,
@@ -466,6 +466,7 @@ func scanUsageRun(scanner usageRunScanner) (UsageRun, error) {
 	); err != nil {
 		return UsageRun{}, err
 	}
+	run.Feature = normalizeUsageFeature(run.Feature)
 	run.NovelID = nullStringPtr(novelID)
 	run.NovelTitle = nullStringPtr(novelTitle)
 	run.CurrentEpisodeIndex = nullStringPtr(currentEpisodeIndex)

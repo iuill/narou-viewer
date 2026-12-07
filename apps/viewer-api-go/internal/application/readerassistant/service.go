@@ -15,11 +15,9 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
-	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
+	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
-	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
 
 type Library interface {
@@ -398,7 +396,7 @@ func (s *Service) recordReaderAssistantUsage(input readerAssistantUsageInput) er
 	}
 	return ai.SaveUsageRun(s.usageDBPath, ai.UsageRun{
 		RunID:               input.RunID,
-		Feature:             "reader-assistant",
+		Feature:             ai.FeatureReaderAssistant,
 		WorkflowName:        "reader-ai-assistant",
 		Status:              firstNonEmptyString(input.Status, "completed"),
 		StartedAt:           startedAt,
@@ -1476,8 +1474,7 @@ func (s *Service) loadPassagesResult(ctx context.Context, contextInfo readerAssi
 }
 
 func (s *Service) characterSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	episodeIndexes := episodeIndexesFromToc(tocEpisodes)
-	summary, ok, err := characters.LoadSummaryForEpisodes(s.stateDir, novelID, currentEpisodeIndex, episodeIndexes)
+	summary, ok, err := storyknowledge.CharactersAt(s.stateDir, novelID, tocEpisodes, currentEpisodeIndex)
 	if err != nil || !ok || summary.Status == "not_generated" {
 		return map[string]any{
 			"status":                    "not_generated",
@@ -1513,16 +1510,7 @@ func (s *Service) characterSnapshotResult(novelID string, currentEpisodeIndex st
 }
 
 func (s *Service) termSnapshotResult(novelID string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	episodeIndexes := episodeIndexesFromToc(tocEpisodes)
-	characterSummary, _, err := characters.LoadSummaryForEpisodes(s.stateDir, novelID, currentEpisodeIndex, episodeIndexes)
-	if err != nil {
-		return termSnapshotNotGenerated("用語一覧を読み込めませんでした。具体的な用語を search_full_text で検索してください。")
-	}
-	committedFrontier := ""
-	if characterSummary.ProcessedUpToEpisodeIndex != nil {
-		committedFrontier = *characterSummary.ProcessedUpToEpisodeIndex
-	}
-	response, err := terms.BuildResponse(s.stateDir, novelID, currentEpisodeIndex, committedFrontier, episodeorder.FromIDs(episodeIndexes))
+	response, err := storyknowledge.TermsAt(s.stateDir, novelID, tocEpisodes, currentEpisodeIndex)
 	if err != nil {
 		return termSnapshotNotGenerated("用語一覧を読み込めませんでした。具体的な用語を search_full_text で検索してください。")
 	}
@@ -2456,14 +2444,6 @@ func truncateRunes(value string, limit int) string {
 
 func readerDocumentBodyText(document library.ReaderDocument) string {
 	return readertextcache.BodyText(document)
-}
-
-func episodeIndexesFromToc(episodes []library.TocEpisodeSummary) []string {
-	indexes := make([]string, 0, len(episodes))
-	for _, episode := range episodes {
-		indexes = append(indexes, episode.EpisodeIndex)
-	}
-	return indexes
 }
 
 func NewHitRegistry() *HitRegistry {

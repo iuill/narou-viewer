@@ -114,7 +114,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 			tool.ID, tool.Type = "search", "function"
 			tool.Function.Name = "search_full_text"
 			tool.Function.Arguments = `{"query":"北の山"}`
-			for i := 1; i <= readerassistant.WorldMapToolLimit+1; i++ {
+			for i := 1; i <= worldMapToolLimit+1; i++ {
 				tool.ID = "search-" + strconv.Itoa(i)
 				toolCalls = append(toolCalls, tool)
 			}
@@ -128,7 +128,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 					replies = append(replies, message)
 				}
 			}
-			if len(replies) != readerassistant.WorldMapToolLimit+1 ||
+			if len(replies) != worldMapToolLimit+1 ||
 				replies[len(replies)-1].ToolCallID != "search-21" ||
 				!strings.Contains(replies[len(replies)-1].Content.(string), "上限に達しました") {
 				t.Error("expected matching rejection for the last tool call")
@@ -212,7 +212,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 		if err != nil || !found || run.HasSnapshot || run.Snapshot != nil || run.TotalCost <= 0 || run.TotalTokens <= 0 {
 			t.Fatalf("usage record %+v %v %v", run, found, err)
 		}
-		if feature == "world_map_spec" && (run.ToolCallCount != readerassistant.WorldMapToolLimit || run.TotalTokens != 45) {
+		if feature == "world_map_spec" && (run.ToolCallCount != worldMapToolLimit || run.TotalTokens != 45) {
 			t.Fatalf("expected only executed tools and all three model responses: %+v", run)
 		}
 	}

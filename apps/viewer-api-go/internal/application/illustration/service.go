@@ -276,7 +276,7 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 	if parseErr == nil && alreadyIllustrated(saved, plan) {
 		parseErr = ErrExists
 	}
-	s.usage(novel, episode, config.ModelID, "episode_illustration_plan", start, result, err == nil && parseErr == nil)
+	s.usage(novel, episode, config.ModelID, ai.FeatureEpisodeIllustrationPlan, start, result, err == nil && parseErr == nil)
 	if err != nil {
 		return Plan{}, ErrPlan
 	}
@@ -421,7 +421,7 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 	}
 	start := time.Now()
 	image, err := s.image(ctx, ai.OpenRouterConfig{APIKey: config.APIKey, ModelID: config.ImageModel}, imagePrompt(plan, style), illustrationAspectRatio)
-	s.usage(novel, episode, config.ImageModel, "episode_illustration_image", start, image.Usage, err == nil)
+	s.usage(novel, episode, config.ImageModel, ai.FeatureEpisodeIllustrationImage, start, image.Usage, err == nil)
 	if err != nil {
 		return Image{}, ErrImage
 	}

@@ -6,33 +6,8 @@ import (
 	"slices"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
-	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/library"
-	"narou-viewer/apps/viewer-api-go/internal/terms"
 )
-
-const WorldMapToolLimit = 20
-
-// WorldMapTerms applies the same committed character frontier as Reader AI,
-// then projects term history against the requested TOC boundary.
-func (s *Service) WorldMapTerms(novelID string, toc []library.TocEpisodeSummary, boundary string) (terms.TermsResponse, error) {
-	indexes := episodeIndexesFromToc(toc)
-	order := episodeorder.FromIDs(indexes)
-	if !order.Contains(boundary) {
-		return terms.TermsResponse{}, errors.New("対象の話がありません。")
-	}
-	summary, _, err := characters.LoadSummaryForEpisodes(s.stateDir, novelID, boundary, indexes)
-	if err != nil {
-		return terms.TermsResponse{}, err
-	}
-	response, err := terms.BuildResponse(s.stateDir, novelID, boundary, stringValue(summary.ProcessedUpToEpisodeIndex), order)
-	response.Terms = slices.DeleteFunc(response.Terms, func(term terms.Term) bool {
-		return term.Category != terms.CategoryPlace && term.Category != terms.CategoryOrganization && term.Category != terms.CategoryRace
-	})
-	response.Terms = response.Terms[:min(len(response.Terms), 80)]
-	return response, err
-}
 
 func (s *Service) RunWorldMapSearch(ctx context.Context, novelID string, episodes []library.TocEpisodeSummary, config ai.OpenRouterConfig, messages []ai.ChatMessage, limit int) (ai.ChatResult, int, []ai.ChatMessage, error) {
 	if len(episodes) == 0 || limit < 0 {
