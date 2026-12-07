@@ -126,9 +126,11 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 			break
 		}
 		query := subject.Name
-		profile := matchingProfile(subject.Name, profiles[extractiondb.LookupName(subject.Name)])
-		if profile != nil {
-			query = appearanceQuery(query, *profile)
+		// The lookup already checked the visible names with normalization.
+		// Multiple matches do not identify whose appearance to use.
+		if matches := profiles[extractiondb.LookupName(subject.Name)]; len(matches) == 1 {
+			profile := matches[0]
+			query = appearanceQuery(query, profile)
 			if profile.Appearance != nil {
 				subject.ProfileAppearance = strings.Join(excerptParts(*profile.Appearance, 900), "…")
 			}
@@ -158,20 +160,6 @@ func profileNames(entry characters.Character) []string {
 		names = append(names, *entry.FullName)
 	}
 	return names
-}
-
-func matchingProfile(name string, known []characters.Character) *characters.Character {
-	var matching *characters.Character
-	for i := range known {
-		if slices.Contains(profileNames(known[i]), name) {
-			if matching != nil {
-				// An ambiguous alias is not enough to attribute appearance.
-				return nil
-			}
-			matching = &known[i]
-		}
-	}
-	return matching
 }
 
 func appearanceQuery(name string, profile characters.Character) string {

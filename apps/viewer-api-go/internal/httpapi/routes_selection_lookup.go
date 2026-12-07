@@ -28,8 +28,7 @@ func (s *Server) handleSelectionLookup(w http.ResponseWriter, r *http.Request, n
 	if !ok {
 		return
 	}
-	name := extractiondb.LookupName(request.Text)
-	if !isDigits(request.Boundary) || name == "" || utf8.RuneCountInString(request.Text) > 100 {
+	if !isDigits(request.Boundary) || extractiondb.LookupName(request.Text) == "" || utf8.RuneCountInString(request.Text) > 100 {
 		writeError(w, http.StatusBadRequest, "Text must contain 1–100 characters and upToEpisodeIndex must be an episode ID.")
 		return
 	}
@@ -51,7 +50,7 @@ func (s *Server) handleSelectionLookup(w http.ResponseWriter, r *http.Request, n
 		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
 		return
 	}
-	people, words, err := storyknowledge.LookupAt(s.stateDir(), novelID, toc.Episodes, request.Boundary, name)
+	people, words, err := storyknowledge.LookupAt(s.stateDir(), novelID, toc.Episodes, request.Boundary, request.Text)
 	if writeObsoleteExtractionError(w, err) {
 		return
 	}

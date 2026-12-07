@@ -13,7 +13,7 @@ const lookupCharacterCandidatesSQL = `SELECT r.character_id,n.episode_id FROM ch
  JOIN character_records r ON r.kind=n.kind AND r.ordinal=n.character_ordinal
  WHERE n.kind=? AND n.lookup_name=?`
 
-// LookupTx uses the index only for candidates. A historical indexed spelling
+// LookupTx normalizes the input and uses the index only for candidates. A historical indexed spelling
 // is not a match unless the projected character still exposes that spelling.
 func LookupTx(tx *sql.Tx, novelID, boundary, frontier string, order episodeorder.Order, name string) (SummaryResponse, error) {
 	result := SummaryResponse{Status: "not_generated", NovelID: novelID, UpToEpisodeIndex: boundary, Characters: []Character{}}
@@ -26,6 +26,7 @@ func LookupTx(tx *sql.Tx, novelID, boundary, frontier string, order episodeorder
 		result.Status = "partial"
 		boundary = frontier
 	}
+	name = extractiondb.LookupName(name)
 	kind := extractiondb.Profiles
 	matches := map[string]bool{}
 	err := extractiondb.Rows(tx, lookupCharacterCandidatesSQL, func(rows *sql.Rows) error {

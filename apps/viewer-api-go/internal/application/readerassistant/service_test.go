@@ -121,7 +121,8 @@ func TestCharacterSnapshotSearchesOnlyBoundaryVisibleNames(t *testing.T) {
 	const novelID = "fixture-lookup"
 	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "2", []characters.GeneratedCharacter{
 		{CharacterID: "char_a", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
-			Aliases: []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}, {Text: "ＬＵＮＡ", EpisodeIndex: "1"}, {Text: "王女", EpisodeIndex: "2"}}},
+			FullNameHistory: []characters.GeneratedTextVersion{{Text: "Alice Luna", EpisodeIndex: "1"}},
+			Aliases:         []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}, {Text: "ＬＵＮＡ", EpisodeIndex: "1"}, {Text: "王女", EpisodeIndex: "2"}}},
 		{CharacterID: "char_b", CanonicalName: "べス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
 			Aliases: []characters.GeneratedTextVersion{{Text: "案内人", EpisodeIndex: "1"}}},
 	}); err != nil {
@@ -151,6 +152,9 @@ func TestCharacterSnapshotSearchesOnlyBoundaryVisibleNames(t *testing.T) {
 	}
 	if result := lookup(`{"name":" luna "}`).Result; result["matchStatus"] != "found" || result["returnedCount"] != 1 {
 		t.Fatalf("full-width lookup not normalized: %+v", result)
+	}
+	if result := lookup(`{"name":" ＡＬＩＣＥ　ＬＵＮＡ "}`).Result; result["matchStatus"] != "found" || result["returnedCount"] != 1 {
+		t.Fatalf("visible full name not matched: %+v", result)
 	}
 	context.SpoilerBoundaryEpisodeIndex = "2"
 	if result := lookup(`{"name":"王女"}`).Result; result["matchStatus"] != "found" || result["totalCount"] != 1 {
@@ -451,6 +455,10 @@ func TestListCharactersCountsOnlyVisibleProfilesAndExposesTruncation(t *testing.
 	later := service.listCharactersResult(novelID, "3", toc)
 	if later["status"] != "partial" || later["totalCount"] != 22 || later["returnedCount"] != 20 || later["truncated"] != true || *later["processedUpToEpisodeIndex"].(*string) != "2" {
 		t.Fatalf("truncation and partial generation must be independent: %+v", later)
+	}
+	hint, _ := later["fallbackHint"].(string)
+	if later["fallbackTool"] != "search_full_text" || !strings.Contains(hint, "未処理の既読範囲") || !strings.Contains(hint, "lookup_character") {
+		t.Fatalf("partial truncated list must explain both paths: %+v", later)
 	}
 	scope := readerAssistantContext{NovelID: novelID, CurrentEpisodeIndex: "1", TocEpisodes: toc}
 	lookup := service.executeReaderAssistantTool(t.Context(), scope, "lookup_character", `{"name":"合成人物21"}`).Result

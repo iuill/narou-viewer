@@ -37,15 +37,14 @@ func (s *Service) executeKnowledgeTool(scope readerAssistantContext, tool string
 		if !ok || len(args) != 1 || utf8.RuneCountInString(text) > knowledgeNameLimit {
 			return readerAssistantToolRecovery(tool, errors.New("name に1〜120文字の作中の名前を指定してください。"))
 		}
-		name := extractiondb.LookupName(text)
-		if name == "" {
+		if extractiondb.LookupName(text) == "" {
 			return readerAssistantToolRecovery(tool, errors.New("name に空白だけでない作中の名前を指定してください。"))
 		}
 		if tool == "lookup_character" {
-			found, err := storyknowledge.LookupCharacterAt(s.stateDir, scope.NovelID, scope.TocEpisodes, boundary, name)
+			found, err := storyknowledge.LookupCharacterAt(s.stateDir, scope.NovelID, scope.TocEpisodes, boundary, text)
 			result = characterKnowledgeResult(found, err, true, len(found.Characters))
 		} else {
-			found, err := storyknowledge.LookupTermAt(s.stateDir, scope.NovelID, scope.TocEpisodes, boundary, name)
+			found, err := storyknowledge.LookupTermAt(s.stateDir, scope.NovelID, scope.TocEpisodes, boundary, text)
 			result = termKnowledgeResult(found, err, true, len(found.Terms))
 		}
 	} else {
@@ -123,7 +122,11 @@ func knowledgeResult[T any](status string, frontier *string, readErr error, valu
 			result["matchStatus"] = "ambiguous"
 		}
 	} else if !lookup && count > returned {
-		fallback(lookupTool, "一覧は先頭分だけです。特定の名前は完全一致ツールで探し、必要に応じて既読範囲の本文を検索してください。")
+		if status == "partial" {
+			fallback("search_full_text", "生成結果は処理済みの話までです。未処理の既読範囲は本文を検索してください。生成済みの範囲でも一覧は先頭分だけなので、特定の名前は "+lookupTool+" で探せます。")
+		} else {
+			fallback(lookupTool, "一覧は先頭分だけです。特定の名前は完全一致ツールで探し、必要に応じて既読範囲の本文を検索してください。")
+		}
 	}
 	return result
 }

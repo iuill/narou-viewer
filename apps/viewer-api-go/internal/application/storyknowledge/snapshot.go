@@ -82,7 +82,7 @@ func LookupCharactersAt(stateDir, novelID string, toc []library.TocEpisodeSummar
 			if _, ok := result[key]; ok || key == "" {
 				continue
 			}
-			matches, err := characters.LookupTx(tx, novelID, boundary, frontier, order, key)
+			matches, err := characters.LookupTx(tx, novelID, boundary, frontier, order, name)
 			if err != nil {
 				return err
 			}

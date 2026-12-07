@@ -44,7 +44,7 @@
 - `search_episodes`: 最大50話の範囲で作品内検索し、話数、話タイトル、スニペット、本文位置を返す。
 - `search_full_text`: 現在のネタバレ境界内を広く検索し、本文全体ではなく run 内限定の `hitId`、話数、話タイトル、スニペット、本文位置、score を返す。初出、過去の言及、長編全体の具体語探索に使う。検索結果は score 上位の `topMatches` と、既読範囲を話数帯で横断する `coverageMatches` に分け、`matches` には両者を統合して返す。`maxResults` は `topMatches` の最大数で、`matches` は `coverageMatches` 追加により `maxResults` を超える場合がある。候補総数、マッチした話数、最初/最後のマッチ話数、score 上位枠の打ち切り有無、未返却候補数は metadata として返す。query は短い具体語検索に限定し、長すぎる query や term 過多の query は回復可能な tool error とする。
 - `load_passages`: 同一 reader-assistant run 内で `search_full_text` が返した `hitId` の周辺本文だけを読み込む。未知 `hitId` や境界外 context は回復可能な tool error とし、再検索を促す。
-- `list_characters` / `list_terms`: ネタバレ境界かつ生成済み範囲で見える人物を最大20件、用語を最大30件返す。人物は既存の重要度カテゴリなどで並べた先頭、用語は現在の用語一覧順の先頭を返す。引数は受け付けない。対象の名前が分かるなら一覧に含まれるかにかかわらず `lookup_*` を使う。
+- `list_characters` / `list_terms`: ネタバレ境界かつ生成済み範囲で見える人物を最大20件、用語を最大30件返す。人物は既存の重要度カテゴリなどで並べた先頭、用語は現在の用語一覧順の先頭を返す。引数は受け付けない。生成済みの範囲で対象の名前が分かるなら、一覧に含まれるかにかかわらず `lookup_*` を使う。生成が部分的な場合は、一覧が上限に達していても未処理の既読範囲の本文検索を優先して案内する。
 - `lookup_character` / `lookup_term`: 必須の `name`（1〜120文字）を使って完全一致検索する。人物は表示名・フルネーム・別名、用語は用語名が対象で、説明や読みは対象外。本文の選択検索と同じ索引と正規化（Unicode NFKC、前後の空白、英字の大小）を使い、境界内で見える候補だけ返す。返却上限は一覧と同じ。検索できたときは `matchStatus` が `found`、`ambiguous`、`not_found` のいずれかになる。未生成や読み込み失敗は一致なしと区別する。
 - 4ツールとも `totalCount`、`returnedCount`、`truncated` を返す。一覧の総件数は現在のネタバレ境界と生成済み範囲の両方で見える件数、完全一致検索の総件数はその範囲で名前が一致した件数。生成境界が手前なら `status: "partial"` と `processedUpToEpisodeIndex` で示す。生成範囲が途中であることと件数上限で打ち切ったことは別扱い。必要な情報が見つからなければ `search_full_text` で既読本文を検索する。
 - 以前の `get_character_snapshot` / `get_term_snapshot` は新しい tool 定義には含めない。過去の実行記録は変更しない。

@@ -279,3 +279,45 @@ characters:
 		})
 	}
 }
+
+func TestAppearanceProfileLookupUsesOnlyUniqueVisibleNames(t *testing.T) {
+	dir := t.TempDir()
+	testfixture.Write(t, dir, "novel", extractiondb.Profiles, `
+processed_up_to_episode_index: "12"
+characters:
+  - character_id: rio
+    first_appearance_episode_index: "4"
+    canonical_name: {text: リオ, episode_index: "4"}
+    full_name: {text: Rio Alba, episode_index: "5"}
+    aliases:
+      - {text: Lia, episode_index: "4"}
+      - {text: 案内人, episode_index: "4"}
+      - {text: 灯台守, episode_index: "12"}
+    appearance_history:
+      - {text: 茶色の瞳, episode_index: "4"}
+      - {text: 白髪, episode_index: "12"}
+  - character_id: other
+    first_appearance_episode_index: "5"
+    canonical_name: {text: ユノ, episode_index: "5"}
+    aliases:
+      - {text: 案内人, episode_index: "5"}
+    appearance_history:
+      - {text: 青い瞳, episode_index: "5"}
+`)
+	lib := &testLibrary{}
+	toc, _ := lib.GetToc(t.Context(), "novel")
+	s := &Service{library: lib, dir: dir}
+	subjects := []Character{
+		{Name: "リオ"}, {Name: "ＲＩＯ　ＡＬＢＡ"}, {Name: "　lIA　"},
+		{Name: "案内人"}, {Name: "灯台守"}, {Name: "Rio"},
+	}
+	got := s.findAppearancePassages(t.Context(), "novel", "10", toc.Episodes[:4], 0, subjects)
+	if len(got) != 3 {
+		t.Fatalf("only a unique visible name can supply an appearance: %+v", got)
+	}
+	for i, match := range got {
+		if match.Name != subjects[i].Name || match.ProfileAppearance != "茶色の瞳" {
+			t.Fatalf("unexpected appearance for %q: %+v", subjects[i].Name, match)
+		}
+	}
+}

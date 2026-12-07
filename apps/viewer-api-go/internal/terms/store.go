@@ -308,7 +308,9 @@ func PreviewTx(tx *sql.Tx, novelID, boundary string, ids []string) (TermsRespons
 }
 
 // LookupTx reads term candidates under the caller's verified character frontier.
+// LookupTx looks up the normalized spelling of a term within the publication boundary.
 func LookupTx(tx *sql.Tx, novelID, boundary, frontier string, order episodeorder.Order, name string) (TermsResponse, error) {
+	name = extractiondb.LookupName(name)
 	return buildResponseTx(tx, novelID, boundary, frontier, nil, order, true, &name)
 }
 
