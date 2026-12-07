@@ -13,10 +13,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// readCharacterSequence reads the layout emitted by writeCharacterYAMLAtomic:
-// a guarded header followed by an indentationless sequence of character maps.
-// Keep the parser's working set to one entry. Older or hand-written layouts
-// still go through the ordinary whole-document decoder.
+// readCharacterSequence reads a guarded header followed by a character sequence,
+// using either the current indentationless writer or the older yaml.Marshal
+// indentation. Other layouts go through the ordinary whole-document decoder.
 func readCharacterSequence[H, T any](path string, contract schemaguard.Contract, keepRecords bool, fallback func([]byte, schemaguard.Contract) (H, []T, schemaguard.Result, error)) (H, []T, bool, schemaguard.Result, error) {
 	var header H
 	file, err := os.Open(path)
@@ -82,6 +81,7 @@ func decodeCharacterSequence[T any](reader *bufio.Reader, contract schemaguard.C
 	}
 	chunk.Reset()
 	records := []T{}
+	sequenceIndent := -1
 	readRecord := func() bool {
 		var record []T
 		if err := yaml.Unmarshal(chunk.Bytes(), &record); err != nil || len(record) != 1 {
@@ -99,14 +99,19 @@ func decodeCharacterSequence[T any](reader *bufio.Reader, contract schemaguard.C
 			return nil, none, false, err
 		}
 		if len(line) != 0 {
+			content := bytes.TrimLeft(line, " ")
+			indent := len(line) - len(content)
+			startsRecord := bytes.HasPrefix(content, []byte("- character_id: "))
 			switch {
 			case empty:
 				return nil, none, false, nil
-			case bytes.HasPrefix(line, []byte("- character_id: ")):
+			case sequenceIndent < 0 && startsRecord && (indent == 0 || indent == 4):
+				sequenceIndent = indent
+			case startsRecord && indent == sequenceIndent:
 				if chunk.Len() != 0 && !readRecord() {
 					return nil, none, false, nil
 				}
-			case chunk.Len() == 0 || (line[0] != ' ' && line[0] != '\n'):
+			case sequenceIndent < 0 || (indent <= sequenceIndent && len(bytes.TrimSpace(content)) != 0):
 				return nil, none, false, nil
 			}
 			chunk.Write(line)
