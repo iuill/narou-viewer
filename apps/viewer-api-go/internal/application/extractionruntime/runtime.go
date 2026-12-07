@@ -545,8 +545,9 @@ func rebatchExtractionInputs(ctx context.Context, inputs appextraction.Inputs, c
 	for _, batch := range inputs.Batches {
 		chunks = append(chunks, batch.Chunks...)
 	}
+	budget := resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars)
 	report := stageCounter(progressSink, "planningBatches", len(chunks))
-	return inputs.WithBatches(core.CreateBatchesWithBudgetProgress(chunks, resolveExtractionBatchBudget(ctx, config, fallbackMaxBatchChars), report))
+	return inputs.WithBatches(core.CreateBatchesWithBudgetProgress(chunks, budget, report))
 }
 
 // Always report the start and finish, but avoid rewriting job state for every input.

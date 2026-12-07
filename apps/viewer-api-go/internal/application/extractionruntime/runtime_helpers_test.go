@@ -3,7 +3,10 @@ package extractionruntime
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -246,6 +249,37 @@ func TestLoadInputsRespectsLargeNumericEpisodeBoundary(t *testing.T) {
 	}
 	if len(counts) != 2 || counts[0] != (core.StageProgress{Completed: 0, Total: 1}) || counts[1] != (core.StageProgress{Completed: 1, Total: 1}) {
 		t.Fatalf("progress should only count the incremental range: %+v", counts)
+	}
+}
+
+func TestRebatchProgressStartsAfterModelInfoLookup(t *testing.T) {
+	const modelID = "fixture/model-for-batch-progress"
+	var modelResponseSent atomic.Bool
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" || r.URL.Query().Get("q") != modelID {
+			t.Errorf("unexpected model info request: %s", r.URL)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		modelResponseSent.Store(true)
+		_, _ = w.Write([]byte(`{"data":[{"id":"fixture/model-for-batch-progress","context_length":10000}]}`))
+	}))
+	defer provider.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
+	t.Setenv("EXTRACTION_MAX_BATCH_TOKENS", "")
+	inputs := appextraction.Inputs{Batches: []core.Batch{{Chunks: []core.Chunk{{EpisodeIndex: "1", Text: "合成本文。"}}}}}
+	var counts []core.StageProgress
+	rebatchExtractionInputs(t.Context(), inputs, &store.ResolvedAIGenerationConfig{ModelID: modelID}, 1000, func(progress appextraction.BatchProgress) {
+		if !modelResponseSent.Load() {
+			t.Fatal("chunk counts must not be reported while looking up the model budget")
+		}
+		if progress.Stage != "planningBatches" || progress.StageProgress == nil {
+			t.Fatalf("unexpected progress: %+v", progress)
+		}
+		counts = append(counts, *progress.StageProgress)
+	})
+	if !slices.Equal(counts, []core.StageProgress{{Completed: 0, Total: 1}, {Completed: 1, Total: 1}}) {
+		t.Fatalf("unexpected chunk counts after model lookup: %+v", counts)
 	}
 }
 
