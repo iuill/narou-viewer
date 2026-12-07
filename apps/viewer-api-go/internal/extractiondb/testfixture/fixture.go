@@ -4,7 +4,6 @@ package testfixture
 
 import (
 	"database/sql"
-	"strings"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -28,27 +27,8 @@ func Write(t testing.TB, dir, id, kind, data string) {
 	}
 	delete(doc, key)
 	if err := extractiondb.Update(dir, id, func(tx *sql.Tx) error {
-		for i, row := range rows {
-			rows[i] = keys(row)
-		}
-		return extractiondb.Replace(tx, kind, keys(doc), rows)
+		return extractiondb.Replace(tx, kind, doc, rows)
 	}); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func keys(value any) any {
-	switch v := value.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(v))
-		for k, x := range v {
-			out[strings.ReplaceAll(k, "_", "")] = keys(x)
-		}
-		return out
-	case []any:
-		for i, x := range v {
-			v[i] = keys(x)
-		}
-	}
-	return value
 }

@@ -392,17 +392,6 @@ func (r *Runtime) PlanReprocess(ctx context.Context, novelID string, processedEp
 	return plan, nil
 }
 
-func (r *Runtime) MaterializeGeneratedSummary(novelID string) error {
-	startedAt := time.Now()
-	_, err := characters.MaterializeGeneratedSummary(r.stateDir, novelID)
-	status := "ok"
-	if err != nil {
-		status = "error"
-	}
-	r.log("materialize_generated_summary", startedAt, "status", status, "novelId", novelID)
-	return err
-}
-
 func (r *Runtime) LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, order episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
 	pending, err := characters.LoadGeneratedUnresolvedMentions(r.stateDir, novelID)
 	if err != nil {

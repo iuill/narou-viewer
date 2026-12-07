@@ -11,26 +11,26 @@ const (
 )
 
 type TextVersion struct {
-	Text         string `json:"text" yaml:"text"`
-	EpisodeIndex string `json:"episodeIndex" yaml:"episode_index"`
+	Text         string `json:"text"`
+	EpisodeIndex string `json:"episodeIndex"`
 }
 
 type CategoryVersion struct {
-	Category     string `json:"category" yaml:"category"`
-	EpisodeIndex string `json:"episodeIndex" yaml:"episode_index"`
+	Category     string `json:"category"`
+	EpisodeIndex string `json:"episodeIndex"`
 }
 
 type HistoryVersion struct {
-	Text         string `json:"text" yaml:"text"`
-	EpisodeIndex string `json:"episodeIndex" yaml:"episode_index"`
+	Text         string `json:"text"`
+	EpisodeIndex string `json:"episodeIndex"`
 }
 
 type GeneratedTerm struct {
-	Term               string            `json:"term" yaml:"term"`
-	ReadingHistory     []TextVersion     `json:"readingHistory" yaml:"reading_history"`
-	CategoryHistory    []CategoryVersion `json:"categoryHistory" yaml:"category_history"`
-	DescriptionHistory []HistoryVersion  `json:"descriptionHistory" yaml:"description_history"`
-	DescriptionFacts   []HistoryVersion  `json:"descriptionFacts" yaml:"description_facts"`
+	Term               string            `json:"term"`
+	ReadingHistory     []TextVersion     `json:"readingHistory"`
+	CategoryHistory    []CategoryVersion `json:"categoryHistory"`
+	DescriptionHistory []HistoryVersion  `json:"descriptionHistory"`
+	DescriptionFacts   []HistoryVersion  `json:"descriptionFacts"`
 }
 
 type Term struct {

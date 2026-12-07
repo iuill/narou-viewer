@@ -18,8 +18,6 @@ func EnsureStateDirs(stateDir string) error {
 	return os.MkdirAll(filepath.Join(stateDir, "term_profiles"), 0o755)
 }
 
-type sqliteMetadata struct{ ProcessedUpToEpisodeIndex string }
-
 func SaveGeneratedTerms(stateDir, novelID, boundary string, incoming []GeneratedTerm, replaceFrom *string, order episodeorder.Order) error {
 	return novelstate.WithLock(novelID, func() error {
 		return extractiondb.Update(stateDir, novelID, func(tx *sql.Tx) error {
@@ -29,14 +27,15 @@ func SaveGeneratedTerms(stateDir, novelID, boundary string, incoming []Generated
 }
 
 func SaveGeneratedTermsTx(tx *sql.Tx, boundary string, incoming []GeneratedTerm, replaceFrom *string, order episodeorder.Order) error {
-	_, existing, _, err := extractiondb.Read[sqliteMetadata, GeneratedTerm](tx, extractiondb.Terms, true)
+	existing, _, _, err := loadGeneratedTermsTx(tx)
 	if err != nil {
 		return err
 	}
 	if replaceFrom != nil {
 		existing = ReplaceFromEpisodeIndex(existing, *replaceFrom, order)
 	}
-	return extractiondb.Replace(tx, extractiondb.Terms, sqliteMetadata{ProcessedUpToEpisodeIndex: strings.TrimSpace(boundary)}, ApplyTermDelta(existing, incoming))
+	header := sqliteMetadata{ProcessedUpToEpisodeIndex: strings.TrimSpace(boundary)}
+	return extractiondb.Replace(tx, extractiondb.Terms, header, mapSQLiteValues(ApplyTermDelta(existing, incoming), newSQLiteTerm))
 }
 
 func LoadGeneratedTerms(stateDir, novelID string) (generated []GeneratedTerm, frontier *string, exists bool, err error) {
@@ -49,17 +48,17 @@ func LoadGeneratedTerms(stateDir, novelID string) (generated []GeneratedTerm, fr
 }
 
 func loadGeneratedTermsTx(tx *sql.Tx) ([]GeneratedTerm, *string, bool, error) {
-	header, records, ok, err := extractiondb.Read[sqliteMetadata, GeneratedTerm](tx, extractiondb.Terms, true)
+	header, records, ok, err := extractiondb.Read[sqliteMetadata, sqliteTerm](tx, extractiondb.Terms, true)
 	if err != nil || !ok {
 		return []GeneratedTerm{}, nil, false, err
 	}
-	return records, &header.ProcessedUpToEpisodeIndex, true, nil
+	return mapSQLiteValues(records, sqliteTerm.generated), &header.ProcessedUpToEpisodeIndex, true, nil
 }
 
 func PreviewGeneratedTermsFrontier(stateDir, novelID string) (string, error) {
 	var result string
 	err := extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
-		header, _, _, err := extractiondb.Read[sqliteMetadata, GeneratedTerm](tx, extractiondb.Terms, false)
+		header, _, _, err := extractiondb.Read[sqliteMetadata, sqliteTerm](tx, extractiondb.Terms, false)
 		result = header.ProcessedUpToEpisodeIndex
 		return err
 	})

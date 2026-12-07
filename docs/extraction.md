@@ -53,7 +53,7 @@
 - `state/extraction_jobs/index/*.yaml`
 - `state/extraction_jobs/checkpoints/*.json`。並列抽出の新規完了分は1ファイルに1バッチを保存する。新しい viewer-api は従来の単一ファイルとバッチ単位ファイルを合わせて読み、どちらも同じ生成 fingerprint を要求する。
 
-SQLite の人物イベントと用語履歴は生成正本、同じ DB の人物プロフィールと YAML の job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
+SQLite の人物イベントと用語履歴は生成正本で、行の JSON キーは API やチェックポイントの名前とは独立した snake_case の保存契約とする。同じ DB の人物プロフィールと YAML の job index は派生 view / index、extraction jobs は運用正本、checkpoint は再実行 cost を伴う一時 state として扱う。現行 version、未知 version、backup / restore、prune の横断方針は [`state-schema-policy.md`](state-schema-policy.md) に集約する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
 
@@ -104,8 +104,6 @@ go test -c -o /tmp/narou-extraction-list-bench ./internal/httpapi
 ```
 
 RSS を比較する場合は、ベンチマーク名の末尾を `characters`、`terms`、`both` と変え、それぞれ別プロセスで実行する。
-
-`BenchmarkExtractionSQLiteProjection` は同じ合成データから、ある1つの表示境界での人物・用語一覧を1作品1つの SQLite に投影する試作。境界別の索引投影は本番の読み書きには使わない。構築（`build`）と、構築済みのファイルからの先頭50件（`characters` / `terms`）・人物名の索引検索（`name`）を別々に計測できる。 `EXTRACTION_LIST_BENCH_INDEX_DIR` に一時ディレクトリを指定し、`build` を先に実行すると別プロセスで同じ投影を測れる。作品・表示境界・目次順が異なる場合、この投影は再利用できない。
 
 ## API
 

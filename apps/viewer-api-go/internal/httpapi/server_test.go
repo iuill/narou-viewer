@@ -1128,6 +1128,17 @@ func TestCharacterJobControlEndpoint(t *testing.T) {
 	if paused["status"] != extractdomain.JobStatusPaused {
 		t.Fatalf("pause response = %+v", paused)
 	}
+	legacy := filepath.Join(dataDir, "state", "character_profiles", novelID+".yaml")
+	if err := os.WriteFile(legacy, []byte("legacy output"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	blocked := requestJSON(t, handler, http.MethodPatch, path, map[string]any{"action": "resume"}, http.StatusConflict)
+	if message, _ := blocked["message"].(string); !strings.Contains(message, "生成データをクリア") {
+		t.Fatalf("resume should return legacy guidance: %+v", blocked)
+	}
+	if err := os.Remove(legacy); err != nil {
+		t.Fatal(err)
+	}
 	resumed := requestJSON(t, handler, http.MethodPatch, path, map[string]any{"action": "resume"}, http.StatusOK)
 	if resumed["status"] != extractdomain.JobStatusQueued {
 		t.Fatalf("resume response = %+v", resumed)

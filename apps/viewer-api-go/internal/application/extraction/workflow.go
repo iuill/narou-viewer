@@ -253,10 +253,6 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex, order)
 	if hasExisting && processedIndex != nil {
 		if reprocessFromEpisodeIndex == "" && order.Within(upToEpisodeIndex, plan.Through) && plan.RemovedTail == "" {
-			ReportStage(progressSink, "refreshingList")
-			if err := w.ports.MaterializeGeneratedSummary(novelID); err != nil {
-				return FinalCounts{}, err
-			}
 			recorder.Enabled = false
 			return FinalCounts{CharacterCount: len(identityRegistry), TermCount: len(seedTerms)}, nil
 		}
@@ -376,9 +372,6 @@ func (w *Workflow) generateOpenRouterPreview(ctx context.Context, recorder *usag
 	identityRegistry := core.ApplyIdentityMergeEvents(seedGenerated, seedIdentityMergeEvents, upToEpisodeIndex, order)
 	if hasExisting && processedIndex != nil {
 		if reprocessFromEpisodeIndex == "" && order.Within(upToEpisodeIndex, plan.Through) {
-			if err := w.ports.MaterializeGeneratedSummary(novelID); err != nil {
-				return Result{}, err
-			}
 			recorder.Enabled = false
 			summary, err := w.ports.LoadRequiredPreview(novelID, upToEpisodeIndex, episodeIndexes)
 			return workflowResult(summary, terms.ProjectTerms(seedTerms, upToEpisodeIndex, order), "openrouter", strategy, config, w.ports.NovelTitle(ctx, novelID)), err

@@ -681,7 +681,7 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 	switch {
 	case errors.Is(err, extractiondb.ErrLegacy):
 		writeError(w, http.StatusConflict, err.Error())
-
+		return
 	case errors.Is(err, extractionjobs.ErrNovelNotFound), errors.Is(err, extractionjobs.ErrJobNotFound):
 		writeError(w, http.StatusNotFound, "Character job not found.")
 		return

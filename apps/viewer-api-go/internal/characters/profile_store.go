@@ -247,19 +247,12 @@ func writeProfilesFromEvents(tx *sql.Tx, novelID string, doc characterEventsDocu
 	}, eventRecordsToProfiles(doc.Characters))
 }
 
-func MaterializeGeneratedSummary(stateDir string, novelID string) (bool, error) {
-	// The SQLite commit already publishes the derived profile atomically.
-	_, exists, err := loadCharacterEvents(stateDir, novelID, false)
-	return exists, err
-}
-
 func LoadGeneratedCharacters(stateDir string, novelID string) ([]GeneratedCharacter, *string, bool, error) {
 	doc, ok, err := loadCharacterEventsDocument(stateDir, novelID)
 	if err != nil || !ok {
 		if err != nil {
 			return nil, nil, false, err
 		}
-		// A legacy profile can still be materialized through the migration path.
 		if doc.ProcessedUpToEpisodeIndex == nil && len(doc.Characters) == 0 {
 			return nil, nil, false, nil
 		}

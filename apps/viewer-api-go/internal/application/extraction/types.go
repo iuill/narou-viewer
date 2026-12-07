@@ -152,7 +152,6 @@ type WorkflowPorts interface {
 	LoadGeneratedTermsAtOrBefore(novelID string, committedFrontier string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error)
 	LoadGeneratedTermsBeforeEpisode(novelID string, episodeIndex string, order episodeorder.Order) ([]terms.GeneratedTerm, *string, bool, error)
 	PlanReprocess(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string, order episodeorder.Order) (ReprocessPlan, error)
-	MaterializeGeneratedSummary(novelID string) error
 	LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, order episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error)
 	RebatchInputs(ctx context.Context, inputs Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int, progressSink func(BatchProgress)) Inputs
 	LoadIDAllocator(novelID string, seed []characters.GeneratedCharacter) (*characters.GeneratedCharacterIDAllocator, error)

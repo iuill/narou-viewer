@@ -34,7 +34,6 @@ type workflowFakePorts struct {
 	reprocessFrom  string
 
 	locked                 bool
-	materialized           bool
 	saveHeuristic          bool
 	saveGenerated          bool
 	saveTerms              bool
@@ -127,11 +126,6 @@ func (p *workflowFakePorts) PlanReprocess(context.Context, string, *string, stri
 		plan.Through = *p.processedIndex
 	}
 	return plan, nil
-}
-
-func (p *workflowFakePorts) MaterializeGeneratedSummary(string) error {
-	p.materialized = true
-	return nil
 }
 
 func (p *workflowFakePorts) LoadPendingUnresolved(string, string, episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error) {
@@ -563,8 +557,8 @@ func TestWorkflowGeneratePreviewExistingSummaryLoadsPreviewWithoutUsage(t *testi
 	if err != nil {
 		t.Fatalf("GeneratePreview returned error: %v", err)
 	}
-	if summary.GenerationMode != "openrouter" || !ports.materialized || !ports.loadedPreview {
-		t.Fatalf("summary=%+v materialized=%v loadedPreview=%v, want loaded preview", summary, ports.materialized, ports.loadedPreview)
+	if summary.GenerationMode != "openrouter" || !ports.loadedPreview {
+		t.Fatalf("summary=%+v loadedPreview=%v, want loaded preview", summary, ports.loadedPreview)
 	}
 	if len(ports.recordedUsage) != 0 {
 		t.Fatalf("recordedUsage length = %d, want 0", len(ports.recordedUsage))
@@ -760,9 +754,6 @@ func TestWorkflowGenerateAndSaveSkipsUsageWhenExistingSummaryCoversRequest(t *te
 	_, err := NewWorkflow(ports).GenerateAndSave(context.Background(), "novel-a", "1", nil, "", nil)
 	if err != nil {
 		t.Fatalf("GenerateAndSave returned error: %v", err)
-	}
-	if !ports.materialized {
-		t.Fatal("existing covered summary should be materialized")
 	}
 	if len(ports.recordedUsage) != 0 {
 		t.Fatalf("recordedUsage length = %d, want 0", len(ports.recordedUsage))

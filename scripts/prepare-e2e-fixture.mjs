@@ -342,7 +342,7 @@ async function writeCharacterProfilesFixture() {
     await writeExtractionFixture(
       novelId,
       "character_profiles",
-      { SchemaVersion: 1, NovelID: novelId, ProcessedUpToEpisodeIndex: episodeIndex },
+      { schema_version: 1, novel_id: novelId, processed_up_to_episode_index: episodeIndex },
       document.characters,
     );
   }
@@ -383,20 +383,10 @@ async function writeTermProfilesFixture() {
     await writeExtractionFixture(
       novelId,
       "term_profiles",
-      { ProcessedUpToEpisodeIndex: processedEpisodeIndex },
+      { processed_up_to_episode_index: processedEpisodeIndex },
       generatedTerms,
     );
   }
-}
-
-function extractionFixtureKeys(value) {
-  if (Array.isArray(value)) return value.map(extractionFixtureKeys);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key.replaceAll("_", ""), extractionFixtureKeys(item)]),
-    );
-  }
-  return value;
 }
 
 async function writeExtractionFixture(novelId, kind, header, rows) {
@@ -413,7 +403,7 @@ async function writeExtractionFixture(novelId, kind, header, rows) {
       db.query("INSERT INTO documents VALUES (?, ?)").run(kind, Buffer.from(JSON.stringify(header)));
       const insert = db.query("INSERT INTO records VALUES (?, ?, ?)");
       for (const [ordinal, row] of rows.entries()) {
-        insert.run(kind, ordinal, Buffer.from(JSON.stringify(extractionFixtureKeys(row))));
+        insert.run(kind, ordinal, Buffer.from(JSON.stringify(row)));
       }
     })();
   } finally {

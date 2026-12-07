@@ -1,6 +1,8 @@
 package terms
 
 import (
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"testing"
@@ -32,6 +34,23 @@ func TestSaveAndLoadGeneratedTermsRoundTripAndEmptyState(t *testing.T) {
 	}
 	if loaded[0].Term != "魔導院" || loaded[0].ReadingHistory[0].Text != "まどういん" {
 		t.Fatalf("roundtrip did not normalize the term: %+v", loaded[0])
+	}
+
+	if err := extractiondb.Snapshot(stateDir, "novel-1", func(tx *sql.Tx) error {
+		header, rows, exists, err := extractiondb.Read[map[string]any, map[string]json.RawMessage](tx, extractiondb.Terms, true)
+		if err != nil {
+			return err
+		}
+		if !exists || header["processed_up_to_episode_index"] != "42" || len(rows) != 1 {
+			t.Fatalf("unexpected SQLite payload: header=%v rows=%v", header, rows)
+		}
+		var readings []map[string]string
+		if err := json.Unmarshal(rows[0]["reading_history"], &readings); err != nil || len(readings) != 1 || readings[0]["episode_index"] != "12" {
+			t.Fatalf("SQLite reading history = %v, err=%v", readings, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := SaveGeneratedTerms(stateDir, "empty", "5", nil, nil, nil); err != nil {

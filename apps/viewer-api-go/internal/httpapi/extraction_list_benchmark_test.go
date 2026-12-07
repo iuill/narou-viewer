@@ -121,7 +121,7 @@ func extractionListFixture(b *testing.B, dataDir string, size int) extractionLis
 			}
 			return nil
 		}
-		header := map[string]any{"NovelID": extractionListNovelID, "ProcessedUpToEpisodeIndex": strconv.Itoa(size), "SchemaVersion": 1}
+		header := map[string]any{"novel_id": extractionListNovelID, "processed_up_to_episode_index": strconv.Itoa(size), "schema_version": 1}
 		for _, kind := range []string{extractiondb.Profiles, extractiondb.Events} {
 			meta := map[string]any{}
 			for k, v := range header {
@@ -130,39 +130,39 @@ func extractionListFixture(b *testing.B, dataDir string, size int) extractionLis
 			if kind == extractiondb.Events {
 				digests := make([]map[string]string, 0, size)
 				for _, id := range ids {
-					digests = append(digests, map[string]string{"EpisodeIndex": id, "ContentEtag": "synthetic"})
+					digests = append(digests, map[string]string{"episode_index": id, "content_etag": "synthetic"})
 				}
-				meta["EpisodeEtags"] = digests
+				meta["episode_etags"] = digests
 			}
 			if err := publish(kind, meta, size*2710/2000, func(i int) any {
 				start := i % (size - 119)
 				name := fmt.Sprintf("合成人物%05d", i)
-				row := map[string]any{"CharacterID": fmt.Sprintf("char-%05d", i), "CanonicalName": map[string]string{"Text": name, "EpisodeIndex": ids[start]}, "FirstAppearanceEpisodeIndex": ids[start]}
+				row := map[string]any{"character_id": fmt.Sprintf("char-%05d", i), "canonical_name": map[string]string{"text": name, "episode_index": ids[start]}, "first_appearance_episode_index": ids[start]}
 				history := make([]map[string]any, 0, 120)
 				for j := range 120 {
-					value := map[string]any{"EpisodeIndex": ids[start+j], "Count": 2}
+					value := map[string]any{"episode_index": ids[start+j], "count": 2}
 					if kind == extractiondb.Events {
-						value["Text"] = name
+						value["text"] = name
 					}
 					history = append(history, value)
 				}
 				if kind == extractiondb.Events {
-					row["Mentions"] = history
+					row["mentions"] = history
 				} else {
-					row["ImportanceMetrics"] = map[string]any{"EpisodeMentions": history}
+					row["importance_metrics"] = map[string]any{"episode_mentions": history}
 				}
 				return row
 			}); err != nil {
 				return err
 			}
 		}
-		return publish(extractiondb.Terms, header, size*665/2000, func(i int) any {
+		return publish(extractiondb.Terms, map[string]any{"processed_up_to_episode_index": strconv.Itoa(size)}, size*665/2000, func(i int) any {
 			start := i % (size - 23)
 			facts := make([]map[string]string, 0, 24)
 			for j := range 24 {
-				facts = append(facts, map[string]string{"episodeIndex": ids[start+j], "text": fmt.Sprintf("用語の合成事実%d。", j+1)})
+				facts = append(facts, map[string]string{"episode_index": ids[start+j], "text": fmt.Sprintf("用語の合成事実%d。", j+1)})
 			}
-			return map[string]any{"term": fmt.Sprintf("合成用語%05d", i), "categoryHistory": []map[string]string{{"episodeIndex": ids[start], "category": "place"}}, "descriptionFacts": facts}
+			return map[string]any{"term": fmt.Sprintf("合成用語%05d", i), "category_history": []map[string]string{{"episode_index": ids[start], "category": "place"}}, "description_facts": facts}
 		})
 	})
 	if err != nil {
