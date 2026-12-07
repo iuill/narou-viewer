@@ -418,7 +418,7 @@ func (r *Runtime) extractParallelIdentityCandidatesWithKnownAndCheckpoint(ctx co
 	}
 	concurrency := parallelIdentityLLMConcurrency(config, batches, pendingIndexes)
 	workerSlots := newParallelWorkerSlots(concurrency)
-	runErr := runParallelIdentityLLMJobs(ctx, len(pendingIndexes), concurrency, extractionMemoryConcurrency, func(requestCtx context.Context, pendingIndex int) error {
+	runErr := runParallelIdentityLLMJobs(ctx, len(pendingIndexes), concurrency, extractionMemoryAdmissionLimit(config), func(requestCtx context.Context, pendingIndex int) error {
 		index := pendingIndexes[pendingIndex]
 		workerIndex := <-workerSlots
 		defer func() { workerSlots <- workerIndex }()
@@ -883,7 +883,7 @@ func (r *Runtime) discoverParallelIdentityNames(ctx context.Context, config *sto
 	workerSlots := newParallelWorkerSlots(concurrency)
 	var sinkMu sync.Mutex
 	completedCount := 0
-	runErr := runParallelIdentityLLMJobs(ctx, len(batches), concurrency, extractionMemoryConcurrency, func(requestCtx context.Context, index int) error {
+	runErr := runParallelIdentityLLMJobs(ctx, len(batches), concurrency, extractionMemoryAdmissionLimit(config), func(requestCtx context.Context, index int) error {
 		workerIndex := <-workerSlots
 		defer func() { workerSlots <- workerIndex }()
 		batch := batches[index]

@@ -2,6 +2,7 @@ package extractionruntime
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -24,11 +25,13 @@ func TestParallelIdentityLLMConcurrencyUsesUnfinishedDistinctEpisodes(t *testing
 		manual  int
 		want    int
 	}{
-		{"short", batches[:2], nil, 0, 1},
+		{"one batch", batches[:1], nil, 0, 1},
+		{"two batches", batches[:2], nil, 0, 2},
+		{"short", batches[:40], nil, 0, 3},
 		{"long", batches[:1650], nil, 0, 17},
 		{"capped", batches, nil, 0, 20},
-		{"resumed", batches, []int{1998, 1999}, 0, 1},
-		{"split episode", append(append([]core.Batch{}, batches[:100]...), batches[2000]), nil, 0, 1},
+		{"resumed", batches, []int{1998, 1999}, 0, 2},
+		{"split episode", append(append([]core.Batch{}, batches[:300]...), batches[2000]), nil, 0, 3},
 		{"manual", batches, nil, 4, 4},
 		{"manual limited to pending batches", batches, []int{1998, 1999}, 20, 2},
 	} {
@@ -41,19 +44,28 @@ func TestParallelIdentityLLMConcurrencyUsesUnfinishedDistinctEpisodes(t *testing
 	}
 }
 
-func TestWorkersWithinHeadroom(t *testing.T) {
+func TestExtractionMemoryConcurrency(t *testing.T) {
+	low := fmt.Sprintf("MemAvailable: %d kB\n", hostMemoryReserveKiB-1)
+	enough := fmt.Sprintf("MemFree: 0 kB\nMemAvailable: %d kB\n", hostMemoryReserveKiB)
 	for _, tc := range []struct {
-		bytes int64
-		want  int
+		name      string
+		info      string
+		automatic bool
+		want      int
 	}{
-		{-1, 1},
-		{estimatedRequestHeadroom - 1, 1},
-		{4*estimatedRequestHeadroom + 1, 4},
-		{100 * estimatedRequestHeadroom, 20},
+		{"auto with low memory", low, true, 3},
+		{"manual with low memory", low, false, 3},
+		{"auto with enough memory", enough, true, 20},
+		{"manual with enough memory", enough, false, 20},
+		{"auto with no measurement", "", true, 3},
+		{"manual with no measurement", "", false, 20},
+		{"manual with invalid measurement", "MemAvailable: unknown kB", false, 20},
 	} {
-		if got := workersWithinHeadroom(tc.bytes); got != tc.want {
-			t.Fatalf("with %d bytes, got %d workers, want %d", tc.bytes, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := extractionMemoryConcurrency(tc.automatic, tc.info); got != tc.want {
+				t.Fatalf("admission limit = %d, want %d", got, tc.want)
+			}
+		})
 	}
 }
 
