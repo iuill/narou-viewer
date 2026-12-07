@@ -2652,12 +2652,12 @@ describe("App", () => {
       button.getAttribute("aria-label")
     );
     expect(visibleReaderActionLabels).toEqual([
-      "読書メニューを開く",
       "一覧へ戻る",
       "次の話へ進む",
       "次のページへ進む",
       "前のページへ戻る",
       "前の話へ戻る",
+      "読書メニューを開く",
       "読書AI"
     ]);
     const nextEpisodeButton = container.querySelector('button[aria-label="次の話へ進む"]');

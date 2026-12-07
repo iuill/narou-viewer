@@ -482,7 +482,7 @@ export function useReaderCommands({
       if (
         event.defaultPrevented ||
         (target instanceof Element &&
-          target.closest('input, select, textarea, button, a, [contenteditable="true"], [role="slider"]'))
+          target.closest('input, select, textarea, [contenteditable="true"], [role="slider"]'))
       ) {
         return;
       }

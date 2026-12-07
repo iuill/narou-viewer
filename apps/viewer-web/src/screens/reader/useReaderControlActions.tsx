@@ -349,23 +349,21 @@ export function useReaderControlActions({
       )
     }
   };
-  const readerControlActions: ReaderControlAction[] = [
-    {
-      id: "center-menu",
-      label: "読書メニューを開く",
-      title: "読書メニュー",
-      className: "reader-center-menu-button",
-      ariaExpanded: isReaderCenterMenuOpen,
-      disabled: isReaderModalOpen,
-      onClick: () => toggleReaderPanel("center-menu"),
-      icon: (
-        <svg aria-hidden="true" viewBox="0 0 24 24">
-          <path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h16v2H4z" />
-        </svg>
-      )
-    },
-    ...buttonOrder.filter((id) => bottomButtons.includes(id)).map((id) => ({ ...actions[id], id }))
-  ];
+  const readerMenuAction: ReaderControlAction = {
+    id: "center-menu",
+    label: "読書メニューを開く",
+    title: "読書メニュー",
+    className: "reader-center-menu-button",
+    ariaExpanded: isReaderCenterMenuOpen,
+    disabled: isReaderModalOpen,
+    onClick: () => toggleReaderPanel("center-menu"),
+    icon: (
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h16v2H4z" />
+      </svg>
+    )
+  };
+  const readerControlActions = buttonOrder.filter((id) => bottomButtons.includes(id)).map((id) => ({ ...actions[id], id }));
   const readerCenterMenuActions = buttonOrder.map((id): ReaderControlAction => {
     const action = { ...actions[id], id };
     if (id === "bookmark") {
@@ -391,25 +389,27 @@ export function useReaderControlActions({
     }
     return action;
   });
-  const readerControlCapacity = Math.max(
-    1,
-    Math.min(
-      getReaderControlCapacity(
-        readerControlViewportWidth,
-        isReaderControlCompactViewport,
-        shouldReserveReaderIndicatorWidth ? readerPageIndicatorWidth + READER_CONTROL_INDICATOR_CLEARANCE_PX : 0,
-        readerControlButtonSizePx
-      ),
-      readerControlActions.length
-    )
+  const readerControlCapacity = getReaderControlCapacity(
+    readerControlViewportWidth,
+    isReaderControlCompactViewport,
+    shouldReserveReaderIndicatorWidth ? readerPageIndicatorWidth + READER_CONTROL_INDICATOR_CLEARANCE_PX : 0,
+    readerControlButtonSizePx
   );
-  const hasReaderOverflow = readerControlCapacity < readerControlActions.length;
-  const readerVisibleActions = hasReaderOverflow
-    ? readerControlActions.slice(0, Math.max(readerControlCapacity - 1, 1))
-    : readerControlActions;
-  const readerOverflowActions = hasReaderOverflow
-    ? readerControlActions.slice(Math.max(readerControlCapacity - 1, 1))
-    : [];
+  const hasReaderOverflow = readerControlCapacity < readerControlActions.length + 1;
+  // 読書メニューは常に表示し、はみ出す場合は「…」の枠も確保する。
+  const visibleActionCount = hasReaderOverflow ? Math.max(readerControlCapacity - 2, 0) : readerControlActions.length;
+  const visibleActions = readerControlActions.slice(0, visibleActionCount);
+  const readerOverflowActions = readerControlActions.slice(visibleActionCount);
+  const visibleReaderAiIndex = visibleActions.findIndex(({ id }) => id === "reader-ai");
+  const beforeFallbackMenu = buttonOrder.slice(0, buttonOrder.indexOf("episode-previous") + 1);
+  const readerMenuIndex = visibleReaderAiIndex >= 0
+    ? visibleReaderAiIndex
+    : visibleActions.filter(({ id }) => beforeFallbackMenu.includes(id)).length;
+  const readerVisibleActions = [
+    ...visibleActions.slice(0, readerMenuIndex),
+    readerMenuAction,
+    ...visibleActions.slice(readerMenuIndex)
+  ];
 
   useEffect(() => {
     if (readerOverflowActions.length === 0) {
