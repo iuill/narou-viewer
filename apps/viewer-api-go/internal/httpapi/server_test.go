@@ -5593,6 +5593,8 @@ func TestLegacyExtractionRequiresExplicitClear(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	// Exercise the HTTP state transitions without starting the async worker.
+	handler.(*Server).cancel()
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	id := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	legacy := filepath.Join(dataDir, "state", "character_profiles", id+".yaml")
