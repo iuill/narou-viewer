@@ -49,6 +49,10 @@ func TestOrderedCharacterHistoryAndReplacement(t *testing.T) {
 	if err != nil || swapped.Status != "partial" || len(swapped.Characters) != 1 || swapped.Characters[0].CanonicalName != "旅人" || swapped.Characters[0].Summary == nil || *swapped.Characters[0].Summary != "導入の記録" {
 		t.Fatalf("changed suffix must not leak names or facts: %+v %v", swapped, err)
 	}
+	frontier, err := LoadCommittedFrontierForEpisodes(dir, "fixture", middle, []string{first, last, middle})
+	if err != nil || frontier != first {
+		t.Fatalf("frontier-only read must also hide the changed suffix: %q %v", frontier, err)
+	}
 	if err := TrimGeneratedTail(dir, "fixture", middle, last, order); err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@
 - 本文画面では「現在話を含む」を既定で無効にし、直前話を生成・表示境界とする。有効にした場合だけ現在表示中の話を境界へ含める。第1話では、有効にするまで生成を実行できない。 「現在話を含む」は読書AIと地図でも共有し、作品を開き直すと既定値に戻る。
 - `GET /api/library/novels/{novelId}/characters` は人物一覧、`GET .../terms` は用語一覧を返す。
 - 両 API は character profile の committed frontier を共有する。term profile が先行しても、人物保存済み話より未来の用語は公開しない。
+- 用語 API は人物の表示一覧を組み立てず、保存済み境界と目次の一致範囲だけを使う。現行の書き出し形式の人物 YAML は、読み込み時も人物レコードごとに検証・デコードする。既存 YAML に移行は不要で、旧形式などは通常の YAML 読み込みを使う。
 - 用語の `reading`、`category`、`description` は履歴として保持し、境界以下の最新 snapshot を選ぶ。読みは本文に明示された場合だけ保存する。
 - 生成済みで用語が0件の場合も `terms: []` の document を保存し、API は `ready` を返す。
 - 要求境界より committed frontier が手前の場合、人物・用語 API は `partial` と生成済み範囲の一覧を返す。`not_generated` は生成済み frontier 自体がない場合に限る。

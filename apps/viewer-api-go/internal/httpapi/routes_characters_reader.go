@@ -530,19 +530,15 @@ func (s *Server) handleTerms(w http.ResponseWriter, r *http.Request, novelID str
 		return
 	}
 
-	committedFrontier := ""
 	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
 	if episodeIndexes == nil {
 		writeError(w, http.StatusBadGateway, "Library data could not be read.")
 		return
 	}
-	characterSummary, _, err := characters.LoadSummaryForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
+	committedFrontier, err := characters.LoadCommittedFrontierForEpisodes(s.stateDir(), novelID, upToEpisodeIndex, episodeIndexes)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Character profiles could not be read.")
 		return
-	}
-	if characterSummary.ProcessedUpToEpisodeIndex != nil {
-		committedFrontier = *characterSummary.ProcessedUpToEpisodeIndex
 	}
 	response, err := terms.BuildResponse(s.stateDir(), novelID, upToEpisodeIndex, committedFrontier, episodeorder.FromIDs(episodeIndexes))
 	if err != nil {

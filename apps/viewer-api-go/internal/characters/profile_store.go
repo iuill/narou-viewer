@@ -17,53 +17,16 @@ func LoadSummary(stateDir string, novelID string, upToEpisodeIndex string) (Summ
 
 func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex string, episodeIndexes []string) (SummaryResponse, bool, error) {
 	order := episodeorder.FromIDs(episodeIndexes)
-	path := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
-	var doc profilesDocument
-	ok, _, err := readCharacterProfilesIfExists(path, &doc)
+	doc, ok, err := loadReadableProfiles(stateDir, novelID, upToEpisodeIndex, order, true)
+	if err != nil || !ok {
+		return SummaryResponse{}, false, err
+	}
+	processed, err := committedProfileFrontier(stateDir, novelID, doc.ProcessedUpToEpisodeIndex, episodeIndexes, order)
 	if err != nil {
-		if _, isGuardError := schemaguard.AsGuardError(err); !isGuardError {
-			return SummaryResponse{}, false, err
-		}
-		materialized, materializeErr := MaterializeGeneratedSummary(stateDir, novelID)
-		if materializeErr != nil {
-			return SummaryResponse{}, false, materializeErr
-		}
-		if !materialized {
-			return SummaryResponse{}, false, nil
-		}
-		ok, _, err = readCharacterProfilesIfExists(path, &doc)
-		if err != nil {
-			return SummaryResponse{}, false, err
-		}
+		return SummaryResponse{}, false, err
 	}
-	if shouldMaterializeGeneratedSummary(stateDir, novelID, upToEpisodeIndex, ok, doc, order) {
-		materialized, err := MaterializeGeneratedSummary(stateDir, novelID)
-		if err != nil {
-			return SummaryResponse{}, false, err
-		}
-		if materialized {
-			ok, _, err = readCharacterProfilesIfExists(path, &doc)
-			if err != nil {
-				return SummaryResponse{}, false, err
-			}
-		}
-	}
-	if !ok {
-		return SummaryResponse{}, false, nil
-	}
-	processed := doc.ProcessedUpToEpisodeIndex
 	status := "ready"
 	visibilityBoundary := upToEpisodeIndex
-	if processed != nil && order != nil {
-		prefix, err := LoadCommittedTOC(stateDir, novelID, *processed, episodeIndexes, order)
-		if err != nil && !errors.Is(err, episodeorder.ErrStateBoundary) {
-			return SummaryResponse{}, false, err
-		}
-		processed = nil
-		if prefix.Through != "" {
-			processed = &prefix.Through
-		}
-	}
 	if processed == nil || !order.Contains(upToEpisodeIndex) {
 		status = "not_generated"
 	} else if order.Before(*processed, upToEpisodeIndex) {
@@ -113,14 +76,75 @@ func LoadSummaryForEpisodes(stateDir string, novelID string, upToEpisodeIndex st
 	}, true, nil
 }
 
-func shouldMaterializeGeneratedSummary(stateDir string, novelID string, upToEpisodeIndex string, profileExists bool, profile profilesDocument, order episodeorder.Order) bool {
+// LoadCommittedFrontierForEpisodes applies the same profile recovery and TOC
+// boundary as the character list without retaining or projecting any characters.
+func LoadCommittedFrontierForEpisodes(stateDir, novelID, upToEpisodeIndex string, episodeIndexes []string) (string, error) {
+	order := episodeorder.FromIDs(episodeIndexes)
+	doc, ok, err := loadReadableProfiles(stateDir, novelID, upToEpisodeIndex, order, false)
+	if err != nil || !ok {
+		return "", err
+	}
+	frontier, err := committedProfileFrontier(stateDir, novelID, doc.ProcessedUpToEpisodeIndex, episodeIndexes, order)
+	if err != nil || frontier == nil {
+		return "", err
+	}
+	return *frontier, nil
+}
+
+func committedProfileFrontier(stateDir, novelID string, processed *string, episodeIndexes []string, order episodeorder.Order) (*string, error) {
+	if processed == nil || order == nil {
+		return processed, nil
+	}
+	prefix, err := LoadCommittedTOC(stateDir, novelID, *processed, episodeIndexes, order)
+	if err != nil && !errors.Is(err, episodeorder.ErrStateBoundary) {
+		return nil, err
+	}
+	if prefix.Through == "" {
+		return nil, nil
+	}
+	return &prefix.Through, nil
+}
+
+func loadReadableProfiles(stateDir, novelID, boundary string, order episodeorder.Order, keepRecords bool) (profilesDocument, bool, error) {
+	path := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
+	var doc profilesDocument
+	ok, _, err := readCharacterProfiles(path, &doc, keepRecords)
+	if err != nil {
+		if _, isGuardError := schemaguard.AsGuardError(err); !isGuardError {
+			return profilesDocument{}, false, err
+		}
+		materialized, materializeErr := MaterializeGeneratedSummary(stateDir, novelID)
+		if materializeErr != nil || !materialized {
+			return profilesDocument{}, false, materializeErr
+		}
+		ok, _, err = readCharacterProfiles(path, &doc, keepRecords)
+		if err != nil {
+			return profilesDocument{}, false, err
+		}
+	}
+	if shouldMaterializeGeneratedSummary(stateDir, novelID, boundary, ok, doc.profilesHeader, order) {
+		materialized, err := MaterializeGeneratedSummary(stateDir, novelID)
+		if err != nil {
+			return profilesDocument{}, false, err
+		}
+		if materialized {
+			ok, _, err = readCharacterProfiles(path, &doc, keepRecords)
+			if err != nil {
+				return profilesDocument{}, false, err
+			}
+		}
+	}
+	return doc, ok, nil
+}
+
+func shouldMaterializeGeneratedSummary(stateDir string, novelID string, upToEpisodeIndex string, profileExists bool, profile profilesHeader, order episodeorder.Order) bool {
 	if !profileExists || profile.ProcessedUpToEpisodeIndex == nil {
 		return true
 	}
 	if order.Within(upToEpisodeIndex, *profile.ProcessedUpToEpisodeIndex) {
 		return false
 	}
-	events, ok, err := loadCharacterEventsDocument(stateDir, novelID)
+	events, ok, err := loadCharacterEventsMetadata(stateDir, novelID)
 	if err != nil || !ok || events.ProcessedUpToEpisodeIndex == nil {
 		return false
 	}

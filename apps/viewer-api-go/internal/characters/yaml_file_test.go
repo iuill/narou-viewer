@@ -1,16 +1,90 @@
 package characters
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 )
+
+func TestReadCharacterSequenceMatchesWholeDocument(t *testing.T) {
+	stateDir := t.TempDir()
+	path := filepath.Join(stateDir, "events.yaml")
+	boundary := "2"
+	header := characterEventsHeader{
+		SchemaVersion: characterEventsSchemaVersion, NovelID: "synthetic",
+		ProcessedUpToEpisodeIndex: &boundary,
+		EpisodeEtags:              []episodeEtag{{EpisodeIndex: "2", ContentEtag: "fixture"}},
+	}
+	want := []characterEventRecord{
+		{CharacterID: "first", Facts: []characterFact{{Kind: "summary", Text: "line 1\n- character_id: not a record\n\n"}}},
+		{CharacterID: "second", Mentions: []characterMention{{Text: "synthetic", EpisodeIndex: "2", Count: 3}}},
+	}
+	if err := writeCharacterYAMLAtomic(path, header, want); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var whole characterEventsDocument
+	if err := yaml.Unmarshal(raw, &whole); err != nil {
+		t.Fatal(err)
+	}
+	for _, keep := range []bool{true, false} {
+		var got characterEventsHeader
+		records, _, matched, err := decodeCharacterSequence[characterEventRecord](bufio.NewReader(bytes.NewReader(raw)), CharacterEventsSchemaContract, keep, &got)
+		if err != nil || !matched || !reflect.DeepEqual(got, whole.characterEventsHeader) {
+			t.Fatalf("keep=%t, matched=%t, header=%+v, error=%v", keep, matched, got, err)
+		}
+		if (keep && !reflect.DeepEqual(records, whole.Characters)) || (!keep && len(records) != 0) {
+			t.Fatalf("keep=%t, unexpected records %#v", keep, records)
+		}
+	}
+}
+
+func TestReadCharacterMetadataRejectsBrokenRecord(t *testing.T) {
+	for _, raw := range []string{
+		"schema_version: 1\nprocessed_up_to_episode_index: '2'\ncharacters:\n- character_id: broken\n  mentions: not-a-sequence\n",
+		"schema_version: 1\n\"characters\": []\ncharacters:\n- character_id: duplicate\n",
+	} {
+		path := filepath.Join(t.TempDir(), "events.yaml")
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var doc characterEventsDocument
+		if ok, _, err := readCharacterEvents(path, &doc, false); ok || err == nil {
+			t.Fatalf("invalid record returned ok=%t, error=%v", ok, err)
+		}
+	}
+}
+
+func TestCharacterSequenceReadsLongLinesAndFallsBackForCrossRecordAliases(t *testing.T) {
+	long := strings.Repeat("合成", 2000)
+	header := "schema_version: 1\ncharacters:\n"
+	first := "- character_id: first\n  canonical_name: &name {text: " + long + ", episode_index: '2'}\n"
+	second := "- character_id: second\n  canonical_name: *name\n"
+	path := filepath.Join(t.TempDir(), "events.yaml")
+	for _, step := range []struct {
+		raw   string
+		count int
+	}{{header + first, 1}, {header + first + second, 2}} {
+		if err := os.WriteFile(path, []byte(step.raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var doc characterEventsDocument
+		if ok, _, err := readCharacterEventsIfExists(path, &doc); err != nil || !ok || len(doc.Characters) != step.count || doc.Characters[step.count-1].CanonicalName.Text != long {
+			t.Fatalf("expected %d records and a complete name, got %d records, ok=%t err=%v", step.count, len(doc.Characters), ok, err)
+		}
+	}
+}
 
 func TestCharacterYAMLSequenceRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.yaml")

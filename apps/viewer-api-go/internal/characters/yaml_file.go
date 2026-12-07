@@ -11,7 +11,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/state/filequarantine"
 	"narou-viewer/apps/viewer-api-go/internal/state/schemaguard"
-	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
 
 	"gopkg.in/yaml.v3"
 )
@@ -28,19 +27,33 @@ func readYAMLIfExists(path string, target any) (bool, error) {
 }
 
 func readCharacterEventsIfExists(path string, target *characterEventsDocument) (bool, schemaguard.Result, error) {
-	return readGuardedYAMLIfExists(path, CharacterEventsSchemaContract, target)
+	return readCharacterEvents(path, target, true)
 }
 
 func readCharacterProfilesIfExists(path string, target *profilesDocument) (bool, schemaguard.Result, error) {
-	return readGuardedYAMLIfExists(path, CharacterProfilesSchemaContract, target)
+	return readCharacterProfiles(path, target, true)
 }
 
-func readGuardedYAMLIfExists(path string, contract schemaguard.Contract, target any) (bool, schemaguard.Result, error) {
-	result, err := yamlfile.ReadGuarded(path, contract, target)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, schemaguard.Result{}, nil
-	}
-	return err == nil, result, err
+func readCharacterEvents(path string, target *characterEventsDocument, keepRecords bool) (bool, schemaguard.Result, error) {
+	header, records, ok, result, err := readCharacterSequence(path, CharacterEventsSchemaContract, keepRecords,
+		func(raw []byte, contract schemaguard.Contract) (characterEventsHeader, []characterEventRecord, schemaguard.Result, error) {
+			var doc characterEventsDocument
+			result, err := schemaguard.DecodeYAML(raw, contract, &doc)
+			return doc.characterEventsHeader, doc.Characters, result, err
+		})
+	*target = characterEventsDocument{characterEventsHeader: header, Characters: records}
+	return ok, result, err
+}
+
+func readCharacterProfiles(path string, target *profilesDocument, keepRecords bool) (bool, schemaguard.Result, error) {
+	header, records, ok, result, err := readCharacterSequence(path, CharacterProfilesSchemaContract, keepRecords,
+		func(raw []byte, contract schemaguard.Contract) (profilesHeader, []characterProfile, schemaguard.Result, error) {
+			var doc profilesDocument
+			result, err := schemaguard.DecodeYAML(raw, contract, &doc)
+			return doc.profilesHeader, doc.Characters, result, err
+		})
+	*target = profilesDocument{profilesHeader: header, Characters: records}
+	return ok, result, err
 }
 
 func prepareCharacterProfileForWrite(path string) error {

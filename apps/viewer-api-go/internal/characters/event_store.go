@@ -83,6 +83,28 @@ func emptyCharacterEventsDocument(novelID string) characterEventsDocument {
 	}}
 }
 
+func loadCharacterEventsMetadata(stateDir, novelID string) (characterEventsHeader, bool, error) {
+	path := filepath.Join(stateDir, "character_events", novelID+".yaml")
+	var events characterEventsDocument
+	ok, _, err := readCharacterEvents(path, &events, false)
+	if err != nil || ok {
+		return events.characterEventsHeader, ok, err
+	}
+	// A legacy profile without events still supplies its saved boundary.
+	profilePath := filepath.Join(stateDir, "character_profiles", novelID+".yaml")
+	var profiles profilesDocument
+	ok, _, err = readCharacterProfiles(profilePath, &profiles, false)
+	if err != nil {
+		if quarantined, quarantineErr := quarantineCharacterProfile(profilePath, err); quarantined || quarantineErr != nil {
+			return characterEventsHeader{}, false, quarantineErr
+		}
+	}
+	if err != nil || !ok {
+		return characterEventsHeader{}, false, err
+	}
+	return characterEventsHeader{ProcessedUpToEpisodeIndex: profiles.ProcessedUpToEpisodeIndex}, false, nil
+}
+
 func PreflightPruneNovelState(stateDir string, novelID string) error {
 	novelID = strings.TrimSpace(novelID)
 	if novelID == "" {
@@ -144,7 +166,7 @@ type CommittedTOC struct {
 }
 
 func LoadCommittedTOC(stateDir, novelID, boundary string, currentIDs []string, order episodeorder.Order) (CommittedTOC, error) {
-	doc, _, err := loadCharacterEventsDocument(stateDir, novelID)
+	doc, _, err := loadCharacterEventsMetadata(stateDir, novelID)
 	if err != nil {
 		return CommittedTOC{}, err
 	}
