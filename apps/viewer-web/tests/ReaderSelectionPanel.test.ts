@@ -135,7 +135,7 @@ describe("ReaderSelectionPanel", () => {
 
   it.each([
     { text: "霧".repeat(101), boundary: "1", message: "100文字以内を選択してください。" },
-    { text: "霧", boundary: null, message: "参照対象となる話がありません。" }
+    { text: "霧", boundary: null, message: "人物・用語情報を参照できる話がありません。" }
   ])("照合できない場合の案内を表示する ($message)", async ({ text, boundary, message }) => {
     const { container, root } = await renderSelection({ boundary, text });
     expect(container.textContent).toContain(message);

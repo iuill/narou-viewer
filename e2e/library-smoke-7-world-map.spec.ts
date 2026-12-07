@@ -58,9 +58,9 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   await gotoLibrary(page);
   await openNovelByTitle(page, request, readerControlsNarouTitle);
   await openEpisodeByIndex(page, "2");
-  await clickReaderActionButton(page, "作品メモ");
-  const panel = page.getByRole("dialog", { name: "作品メモ", exact: true });
-  await panel.getByRole("button", { name: "ワールドマップ" }).click();
+  await clickReaderActionButton(page, "作品ガイド");
+  const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
+  await panel.getByRole("button", { name: "地図", exact: true }).click();
   await expect(panel.getByText("ネタバレ境界は第1話までです。")).toBeVisible();
   const reader = page.locator(".reader-shell");
   await expect(reader).toHaveClass(/reader-theme-midnight/);
@@ -116,6 +116,13 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   });
   await history.selectOption("map_future");
   await expect(panel.getByLabel("プロンプト（版 1）")).toHaveCount(0);
+  await panel.getByRole("button", { name: "用語タブを開く" }).click();
+  await expect(panel.getByRole("button", { name: "用語", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("button", { name: "地図", exact: true }).click();
+  await panel.getByRole("button", { name: "作品ガイドを閉じる", exact: true }).click();
+  await clickReaderActionButton(page, "作品ガイド");
+  await expect(panel.getByRole("button", { name: "地図", exact: true })).toHaveAttribute("aria-pressed", "true");
+
   const start = panel.getByRole("button", { name: "地理情報とプロンプトを生成" });
   await expect(start).toBeDisabled();
   await panel.getByRole("checkbox", { name: "本文検索だけで続ける" }).check();
@@ -124,11 +131,30 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   const body = panel.locator(".reader-overlay-panel-body");
   await expect.poll(() => body.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   await panel.getByLabel("プロンプト（版 1）").fill("合成の港を水彩で描く");
+  for (const leave of [
+    () => panel.getByRole("button", { name: "人物", exact: true }).click(),
+    () => panel.getByRole("button", { name: "読書メニュー" }).click(),
+    () => page.keyboard.press("Escape")
+  ]) {
+    page.once("dialog", async (dialog) => {
+      expect(dialog.message()).toContain("保存していないプロンプトの変更を破棄");
+      await dialog.dismiss();
+    });
+    await leave();
+    await expect(panel.getByLabel("プロンプト（版 1）")).toHaveValue("合成の港を水彩で描く");
+  }
   await panel.getByRole("button", { name: "新しい版として保存" }).click();
   await expect(panel.getByLabel("プロンプト（版 2）")).toHaveValue("合成の港を水彩で描く");
+  await panel.getByLabel("プロンプト（版 2）").fill("保存しない変更");
+  page.once("dialog", (dialog) => dialog.accept());
+  await panel.getByRole("button", { name: "人物", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "人物", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("生成した画像を拡大し、地名一覧とともに作品メモに採用する", async ({ page, request }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("narou-viewer.reader-local-preferences.v1", JSON.stringify({ bottomButtons: ["home", "characters"] }));
+  });
   const initial = {
     sessionId: "map_images", boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1,
     status: "images_running", stylePreset: "parchment", prompts: [{ version: 1, text: "合成の港を描く" }],
@@ -154,17 +180,23 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
     contentType: "image/png",
     body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=", "base64")
   }));
+  const adoptedMemo = { id: "memo_map", title: "ワールドマップ（第1話時点）", body: "合成の港", version: 1 };
+  let adopted = false;
+  await page.route("**/memos", (route) => route.fulfill({
+    json: { memos: adopted ? [adoptedMemo] : [], memoCount: adopted ? 1 : 0, assetCount: adopted ? 1 : 0 }
+  }));
   await page.route("**/candidates/image_synthetic/adopt", async (route) => {
     expect(route.request().postDataJSON()).toEqual({ includePlaces: true });
-    await route.fulfill({ json: { id: "memo_map", title: "ワールドマップ（第1話時点）", body: "合成の港", version: 1 } });
+    adopted = true;
+    await route.fulfill({ json: adoptedMemo });
   });
 
   await gotoLibrary(page);
   await openNovelByTitle(page, request, readerControlsNarouTitle);
   await openEpisodeByIndex(page, "2");
-  await clickReaderActionButton(page, "作品メモ");
-  const panel = page.getByRole("dialog", { name: "作品メモ", exact: true });
-  await panel.getByRole("button", { name: "ワールドマップ" }).click();
+  await page.locator(".reader-bottom-controls").getByRole("button", { name: "作品ガイド", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
+  await panel.getByRole("button", { name: "地図", exact: true }).click();
   await panel.getByLabel("画像の枚数").selectOption("1");
   page.once("dialog", async (dialog) => {
     expect(dialog.message()).toContain("$0.02");
@@ -172,11 +204,15 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   });
   await panel.getByRole("button", { name: "地図画像まで生成" }).click();
   await panel.getByRole("button", { name: "地図候補 1" }).click();
-  await page.locator(".reader-image-viewer").getByRole("button", { name: "画像拡大表示を閉じる", exact: true }).click();
+  await expect(page.locator(".reader-image-viewer")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".reader-image-viewer")).toHaveCount(0);
   await panel.getByRole("button", { name: "メモに追加" }).click();
   await panel.getByRole("checkbox", { name: "地名一覧も追加する" }).check();
   await panel.getByRole("button", { name: "追加する" }).click();
   await expect(panel.getByText("「ワールドマップ（第1話時点）」に追加しました。")).toBeVisible();
-  await panel.getByRole("button", { name: "作品メモへ" }).click();
-  await expect(panel.getByRole("button", { name: "ワールドマップ（第1話時点）", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "読書メニュー" }).click();
+  await clickReaderActionButton(page, "作品メモ");
+  const memo = page.getByRole("dialog", { name: "作品メモ", exact: true });
+  await expect(memo.getByRole("button", { name: adoptedMemo.title, exact: true })).toBeVisible();
 });

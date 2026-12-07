@@ -1,6 +1,4 @@
 import { useMemo, useState } from "react";
-import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
-import { ReaderExtractionTabs } from "./ReaderExtractionTabs";
 import { ReaderExtractionControls } from "./ReaderExtractionControls";
 import { ReaderExtractionJobs } from "./ReaderExtractionJobs";
 import type { ExtractionGenerationStrategy, ExtractionJobSummary } from "./features/extraction/types";
@@ -24,10 +22,8 @@ type Props = {
   onClear: () => void | Promise<void>;
   onControlJob: (jobId: string, action: "pause" | "resume" | "cancel") => void | Promise<void>;
   onIncludeCurrentEpisodeChange: (include: boolean) => void;
-  onClose: () => void;
   onRequestedGenerationStrategyChange: (strategy: ExtractionGenerationStrategy) => void;
   onRequestedUpToEpisodeIndexChange: (episodeIndex: string) => void;
-  onShowCharacters: () => void | Promise<void>;
   onSubmit: () => void | Promise<void>;
   requestedGenerationStrategy: ExtractionGenerationStrategy;
   requestedUpToEpisodeIndex: string;
@@ -62,10 +58,8 @@ export function ReaderTermListPanel({
   onClear,
   onControlJob,
   onIncludeCurrentEpisodeChange,
-  onClose,
   onRequestedGenerationStrategyChange,
   onRequestedUpToEpisodeIndexChange,
-  onShowCharacters,
   onSubmit,
   requestedGenerationStrategy,
   requestedUpToEpisodeIndex,
@@ -82,20 +76,12 @@ export function ReaderTermListPanel({
     return data.terms.filter((term) => selectedCategory === "all" || term.category === selectedCategory);
   }, [data, selectedCategory]);
   return (
-    <ReaderFloatingPanel
-      ariaLabel="人物・用語一覧"
-      bodyClassName="reader-term-panel-body"
-      className="reader-term-panel reader-overlay-panel--character"
-      description={
-        displayedBoundary
+    <>
+      <p className="message">{displayedBoundary
           ? `第${formatEpisodeOrderLabel(displayedBoundary)}話時点の用語です。`
           : defaultUpToEpisodeIndex === null && !includeCurrentEpisode
             ? "第1話より前には生成対象がありません。"
-          : "抽出済みの用語を表示します。"
-      }
-      onClose={onClose}
-      title="人物・用語一覧"
-    >
+          : "抽出済みの用語を表示します。"}</p>
       {error ? <p className="message error">{error}</p> : null}
       {notice ? <p className="message">{notice}</p> : null}
       <p
@@ -125,14 +111,6 @@ export function ReaderTermListPanel({
         controllingJobId={controllingJobId}
         formatEpisodeOrderLabel={formatEpisodeOrderLabel}
         onControlJob={onControlJob}
-      />
-      <ReaderExtractionTabs
-        activeView="terms"
-        onChange={(view) => {
-          if (view === "characters") {
-            void onShowCharacters();
-          }
-        }}
       />
       {data?.status === "ready" || data?.status === "partial" ? (
         data.terms.length > 0 ? (
@@ -198,6 +176,6 @@ export function ReaderTermListPanel({
             : "用語一覧はまだ生成されていません。"}
         </p>
       )}
-    </ReaderFloatingPanel>
+    </>
   );
 }

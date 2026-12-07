@@ -122,8 +122,8 @@ function renderSwitchableHookHarness(onRender: (result: HookResult) => void, not
       formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
       isOpen: true,
       onClosePanel: vi.fn(),
-      onOpenPanel: vi.fn(),
-      onOpenTermsPanel: vi.fn(),
+      onOpenPanel: vi.fn(() => true),
+      onOpenTermsPanel: vi.fn(() => true),
       screenMode: "reader",
       selectedNovelId: novelId,
       setReaderNotice: (nextNotice) => {
@@ -184,8 +184,9 @@ function renderHookHarness(props: {
       onClosePanel: vi.fn(),
       onOpenPanel: () => {
         openCalls += 1;
+        return true;
       },
-      onOpenTermsPanel: vi.fn(),
+      onOpenTermsPanel: vi.fn(() => true),
       screenMode: "reader",
       selectedNovelId: "novel-a",
       setReaderNotice: (nextNotice) => {

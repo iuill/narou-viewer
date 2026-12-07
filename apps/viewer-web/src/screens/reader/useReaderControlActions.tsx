@@ -20,17 +20,16 @@ type UseReaderControlActionsOptions = {
   canUseNextPageButton: boolean;
   canUseReaderPageActions: boolean;
   canUsePreviousPageButton: boolean;
-  closeReaderPanel: () => void;
+  closeReaderPanel: () => boolean;
   episode: unknown;
   handleCreateBookmark: () => Promise<void>;
   handleEpisodeMove: (direction: -1 | 1) => void;
-  handleOpenCharacterSummary: () => void | Promise<void>;
+  handleOpenStoryGuide: () => void | Promise<void>;
   handlePageMove: (direction: -1 | 1) => void;
   handleReturnToLibrary: () => void | Promise<void>;
   handleToggleReaderFullscreen: () => void | Promise<void>;
   isBookmarkSaving: boolean;
-  isCharacterSummaryOpen: boolean;
-  isTermsOpen: boolean;
+  isStoryGuideOpen: boolean;
   isEpisodeLoading: boolean;
   isReaderAiAssistantAvailable: boolean;
   isReaderAiAssistantOpen: boolean;
@@ -52,7 +51,7 @@ type UseReaderControlActionsOptions = {
   readerControlViewportWidth: number;
   readerPageIndicatorWidth: number;
   setIsReaderOverflowOpen: Dispatch<SetStateAction<boolean>>;
-  toggleReaderPanel: (panel: Exclude<ReaderPanelView, "characters">) => void;
+  toggleReaderPanel: (panel: Exclude<ReaderPanelView, "story-guide">) => void;
 };
 
 export function useReaderControlActions({
@@ -67,13 +66,12 @@ export function useReaderControlActions({
   episode,
   handleCreateBookmark,
   handleEpisodeMove,
-  handleOpenCharacterSummary,
+  handleOpenStoryGuide,
   handlePageMove,
   handleReturnToLibrary,
   handleToggleReaderFullscreen,
   isBookmarkSaving,
-  isCharacterSummaryOpen,
-  isTermsOpen,
+  isStoryGuideOpen,
   isEpisodeLoading,
   isReaderAiAssistantAvailable,
   isReaderAiAssistantOpen,
@@ -115,8 +113,7 @@ export function useReaderControlActions({
       className: "reader-home-button",
       disabled: isReaderModalOpen,
       onClick: () => {
-        setIsReaderOverflowOpen(false);
-        void handleReturnToLibrary();
+        if (closeReaderPanel()) void handleReturnToLibrary();
       },
       icon: (
         <svg aria-hidden="true" className="reader-home-icon" viewBox="0 0 24 24">
@@ -246,18 +243,18 @@ export function useReaderControlActions({
       )
     },
     "characters": {
-      label: "人物・用語一覧",
-      title: "人物・用語一覧",
+      label: "作品ガイド",
+      title: "作品ガイド",
       className: "reader-characters-button",
-      ariaExpanded: isCharacterSummaryOpen || isTermsOpen,
+      ariaExpanded: isStoryGuideOpen,
       onClick: () => {
         setIsReaderOverflowOpen(false);
-        if (isCharacterSummaryOpen || isTermsOpen) {
+        if (isStoryGuideOpen) {
           closeReaderPanel();
           return;
         }
 
-        void handleOpenCharacterSummary();
+        void handleOpenStoryGuide();
       },
       icon: (
         <svg aria-hidden="true" className="reader-characters-icon" viewBox="0 0 24 24">
@@ -381,18 +378,14 @@ export function useReaderControlActions({
         onClick: () => toggleReaderPanel("bookmarks")
       };
     }
-    if (id === "characters") {
-      action.label = "人物・用語";
-    }
     if (id === "episode-previous" || id === "episode-next") {
       action.label = id === "episode-previous" ? "前の話" : "次の話";
     }
-    if (id === "home" || id === "episode-previous" || id === "episode-next" || id === "fullscreen") {
+    if (id === "episode-previous" || id === "episode-next" || id === "fullscreen") {
       return {
         ...action,
         onClick: () => {
-          closeReaderPanel();
-          action.onClick();
+          if (closeReaderPanel()) action.onClick();
         }
       };
     }

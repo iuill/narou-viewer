@@ -40,8 +40,8 @@ type UseExtractionOptions = {
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   isOpen: boolean;
   onClosePanel: () => void;
-  onOpenPanel: () => void;
-  onOpenTermsPanel: () => void;
+  onOpenPanel: () => boolean;
+  onOpenTermsPanel: () => boolean;
   selectedNovelId: string | null;
   setReaderNotice: Dispatch<SetStateAction<string | null>>;
   screenMode: "library" | "reader";
@@ -502,8 +502,8 @@ export function useExtraction({
   ]);
 
   async function handleOpen() {
+    if (!onOpenPanel()) return;
     setRequestedUpToEpisodeIndex(defaultUpToEpisodeIndex ?? "");
-    onOpenPanel();
 
     if (defaultUpToEpisodeActualIndex) {
       await load(defaultUpToEpisodeActualIndex);
@@ -518,8 +518,8 @@ export function useExtraction({
   }
 
   async function handleOpenTerms() {
+    if (!onOpenTermsPanel()) return;
     setRequestedUpToEpisodeIndex(defaultUpToEpisodeIndex ?? "");
-    onOpenTermsPanel();
     if (defaultUpToEpisodeActualIndex) {
       await load(defaultUpToEpisodeActualIndex);
     } else {

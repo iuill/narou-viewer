@@ -23,6 +23,7 @@ test.describe("作品メモの背景操作", () => {
     await clickReaderActionButton(page, "作品メモ");
 
     const memoDialog = page.getByRole("dialog", { name: "作品メモ", exact: true });
+    await expect(memoDialog.getByRole("button", { name: "ワールドマップ", exact: true })).toHaveCount(0);
     const newMemo = memoDialog.getByRole("button", { name: "新規メモ" });
     const clickBackdrop = () => testInfo.project.use.hasTouch ? page.touchscreen.tap(1, 1) : page.mouse.click(1, 1);
     await expect(newMemo).toBeEnabled();

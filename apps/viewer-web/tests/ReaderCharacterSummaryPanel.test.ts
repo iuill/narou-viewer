@@ -56,10 +56,8 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     notice: null,
     onClear: vi.fn(),
     onIncludeCurrentEpisodeChange: vi.fn(),
-    onClose: vi.fn(),
     onRequestedGenerationStrategyChange: vi.fn(),
     onRequestedUpToEpisodeIndexChange: vi.fn(),
-    onShowTerms: vi.fn(),
     onSubmit: vi.fn(),
     requestedGenerationStrategy: "parallel_identity",
     requestedUpToEpisodeIndex: "12",
@@ -116,12 +114,6 @@ function getButtonByText(container: HTMLElement, text: string): HTMLButtonElemen
   }
 
   return button;
-}
-
-async function click(element: Element, dom: JSDOM): Promise<void> {
-  await act(async () => {
-    element.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-  });
 }
 
 async function submitForm(form: HTMLFormElement, dom: JSDOM): Promise<void> {
@@ -229,7 +221,6 @@ describe("ReaderCharacterSummaryPanel", () => {
     });
     const { container, root, dom } = await renderPanel(props);
 
-    expect(container.textContent).toContain("人物・用語一覧");
     expect(container.textContent).toContain("第12話時点までの情報を確認します。");
     expect(container.textContent).toContain(
       "第11話時点までの生成済み一覧を表示しています。第12話時点の一覧はまだ生成されていません。"
@@ -256,16 +247,7 @@ describe("ReaderCharacterSummaryPanel", () => {
     }
 
     await submitForm(form, dom);
-    const termsTab = container.querySelector(".reader-extraction-tabs button:last-child");
-    if (!(termsTab instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("terms tab not found");
-    }
-    await click(termsTab, dom);
-    await click(getButtonByText(container, "×"), dom);
-
     expect(props.onSubmit).toHaveBeenCalledTimes(1);
-    expect(props.onShowTerms).toHaveBeenCalledTimes(1);
-    expect(props.onClose).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       root.unmount();

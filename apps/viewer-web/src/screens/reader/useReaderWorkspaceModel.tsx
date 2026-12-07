@@ -229,8 +229,10 @@ export function useReaderWorkspaceModel({
     closeActiveReaderPanel,
     closeExtractionPanel,
     closeReaderPanel,
-    isCharacterSummaryOpen,
-    isTermsOpen,
+    storyGuideTab,
+    lastStoryGuideTab,
+    openWorldMap,
+    setWorldMapDirty,
     isReaderAiAssistantOpen,
     isReaderSelectionOpen,
     isReaderIllustrationOpen,
@@ -250,10 +252,12 @@ export function useReaderWorkspaceModel({
     toggleReaderPanel
   } = useReaderPanels({
     closeImageViewer,
+    isImageViewerOpen: imageViewer !== null,
     readerControlsRef,
     readerOverflowRef,
     readerPanelRef,
-    screenMode
+    screenMode,
+    selectedNovelId
   });
   const isReaderModalOpen = isNextEpisodeConfirmationOpen || readerSyncConflict !== null || isReaderIllustrationOpen;
   const { readerControlViewportWidth, readerPageIndicatorWidth } = useReaderControlsLayout({
@@ -517,7 +521,7 @@ export function useReaderWorkspaceModel({
   } = useExtraction({
     currentTocEpisodeIndex,
     formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
-    isOpen: isCharacterSummaryOpen || isTermsOpen,
+    isOpen: storyGuideTab === "characters" || storyGuideTab === "terms",
     onClosePanel: closeExtractionPanel,
     onOpenPanel: openCharacterSummaryPanel,
     onOpenTermsPanel: openTermsPanel,
@@ -526,6 +530,13 @@ export function useReaderWorkspaceModel({
     setReaderNotice,
     toc
   });
+
+  function handleOpenStoryGuide() {
+    if (lastStoryGuideTab === "world-map") openWorldMap();
+    else if (lastStoryGuideTab === "terms") void handleOpenTerms();
+    else void handleOpenCharacterSummary();
+  }
+
   const {
     canApplyReaderSyncConflict,
     handleApplyReaderSyncConflict,
@@ -641,13 +652,12 @@ export function useReaderWorkspaceModel({
     episode: displayedEpisode,
     episodeContentEtag: episode?.contentEtag ?? null,
     handleCreateBookmark,
-    handleOpenCharacterSummary,
+    handleOpenStoryGuide,
     handleReturnToLibrary,
     handleToggleReaderFullscreen,
     hasUnlistedEpisodes,
     isBookmarkSaving,
-    isCharacterSummaryOpen,
-    isTermsOpen,
+    isStoryGuideOpen: storyGuideTab !== null,
     isEpisodeLoading,
     isReaderAiAssistantAvailable: false,
     isReaderAiAssistantOpen,
@@ -728,9 +738,11 @@ export function useReaderWorkspaceModel({
     isBookmarkSaving,
     isCharacterSummaryClearing,
     isCharacterSummaryLoading,
-    isCharacterSummaryOpen,
+    storyGuideTab,
+    openWorldMap,
+    setWorldMapDirty,
+    openImageViewer,
     isCharacterSummarySubmitting,
-    isTermsOpen,
     isEpisodeLoading,
     isImageViewerDragging,
     isImageViewerInfoOpen,

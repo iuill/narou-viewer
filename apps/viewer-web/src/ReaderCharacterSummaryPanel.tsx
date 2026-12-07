@@ -1,6 +1,4 @@
 import { useMemo, useState } from "react";
-import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
-import { ReaderExtractionTabs } from "./ReaderExtractionTabs";
 import { ReaderExtractionControls } from "./ReaderExtractionControls";
 import { ReaderExtractionJobs } from "./ReaderExtractionJobs";
 import type { CharacterSummaryEntry, CharacterSummaryResponse } from "./features/characters/types";
@@ -30,8 +28,6 @@ type Props = {
   activeJobs: ExtractionJobSummary[];
   completedJobs: ExtractionJobSummary[];
   controllingJobId: string | null;
-  onClose: () => void;
-  onShowTerms: () => void | Promise<void>;
   onClear: () => void | Promise<void>;
   onControlJob: (jobId: string, action: "pause" | "resume" | "cancel") => void | Promise<void>;
   onIncludeCurrentEpisodeChange: (include: boolean) => void;
@@ -63,8 +59,6 @@ export function ReaderCharacterSummaryPanel({
   activeJobs,
   completedJobs,
   controllingJobId,
-  onClose,
-  onShowTerms,
   onClear,
   onControlJob,
   onIncludeCurrentEpisodeChange,
@@ -88,20 +82,12 @@ export function ReaderCharacterSummaryPanel({
   }, [data, selectedCategory]);
 
   return (
-    <ReaderFloatingPanel
-      ariaLabel="人物・用語一覧"
-      bodyClassName="reader-character-panel-body"
-      className="reader-character-panel reader-overlay-panel--character"
-      description={
-        defaultUpToEpisodeIndex
+    <>
+      <p className="message">{defaultUpToEpisodeIndex
           ? `第${defaultUpToEpisodeIndex}話時点までの情報を確認します。`
           : includeCurrentEpisode
             ? "生成対象の話を確認できません。"
-            : "第1話より前には生成対象がありません。"
-      }
-      onClose={onClose}
-      title="人物・用語一覧"
-    >
+            : "第1話より前には生成対象がありません。"}</p>
       {error ? <p className="message error">{error}</p> : null}
       {notice ? <p className="message">{notice}</p> : null}
       <p aria-live="polite" className={`reader-character-status${isLoading ? " is-visible" : ""}`}>
@@ -128,14 +114,6 @@ export function ReaderCharacterSummaryPanel({
         controllingJobId={controllingJobId}
         formatEpisodeOrderLabel={formatEpisodeOrderLabel}
         onControlJob={onControlJob}
-      />
-      <ReaderExtractionTabs
-        activeView="characters"
-        onChange={(view) => {
-          if (view === "terms") {
-            void onShowTerms();
-          }
-        }}
       />
 
       {data?.status === "ready" || data?.status === "partial" ? (
@@ -233,7 +211,6 @@ export function ReaderCharacterSummaryPanel({
             : "人物一覧はまだ生成されていません。"}
         </p>
       )}
-
-    </ReaderFloatingPanel>
+    </>
   );
 }

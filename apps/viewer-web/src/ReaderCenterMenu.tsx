@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import type { ReaderControlAction } from "./ReaderBottomControls";
 import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
+import { READER_MENU_AI_BUTTONS, READER_MENU_DISPLAY_BUTTONS, READER_MENU_READING_BUTTONS } from "./features/reader/bottomButtons";
 
 type Props = {
   actions: ReaderControlAction[];
@@ -22,7 +23,7 @@ export function ReaderCenterMenu({
   actions, animateEntrance, novelTitle, novelSiteName, novelAuthor, episodeOrder, totalEpisodes, episodeTitle, notice, pageLabel, sourceUrl,
   panelRef, onClose
 }: Props) {
-  function renderActions(ids: ReaderControlAction["id"][], iconOnly = false) {
+  function renderActions(ids: readonly ReaderControlAction["id"][], iconOnly = false) {
     return ids.map((id) => {
       const action = actions.find((candidate) => candidate.id === id);
       if (!action) {
@@ -47,6 +48,7 @@ export function ReaderCenterMenu({
     });
   }
 
+  const aiGroupLabel = "AIで知る・作る";
   const episodeProgress = episodeOrder !== null
     ? (totalEpisodes === null ? `${episodeOrder}話目` : `全${totalEpisodes}話中 ${episodeOrder}話目`)
     : (totalEpisodes === null ? null : `全${totalEpisodes}話`);
@@ -73,17 +75,19 @@ export function ReaderCenterMenu({
         <div aria-live="polite" className="reader-center-menu-notice">{notice}</div>
       </section>
       <section aria-label="表示設定" className="reader-center-menu-tools">
-        {renderActions(["settings", "experimental-font", "fullscreen"], true)}
+        {renderActions(READER_MENU_DISPLAY_BUTTONS, true)}
       </section>
       <section aria-label="移動" className="reader-center-menu-navigation">
         {renderActions(navigationIds)}
       </section>
       <section aria-label="読書ツール" className="reader-center-menu-action-groups">
-        <section aria-label="読書操作" className="reader-center-menu-actions">
-          {renderActions(["toc", "bookmark", "speech"])}
+        <section aria-label="読書操作" className="reader-center-menu-actions reader-center-menu-actions--reading">
+          <h3 className="reader-panel-section-label reader-center-menu-group-heading">読書操作</h3>
+          {renderActions(READER_MENU_READING_BUTTONS)}
         </section>
-        <section aria-label="読書の補助" className="reader-center-menu-actions">
-          {renderActions(["reader-ai", "characters", "memo", "illustration"])}
+        <section aria-label={aiGroupLabel} className="reader-center-menu-actions">
+          <h3 className="reader-panel-section-label reader-center-menu-group-heading">{aiGroupLabel}</h3>
+          {renderActions(READER_MENU_AI_BUTTONS)}
         </section>
       </section>
     </ReaderFloatingPanel>

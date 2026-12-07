@@ -57,9 +57,11 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   if (!bounds) {
     throw new Error("reader viewport not found");
   }
-  const tapCenter = () => useTouch
-    ? page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
-    : page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  const tapAt = (x: number, y: number) => useTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+  const tapCenter = () => tapAt(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  const tapOutside = () => tapAt(bounds.x + 4, bounds.y + bounds.height / 2);
+  const menuBody = menu.locator(".reader-overlay-panel-body");
+  const menuOverflow = () => menuBody.evaluate((body) => body.scrollHeight - body.clientHeight);
 
   await tapCenter();
   await expect(workspaceBackdrop).toBeVisible();
@@ -68,12 +70,15 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(menu.getByText(/小説家になろう.*作者 テスト作者/)).toBeVisible();
   await expect(menu.getByText("全2話中 2話目", { exact: true })).toBeVisible();
   await expect(menu.getByRole("region", { name: "移動" }).getByRole("button")).toHaveText(["一覧へ戻る", "次の話", "前の話"]);
-  await expect(menu.getByRole("region", { name: "読書操作" }).getByRole("button"))
-    .toHaveText(["目次・検索", "栞一覧", "読み上げ"]);
-  await expect(menu.getByRole("region", { name: "読書の補助" }).getByRole("button"))
-    .toHaveText(["読書AI", "人物・用語", "作品メモ", "AI挿絵"]);
+  const readingGroup = menu.getByRole("region", { name: "読書操作" });
+  await expect(readingGroup.getByRole("heading", { name: "読書操作", exact: true })).toBeVisible();
+  await expect(readingGroup.getByRole("button")).toHaveText(["目次・検索", "栞一覧", "作品メモ", "読み上げ"]);
+  const aiGroup = menu.getByRole("region", { name: "AIで知る・作る", exact: true });
+  await expect(aiGroup.getByRole("heading", { name: "AIで知る・作る", exact: true })).toBeVisible();
+  await expect(aiGroup.getByRole("button")).toHaveText(["読書AI", "作品ガイド", "AI挿絵"]);
   await expect(menu.getByText(/1 \/ \d+ ページ/)).toBeVisible();
-  await tapCenter();
+  await expect.poll(menuOverflow).toBeLessThanOrEqual(1);
+  await tapOutside();
   await expect(menu).toHaveCount(0);
   await expect(workspaceBackdrop).toHaveCount(0);
   await expect.poll(async () => (await readPageIndicator(page)).current).toBe(1);
@@ -81,11 +86,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   const clickMenuButton = () => useTouch ? openMenu.tap() : openMenu.click();
   await clickMenuButton();
   await expect(menu).toBeVisible();
-  if (useTouch) {
-    await page.touchscreen.tap(bounds.x + 4, bounds.y + bounds.height / 2);
-  } else {
-    await page.mouse.click(bounds.x + 4, bounds.y + bounds.height / 2);
-  }
+  await tapOutside();
   await expect(menu).toHaveCount(0);
 
   await clickMenuButton();
@@ -98,6 +99,9 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   const settings = page.getByRole("dialog", { name: "読書設定", exact: true });
   const bottomButtons = settings.getByRole("region", { name: "下部ボタン" });
   await expect(bottomButtons.getByRole("switch", { name: "情報", exact: true })).toHaveCount(0);
+  await expect(bottomButtons.locator(".reader-settings-switch-label").filter({
+    hasText: /^(目次・検索|栞|作品メモ|読み上げ|読書AI|作品ガイド|AI挿絵)$/
+  })).toHaveText(["目次・検索", "栞", "作品メモ", "読み上げ", "読書AI", "作品ガイド", "AI挿絵"]);
   await bottomButtons.getByRole("switch", { name: "読書AI" }).click();
   await bottomButtons.getByRole("switch", { name: "目次・検索" }).click();
   await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();
@@ -153,13 +157,23 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
 
   if (useTouch) {
     await clickReaderActionButton(page, "読書設定");
-    for (const label of ["人物・用語", "作品メモ", "読み上げ", "フルスクリーン"]) {
+    for (const label of ["作品ガイド", "作品メモ", "読み上げ", "フルスクリーン"]) {
       await bottomButtons.getByRole("switch", { name: label, exact: true }).click();
     }
     await expect(openMenu).toBeVisible();
     await controls.getByRole("button", { name: "その他の操作" }).tap();
     await expect(controls.getByRole("menuitem", { name: /フルスクリーン/ })).toBeVisible();
   }
+
+  const defaultViewport = page.viewportSize();
+  if (!defaultViewport) throw new Error("viewport size not found");
+  await page.setViewportSize({ ...defaultViewport, height: 330 });
+  await clickMenuButton();
+  await expect.poll(menuOverflow).toBeGreaterThan(1);
+  const illustration = aiGroup.getByRole("button", { name: "AI挿絵", exact: true });
+  await illustration.scrollIntoViewIfNeeded();
+  await expect(illustration).toBeInViewport();
+  await expect(menu.getByRole("button", { name: "読書メニューを閉じる", exact: true })).toBeInViewport();
 });
 
 test("読書メニューはカクヨムの話IDではなく目次順で進捗を表示する", async ({ page, request }) => {

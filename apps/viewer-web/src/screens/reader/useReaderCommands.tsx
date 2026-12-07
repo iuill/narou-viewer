@@ -45,18 +45,17 @@ type UseReaderCommandsOptions = {
   canUseNextPageButton: boolean;
   canUsePreviousPageButton: boolean;
   canUseReaderPageActions: boolean;
-  closeReaderPanel: () => void;
+  closeReaderPanel: () => boolean;
   edgeTapPageMoveDirections: ReaderPageMoveDirections;
   episode: unknown;
   episodeContentEtag: string | null;
   handleCreateBookmark: () => Promise<void>;
-  handleOpenCharacterSummary: () => void | Promise<void>;
+  handleOpenStoryGuide: () => void | Promise<void>;
   handleReturnToLibrary: () => void | Promise<void>;
   handleToggleReaderFullscreen: () => void | Promise<void>;
   hasUnlistedEpisodes: boolean;
   isBookmarkSaving: boolean;
-  isCharacterSummaryOpen: boolean;
-  isTermsOpen: boolean;
+  isStoryGuideOpen: boolean;
   isEpisodeLoading: boolean;
   isReaderAiAssistantAvailable: boolean;
   isReaderAiAssistantOpen: boolean;
@@ -97,7 +96,7 @@ type UseReaderCommandsOptions = {
   setReaderSpeechRate: Dispatch<SetStateAction<number>>;
   setReaderSpeechVoiceUri: Dispatch<SetStateAction<string | null>>;
   stopReaderSpeech: (options?: { notice?: string | null }) => Promise<void>;
-  toggleReaderPanel: (panel: Exclude<ReaderPanelView, "characters">) => void;
+  toggleReaderPanel: (panel: Exclude<ReaderPanelView, "story-guide">) => void;
 };
 
 export function useReaderCommands({
@@ -114,13 +113,12 @@ export function useReaderCommands({
   episode,
   episodeContentEtag,
   handleCreateBookmark,
-  handleOpenCharacterSummary,
+  handleOpenStoryGuide,
   handleReturnToLibrary,
   handleToggleReaderFullscreen,
   hasUnlistedEpisodes,
   isBookmarkSaving,
-  isCharacterSummaryOpen,
-  isTermsOpen,
+  isStoryGuideOpen,
   isEpisodeLoading,
   isReaderAiAssistantAvailable,
   isReaderAiAssistantOpen,
@@ -179,10 +177,9 @@ export function useReaderCommands({
   const openNextEpisodeConfirmation = useCallback((targetEpisode: TocEpisode) => {
     nextEpisodeConfirmReturnFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeReaderPanel();
-    setIsReaderOverflowOpen(false);
+    if (!closeReaderPanel()) return;
     setPendingNextEpisodeConfirmation(targetEpisode);
-  }, [closeReaderPanel, nextEpisodeConfirmReturnFocusRef, setIsReaderOverflowOpen, setPendingNextEpisodeConfirmation]);
+  }, [closeReaderPanel, nextEpisodeConfirmReturnFocusRef, setPendingNextEpisodeConfirmation]);
 
   const handleConfirmNextEpisode = useCallback(() => {
     const targetEpisode = pendingNextEpisodeConfirmation;
@@ -533,13 +530,12 @@ export function useReaderCommands({
     episode,
     handleCreateBookmark,
     handleEpisodeMove,
-    handleOpenCharacterSummary,
+    handleOpenStoryGuide,
     handlePageMove,
     handleReturnToLibrary,
     handleToggleReaderFullscreen,
     isBookmarkSaving,
-    isCharacterSummaryOpen,
-    isTermsOpen,
+    isStoryGuideOpen,
     isEpisodeLoading,
     isReaderAiAssistantAvailable,
     isReaderAiAssistantOpen,
