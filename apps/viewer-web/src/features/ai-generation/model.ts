@@ -112,6 +112,7 @@ export type AiGenerationHelpKey =
   | "requireParameters";
 
 export type AiGenerationJobLike = {
+  kind?: "extraction" | "world_map" | "illustration";
   status: AiGenerationJobStatus;
 };
 
@@ -338,8 +339,8 @@ export function partitionAiGenerationJobs<T extends AiGenerationJobLike>(jobs: T
   const nextJobs = jobs ?? [];
 
   return {
-    active: nextJobs.filter((job) => ["queued", "running", "pausing", "paused", "interrupted"].includes(job.status)),
-    failed: nextJobs.filter((job) => job.status === "failed" || job.status === "incompatible" || job.status === "canceled"),
+    active: nextJobs.filter((job) => ["queued", "running", "pausing", "paused"].includes(job.status) || (job.status === "interrupted" && job.kind !== "world_map")),
+    failed: nextJobs.filter((job) => job.status === "failed" || job.status === "incompatible" || job.status === "canceled" || (job.status === "interrupted" && job.kind === "world_map")),
     completed: nextJobs.filter((job) => job.status === "completed")
   };
 }

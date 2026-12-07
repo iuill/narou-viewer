@@ -282,7 +282,7 @@ describe("AiGenerationWorkspace", () => {
     expect(container.textContent).toContain("`LLM連携` は viewer-api 内の Go internal AI module から OpenRouter のモデルを使います。");
     expect(container.textContent).toContain("並列処理数");
 
-    await click(getButtonByText(container, "生成テスト"), dom);
+    await click(getButtonByText(container, "生成テスト（開発者向け）"), dom);
     await click(getButtonByText(container, "閉じる"), dom);
     await click(getButtonByText(container, "ヒューリスティック"), dom);
     await click(getButtonByAriaLabel(container, "連携モードの説明を表示"), dom);
@@ -492,10 +492,10 @@ describe("AiGenerationWorkspace", () => {
     });
   });
 
-  it("キャラ生成履歴ビューを描画してフィルタ変更と作品オープンを処理する", async () => {
+  it("AI処理の履歴ビューを描画してフィルタ変更と作品オープンを処理する", async () => {
     const props = createProps({
       activeView: "jobs",
-      aiGenerationJobsError: "キャラ生成履歴の取得に失敗しました。",
+      aiGenerationJobsError: "AI処理の履歴の取得に失敗しました。",
       hasAiGenerationJobs: true,
       visibleAiGenerationJobs: [
         {
@@ -520,7 +520,7 @@ describe("AiGenerationWorkspace", () => {
     });
     const { container, root, dom } = await renderWorkspace(props);
 
-    expect(container.textContent).toContain("キャラ生成履歴の取得に失敗しました。");
+    expect(container.textContent).toContain("AI処理の履歴の取得に失敗しました。");
     expect(container.textContent).toContain("小説A");
     expect(container.textContent).toContain("rate limited");
 
@@ -539,21 +539,21 @@ describe("AiGenerationWorkspace", () => {
     });
   });
 
-  it("キャラ生成履歴が空なら状態に応じたメッセージを出す", async () => {
+  it("AI処理の履歴が空なら状態に応じたメッセージを出す", async () => {
     const props = createProps({
       activeView: "jobs",
       aiGenerationJobFilter: "failed"
     });
     const { container, root } = await renderWorkspace(props);
 
-    expect(container.textContent).toContain("失敗したキャラ生成はありません。");
+    expect(container.textContent).toContain("失敗したAI処理はありません。");
 
     await act(async () => {
       root.unmount();
     });
   });
 
-  it("読書AI利用統計ビューで usage と JSON ダウンロードを表示する", async () => {
+  it("利用状況ビューで usage と JSON ダウンロードを表示する", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ runId: "run-1234", snapshot: { ok: true } }), {
         status: 200,
@@ -645,7 +645,7 @@ describe("AiGenerationWorkspace", () => {
     });
     const { container, root, dom } = await renderWorkspace(props);
 
-    expect(container.textContent).toContain("読書AI利用統計");
+    expect(container.textContent).toContain("利用状況");
     expect(container.textContent).toContain("Run run-1234 / JSON保存あり");
     expect(container.textContent).toContain("request ごとの費消状況");
     expect(container.textContent).not.toContain("run run-1234");

@@ -10,7 +10,8 @@ import {
 } from "./model";
 import type { AiGenerationSettingsResponse } from "./types";
 
-type AiGenerationSettingsResponseLike = Pick<AiGenerationSettingsResponse, "masterPassphraseConfigured">;
+type AiGenerationSettingsResponseLike = Pick<AiGenerationSettingsResponse, "masterPassphraseConfigured">
+  & Partial<Pick<AiGenerationSettingsResponse, "settings">>;
 
 export type AiSettingsViewProps = {
   aiGenerationSettingsError: string | null;
@@ -73,6 +74,8 @@ export function AiSettingsView({
   isAiGenerationSettingsSaving,
   onSaveAiGenerationSettings
 }: AiSettingsViewProps) {
+  const savedSettings = aiGenerationSettings?.settings;
+  const activeProfile = savedSettings?.profiles.find((profile) => profile.id === savedSettings.selectedProfileId);
   return <div className="ai-workspace-body">
           {aiGenerationSettingsError ? <p className="message error">{aiGenerationSettingsError}</p> : null}
           {aiGenerationSettings && !aiGenerationSettings.masterPassphraseConfigured ? (
@@ -246,6 +249,24 @@ export function AiSettingsView({
               </button>
             ))}
           </div>
+          <section className="library-queue-section">
+            <h3>機能ごとに使うモデル</h3>
+            <div className="ai-usage-table-wrap">
+              <table className="ai-usage-table ai-feature-table">
+                <thead><tr><th scope="col">機能</th><th scope="col">テキストモデル</th><th scope="col">画像モデル</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">読書AI</th><td>使う</td><td>—</td></tr>
+                  <tr><th scope="row">人物・用語の抽出</th><td>使う（抽出方式に応じて補助モデルも）</td><td>—</td></tr>
+                  <tr><th scope="row">AI校正</th><td>使う</td><td>—</td></tr>
+                  <tr><th scope="row">地図</th><td>使う</td><td>地図画像を作るときに使う</td></tr>
+                  <tr><th scope="row">AI挿絵</th><td>使う</td><td>使う（必須）</td></tr>
+                </tbody>
+              </table>
+            </div>
+            {activeProfile && !activeProfile.imageModel?.trim()
+              ? <p className="message">画像モデルが未設定のため、地図画像とAI挿絵は使えません。</p>
+              : null}
+          </section>
           <section className="library-queue-section">
             <div className="panel-header compact library-queue-header">
               <div>

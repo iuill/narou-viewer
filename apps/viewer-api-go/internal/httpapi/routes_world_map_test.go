@@ -14,7 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
+	"narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -55,12 +57,35 @@ func TestWorldMapBoundaryAndRoutes(t *testing.T) {
 	root := filepath.Join(dir, "state", "world_map_sessions", id, sessionID)
 	imagePath := path + "/sessions/" + sessionID + "/candidates/" + imageID
 	doc := worldmap.Session{SchemaVersion: 2, ID: sessionID, NovelID: id, Boundary: "1", BoundaryNumber: 1,
-		Status: "ready", UpdatedAt: time.Now(), Candidates: []worldmap.Candidate{
+		Status: "ready", Error: "合成の履歴メッセージ", UpdatedAt: time.Now(), Candidates: []worldmap.Candidate{
 			{ID: imageID, Status: "ready", MIME: "image/png", ModelID: "fixture/images", CreatedAt: time.Now()},
 		}}
 	if err := yamlfile.WriteAtomicMode(filepath.Join(root, "session.yaml"), doc, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	server := handler.(*Server)
+	if err := extraction.SaveJob(server.stateDir(), id, extraction.Job{
+		JobID: "extract-fixture", Status: "completed", RequestedUpToEpisodeIndex: "1", CreatedAt: ai.NowISO(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ai.SaveUsageRun(server.aiUsageDBPath(), ai.UsageRun{
+		RunID: "illustration-fixture", Feature: ai.FeatureEpisodeIllustrationImage, Status: "failed",
+		NovelID: &id, StartedAt: ai.NowISO(), FinishedAt: ai.NowISO(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	jobs := requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, 200)
+	statusByKind := map[string]any{}
+	for _, row := range jobs["jobs"].([]any) {
+		job := row.(map[string]any)
+		statusByKind[job["kind"].(string)] = job["status"]
+	}
+	if statusByKind["world_map"] != "completed" || statusByKind["extraction"] != "completed" ||
+		statusByKind["illustration"] != "failed" {
+		t.Fatalf("expected mixed AI processing history, got %+v", jobs)
+	}
+
 	var fixture bytes.Buffer
 	if err := png.Encode(&fixture, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)

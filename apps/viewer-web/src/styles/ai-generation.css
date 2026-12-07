@@ -18,6 +18,11 @@
   background: rgba(248, 226, 202, 0.72);
 }
 
+.ai-workspace-toggle .ai-playground-tab:not(.active) {
+  background: transparent;
+  font-size: 0.85rem;
+}
+
 .ai-workspace-close {
   min-height: 40px;
   padding: 0 16px;
@@ -280,6 +285,16 @@
   font-size: 0.9rem;
 }
 
+.ai-usage-table.ai-feature-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.ai-feature-table th,
+.ai-feature-table td {
+  overflow-wrap: anywhere;
+}
+
 .ai-usage-table th,
 .ai-usage-table td {
   padding: 10px 12px;
@@ -476,6 +491,11 @@
 }
 
 @media (max-width: 620px) {
+  .ai-usage-table.ai-feature-table th,
+  .ai-usage-table.ai-feature-table td {
+    padding: 8px 5px;
+  }
+
   .ai-usage-summary-grid {
     grid-template-columns: minmax(0, 1fr);
   }

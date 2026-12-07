@@ -5357,6 +5357,8 @@ func TestServerAIUsageStoreErrors(t *testing.T) {
 	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage", nil, http.StatusInternalServerError)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage/run-http", nil, http.StatusInternalServerError)
+	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, http.StatusInternalServerError)
+	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage?"+strings.Repeat("feature=extraction&", 17), nil, http.StatusBadRequest)
 }
 
 func TestServerAIGenerationSettingsStoreErrors(t *testing.T) {

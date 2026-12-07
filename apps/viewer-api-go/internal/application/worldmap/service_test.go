@@ -440,3 +440,39 @@ func TestCanceledTextStagesKeepReportedUsage(t *testing.T) {
 		})
 	}
 }
+
+func TestListForHistoryReadsOnlyRetainedSessions(t *testing.T) {
+	dir := t.TempDir()
+	service := NewService(nil, nil, dir, "")
+	if rows, err := service.ListForHistory(context.Background()); err != nil || len(rows) != 0 {
+		t.Fatalf("missing history = %+v, %v", rows, err)
+	}
+	now := time.Now().UTC()
+	novel := "fixture"
+	active := Session{SchemaVersion: 2, ID: "map_" + strings.Repeat("A", 26), NovelID: novel, Status: imagesRunning, UpdatedAt: now}
+	expired := Session{SchemaVersion: 2, ID: "map_" + strings.Repeat("B", 26), NovelID: novel, Status: ready, UpdatedAt: now.Add(-sessionRetention - time.Hour)}
+	for _, doc := range []Session{active, expired} {
+		if err := writeSession(dir, doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service.active.Store(novel, active.ID)
+	rows, err := service.ListForHistory(context.Background())
+	if err != nil || len(rows) != 1 || rows[0].Status != imagesRunning {
+		t.Fatalf("retained history = %+v, %v", rows, err)
+	}
+	if _, err := os.Stat(sessionPath(dir, novel, expired.ID)); err != nil {
+		t.Fatalf("history removed expired row: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := service.ListForHistory(ctx); err != context.Canceled {
+		t.Fatalf("canceled history = %v", err)
+	}
+	if err := os.WriteFile(sessionPath(dir, novel, active.ID), []byte("invalid YAML: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ListForHistory(context.Background()); err == nil {
+		t.Fatal("expected malformed history to fail")
+	}
+}

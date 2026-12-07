@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -614,7 +615,7 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	records, err := extraction.LoadAllJobs(s.stateDir())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Character jobs could not be read.")
+		writeError(w, http.StatusInternalServerError, "AI jobs could not be read.")
 		return
 	}
 	novelsByID := map[string]library.NovelSummary{}
@@ -634,6 +635,7 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 			novelAuthor = stringPointer(novel.Author)
 		}
 		jobs = append(jobs, ai.Job{
+			Kind:                      "extraction",
 			JobID:                     record.Job.JobID,
 			NovelID:                   record.NovelID,
 			NovelTitle:                novelTitle,
@@ -659,6 +661,65 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 			ErrorMessage:              record.Job.ErrorMessage,
 		})
 	}
+	if s.worldMap != nil {
+		sessions, err := s.worldMap.ListForHistory(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "World map jobs could not be read.")
+			return
+		}
+		for _, session := range sessions {
+			status := session.Status
+			var finishedAt *string
+			switch status {
+			case "spec_running", "prompt_running", "images_running":
+				status = "running"
+			case "prompt_ready", "ready":
+				status = "completed"
+			}
+			if status != "running" {
+				finishedAt = stringPointer(session.UpdatedAt.Format(time.RFC3339Nano))
+			}
+			job := ai.Job{
+				Kind: "world_map", JobID: session.ID, NovelID: session.NovelID,
+				RequestedUpToEpisodeIndex: session.Boundary, TargetEpisodeNumber: session.BoundaryNumber,
+				ModelID: stringPointer(session.ModelID), Status: status, ProgressStage: stringPointer(session.Status),
+				CreatedAt: session.CreatedAt.Format(time.RFC3339Nano), FinishedAt: finishedAt,
+			}
+			if novel, ok := novelsByID[session.NovelID]; ok {
+				job.NovelTitle = stringPointer(novel.Title)
+				job.NovelAuthor = stringPointer(novel.Author)
+			}
+			if session.Error != "" {
+				job.ErrorMessage = stringPointer(session.Error)
+			}
+			jobs = append(jobs, job)
+		}
+	}
+	illustrations, err := ai.LoadRecentIllustrationRuns(s.aiUsageDBPath())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Illustration runs could not be read.")
+		return
+	}
+	for _, run := range illustrations {
+		if run.NovelID == nil {
+			continue
+		}
+		job := ai.Job{
+			Kind: "illustration", JobID: run.RunID, NovelID: *run.NovelID, NovelTitle: run.NovelTitle,
+			ModelID: run.ModelID, Status: run.Status, CreatedAt: run.StartedAt,
+			StartedAt: stringPointer(run.StartedAt), FinishedAt: stringPointer(run.FinishedAt),
+			ErrorMessage: run.ErrorMessage,
+		}
+		if run.CurrentEpisodeIndex != nil {
+			job.RequestedUpToEpisodeIndex = *run.CurrentEpisodeIndex
+		}
+		if novel, ok := novelsByID[job.NovelID]; ok {
+			job.NovelTitle = stringPointer(novel.Title)
+			job.NovelAuthor = stringPointer(novel.Author)
+		}
+		jobs = append(jobs, job)
+	}
+	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].CreatedAt > jobs[j].CreatedAt })
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
 }
 
@@ -680,7 +741,12 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	if !methodOnly(w, r, http.MethodGet) {
 		return
 	}
-	if usage, ok, err := ai.LoadUsage(s.aiUsageDBPath()); err != nil {
+	features := r.URL.Query()["feature"]
+	if len(features) > 16 {
+		writeError(w, http.StatusBadRequest, "Too many AI usage feature filters.")
+		return
+	}
+	if usage, ok, err := ai.LoadUsageForFeatures(s.aiUsageDBPath(), features); err != nil {
 		writeError(w, http.StatusInternalServerError, "AI usage store could not be read.")
 		return
 	} else if ok {

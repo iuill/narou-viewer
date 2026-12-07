@@ -1,7 +1,8 @@
-import { Fragment, type CSSProperties } from "react";
+import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { formatDate, formatElapsedMs } from "../../shared/date";
-import { fetchAiUsageRunJson } from "./api";
+import { fetchAiUsage, fetchAiUsageRunJson } from "./api";
 import { formatCount } from "./model";
+import { aiUsageFeatureGroups, getAiUsageFeatureGroup, summarizeAiUsageFeatures } from "./usageFeatures";
 import type { AiUsageRequestSummary, AiUsageResponse, AiUsageRunSummary } from "./types";
 
 export type AiUsageViewProps = {
@@ -11,6 +12,28 @@ export type AiUsageViewProps = {
 };
 
 export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsageViewProps) {
+  const [featureId, setFeatureId] = useState("");
+  const [filtered, setFiltered] = useState<{ id: string; runs: AiUsageRunSummary[]; error: string | null }>();
+  const selectedGroup = aiUsageFeatureGroups.find(({ id }) => id === featureId);
+  const totals = summarizeAiUsageFeatures(aiUsage?.byFeature);
+  const displayedRuns = selectedGroup
+    ? (filtered?.id === featureId ? filtered.runs.filter((run) => getAiUsageFeatureGroup(run.feature)?.id === featureId) : [])
+    : aiUsage?.runs ?? [];
+
+  useEffect(() => {
+    if (!selectedGroup) return;
+    const controller = new AbortController();
+    void fetchAiUsage(selectedGroup.features, controller.signal).then(
+      (response) => { if (!controller.signal.aborted) setFiltered({ id: selectedGroup.id, runs: response.runs, error: null }); },
+      (failure: unknown) => {
+        if (!controller.signal.aborted) setFiltered({
+          id: selectedGroup.id, runs: [], error: failure instanceof Error ? failure.message : "利用状況を取得できませんでした。"
+        });
+      }
+    );
+    return () => controller.abort();
+  }, [selectedGroup]);
+
   async function downloadUsageRunJson(run: AiUsageRunSummary): Promise<void> {
     if (!run.hasSnapshot) {
       window.alert("この run には保存済み JSON がありません。");
@@ -62,15 +85,41 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                   <small>OpenRouter reported</small>
                 </article>
               </div>
+              {totals.size ? (
+                <div className="ai-usage-table-wrap">
+                  <table className="ai-usage-table ai-feature-table">
+                    <caption>機能別の合計（全期間）</caption>
+                    <thead><tr><th scope="col">機能</th><th scope="col">処理数</th><th scope="col">リクエスト</th><th scope="col">トークン</th><th scope="col">料金</th></tr></thead>
+                    <tbody>{[...totals].map(([label, summary]) => (
+                      <tr key={label}>
+                        <th scope="row">{label}</th>
+                        <td>{formatCount(summary.runCount)}</td>
+                        <td>{formatCount(summary.requestCount)}</td>
+                        <td>{formatCount(summary.totalTokens)}</td>
+                        <td>{formatCost(summary.totalCost)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              ) : null}
               <section className="ai-usage-run-section">
                 <div className="panel-header compact">
                   <div>
-                    <h3>読書AI利用統計</h3>
-                    <p>直近 {aiUsage.runs.length} 件の Agents SDK run を表示します。</p>
+                    <h3>利用状況</h3>
+                    <p>機能ごとのリクエスト数、トークン数、料金を確認できます。</p>
                   </div>
-                  <p>平均 {formatCount(Math.round(aiUsage.summary.averageTotalTokens))} tokens/run</p>
+                  <p>全体平均 {formatCount(Math.round(aiUsage.summary.averageTotalTokens))} tokens/run</p>
                 </div>
-                {aiUsage.runs.length > 0 ? (
+                <label className="download-form-field">
+                  <span>表示する機能</span>
+                  <select value={featureId} onChange={(event) => { setFiltered(undefined); setFeatureId(event.target.value); }}>
+                    <option value="">すべて</option>
+                    {aiUsageFeatureGroups.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                {selectedGroup && filtered?.id !== featureId ? <p role="status">利用状況を読み込み中…</p> : null}
+                {selectedGroup && filtered?.id === featureId && filtered.error ? <p role="alert">{filtered.error}</p> : null}
+                {displayedRuns.length > 0 ? (
                   <div className="ai-usage-table-wrap">
                     <table className="ai-usage-table">
                       <thead>
@@ -102,7 +151,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                         </tr>
                       </thead>
                       <tbody>
-                        {aiUsage.runs.map((run) => (
+                        {displayedRuns.map((run) => (
                           <Fragment key={run.runId}>
                             <tr>
                               <td>{formatDate(run.startedAt)}</td>
@@ -118,8 +167,9 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                               <td>
                                 <div className="ai-usage-context">
                                   <span title={run.novelTitle ?? run.novelId ?? undefined}>
-                                    {run.novelTitle ?? run.novelId ?? "読書AI"}
+                                    {run.novelTitle ?? run.novelId ?? getAiUsageFeatureGroup(run.feature)?.label ?? "AI処理"}
                                   </span>
+                                  <small>{getAiUsageFeatureGroup(run.feature)?.label ?? "その他"}</small>
                                   <small>
                                     {run.currentEpisodeIndex ? `第${run.currentEpisodeIndex}話 / ` : ""}
                                     {run.profileLabel ? `${run.profileLabel} / ` : ""}
@@ -143,7 +193,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                               <td colSpan={10}>
                                 <div className="ai-usage-request-toolbar">
                                   <button
-                                    aria-label={`${run.novelTitle ?? run.novelId ?? "読書AI"} ${formatDate(run.startedAt)} の usage JSON をダウンロード`}
+                                    aria-label={`${run.novelTitle ?? run.novelId ?? getAiUsageFeatureGroup(run.feature)?.label ?? "AI処理"} ${formatDate(run.startedAt)} の usage JSON をダウンロード`}
                                     className="ai-usage-json-button"
                                     disabled={!run.hasSnapshot}
                                     onClick={() => void downloadUsageRunJson(run)}
@@ -154,7 +204,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                                 </div>
                                 <details className="ai-usage-request-details">
                                   <summary
-                                    aria-label={`${run.novelTitle ?? run.novelId ?? "読書AI"} ${formatDate(run.startedAt)} の request ごとの費消状況`}
+                                    aria-label={`${run.novelTitle ?? run.novelId ?? getAiUsageFeatureGroup(run.feature)?.label ?? "AI処理"} ${formatDate(run.startedAt)} の request ごとの費消状況`}
                                     title={run.runId}
                                   >
                                     request ごとの費消状況
@@ -252,7 +302,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                     </table>
                   </div>
                 ) : (
-                  <p className="message">まだ読書AIの使用量は記録されていません。</p>
+                  !selectedGroup || (filtered?.id === featureId && !filtered.error) ? <p className="message">該当する利用記録はありません。</p> : null
                 )}
               </section>
             </>

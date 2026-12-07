@@ -3,13 +3,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AiJobsView } from "../src/features/ai-generation/AiJobsView";
-import { fetchAiUsageRunJson } from "../src/features/ai-generation/api";
+import { fetchAiUsage, fetchAiUsageRunJson } from "../src/features/ai-generation/api";
 import { AiUsageView } from "../src/features/ai-generation/AiUsageView";
 import type { AiUsageResponse } from "../src/features/ai-generation/types";
 import { MobileStatusPanel, type MobileStatusPanelProps } from "../src/screens/library/MobileStatusPanel";
 
 vi.mock("../src/features/ai-generation/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/features/ai-generation/api")>()),
+  fetchAiUsage: vi.fn(),
   fetchAiUsageRunJson: vi.fn()
 }));
 
@@ -250,6 +251,25 @@ describe("AI generation and mobile status views", () => {
             startedAt: "2026-07-01T00:00:00.000Z",
             status: "failed",
             totalSteps: 1
+          },
+          {
+            kind: "world_map",
+            targetEpisodeNumber: 2,
+            jobId: "map-fixture",
+            novelId: "n2",
+            novelTitle: "合成の地図",
+            novelAuthor: null,
+            requestedUpToEpisodeIndex: "00002",
+            generationMode: null,
+            profileId: null,
+            profileLabel: null,
+            progressStage: "images_running",
+            modelId: "fixture/image",
+            errorMessage: null,
+            status: "running",
+            createdAt: "2026-07-01T00:00:00Z",
+            startedAt: null,
+            finishedAt: null
           }
         ]
       })
@@ -258,6 +278,10 @@ describe("AI generation and mobile status views", () => {
     expect(dom.window.document.body.textContent).toContain("履歴エラー");
     expect(dom.window.document.body.textContent).toContain("作品A");
     expect(dom.window.document.body.textContent).toContain("生成失敗");
+    const mapJob = [...dom.window.document.querySelectorAll(".ai-job-card")].find((card) => card.textContent?.includes("合成の地図"));
+    expect(mapJob?.textContent).toContain("画像を生成中");
+    expect(mapJob?.textContent).toContain("第2話まで");
+    expect(mapJob?.textContent).not.toMatch(/一時停止|再開|取消/);
 
     const buttons = [...dom.window.document.querySelectorAll<HTMLButtonElement>("button")];
     await act(async () => {
@@ -323,7 +347,7 @@ describe("AI generation and mobile status views", () => {
       })
     );
     expect(dom.window.document.body.textContent).toContain("読み込み中");
-    expect(dom.window.document.body.textContent).toContain("進行中のキャラ生成はありません");
+    expect(dom.window.document.body.textContent).toContain("進行中のAI処理はありません");
 
     await renderIntoRoot(
       root,
@@ -340,7 +364,7 @@ describe("AI generation and mobile status views", () => {
         visibleAiGenerationJobs: []
       })
     );
-    expect(dom.window.document.body.textContent).toContain("失敗したキャラ生成はありません");
+    expect(dom.window.document.body.textContent).toContain("失敗したAI処理はありません");
 
     await renderIntoRoot(
       root,
@@ -357,7 +381,7 @@ describe("AI generation and mobile status views", () => {
         visibleAiGenerationJobs: []
       })
     );
-    expect(dom.window.document.body.textContent).toContain("完了済みのキャラ生成はまだありません");
+    expect(dom.window.document.body.textContent).toContain("完了済みのAI処理はまだありません");
   });
 
   it("renders AI usage branches and downloads saved JSON", async () => {
@@ -384,7 +408,7 @@ describe("AI generation and mobile status views", () => {
         isAiUsageLoading: false
       })
     );
-    expect(dom.window.document.body.textContent).toContain("まだ読書AIの使用量は記録されていません");
+    expect(dom.window.document.body.textContent).toContain("該当する利用記録はありません");
 
     await renderIntoRoot(
       root,
@@ -408,6 +432,30 @@ describe("AI generation and mobile status views", () => {
     expect(fetchAiUsageRunJson).toHaveBeenCalledWith("run-abcdefghijklmnopqrstuvwxyz");
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:usage");
+  });
+
+  it("filters recent usage by feature without discarding ledger-wide totals", async () => {
+    const dom = installDom();
+    root = createRoot(dom.window.document.getElementById("root") as HTMLElement);
+    const usage = richAiUsage();
+    const run = usage.runs[0];
+    const mapRun = { ...run, feature: "world_map_image", runId: "map-run", novelTitle: "合成の地図" };
+    const response = { ...usage, byFeature: { reader_assistant: usage.summary, world_map_image: usage.summary }, runs: [run, mapRun] };
+    vi.mocked(fetchAiUsage).mockResolvedValue({ ...response, runs: [mapRun] });
+
+    await renderIntoRoot(root, createElement(AiUsageView, {
+      aiUsage: response, aiUsageError: null, isAiUsageLoading: false
+    }));
+    const select = dom.window.document.querySelector<HTMLSelectElement>("#root select");
+    if (!select) throw new Error("feature selector was not rendered");
+    await act(async () => {
+      select.value = "map";
+      select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    });
+    expect(fetchAiUsage).toHaveBeenCalledWith(["world_map_spec", "world_map_prompt", "world_map_image"], expect.any(AbortSignal));
+    expect(dom.window.document.body.textContent).toContain("合成の地図");
+    expect(dom.window.document.body.textContent).not.toContain("テスト作品");
+    expect(dom.window.document.querySelector(".ai-feature-table")?.textContent).toContain("読書AI");
   });
 
   it("renders mobile status branches for active and pending states", async () => {

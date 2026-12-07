@@ -235,6 +235,42 @@ func (s *Service) List(novelID string) ([]Session, error) {
 	return docs, err
 }
 
+// ListForHistory reads all retained sessions without deleting expired entries.
+func (s *Service) ListForHistory(ctx context.Context) ([]Session, error) {
+	dirs, err := os.ReadDir(sessionRoot(s.stateDir, ""))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var result []Session
+	for _, dir := range dirs {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !dir.IsDir() || !memos.ValidNovelID(dir.Name()) {
+			continue
+		}
+		err := novelstate.WithLock(dir.Name(), func() error {
+			docs, err := listSessions(s.stateDir, dir.Name())
+			if err != nil {
+				return err
+			}
+			for _, doc := range docs {
+				if !s.expired(doc) {
+					result = append(result, s.withRuntimeStatus(doc))
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
 func (s *Service) withRuntimeStatus(doc Session) Session {
 	if active, _ := s.active.Load(doc.NovelID); isRunning(doc.Status) && active != doc.ID {
 		doc.Status = interrupted
