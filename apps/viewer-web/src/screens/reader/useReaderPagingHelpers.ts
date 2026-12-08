@@ -322,10 +322,21 @@ export function useReaderPagingHelpers({
         '.reader-dash-run, [data-reader-visibility-fragment], [data-reader-pagination-fragment="image"], [data-reader-pagination-fragment="html"]'
       )
     );
+    const rubyAnnotations = Array.from(
+      article.querySelectorAll<HTMLElement>('[data-reader-pagination-fragment="ruby"] > rt')
+    );
+    const annotationByRuby = new Map(rubyAnnotations.map((annotation) => [annotation.parentElement, annotation]));
     for (const target of visibilityTargets) {
+      const annotation = target.dataset.readerVisibilityFragment === "ruby"
+        ? annotationByRuby.get(target.closest("ruby"))
+        : undefined;
       for (const rect of Array.from(target.getClientRects())) {
         for (const pageIndex of findPageIndexes(rect)) {
           targetSets[pageIndex]?.add(target);
+          if (annotation) {
+            // The annotation can extend into the adjacent page, so use the base text's page.
+            targetSets[pageIndex]?.add(annotation);
+          }
           const position = fragmentPositions.get(target);
           if (position !== undefined) {
             const current = readingPositions[pageIndex];
@@ -384,7 +395,7 @@ export function useReaderPagingHelpers({
     verticalPagingCacheRef.current.pages = snapshotPages;
     verticalPageRuntimeCacheRef.current = {
       activePageIndex: null,
-      allVisibilityTargets: visibilityTargets,
+      allVisibilityTargets: [...visibilityTargets, ...rubyAnnotations],
       pages: snapshotPages
     };
     return snapshotPages;
