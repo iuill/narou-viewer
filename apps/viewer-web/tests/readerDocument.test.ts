@@ -120,6 +120,28 @@ describe("readerDocument", () => {
     );
   });
 
+  it.each([false, true])("omits ruby with no base text (visibility fragments: %s)", (enableVisibilityFragments) => {
+    const body = [
+      { type: "ruby", text: "星", ruby: "ほし" },
+      { type: "text", text: "が浮かぶ。" }
+    ] as const;
+    const withEmptyRuby: ReaderDocument = {
+      version: 1,
+      blocks: [{
+        type: "paragraph",
+        section: "body",
+        inlines: [{ type: "ruby", text: "", ruby: "つきかげ" }, ...body]
+      }]
+    };
+    const withoutEmptyRuby: ReaderDocument = {
+      version: 1,
+      blocks: [{ type: "paragraph", section: "body", inlines: [...body] }]
+    };
+    const options = { enableVisibilityFragments };
+
+    expect(renderReaderDocumentHtml(withEmptyRuby, options)).toBe(renderReaderDocumentHtml(withoutEmptyRuby, options));
+  });
+
   it("wraps repeated horizontal bars without changing reader positions", () => {
     const readerDocument: ReaderDocument = {
       version: 1,

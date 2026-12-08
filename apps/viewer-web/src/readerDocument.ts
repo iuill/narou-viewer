@@ -429,6 +429,9 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
       }
 
       if (token.type === "ruby") {
+        if (token.text.length === 0) {
+          return "";
+        }
         const range = advancePosition(cursor, countGraphemes(token.text));
         const positionAttributes = range ? renderPositionAttributes(range.start, range.end) : "";
         return `<ruby data-reader-pagination-fragment="ruby"${positionAttributes}>${renderVisibilityFragments("ruby", token.text, enableVisibilityFragments)}<rt>${escapeHtml(token.ruby)}</rt></ruby>`;
