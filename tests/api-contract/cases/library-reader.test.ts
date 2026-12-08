@@ -75,8 +75,9 @@ describe("library and episode read contract", () => {
     expectJsonResponse(novels);
     const syosetu = novels.json.novels.find((novel) =>
       /^https?:\/\/ncode\.syosetu\.com\//.test(novel.tocUrl ?? "") && novel.totalEpisodes > 0);
+    // The synthetic fixture uses kakuyomu.example instead of an actual work.
     const kakuyomu = novels.json.novels.find((novel) =>
-      /^https?:\/\/kakuyomu\.jp\//.test(novel.tocUrl ?? ""));
+      /^https?:\/\/kakuyomu\.(?:jp|example)\//.test(novel.tocUrl ?? ""));
     expectNonEmptyFixtureArray([syosetu].filter(Boolean), "Syosetu reference fixture");
     expectNonEmptyFixtureArray([kakuyomu].filter(Boolean), "Kakuyomu reference fixture");
 
