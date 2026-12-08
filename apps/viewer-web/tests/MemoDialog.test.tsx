@@ -12,14 +12,15 @@ const api = vi.hoisted(() => ({
   fetchEpisodeReferenceImage: vi.fn(),
   copyEpisodeMemoAsset: vi.fn(),
   memoAssetUrl: vi.fn(() => "/memo-image.png"),
-  reorderMemos: vi.fn(),
   uploadMemoAsset: vi.fn(),
   writeMemo: vi.fn()
 }));
 vi.mock("../src/features/memos/api", () => api);
 
-const first: Memo = { id: "first", version: 1, title: "最初", body: "本文", updatedAt: "" };
-const second: Memo = { ...first, id: "second", title: "次" };
+const first: Memo = {
+  id: "first", version: 1, title: "最初", body: "本文", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-03T00:00:00Z"
+};
+const second: Memo = { ...first, id: "second", title: "次", createdAt: "2026-01-02T00:00:00Z", updatedAt: "2026-01-02T00:00:00Z" };
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
@@ -234,7 +235,6 @@ describe("作品メモ", () => {
   it("空白だけのタイトルは無題と表示し、編集欄では空白を保持する", async () => {
     const title = " \u3000 ";
     const container = await render([{ ...first, title }, second]);
-    expect(container.querySelector('button[aria-label="無題のメモを下に移動"]')).not.toBeNull();
     await click(container, "無題のメモ");
     expect(container.querySelector("h3")?.textContent).toBe("無題のメモ");
 
@@ -247,14 +247,30 @@ describe("作品メモ", () => {
     expect(window.confirm).toHaveBeenCalledWith("「無題のメモ」を削除しますか？");
   });
 
-  it("並べ替えを保存し、更新競合時は相手の内容を確認してから削除できる", async () => {
-    const container = await render();
-    api.reorderMemos.mockResolvedValue(undefined);
-    await click(container, "最初を下に移動");
-    expect(api.reorderMemos).toHaveBeenCalledWith("fixture", ["second", "first"]);
-    expect([...container.querySelectorAll(".memo-list-item .reader-panel-link")].map((button) => button.textContent))
-      .toEqual(["次", "最初"]);
+  it("作成日時の新しい順を初期表示にし、古い順にも切り替えられる", async () => {
+    const third: Memo = {
+      ...first, id: "third", title: "話の資料", createdAt: "2026-01-03T00:00:00Z",
+      source: { kind: "episode_asset", episodeIndex: "2" }
+    };
+    const container = await render([second, first, third]);
+    const select = container.querySelector("select");
+    if (!select) throw new Error("Missing memo sort selector");
+    const titles = () => [...container.querySelectorAll(".memo-list-item button")].map((button) => button.textContent);
+    expect([...select.options].map((option) => option.value)).toEqual(["created-desc", "created-asc"]);
+    expect(select.value).toBe("created-desc");
+    expect(titles()).toEqual(["話の資料", "次", "最初"]);
 
+    await act(async () => {
+      select.value = "created-asc";
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    expect(titles()).toEqual(["最初", "次", "話の資料"]);
+    expect(api.listMemos).toHaveBeenCalledTimes(1);
+    expect(api.writeMemo).not.toHaveBeenCalled();
+  });
+
+  it("更新競合時は相手の内容を確認してから削除できる", async () => {
+    const container = await render();
     await click(container, "最初");
     const updated = { ...first, title: "相手の更新", version: 2 };
     api.writeMemo.mockRejectedValueOnce(new ApiResponseError(
