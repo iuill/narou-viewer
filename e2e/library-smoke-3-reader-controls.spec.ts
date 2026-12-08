@@ -192,6 +192,57 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(menu.getByRole("button", { name: "読書メニューを閉じる", exact: true })).toBeInViewport();
 });
 
+test("縦書きのルビは親文字と同じページでだけ表示される", async ({ page, request }, testInfo) => {
+  const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+  await page.route("**/api/reader/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), readingMode: "vertical" } });
+  });
+  await page.route(`**/api/library/novels/${encodeURIComponent(novelId)}/episodes/2`, async (route) => {
+    const response = await route.fetch();
+    const inlines = Array.from({ length: 300 }, () => ({ type: "ruby", text: "月影", ruby: "つきかげ" }));
+    await route.fulfill({
+      response,
+      json: {
+        ...await response.json(),
+        plainTextLength: inlines.length * 2,
+        readerDocument: { version: 1, blocks: [{ type: "paragraph", section: "body", inlines }] }
+      }
+    });
+  });
+
+  await page.goto(`/?novelId=${novelId}&episode=2`);
+  await expect.poll(async () => (await readPageIndicator(page)).total).toBeGreaterThan(1);
+  await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
+
+  const ruby = page.locator('.reader-prose-paged [data-reader-pagination-fragment="ruby"]');
+  const readVisibility = () => ruby.evaluateAll((elements) =>
+    elements.map((element) => {
+      const baseVisible = Array.from(element.querySelectorAll('[data-reader-visibility-fragment="ruby"]'))
+        .some((base) => getComputedStyle(base).visibility === "visible");
+      const annotation = element.querySelector("rt");
+      return { baseVisible, annotationVisible: annotation !== null && getComputedStyle(annotation).visibility === "visible" };
+    })
+  );
+  const expectVisibilityToMatch = () => expect.poll(async () => {
+    const states = await readVisibility();
+    return {
+      hasVisibleBase: states.some((state) => state.baseVisible),
+      hasHiddenBase: states.some((state) => !state.baseVisible),
+      mismatches: states.filter((state) => state.baseVisible !== state.annotationVisible).length
+    };
+  }).toEqual({ hasVisibleBase: true, hasHiddenBase: true, mismatches: 0 });
+
+  await expectVisibilityToMatch();
+  const firstPage = await readVisibility();
+  await goToNextReaderPage(page, testInfo.project.use.hasTouch === true);
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(2);
+  await expectVisibilityToMatch();
+  const secondPage = await readVisibility();
+  expect(secondPage.some((state, index) => state.annotationVisible && !firstPage[index]?.annotationVisible)).toBe(true);
+  expect(secondPage.some((state, index) => !state.annotationVisible && firstPage[index]?.annotationVisible)).toBe(true);
+});
+
 test("本文をダブルクリックすると読書メニューを開かずに文字を選択できる", async ({ page, request }, testInfo) => {
   test.skip(testInfo.project.use.hasTouch === true, "マウス操作を検証する");
   const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
