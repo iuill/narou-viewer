@@ -57,7 +57,7 @@ SQLite の人物イベントと用語履歴は生成正本、人物プロフィ�
 
 旧抽出 YAML は「生成データをクリア」するまで利用しない。作品ガイドと本文の選択検索はクリアと再生成を案内する。
 
-旧 SQLite v1・v2 は v3 への移行対象外で、アプリからの削除にも対応しない。現行形式に切り替える場合は、対象作品の実行中・待機中の抽出ジョブを取り消してから viewer-api を停止し、`state/extraction_results/<novelId>.sqlite` を手動でデータ領域外へ退避する（不要と確認できれば削除してよい）。再起動後、必要なら作品ガイドから「生成データをクリア」して残った抽出ジョブ・チェックポイントも片づけ、再生成する。現行 version、backup / restore、prune の横断方針は [状態スキーマ](state-schema-policy.md) を参照する。
+旧 SQLite v1・v2 は v3 への移行対象外で、アプリからの削除にも対応しない。v2 から v3 への切り替えは、必要な作品だけを手動退避して再生成する運用を前提とする今回限りの例外であり、移行処理は追加しない。再生成には料金が発生し得る。現行形式に切り替える場合は、対象作品の実行中・待機中の抽出ジョブを取り消してから viewer-api を停止し、`state/extraction_results/<novelId>.sqlite` を手動でデータ領域外へ退避する（不要と確認できれば削除してよい）。再起動後、必要なら作品ガイドから「生成データをクリア」して残った抽出ジョブ・チェックポイントも片づけ、再生成する。現行 version、backup / restore、prune の横断方針は [状態スキーマ](state-schema-policy.md) を参照する。
 
 malformed job file は対象作品を安全に特定できないため、一覧・新規queue・起動時recovery・作品削除でlogしてskipせずfail-closedにする。未知versionでもtyped headerから対象を識別できるjobは`incompatible`として表示し、対応buildまたは明示復旧まで自動resume / overwriteしない。同じ作品に`incompatible` jobが1件でもあれば、currentなqueued / running jobを含むbackground実行・起動時recoveryと、job IDが異なる新規enqueueを拒否し、将来buildへ切り替えた際の二重resume・provider課金を防ぐ。未知versionで作品IDを安全に特定できない場合は、background job実行・recovery・全作品の新規enqueueを停止する。
 
