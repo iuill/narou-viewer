@@ -42,6 +42,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
 
   await page.goto(`/?novelId=${novelId}&episode=2`);
   const viewport = page.locator(".reader-page-viewport");
+  const prose = viewport.locator(".reader-prose-paged");
   await expect(viewport).toBeVisible();
   await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
   await expect(openMenu).toBeVisible();
@@ -65,7 +66,9 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
 
   await tapCenter();
   await expect(workspaceBackdrop).toBeVisible();
+  await expect(prose).toHaveCSS("filter", "blur(3px)");
   await expect(menu).toHaveClass(/reader-center-menu-entering/);
+  await expect(menu).toHaveCSS("filter", "none");
   await expect(menu.getByText(readerControlsNarouTitle)).toBeVisible();
   await expect(menu.getByText(/小説家になろう.*作者 テスト作者/)).toBeVisible();
   await expect(menu.getByText("全2話中 2話目", { exact: true })).toBeVisible();
@@ -81,6 +84,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await tapOutside();
   await expect(menu).toHaveCount(0);
   await expect(workspaceBackdrop).toHaveCount(0);
+  await expect(prose).toHaveCSS("filter", "none");
   await expect.poll(async () => (await readPageIndicator(page)).current).toBe(1);
 
   const clickMenuButton = () => useTouch ? openMenu.tap() : openMenu.click();
@@ -142,6 +146,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   const toc = page.getByLabel("本文画面の目次");
   await expect(toc).toBeVisible();
   await expect(workspaceBackdrop).toBeVisible();
+  await expect(prose).toHaveCSS("filter", "blur(3px)");
   expect(await workspaceBackdrop.evaluate((element, previous) => element === previous, backdropBeforeSwitch)).toBe(true);
   await expectSameAnchor(toc);
   await toc.getByRole("button", { name: "読書メニュー" }).click();
@@ -154,6 +159,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await menu.getByRole("button", { name: "栞一覧", exact: true }).click();
   const bookmarks = page.getByLabel("本文画面の栞");
   await expect(bookmarks).toBeVisible();
+  await expect(prose).toHaveCSS("filter", "blur(3px)");
   await expectSameAnchor(bookmarks);
   await page.keyboard.press("Escape");
   await expect(bookmarks).toHaveCount(0);
@@ -161,6 +167,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
 
   await controls.getByRole("button", { name: "目次・検索", exact: true }).click();
   await expect(toc).toBeVisible();
+  await expect(prose).toHaveCSS("filter", "blur(3px)");
   await expectSameAnchor(toc);
 
   if (useTouch) {
