@@ -221,6 +221,10 @@
   background: rgb(0 0 0 / 16%);
 }
 
+.reader-panel-workspace-backdrop ~ .reader-pager .reader-prose-paged {
+  filter: blur(3px);
+}
+
 .reader-overlay-panel--center-menu {
   --reader-panel-width: var(--reader-panel-width-medium);
   --reader-panel-height-limit: var(--reader-workspace-height);
