@@ -33,6 +33,7 @@ async function render(
   dom = browser;
   vi.stubGlobal("window", browser.window);
   vi.stubGlobal("document", browser.window.document);
+  vi.stubGlobal("HTMLAnchorElement", browser.window.HTMLAnchorElement);
   vi.stubGlobal("navigator", browser.window.navigator);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
@@ -52,6 +53,21 @@ async function click(container: HTMLElement, name: string) {
   );
   expect(button, name).toBeDefined();
   await act(async () => button?.click());
+}
+
+function mockReferenceImage() {
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = vi.fn(() => "blob:reference-preview");
+    static revokeObjectURL = revokeObjectURL;
+  });
+  vi.stubGlobal("Image", class {
+    src = "";
+    naturalWidth = 480;
+    naturalHeight = 320;
+    decode = vi.fn().mockResolvedValue(undefined);
+  });
+  return revokeObjectURL;
 }
 
 afterEach(async () => {
@@ -124,17 +140,7 @@ describe("作品メモ", () => {
     const sourceUrl = "https://example.test/reference";
     const assetId = `${"a".repeat(64)}.png`;
     const attachment = new File(["image"], "map.png", { type: "image/png" });
-    const revoked = vi.fn();
-    vi.stubGlobal("URL", class extends URL {
-      static createObjectURL = vi.fn(() => "blob:reference-preview");
-      static revokeObjectURL = revoked;
-    });
-    vi.stubGlobal("Image", class {
-      src = "";
-      naturalWidth = 480;
-      naturalHeight = 320;
-      decode = vi.fn().mockResolvedValue(undefined);
-    });
+    const revoked = mockReferenceImage();
     api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl }]);
     const container = await render([first], undefined, vi.fn(), { index: "1000", label: "第3話" });
     expect(api.listEpisodeReferences).toHaveBeenCalledWith("fixture", "1000", expect.any(AbortSignal));
@@ -167,6 +173,41 @@ describe("作品メモ", () => {
     await act(async () => root?.unmount());
     root = undefined;
     expect(revoked).toHaveBeenCalledWith("blob:reference-preview");
+  });
+
+  it("ウィンドウのEscapeで閉じた資料を別の画像に貼り付けない", async () => {
+    mockReferenceImage();
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl: "https://example.test/reference" }]);
+    api.fetchEpisodeReferenceImage.mockResolvedValue(new File(["image"], "map.png", { type: "image/png" }));
+    const memoWithImage = { ...first, body: `![](memo-asset:${"a".repeat(64)}.png)` };
+    const container = await render([memoWithImage], undefined, vi.fn(), { index: "1000", label: "第3話" });
+    await click(container, "画像を見る");
+    expect(container.querySelector('[aria-label="画像拡大表示"] .reader-image-viewer-memo-button')).not.toBeNull();
+
+    await act(async () => { window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })); });
+    expect(container.querySelector('[aria-label="画像拡大表示"]')).toBeNull();
+
+    await click(container, "最初");
+    const memoImageButton = container.querySelector<HTMLButtonElement>("article .memo-image-button");
+    expect(memoImageButton).not.toBeNull();
+    await act(async () => memoImageButton?.click());
+    const viewer = container.querySelector('[aria-label="画像拡大表示"]');
+    expect(viewer?.querySelector("img")?.getAttribute("src")).toBe("/memo-image.png");
+    expect(viewer?.querySelector(".reader-image-viewer-memo-button")).toBeNull();
+  });
+
+  it("別の話の資料候補に前の話の画像エラーを表示しない", async () => {
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl: "https://example.test/reference" }]);
+    api.fetchEpisodeReferenceImage.mockRejectedValueOnce(new Error("画像の取得失敗"));
+    const onClose = vi.fn();
+    const container = await render([], undefined, onClose, { index: "1000", label: "第3話" });
+
+    await click(container, "画像を見る");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("資料画像を表示できませんでした");
+
+    await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} referenceEpisode={{ index: "2000", label: "第4話" }} />));
+    expect(api.listEpisodeReferences).toHaveBeenLastCalledWith("fixture", "2000", expect.any(AbortSignal));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("画像を取得し直してもメモ一覧取得のエラーが消えない", async () => {

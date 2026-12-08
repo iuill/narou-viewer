@@ -67,9 +67,11 @@ export function MemoDialog({
   const loadingReference = loading?.index === referenceIndex ? loading?.id ?? null : null;
   const locked = !!busy || loadingReference !== null;
   const [openReferenceId, setOpenReferenceId] = useState<string | null>(null);
-  const openReference = openReferenceId === null ? undefined : referencePreviews.current.get(openReferenceId);
+  const referenceCandidate = openReferenceId === null ? undefined : referencePreviews.current.get(openReferenceId);
+  const openReference = referenceCandidate?.image === viewer.imageViewer ? referenceCandidate : undefined;
 
   useEffect(() => {
+    setReferencePreviewError("");
     if (!referenceIndex) return;
     const controller = new AbortController();
     const previews = referencePreviews.current;
