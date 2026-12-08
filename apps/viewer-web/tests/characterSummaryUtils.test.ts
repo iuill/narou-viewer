@@ -8,11 +8,11 @@ import {
 } from "../src/characterSummaryUtils";
 
 describe("characterSummaryUtils", () => {
-  it("prefers the requested up-to index when it stays within the spoiler boundary", () => {
+  it("prefers the requested up-to order when it stays within the spoiler boundary", () => {
     expect(
       resolveCharacterSummaryRefreshTarget({
         defaultUpToEpisodeOrder: "17",
-        requestedUpToEpisodeIndex: "5"
+        requestedUpToEpisodeOrder: "5"
       })
     ).toBe("5");
   });
@@ -21,13 +21,13 @@ describe("characterSummaryUtils", () => {
     expect(
       resolveCharacterSummaryRefreshTarget({
         defaultUpToEpisodeOrder: "17",
-        requestedUpToEpisodeIndex: null
+        requestedUpToEpisodeOrder: null
       })
     ).toBe("17");
     expect(
       resolveCharacterSummaryRefreshTarget({
         defaultUpToEpisodeOrder: "17",
-        requestedUpToEpisodeIndex: "20"
+        requestedUpToEpisodeOrder: "20"
       })
     ).toBe("17");
   });
@@ -36,7 +36,7 @@ describe("characterSummaryUtils", () => {
     expect(
       resolveCharacterSummaryRefreshTarget({
         defaultUpToEpisodeOrder: null,
-        requestedUpToEpisodeIndex: "1"
+        requestedUpToEpisodeOrder: "1"
       })
     ).toBeNull();
   });
@@ -45,25 +45,25 @@ describe("characterSummaryUtils", () => {
     expect(
       isCharacterSummaryRequestAllowed({
         defaultUpToEpisodeOrder: "17",
-        requestedUpToEpisodeIndex: "1"
+        requestedUpToEpisodeOrder: "1"
       })
     ).toBe(true);
     expect(
       isCharacterSummaryRequestAllowed({
         defaultUpToEpisodeOrder: "17",
-        requestedUpToEpisodeIndex: "0"
+        requestedUpToEpisodeOrder: "0"
       })
     ).toBe(false);
     expect(
       isCharacterSummaryRequestAllowed({
         defaultUpToEpisodeOrder: "17",
-        requestedUpToEpisodeIndex: "20"
+        requestedUpToEpisodeOrder: "20"
       })
     ).toBe(false);
     expect(
       isCharacterSummaryRequestAllowed({
         defaultUpToEpisodeOrder: null,
-        requestedUpToEpisodeIndex: "1"
+        requestedUpToEpisodeOrder: "1"
       })
     ).toBe(false);
   });

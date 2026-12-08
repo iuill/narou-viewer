@@ -164,7 +164,7 @@ export function useExtraction({
   }, [requestedUpToEpisodeOrder, toc]);
   const displayOrder = resolveCharacterSummaryRefreshTarget({
     defaultUpToEpisodeOrder,
-    requestedUpToEpisodeIndex: submittedBoundary?.defaultBoundary === defaultUpToEpisodeOrder
+    requestedUpToEpisodeOrder: submittedBoundary?.defaultBoundary === defaultUpToEpisodeOrder
       ? submittedBoundary?.order ?? null
       : null,
   });
@@ -227,7 +227,7 @@ export function useExtraction({
   const legacyYaml = scopedJobs?.legacyYaml === true || legacyMessage !== undefined;
   const canGenerate = !legacyYaml && isCharacterSummaryRequestAllowed({
     defaultUpToEpisodeOrder,
-    requestedUpToEpisodeIndex: requestedUpToEpisodeOrder,
+    requestedUpToEpisodeOrder,
   });
   const isLoading = open && !legacyYaml && currentBoundary !== null && visibleList?.version !== listVersion;
   const visibleResponse = visibleList?.response;
@@ -404,7 +404,7 @@ export function useExtraction({
       requestedUpToEpisodeActualIndex === null ||
       !isCharacterSummaryRequestAllowed({
         defaultUpToEpisodeOrder,
-        requestedUpToEpisodeIndex: requestedUpToEpisodeOrder,
+        requestedUpToEpisodeOrder,
       })
     ) {
       return;
