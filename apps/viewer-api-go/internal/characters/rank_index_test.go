@@ -11,6 +11,15 @@ import (
 )
 
 func TestIndexedCharacterPagesMatchRowsAcrossMergeChainAndTOC(t *testing.T) {
+	for _, mentions := range []string{"present", "none", "future-only"} {
+		t.Run(mentions, func(t *testing.T) {
+			testIndexedCharacterPagesMatchRows(t, mentions)
+		})
+	}
+}
+
+func testIndexedCharacterPagesMatchRows(t *testing.T, mentions string) {
+	t.Helper()
 	dir := t.TempDir()
 	const id = "synthetic"
 	ids := []string{"20", "3", "11", "9", "40"}
@@ -31,6 +40,13 @@ func TestIndexedCharacterPagesMatchRowsAcrossMergeChainAndTOC(t *testing.T) {
 	m := func(id string, count int) characterMention {
 		return characterMention{EpisodeIndex: id, Count: count, Text: "synthetic"}
 	}
+	sourceMentions := []characterMention{m("20", 3), m("3", 4), m("9", 7)}
+	switch mentions {
+	case "none":
+		sourceMentions = nil
+	case "future-only":
+		sourceMentions = []characterMention{m("9", 7)}
+	}
 	merges := []identityMergeEvent{
 		{SourceCharacterID: "a", TargetCharacterID: "b", EffectiveEpisodeIndex: "3"},
 		{SourceCharacterID: "b", TargetCharacterID: "c", EffectiveEpisodeIndex: "11"},
@@ -42,7 +58,7 @@ func TestIndexedCharacterPagesMatchRowsAcrossMergeChainAndTOC(t *testing.T) {
 			EpisodeEtags:              []episodeEtag{{EpisodeIndex: "20"}, {EpisodeIndex: "3"}, {EpisodeIndex: "11"}, {EpisodeIndex: "9"}},
 		},
 		Characters: []characterEventRecord{
-			record("a", "same", "20", []characterMention{m("20", 3), m("3", 4), m("9", 7)}),
+			record("a", "same", "20", sourceMentions),
 			record("b", "same", "3", []characterMention{m("20", 6), m("3", 8), m("11", 1)}),
 			record("c", "different", "11", []characterMention{m("3", 5), m("11", 2), m("40", 8)}),
 			record("solo", "solo", "20", []characterMention{m("20", 1), m("9", 2)}),
@@ -115,5 +131,89 @@ func TestRankingIndexRejectsTruncatedPayload(t *testing.T) {
 	_, _, err := index.totals([]indexedRankOwner{{visible: true}}, episodeorder.FromIDs(index.episodeIDs), 1)
 	if err != errRankingIndex {
 		t.Fatalf("truncated payload error = %v", err)
+	}
+}
+
+func TestRankingIndexFallsBackToProfilesOnCorruption(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		change    string
+		wantError bool
+	}{
+		{"invalid episode ids", "UPDATE character_rank_index SET episode_ids='['", false},
+		{"null episode ids", "UPDATE character_rank_index SET episode_ids='null'", false},
+		{"truncated payload", "UPDATE character_rank_index SET payload=x'01'", false},
+		{"ordinals do not match", "DELETE FROM character_names; UPDATE character_records SET ordinal=3 WHERE character_id='a'", false},
+		{"SQLite error", "DROP TABLE character_rank_index", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			boundary := "1"
+			order := episodeorder.FromIDs([]string{boundary})
+			if err := extractiondb.Update(t.TempDir(), "synthetic", func(tx *sql.Tx) error {
+				if err := replaceProfiles(tx, profilesHeader{ProcessedUpToEpisodeIndex: &boundary}, []characterProfile{testRankingProfile("a")}); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(test.change); err != nil {
+					return err
+				}
+				got, err := rankProfiles(tx, boundary, order)
+				if test.wantError {
+					if err == nil {
+						t.Fatal("expected SQLite error to be propagated")
+					}
+					return nil
+				}
+				if err != nil {
+					return err
+				}
+				want, err := rankProfileRows(tx, boundary, order)
+				if err != nil {
+					return err
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("fallback ranking = %+v, want %+v", got, want)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestRankingIndexFallsBackOnCyclicMergeInTOCOrder(t *testing.T) {
+	// Numeric order accepts a→b, then a→c, then b→a. In TOC order
+	// a→b supersedes a→c, so a and b form a cycle.
+	events := []identityMergeEvent{
+		{SourceCharacterID: "a", TargetCharacterID: "b", EffectiveEpisodeIndex: "1"},
+		{SourceCharacterID: "a", TargetCharacterID: "c", EffectiveEpisodeIndex: "2"},
+		{SourceCharacterID: "b", TargetCharacterID: "a", EffectiveEpisodeIndex: "3"},
+	}
+	boundary := "3"
+	order := episodeorder.FromIDs([]string{"2", "1", "3"})
+	err := extractiondb.Update(t.TempDir(), "synthetic", func(tx *sql.Tx) error {
+		if err := replaceProfiles(tx, profilesHeader{ProcessedUpToEpisodeIndex: &boundary, IdentityMergeEvents: events}, []characterProfile{
+			testRankingProfile("a"), testRankingProfile("b"), testRankingProfile("c"),
+		}); err != nil {
+			return err
+		}
+		ranked, err := rankProfiles(tx, boundary, order)
+		if err != nil {
+			return err
+		}
+		if ranked.mergedOwners != nil || len(ranked.profiles) == 0 {
+			t.Fatalf("expected the row-based ranking for a cycle, got %+v", ranked)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testRankingProfile(id string) characterProfile {
+	return characterProfile{
+		CharacterID: id, FirstAppearanceEpisodeIndex: "1",
+		CanonicalName: textVersion{Text: id, EpisodeIndex: "1"},
 	}
 }

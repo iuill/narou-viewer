@@ -3,6 +3,7 @@ package characters
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -29,15 +30,20 @@ type rankedProfiles struct {
 	mergeEvents  []identityMergeEvent
 }
 
+// Normally rank from the derived index. Raw rows remain authoritative when the
+// index is missing or malformed, or the visible merge graph is cyclic.
 func rankProfiles(tx *sql.Tx, boundary string, order episodeorder.Order) (rankedProfiles, error) {
 	index, err := readRankingIndex(tx)
-	if err != nil {
+	if err == nil && index != nil {
+		var ranked rankedProfiles
+		ranked, err = rankIndexedProfiles(tx, index, boundary, order)
+		if err == nil {
+			return ranked, nil
+		}
+	}
+	if err != nil && !errors.Is(err, errRankingIndex) {
 		return rankedProfiles{}, err
 	}
-	if index != nil {
-		return rankIndexedProfiles(tx, index, boundary, order)
-	}
-	// A result set without derived ranking data can still be read from its rows.
 	return rankProfileRows(tx, boundary, order)
 }
 

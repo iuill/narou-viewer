@@ -73,8 +73,8 @@ func readRankingIndex(tx *sql.Tx) (*rankingIndex, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal([]byte(ids), &index.episodeIDs); err != nil {
-		return nil, err
+	if err := json.Unmarshal([]byte(ids), &index.episodeIDs); err != nil || index.episodeIDs == nil {
+		return nil, errRankingIndex
 	}
 	return &index, nil
 }
@@ -82,6 +82,7 @@ func readRankingIndex(tx *sql.Tx) (*rankingIndex, error) {
 type indexedRankOwner struct {
 	root    int
 	name    int
+	first   int
 	merge   bool
 	visible bool
 }
@@ -145,7 +146,10 @@ func rankIndexedProfiles(tx *sql.Tx, index *rankingIndex, boundary string, order
 		if name != "" && names[name] == 0 {
 			names[name] = len(names) + 1
 		}
-		owners[i] = indexedRankOwner{root: ordinals[root], name: names[name], merge: true, visible: true}
+		owners[i] = indexedRankOwner{
+			root: ordinals[root], name: names[name], first: order[profile.FirstAppearanceEpisodeIndex],
+			merge: true, visible: true,
+		}
 		result.mergedOwners[root] = append(result.mergedOwners[root], i)
 		affected = append(affected, profile)
 	}
@@ -259,22 +263,12 @@ func (index *rankingIndex) totals(owners []indexedRankOwner, order episodeorder.
 			if !owner.visible || pos == 0 || pos > boundary {
 				continue
 			}
-			t := &totals[owner.root]
-			if owner.merge {
-				if owner.name == 0 {
-					continue
-				}
-				k := rankingMetricKey{owner.root, pos, uint64(owner.name)}
-				if !seenMentions[k] {
-					seenMentions[k] = true
-					t.count++
-				}
-				count = max(1, count)
-			} else {
-				t.count++
-			}
-			t.mentions += count
-			t.last = max(t.last, pos)
+			addIndexedMention(&totals[owner.root], seenMentions, owner, pos, count)
+		}
+		// The row-based merge path gives each character without any stored
+		// mentions one mention at their first appearance, before merging.
+		if n == 0 && owner.merge && owner.first > 0 && owner.first <= boundary {
+			addIndexedMention(&totals[owner.root], seenMentions, owner, owner.first, 1)
 		}
 		n, ok = d.uint()
 		if !ok {
@@ -304,4 +298,22 @@ func (index *rankingIndex) totals(owners []indexedRankOwner, order episodeorder.
 		return nil, nil, errRankingIndex
 	}
 	return totals, summaries, nil
+}
+
+func addIndexedMention(total *mentionTotals, seen map[rankingMetricKey]bool, owner indexedRankOwner, position, count int) {
+	if owner.merge {
+		if owner.name == 0 {
+			return
+		}
+		key := rankingMetricKey{owner.root, position, uint64(owner.name)}
+		if !seen[key] {
+			seen[key] = true
+			total.count++
+		}
+		count = max(1, count)
+	} else {
+		total.count++
+	}
+	total.mentions += count
+	total.last = max(total.last, position)
 }
