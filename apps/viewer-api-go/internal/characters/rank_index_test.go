@@ -19,7 +19,6 @@ func TestIndexedCharacterPagesMatchRowsAcrossMergeChainAndTOC(t *testing.T) {
 }
 
 func testIndexedCharacterPagesMatchRows(t *testing.T, mentions string) {
-	t.Helper()
 	dir := t.TempDir()
 	const id = "synthetic"
 	ids := []string{"20", "3", "11", "9", "40"}
