@@ -169,6 +169,19 @@ describe("作品メモ", () => {
     expect(revoked).toHaveBeenCalledWith("blob:reference-preview");
   });
 
+  it("画像を取得し直してもメモ一覧取得のエラーが消えない", async () => {
+    api.listMemos.mockRejectedValueOnce(new Error("メモ一覧を取得できませんでした"));
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl: "https://example.test/reference" }]);
+    api.fetchEpisodeReferenceImage.mockRejectedValue(new Error("画像の取得失敗"));
+    const container = await render([], undefined, vi.fn(), { index: "1000", label: "第3話" });
+
+    await click(container, "画像を見る");
+    const notices = [...container.querySelectorAll('[role="alert"]')].map((item) => item.textContent);
+    expect(notices).toContain("メモ一覧を取得できませんでした");
+    expect(notices.some((notice) => notice?.includes("資料画像を表示できませんでした"))).toBe(true);
+    expect(container.textContent).not.toContain("読み込み中…");
+  });
+
   it("資料候補の取得に失敗しても通常の作品メモを開ける", async () => {
     api.listEpisodeReferences.mockRejectedValueOnce(new Error("取得失敗"));
     const container = await render([first], undefined, vi.fn(), { index: "1000", label: "第3話" });

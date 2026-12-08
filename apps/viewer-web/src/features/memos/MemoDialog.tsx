@@ -52,6 +52,8 @@ export function MemoDialog({
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<"save" | "upload" | "delete" | "order" | null>(null);
   const [error, setError] = useState("");
+  const [memoLoadError, setMemoLoadError] = useState("");
+  const [referencePreviewError, setReferencePreviewError] = useState("");
   const [conflict, setConflict] = useState<Memo | null>(null);
   const [deletedElsewhere, setDeletedElsewhere] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -63,9 +65,9 @@ export function MemoDialog({
   const previewRequest = useRef<AbortController | null>(null);
   const [loading, setLoadingReference] = useState<{ index: string; id: string } | null>(null);
   const loadingReference = loading?.index === referenceIndex ? loading?.id ?? null : null;
-  const openReference = viewer.imageViewer
-    ? [...referencePreviews.current.values()].find(({ image }) => image === viewer.imageViewer)
-    : undefined;
+  const locked = !!busy || loadingReference !== null;
+  const [openReferenceId, setOpenReferenceId] = useState<string | null>(null);
+  const openReference = openReferenceId === null ? undefined : referencePreviews.current.get(openReferenceId);
 
   useEffect(() => {
     if (!referenceIndex) return;
@@ -99,9 +101,13 @@ export function MemoDialog({
   useEffect(() => {
     const controller = new AbortController();
     void listMemos(novelId, controller.signal).then(
-      (result) => setMemos(result.memos),
+      (result) => {
+        if (controller.signal.aborted) return;
+        setMemos(result.memos);
+        setMemoLoadError("");
+      },
       (failure: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(failure));
+        if (!controller.signal.aborted) setMemoLoadError(errorMessage(failure));
       }
     );
     return () => controller.abort();
@@ -189,9 +195,10 @@ export function MemoDialog({
 
   async function previewReference(reference: EpisodeReference) {
     if (!referenceEpisode || busy || previewRequest.current) return;
-    setError("");
+    setReferencePreviewError("");
     const cached = referencePreviews.current.get(reference.id);
     if (cached) {
+      setOpenReferenceId(reference.id);
       viewer.openImageViewer(cached.image);
       return;
     }
@@ -225,9 +232,10 @@ export function MemoDialog({
         }
       });
       objectUrl = undefined;
+      setOpenReferenceId(reference.id);
       viewer.openImageViewer(image);
     } catch {
-      if (!controller.signal.aborted) setError("資料画像を表示できませんでした。出典から確認できます。");
+      if (!controller.signal.aborted) setReferencePreviewError("資料画像を表示できませんでした。出典から確認できます。");
     } finally {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       if (previewRequest.current === controller) {
@@ -311,8 +319,13 @@ export function MemoDialog({
     }
   }
 
+  function closeImage() {
+    setOpenReferenceId(null);
+    viewer.closeImageViewer();
+  }
+
   function close() {
-    if (viewer.imageViewer) viewer.closeImageViewer();
+    if (viewer.imageViewer) closeImage();
     else if (mayLeave()) onClose();
   }
 
@@ -326,7 +339,7 @@ export function MemoDialog({
         if (event.key === "Escape" && viewer.imageViewer) {
           event.preventDefault();
           event.stopPropagation();
-          viewer.closeImageViewer();
+          closeImage();
         }
       }}
       onCancel={(event) => { event.preventDefault(); close(); }}
@@ -334,10 +347,11 @@ export function MemoDialog({
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !viewer.imageViewer && mayLeave()} onClose={close} role="region" title="作品メモ">
         {error ? <p role="alert">{error}</p> : null}
+        {view === "list" && memoLoadError ? <p role="alert">{memoLoadError}</p> : null}
         {pendingImage ? (
           <>
             <div className="reader-actions">
-              <button disabled={(!memos && !error) || !!busy} onClick={() => void pasteImage(null)} type="button">新規メモに貼る</button>
+              <button disabled={(!memos && !memoLoadError) || !!busy} onClick={() => void pasteImage(null)} type="button">新規メモに貼る</button>
               {pendingImage.kind === "reference" ? (
                 <button disabled={!!busy} onClick={() => { setPendingImage(undefined); setError(""); }} type="button">資料候補に戻る</button>
               ) : null}
@@ -359,18 +373,19 @@ export function MemoDialog({
         ) : view === "list" ? (
           <>
             <div className="reader-actions">
-              <button disabled={!memos || !!busy || loadingReference !== null} onClick={() => select(null, "edit")} type="button">新規メモ</button>
+              <button disabled={!memos || locked} onClick={() => select(null, "edit")} type="button">新規メモ</button>
             </div>
             {activeReferences?.failed ? <p role="status">この話の資料候補を読み込めませんでした。</p> : null}
             {referenceIndex && activeReferences?.items.length ? (
               <section aria-label="この話の資料候補">
                 <h3>この話の資料候補</h3>
+                {referencePreviewError ? <p role="alert">{referencePreviewError}</p> : null}
                 {activeReferences.items.map((reference, index) => (
                   <div className="reader-panel-card reader-panel-card--compact" key={reference.id}>
                     {activeReferences.items.length > 1 ? <p>候補 {index + 1}</p> : null}
                     <div className="reader-actions">
                       <button
-                        disabled={!!busy || loadingReference !== null}
+                        disabled={locked}
                         type="button"
                         onClick={() => void previewReference(reference)}
                       >
@@ -383,14 +398,14 @@ export function MemoDialog({
               </section>
             ) : null}
             {memos?.length === 0 ? <p>メモはまだありません。</p> : null}
-            {!memos && !error ? <p role="status">読み込み中…</p> : null}
+            {!memos && !memoLoadError ? <p role="status">読み込み中…</p> : null}
             {memos?.map((item, index) => (
               <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
-                <button className="reader-panel-link" type="button" disabled={!!busy || loadingReference !== null} onClick={() => select(item, "detail")}>
+                <button className="reader-panel-link" type="button" disabled={locked} onClick={() => select(item, "detail")}>
                   {displayMemoTitle(item.title)}
                 </button>
-                <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={!!busy || loadingReference !== null || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
-                <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={!!busy || loadingReference !== null || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
+                <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={locked || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
+                <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={locked || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
               </div>
             ))}
           </>
@@ -496,9 +511,9 @@ export function MemoDialog({
           imageViewerWidth={calculateImageViewerWidth(viewer.imageViewer, viewer.imageViewerZoomPercent)}
           isDragging={viewer.isImageViewerDragging}
           isInfoOpen={viewer.isImageViewerInfoOpen}
-          onClose={viewer.closeImageViewer}
+          onClose={closeImage}
           onPasteToMemo={openReference ? () => {
-            viewer.closeImageViewer();
+            closeImage();
             setPendingImage(openReference.attachment);
           } : undefined}
           onInfoOpenChange={viewer.setIsImageViewerInfoOpen}

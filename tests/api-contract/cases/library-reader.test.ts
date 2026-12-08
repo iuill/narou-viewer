@@ -70,11 +70,13 @@ describe("library and episode read contract", () => {
 
   it("returns an empty reference list for unsupported sites and 404 for a missing Kakuyomu episode", async () => {
     const novels = await requestJson<{
-      novels: Array<{ novelId: string; siteName: string; totalEpisodes: number }>;
+      novels: Array<{ novelId: string; tocUrl: string | null; totalEpisodes: number }>;
     }>("/api/library/novels");
     expectJsonResponse(novels);
-    const syosetu = novels.json.novels.find((novel) => novel.siteName === "小説家になろう" && novel.totalEpisodes > 0);
-    const kakuyomu = novels.json.novels.find((novel) => novel.siteName === "カクヨム");
+    const syosetu = novels.json.novels.find((novel) =>
+      /^https?:\/\/ncode\.syosetu\.com\//.test(novel.tocUrl ?? "") && novel.totalEpisodes > 0);
+    const kakuyomu = novels.json.novels.find((novel) =>
+      /^https?:\/\/kakuyomu\.jp\//.test(novel.tocUrl ?? ""));
     expectNonEmptyFixtureArray([syosetu].filter(Boolean), "Syosetu reference fixture");
     expectNonEmptyFixtureArray([kakuyomu].filter(Boolean), "Kakuyomu reference fixture");
 

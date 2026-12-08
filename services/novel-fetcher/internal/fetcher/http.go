@@ -22,6 +22,15 @@ type HTTPFetcherOptions struct {
 	Logger    *slog.Logger
 }
 
+type FetchPolicy struct {
+	Interval          time.Duration
+	WaitSteps         int
+	StepsWait         time.Duration
+	RetryWait         time.Duration
+	MaxRetries        int
+	DisallowRedirects bool
+}
+
 type HTTPFetcher struct {
 	client    *http.Client
 	limiter   *HostRateLimiter
