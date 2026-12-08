@@ -13,7 +13,7 @@ type CharacterSummaryResponsePageLike = Pick<
 >;
 
 type Props = {
-  defaultUpToEpisodeIndex: string | null;
+  defaultUpToEpisodeOrder: string | null;
   error: string | null;
   notice: string | null;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
@@ -45,7 +45,7 @@ const CHARACTER_CATEGORY_LABELS: Record<CharacterImportanceCategory, string> = {
 };
 const CHARACTER_CATEGORY_ORDER: CharacterImportanceCategory[] = ["main", "regular", "semi-regular"];
 export function ReaderCharacterSummaryPanel({
-  defaultUpToEpisodeIndex,
+  defaultUpToEpisodeOrder,
   error,
   notice,
   formatEpisodeOrderLabel,
@@ -82,7 +82,7 @@ export function ReaderCharacterSummaryPanel({
       <ReaderExtractionControls
         canClear={canClear}
         canGenerate={canGenerate}
-        defaultUpToEpisodeIndex={defaultUpToEpisodeIndex}
+        defaultUpToEpisodeOrder={defaultUpToEpisodeOrder}
         isClearing={isClearing}
         isSubmitting={isSubmitting}
         includeCurrentEpisode={includeCurrentEpisode}
@@ -200,7 +200,7 @@ export function ReaderCharacterSummaryPanel({
         ) : (
           <p className="message">キャラクターは抽出されませんでした。必要なら対象話数を変えて再生成できます。</p>
         )
-      ) : !isLoading && defaultUpToEpisodeIndex !== null && data?.status === "not_generated" ? (
+      ) : !isLoading && defaultUpToEpisodeOrder !== null && data?.status === "not_generated" ? (
         <p className="reader-panel-card reader-panel-card--compact">
           人物一覧はまだ生成されていません。
         </p>

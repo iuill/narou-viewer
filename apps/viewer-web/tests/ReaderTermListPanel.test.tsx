@@ -66,7 +66,7 @@ describe("ReaderTermListPanel", () => {
           onSubmit: vi.fn(),
           requestedGenerationStrategy: "parallel_identity",
           requestedUpToEpisodeIndex: "2",
-          defaultUpToEpisodeIndex: "2",
+          defaultUpToEpisodeOrder: "2",
         }),
       );
     });

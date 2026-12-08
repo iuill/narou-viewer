@@ -49,7 +49,7 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     controllingJobId: null,
     onControlJob: vi.fn(),
     listControls: { category: "main", pending: false, changeCategory: vi.fn(), changePage: vi.fn() },
-    defaultUpToEpisodeIndex: "12",
+    defaultUpToEpisodeOrder: "12",
     error: null,
     formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
     isClearing: false,
@@ -376,7 +376,7 @@ describe("ReaderCharacterSummaryPanel", () => {
   it("未生成かつ第1話では生成不可メッセージと disabled 状態を出す", async () => {
     const props = createProps({
       canGenerate: false,
-      defaultUpToEpisodeIndex: null,
+      defaultUpToEpisodeOrder: null,
       includeCurrentEpisode: false
     });
     const { container, root, dom } = await renderPanel(props);

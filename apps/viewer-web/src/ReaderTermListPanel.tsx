@@ -13,7 +13,7 @@ type Props = {
   completedJobs: ExtractionJobSummary[];
   controllingJobId: string | null;
   data: TermsResponsePage | null;
-  defaultUpToEpisodeIndex: string | null;
+  defaultUpToEpisodeOrder: string | null;
   error: string | null;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   isClearing: boolean;
@@ -50,7 +50,7 @@ export function ReaderTermListPanel({
   completedJobs,
   controllingJobId,
   data,
-  defaultUpToEpisodeIndex,
+  defaultUpToEpisodeOrder,
   error,
   formatEpisodeOrderLabel,
   isClearing,
@@ -79,7 +79,7 @@ export function ReaderTermListPanel({
       <ReaderExtractionControls
         canClear={canClear}
         canGenerate={canGenerate}
-        defaultUpToEpisodeIndex={defaultUpToEpisodeIndex}
+        defaultUpToEpisodeOrder={defaultUpToEpisodeOrder}
         isClearing={isClearing}
         isSubmitting={isSubmitting}
         includeCurrentEpisode={includeCurrentEpisode}
@@ -160,7 +160,7 @@ export function ReaderTermListPanel({
             この話数までに表示できる固有用語はありません。
           </p>
         )
-      ) : !isLoading && defaultUpToEpisodeIndex !== null && data?.status === "not_generated" ? (
+      ) : !isLoading && defaultUpToEpisodeOrder !== null && data?.status === "not_generated" ? (
         <p className="reader-panel-card reader-panel-card--compact">
           用語一覧はまだ生成されていません。
         </p>

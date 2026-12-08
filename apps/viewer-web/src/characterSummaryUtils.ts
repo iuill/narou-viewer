@@ -6,31 +6,31 @@ function compareEpisodeIndex(left: EpisodeIndex, right: EpisodeIndex): number {
 }
 
 export function resolveCharacterSummaryRefreshTarget(input: {
-  defaultUpToEpisodeIndex: EpisodeIndex | null;
+  defaultUpToEpisodeOrder: string | null;
   requestedUpToEpisodeIndex: EpisodeIndex | null;
 }): EpisodeIndex | null {
-  if (input.defaultUpToEpisodeIndex === null) {
+  if (input.defaultUpToEpisodeOrder === null) {
     return null;
   }
 
   if (input.requestedUpToEpisodeIndex === null) {
-    return input.defaultUpToEpisodeIndex;
+    return input.defaultUpToEpisodeOrder;
   }
 
-  return compareEpisodeIndex(input.requestedUpToEpisodeIndex, input.defaultUpToEpisodeIndex) <= 0
+  return compareEpisodeIndex(input.requestedUpToEpisodeIndex, input.defaultUpToEpisodeOrder) <= 0
     ? input.requestedUpToEpisodeIndex
-    : input.defaultUpToEpisodeIndex;
+    : input.defaultUpToEpisodeOrder;
 }
 
 export function isCharacterSummaryRequestAllowed(input: {
-  defaultUpToEpisodeIndex: EpisodeIndex | null;
+  defaultUpToEpisodeOrder: string | null;
   requestedUpToEpisodeIndex: EpisodeIndex | null;
 }): boolean {
   return (
-    input.defaultUpToEpisodeIndex !== null &&
+    input.defaultUpToEpisodeOrder !== null &&
     input.requestedUpToEpisodeIndex !== null &&
     compareEpisodeIndex(input.requestedUpToEpisodeIndex, "1") >= 0 &&
-    compareEpisodeIndex(input.requestedUpToEpisodeIndex, input.defaultUpToEpisodeIndex) <= 0
+    compareEpisodeIndex(input.requestedUpToEpisodeIndex, input.defaultUpToEpisodeOrder) <= 0
   );
 }
 
