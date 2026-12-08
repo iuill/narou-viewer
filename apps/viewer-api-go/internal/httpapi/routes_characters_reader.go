@@ -87,6 +87,10 @@ func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 				s.handleIllustration(w, r, novelID, episodeParts)
 				return
 			}
+			if episodeParts := strings.Split(episodeSuffix, "/"); len(episodeParts) >= 2 && episodeParts[1] == "references" {
+				s.handleEpisodeReferences(w, r, novelID, episodeParts)
+				return
+			}
 			if strings.HasSuffix(episodeSuffix, "/ai-proofread") {
 				episodeIndex := trimPathValue(strings.TrimSuffix(episodeSuffix, "/ai-proofread"))
 				s.handleEpisodeAIProofread(w, r, novelID, episodeIndex)

@@ -9,6 +9,7 @@ import (
 
 	"narou-viewer/services/novel-fetcher/internal/application"
 	"narou-viewer/services/novel-fetcher/internal/config"
+	"narou-viewer/services/novel-fetcher/internal/fetcher"
 	"narou-viewer/services/novel-fetcher/internal/sites"
 	"narou-viewer/services/novel-fetcher/internal/storage"
 	"narou-viewer/services/novel-fetcher/internal/taskqueue"
@@ -16,20 +17,26 @@ import (
 	"narou-viewer/services/novel-fetcher/internal/worker"
 )
 
+type EpisodeReferenceFetcher interface {
+	FetchImage(context.Context, sites.EpisodeReference, string) (fetcher.BinaryResponse, error)
+}
+
 type Options struct {
-	Config  config.Config
-	Store   *storage.Store
-	Fetcher sites.WorkFetcher
-	Logger  *slog.Logger
+	References EpisodeReferenceFetcher
+	Config     config.Config
+	Store      *storage.Store
+	Fetcher    sites.WorkFetcher
+	Logger     *slog.Logger
 }
 
 type App struct {
-	cfg     config.Config
-	store   *storage.Store
-	logger  *slog.Logger
-	queue   *taskqueue.Queue
-	runner  *worker.Runner
-	initErr error
+	cfg        config.Config
+	store      *storage.Store
+	logger     *slog.Logger
+	queue      *taskqueue.Queue
+	runner     *worker.Runner
+	initErr    error
+	references EpisodeReferenceFetcher
 }
 
 func New(options Options) *App {
@@ -55,10 +62,11 @@ func NewWithError(options Options) (*App, error) {
 		Reporter: queue,
 	})
 	return &App{
-		cfg:    options.Config,
-		store:  options.Store,
-		logger: options.Logger,
-		queue:  queue,
+		cfg:        options.Config,
+		store:      options.Store,
+		logger:     options.Logger,
+		queue:      queue,
+		references: options.References,
 		runner: worker.NewRunner(worker.Options{
 			Queue:        queue,
 			Executor:     service,
@@ -102,6 +110,8 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/works/{workID}", a.handleGetWork)
 	mux.HandleFunc("GET /api/v1/works/{workID}/toc", a.handleGetToc)
 	mux.HandleFunc("GET /api/v1/works/{workID}/episodes/{episodeID}", a.handleGetEpisode)
+	mux.HandleFunc("GET /api/v1/works/{workID}/episodes/{episodeID}/references", a.handleEpisodeReferences)
+	mux.HandleFunc("GET /api/v1/works/{workID}/episodes/{episodeID}/references/{referenceID}", a.handleEpisodeReferences)
 	mux.HandleFunc("POST /api/v2/novels/download", a.handleDownloadNovels)
 	mux.HandleFunc("POST /api/v2/novels/update", a.handleUpdateNovels)
 	mux.HandleFunc("POST /api/v2/novels/resume", a.handleResumeNovels)

@@ -915,7 +915,15 @@ export function ReaderScreen(props: ReaderScreenProps) {
           </ReaderFloatingPanel>
         ) : null}
         {isReaderMemoOpen && selectedNovelId ? (
-          <MemoDialog key={selectedNovelId} novelId={selectedNovelId} onClose={closeActiveReaderPanel} />
+          <MemoDialog
+            key={selectedNovelId}
+            novelId={selectedNovelId}
+            onClose={closeActiveReaderPanel}
+            referenceEpisode={selectedEpisodeIndex ? {
+              index: selectedEpisodeIndex,
+              label: `第${episodeDisplayLookup.get(selectedEpisodeIndex)?.order ?? selectedEpisodeIndex}話`
+            } : undefined}
+          />
         ) : null}
         {isReaderSelectionOpen && selectionIsCurrent ? (
           <ReaderPanelWorkspaceContext.Provider value={null}>

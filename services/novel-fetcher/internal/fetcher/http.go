@@ -227,7 +227,17 @@ func safeTransport() *http.Transport {
 	return transport
 }
 
+type withoutRedirectsKey struct{}
+
+// WithoutRedirects scopes redirect rejection to purpose-specific outbound requests.
+func WithoutRedirects(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutRedirectsKey{}, true)
+}
+
 func validateRedirect(request *http.Request, _ []*http.Request) error {
+	if request.Context().Value(withoutRedirectsKey{}) == true {
+		return http.ErrUseLastResponse
+	}
 	return ValidateRemoteURL(request.URL.String())
 }
 

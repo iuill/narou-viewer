@@ -180,3 +180,51 @@ test("本文の画像を新しい作品メモに取り込み、同じメモに�
     }
   }
 });
+
+test.describe("話の資料候補", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("参照画像を読書位置を変えずに拡大し、選んだときだけ作品メモに保存できる", async ({ page, request }, testInfo) => {
+    await gotoLibrary(page);
+    const { novelId } = await openNovelByTitle(page, request, readerControlsNarouTitle);
+    await openEpisodeByIndex(page, "2");
+    const sourceUrl = `https://example.test/synthetic-reference/${testInfo.project.name}`;
+    const base = `/api/library/novels/${encodeURIComponent(novelId)}`;
+    const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJElEQVR4nGO4/+YbTRHDqAWjFoxaMGrBqAWjFoxaMGrB0LAAAJumQ3mVbMY9AAAAAElFTkSuQmCC", "base64");
+    await page.route(`**${base}/episodes/2/references`, (route) =>
+      route.fulfill({ json: [{ id: "123", sourceUrl }] }));
+    await page.route(`**${base}/episodes/2/references/123`, (route) =>
+      route.fulfill({ body: image, contentType: "image/png" }));
+
+    async function findSavedMemo() {
+      const response = await request.get(`${base}/memos`);
+      expect(response.ok()).toBe(true);
+      const { memos } = (await response.json()) as { memos: { id: string; body: string; version: number }[] };
+      return memos.find((memo) => memo.body.includes(sourceUrl));
+    }
+
+    await clickReaderActionButton(page, "作品メモ");
+    const memo = page.getByRole("dialog", { name: "作品メモ", exact: true });
+    const candidates = memo.getByRole("region", { name: "この話の資料候補" });
+    try {
+      await expect(candidates.getByRole("link", { name: "出典を開く" })).toHaveAttribute("href", sourceUrl);
+      const addressBefore = page.url();
+      await candidates.getByRole("button", { name: "資料画像を拡大" }).click();
+      await expect(page.getByRole("dialog", { name: "画像拡大表示" })).toBeVisible();
+      await page.getByRole("button", { name: "画像拡大表示を閉じる" }).click();
+      expect(await findSavedMemo()).toBeUndefined();
+      await candidates.getByRole("button", { name: "メモに貼る" }).click();
+      await expect(memo.getByRole("img", { name: "メモ画像を拡大" })).toBeVisible();
+      expect((await findSavedMemo())?.body).toContain("memo-asset:");
+      await memo.getByRole("button", { name: "作品メモを閉じる" }).click();
+      await expect(memo).toBeHidden();
+      expect(page.url()).toBe(addressBefore);
+    } finally {
+      const saved = await findSavedMemo();
+      if (saved) {
+        const removed = await request.delete(`${base}/memos/${saved.id}`, { data: { expectedVersion: saved.version } });
+        expect(removed.status()).toBe(204);
+      }
+    }
+  });
+});

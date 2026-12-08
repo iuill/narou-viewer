@@ -6,7 +6,12 @@ import { ReaderImageViewer } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
 import { useDialogBackdropDismiss } from "../../hooks/useDialogBackdropDismiss";
 import { useReaderImageViewer } from "../../hooks/useReaderImageViewer";
-import { type EpisodeMemoImage, type Memo, type MemoDraft, copyEpisodeMemoAsset, listMemos, reorderMemos, uploadMemoAsset, writeMemo } from "./api";
+import {
+  type EpisodeMemoImage, type EpisodeReference, type Memo, type MemoDraft,
+  copyEpisodeMemoAsset, copyEpisodeReference, episodeReferenceImageUrl, listEpisodeReferences,
+  listMemos, reorderMemos, uploadMemoAsset, writeMemo
+} from "./api";
+import { EpisodeReferenceCard } from "./EpisodeReferenceCard";
 import { calculateImageViewerWidth } from "../reader/imageViewer";
 import { MemoMarkdown } from "./MemoMarkdown";
 import { displayMemoTitle } from "./model";
@@ -16,11 +21,13 @@ const emptyDraft = { title: "", body: "" };
 export function MemoDialog({
   novelId,
   onClose,
-  episodeImage
+  episodeImage,
+  referenceEpisode
 }: {
   novelId: string;
   onClose: () => void;
   episodeImage?: EpisodeMemoImage;
+  referenceEpisode?: { index: string; label: string };
 }) {
   const inReaderWorkspace = useContext(ReaderPanelWorkspaceContext) !== null;
   const [pendingEpisodeImage, setPendingEpisodeImage] = useState(episodeImage);
@@ -39,6 +46,23 @@ export function MemoDialog({
   const [deletedElsewhere, setDeletedElsewhere] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const viewer = useReaderImageViewer();
+  const [references, setReferences] = useState<{ index: string; items: EpisodeReference[]; failed?: boolean } | null>(null);
+  const referenceIndex = referenceEpisode?.index;
+  const activeReferences = references && references.index === referenceIndex ? references : null;
+
+  useEffect(() => {
+    if (!referenceIndex) return;
+    const controller = new AbortController();
+    void listEpisodeReferences(novelId, referenceIndex, controller.signal).then(
+      (items) => {
+        if (!controller.signal.aborted) setReferences({ index: referenceIndex, items });
+      },
+      () => {
+        if (!controller.signal.aborted) setReferences({ index: referenceIndex, items: [], failed: true });
+      }
+    );
+    return () => controller.abort();
+  }, [novelId, referenceIndex]);
 
   const dirty = view === "edit" && (draft.title !== (memo?.title ?? "") || draft.body !== (memo?.body ?? ""));
 
@@ -97,6 +121,7 @@ export function MemoDialog({
         ? (current ?? []).map((item) => item.id === result.id ? result : item)
         : [...(current ?? []), result]);
       setDraft((current) => current === input ? { title: result.title, body: result.body } : current);
+      return result;
     } catch (failure) {
       const latest = conflictMemo(failure);
       if (latest) setConflict(latest);
@@ -128,6 +153,24 @@ export function MemoDialog({
         source
       });
       setPendingEpisodeImage(undefined);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveReference(reference: EpisodeReference) {
+    if (!referenceEpisode || busy) return;
+    setBusy("upload");
+    setError("");
+    try {
+      const { assetId } = await copyEpisodeReference(novelId, referenceEpisode.index, reference.id);
+      const result = await save(null, {
+        title: `${referenceEpisode.label}の資料`,
+        body: `![](memo-asset:${assetId})\n\n${referenceEpisode.label}より · ${referenceSource(reference)}`
+      });
+      if (result) select(result, "detail");
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -256,6 +299,23 @@ export function MemoDialog({
             <div className="reader-actions">
               <button disabled={!memos || !!busy} onClick={() => select(null, "edit")} type="button">新規メモ</button>
             </div>
+            {activeReferences?.failed ? <p role="status">この話の資料候補を読み込めませんでした。</p> : null}
+            {referenceIndex && activeReferences?.items.length ? (
+              <section aria-label="この話の資料候補">
+                <h3>この話の資料候補</h3>
+                {activeReferences.items.map((reference) => (
+                  <EpisodeReferenceCard
+                    key={`${referenceIndex}:${reference.id}`}
+                    disabled={!!busy || !memos}
+                    imageUrl={episodeReferenceImageUrl(novelId, referenceIndex, reference.id)}
+                    onOpen={viewer.openImageViewer}
+                    onSave={() => void saveReference(reference)}
+                    saved={memos?.some((item) => item.body.includes(referenceSource(reference))) ?? false}
+                    sourceUrl={reference.sourceUrl}
+                  />
+                ))}
+              </section>
+            ) : null}
             {memos?.length === 0 ? <p>メモはまだありません。</p> : null}
             {!memos && !error ? <p role="status">読み込み中…</p> : null}
             {memos?.map((item, index) => (
@@ -382,6 +442,10 @@ export function MemoDialog({
       ) : null}
     </dialog>
   );
+}
+
+function referenceSource(reference: EpisodeReference) {
+  return `[出典を開く](<${reference.sourceUrl}>)`;
 }
 
 function errorMessage(error: unknown) {
