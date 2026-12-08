@@ -160,13 +160,9 @@ export function ReaderTermListPanel({
             この話数までに表示できる固有用語はありません。
           </p>
         )
-      ) : !isLoading && (defaultUpToEpisodeIndex === null || data?.status === "not_generated") ? (
+      ) : !isLoading && defaultUpToEpisodeIndex !== null && data?.status === "not_generated" ? (
         <p className="reader-panel-card reader-panel-card--compact">
-          {defaultUpToEpisodeIndex === null
-            ? includeCurrentEpisode
-              ? "生成対象の話を確認できません。"
-              : "「現在話を含む」を有効にすると第1話を生成できます。"
-            : "用語一覧はまだ生成されていません。"}
+          用語一覧はまだ生成されていません。
         </p>
       ) : null}
     </>

@@ -382,7 +382,7 @@ describe("ReaderCharacterSummaryPanel", () => {
     const { container, root, dom } = await renderPanel(props);
 
     expect(container.textContent).toContain("第1話では「現在話を含む」を有効にしてください。");
-    expect(container.textContent).toContain("「現在話を含む」を有効にすると第1話を生成できます。");
+    expect(container.textContent).not.toContain("「現在話を含む」を有効にすると第1話を生成できます。");
 
     const input = container.querySelector('input[type="number"]');
     if (!(input instanceof dom.window.HTMLInputElement)) {

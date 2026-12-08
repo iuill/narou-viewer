@@ -200,13 +200,9 @@ export function ReaderCharacterSummaryPanel({
         ) : (
           <p className="message">キャラクターは抽出されませんでした。必要なら対象話数を変えて再生成できます。</p>
         )
-      ) : !isLoading && (defaultUpToEpisodeIndex === null || data?.status === "not_generated") ? (
+      ) : !isLoading && defaultUpToEpisodeIndex !== null && data?.status === "not_generated" ? (
         <p className="reader-panel-card reader-panel-card--compact">
-          {defaultUpToEpisodeIndex === null
-            ? includeCurrentEpisode
-              ? "生成対象の話を確認できません。"
-              : "「現在話を含む」を有効にすると第1話を生成できます。"
-            : "人物一覧はまだ生成されていません。"}
+          人物一覧はまだ生成されていません。
         </p>
       ) : null}
     </>

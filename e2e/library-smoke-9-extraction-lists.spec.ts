@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
   clickReaderActionButton,
+  findNovelIdByTitle,
   gotoLibrary,
+  kakuyomuTitle,
   openEpisodeByIndex,
   openNovelByTitle,
   readerControlsNarouTitle,
@@ -10,20 +12,32 @@ import {
 
 setupLibrarySmokeSuite(test);
 
-test("人物と用語が未生成なら同じ参照範囲を案内し、クリアボタンを処理中として表示しない", async ({ page, request }) => {
+test("人物と用語が未生成なら参照範囲を目次順で一度だけ案内する", async ({ page, request }) => {
+  const novelId = await findNovelIdByTitle(request, kakuyomuTitle);
+  const response = await request.get(`/api/library/novels/${encodeURIComponent(novelId)}/toc`);
+  expect(response.ok()).toBe(true);
+  const { episodes } = await response.json() as { episodes: { episodeIndex: string }[] };
+  const firstEpisode = episodes[0].episodeIndex;
+  expect(firstEpisode).not.toBe("1");
   await page.route("**/extraction-jobs", (route) => route.fulfill({ json: { jobs: [] } }));
   for (const kind of ["characters", "terms"]) {
     await page.route(`**/${kind}?*`, (route) => route.fulfill({ json: {
-      status: "not_generated", upToEpisodeIndex: "1", processedUpToEpisodeIndex: null, [kind]: [],
+      status: "not_generated", upToEpisodeIndex: firstEpisode, processedUpToEpisodeIndex: null, [kind]: [],
       page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 }
     } }));
   }
 
-  await gotoLibrary(page);
-  await openNovelByTitle(page, request, readerControlsNarouTitle);
-  await openEpisodeByIndex(page, "2");
-  await clickReaderActionButton(page, "作品ガイド");
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
+  await page.goto(`/?${new URLSearchParams({ novelId, episode: firstEpisode })}`);
+  await clickReaderActionButton(page, "作品ガイド");
+  for (const tab of ["人物", "用語"]) {
+    await panel.getByRole("button", { name: tab, exact: true }).click();
+    await expect(panel.getByText("第1話では「現在話を含む」を有効にしてください。", { exact: true })).toBeVisible();
+    await expect(panel.getByText("「現在話を含む」を有効にすると第1話を生成できます。")).toHaveCount(0);
+  }
+
+  await page.goto(`/?${new URLSearchParams({ novelId, episode: episodes[1].episodeIndex })}`);
+  await clickReaderActionButton(page, "作品ガイド");
   for (const tab of ["人物", "用語"]) {
     await panel.getByRole("button", { name: tab, exact: true }).click();
     await expect(panel.getByText(`${tab}一覧はまだ生成されていません。`)).toBeVisible();
@@ -109,8 +123,15 @@ test("作品ガイドは開いた一覧だけを取得し、人物と用語の�
   expect(characterRequests).toHaveLength(requestsBeforeReturn);
 });
 
-test("名寄せのAI応答待ちからグループ別の進捗に切り替わる", async ({ page, request }) => {
+test("名寄せの進捗が切り替わり、ジョブ操作の応答待ちを表示する", async ({ page, request }) => {
   let progressStage = "awaitingIdentityResolution";
+  let releasePause = () => {};
+  const pauseGate = new Promise<void>((resolve) => { releasePause = resolve; });
+  await page.route("**/extraction-jobs/synthetic-identity", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ action: "pause" });
+    await pauseGate;
+    await route.fulfill({ json: { jobId: "synthetic-identity", status: "pausing" } });
+  });
   await page.route("**/extraction-jobs", (route) => route.fulfill({ json: { jobs: [{
     jobId: "synthetic-identity",
     requestedUpToEpisodeIndex: "1",
@@ -135,4 +156,16 @@ test("名寄せのAI応答待ちからグループ別の進捗に切り替わる
   await expect(panel.getByText("名寄せのAI応答待ち（一括判定）")).toBeVisible();
   progressStage = "resolvingIdentityGroups";
   await expect(panel.getByText("名寄せ中（グループ別） · 24 / 87 グループ")).toBeVisible();
+  const pauseButton = panel.getByRole("button", { name: "一時停止", exact: true });
+  await pauseButton.click();
+  try {
+    for (const label of ["一時停止", "取消"]) {
+      const button = panel.getByRole("button", { name: label, exact: true });
+      await expect(button).toBeDisabled();
+      await expect(button).toHaveCSS("cursor", "progress");
+    }
+  } finally {
+    releasePause();
+  }
+  await expect(pauseButton).toBeEnabled();
 });
