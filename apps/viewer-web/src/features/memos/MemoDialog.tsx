@@ -1,5 +1,5 @@
 import { notifyEpisodeIllustrationChanged } from "./illustrationEvents";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ReaderPanelWorkspaceContext } from "../reader/readerPanelWorkspace";
 import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { ReaderImageViewer } from "../../ReaderImageViewer";
@@ -9,11 +9,11 @@ import { useReaderImageViewer } from "../../hooks/useReaderImageViewer";
 import {
   type EpisodeMemoImage, type EpisodeReference, type Memo, type MemoDraft,
   copyEpisodeMemoAsset, fetchEpisodeReferenceImage, listEpisodeReferences,
-  listMemos, reorderMemos, uploadMemoAsset, writeMemo
+  listMemos, uploadMemoAsset, writeMemo
 } from "./api";
 import { calculateImageViewerWidth, type ImageViewerState } from "../reader/imageViewer";
 import { MemoMarkdown } from "./MemoMarkdown";
-import { displayMemoTitle } from "./model";
+import { displayMemoTitle, sortMemos, type MemoEpisodeLookup, type MemoSortOrder } from "./model";
 
 const emptyDraft = { title: "", body: "" };
 
@@ -29,11 +29,13 @@ type ReferencePreview = { image: ImageViewerState; attachment: ReferenceImage };
 export function MemoDialog({
   novelId,
   onClose,
+  episodeLookup,
   episodeImage,
   referenceEpisode
 }: {
   novelId: string;
   onClose: () => void;
+  episodeLookup?: MemoEpisodeLookup;
   episodeImage?: EpisodeMemoImage;
   referenceEpisode?: { index: string; label: string };
 }) {
@@ -46,11 +48,13 @@ export function MemoDialog({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const imageStage = useRef<HTMLDivElement>(null);
   const [memos, setMemos] = useState<Memo[] | null>(null);
+  const [sortOrder, setSortOrder] = useState<MemoSortOrder>("created-desc");
+  const sortedMemos = useMemo(() => sortMemos(memos ?? [], sortOrder, episodeLookup), [episodeLookup, memos, sortOrder]);
   const [memo, setMemo] = useState<Memo | null>(null);
   const [draft, setDraft] = useState<MemoDraft>(emptyDraft);
   const [view, setView] = useState<"list" | "detail" | "edit">("list");
   const [preview, setPreview] = useState(false);
-  const [busy, setBusy] = useState<"save" | "upload" | "delete" | "order" | null>(null);
+  const [busy, setBusy] = useState<"save" | "upload" | "delete" | null>(null);
   const [error, setError] = useState("");
   const [memoLoadError, setMemoLoadError] = useState("");
   const [referencePreviewError, setReferencePreviewError] = useState("");
@@ -300,27 +304,6 @@ export function MemoDialog({
     }
   }
 
-  async function move(index: number, direction: -1 | 1) {
-    if (!memos) return;
-    const next = [...memos];
-    [next[index], next[index + direction]] = [next[index + direction], next[index]];
-    setBusy("order");
-    setError("");
-    try {
-      await reorderMemos(novelId, next.map((item) => item.id));
-      setMemos(next);
-    } catch (failure) {
-      setError(errorMessage(failure));
-      try {
-        setMemos((await listMemos(novelId)).memos);
-      } catch {
-        // Keep the displayed list available if refreshing also fails.
-      }
-    } finally {
-      setBusy(null);
-    }
-  }
-
   function closeImage() {
     setOpenReferenceId(null);
     viewer.closeImageViewer();
@@ -359,7 +342,7 @@ export function MemoDialog({
               ) : null}
             </div>
             {busy ? <p role="status">画像を取り込み中…</p> : null}
-            {memos?.map((item) => (
+            {sortedMemos.map((item) => (
               <div className="reader-panel-card reader-panel-card--compact" key={item.id}>
                 <button
                   className="reader-panel-link"
@@ -401,13 +384,22 @@ export function MemoDialog({
             ) : null}
             {memos?.length === 0 ? <p>メモはまだありません。</p> : null}
             {!memos && !memoLoadError ? <p role="status">読み込み中…</p> : null}
-            {memos?.map((item, index) => (
+            {sortedMemos.length > 0 ? (
+              <label className="reader-settings-field">
+                <span>並び順</span>
+                <select value={sortOrder} onChange={(event) => setSortOrder(event.currentTarget.value as MemoSortOrder)}>
+                  <option value="created-desc">作成日時（新しい順）</option>
+                  <option value="created-asc">作成日時（古い順）</option>
+                  <option value="toc-asc">目次順（先頭から）</option>
+                  <option value="toc-desc">目次順（末尾から）</option>
+                </select>
+              </label>
+            ) : null}
+            {sortedMemos.map((item) => (
               <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
                 <button className="reader-panel-link" type="button" disabled={locked} onClick={() => select(item, "detail")}>
                   {displayMemoTitle(item.title)}
                 </button>
-                <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={locked || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
-                <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={locked || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
               </div>
             ))}
           </>
