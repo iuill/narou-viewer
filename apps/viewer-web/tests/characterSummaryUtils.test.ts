@@ -8,26 +8,26 @@ import {
 } from "../src/characterSummaryUtils";
 
 describe("characterSummaryUtils", () => {
-  it("prefers the requested up-to index when it stays within the spoiler boundary", () => {
+  it("prefers the requested up-to order when it stays within the spoiler boundary", () => {
     expect(
       resolveCharacterSummaryRefreshTarget({
-        defaultUpToEpisodeIndex: "17",
-        requestedUpToEpisodeIndex: "5"
+        defaultUpToEpisodeOrder: "17",
+        requestedUpToEpisodeOrder: "5"
       })
     ).toBe("5");
   });
 
-  it("falls back to the default up-to index when the request is missing or too large", () => {
+  it("falls back to the default up-to order when the request is missing or too large", () => {
     expect(
       resolveCharacterSummaryRefreshTarget({
-        defaultUpToEpisodeIndex: "17",
-        requestedUpToEpisodeIndex: null
+        defaultUpToEpisodeOrder: "17",
+        requestedUpToEpisodeOrder: null
       })
     ).toBe("17");
     expect(
       resolveCharacterSummaryRefreshTarget({
-        defaultUpToEpisodeIndex: "17",
-        requestedUpToEpisodeIndex: "20"
+        defaultUpToEpisodeOrder: "17",
+        requestedUpToEpisodeOrder: "20"
       })
     ).toBe("17");
   });
@@ -35,35 +35,35 @@ describe("characterSummaryUtils", () => {
   it("returns null when the current episode is the first chapter", () => {
     expect(
       resolveCharacterSummaryRefreshTarget({
-        defaultUpToEpisodeIndex: null,
-        requestedUpToEpisodeIndex: "1"
+        defaultUpToEpisodeOrder: null,
+        requestedUpToEpisodeOrder: "1"
       })
     ).toBeNull();
   });
 
-  it("allows generation requests only within 1..defaultUpToEpisodeIndex", () => {
+  it("allows generation requests only within 1..defaultUpToEpisodeOrder", () => {
     expect(
       isCharacterSummaryRequestAllowed({
-        defaultUpToEpisodeIndex: "17",
-        requestedUpToEpisodeIndex: "1"
+        defaultUpToEpisodeOrder: "17",
+        requestedUpToEpisodeOrder: "1"
       })
     ).toBe(true);
     expect(
       isCharacterSummaryRequestAllowed({
-        defaultUpToEpisodeIndex: "17",
-        requestedUpToEpisodeIndex: "0"
+        defaultUpToEpisodeOrder: "17",
+        requestedUpToEpisodeOrder: "0"
       })
     ).toBe(false);
     expect(
       isCharacterSummaryRequestAllowed({
-        defaultUpToEpisodeIndex: "17",
-        requestedUpToEpisodeIndex: "20"
+        defaultUpToEpisodeOrder: "17",
+        requestedUpToEpisodeOrder: "20"
       })
     ).toBe(false);
     expect(
       isCharacterSummaryRequestAllowed({
-        defaultUpToEpisodeIndex: null,
-        requestedUpToEpisodeIndex: "1"
+        defaultUpToEpisodeOrder: null,
+        requestedUpToEpisodeOrder: "1"
       })
     ).toBe(false);
   });

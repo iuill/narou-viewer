@@ -49,7 +49,7 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     controllingJobId: null,
     onControlJob: vi.fn(),
     listControls: { category: "main", pending: false, changeCategory: vi.fn(), changePage: vi.fn() },
-    defaultUpToEpisodeIndex: "12",
+    defaultUpToEpisodeOrder: "12",
     error: null,
     formatEpisodeOrderLabel: (episodeIndex) => episodeIndex,
     isClearing: false,
@@ -225,7 +225,7 @@ describe("ReaderCharacterSummaryPanel", () => {
     });
     const { container, root, dom } = await renderPanel(props);
 
-    expect(container.textContent).toContain("第12話時点までの情報を確認します。");
+    expect(container.textContent).toContain("第12話までを参照します。");
     expect(container.textContent).toContain(
       "第11話時点までの生成済み一覧を表示しています。第12話時点の一覧はまだ生成されていません。"
     );
@@ -376,13 +376,13 @@ describe("ReaderCharacterSummaryPanel", () => {
   it("未生成かつ第1話では生成不可メッセージと disabled 状態を出す", async () => {
     const props = createProps({
       canGenerate: false,
-      defaultUpToEpisodeIndex: null,
+      defaultUpToEpisodeOrder: null,
       includeCurrentEpisode: false
     });
     const { container, root, dom } = await renderPanel(props);
 
-    expect(container.textContent).toContain("第1話より前には生成対象がありません。");
-    expect(container.textContent).toContain("「現在話を含む」を有効にすると第1話を生成できます。");
+    expect(container.textContent).toContain("第1話では「現在話を含む」を有効にしてください。");
+    expect(container.textContent).not.toContain("「現在話を含む」を有効にすると第1話を生成できます。");
 
     const input = container.querySelector('input[type="number"]');
     if (!(input instanceof dom.window.HTMLInputElement)) {

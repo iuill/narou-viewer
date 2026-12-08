@@ -746,13 +746,13 @@ describe("useExtraction", () => {
 
     await act(async () => latest?.handleOpen());
     expect(latest?.includeCurrentEpisode).toBe(false);
-    expect(latest?.defaultUpToEpisodeIndex).toBe("2");
+    expect(latest?.defaultUpToEpisodeOrder).toBe("2");
     await act(async () => {
       latest?.setIncludeCurrentEpisode(true);
       await flushAsyncWork();
     });
     expect(latest?.includeCurrentEpisode).toBe(true);
-    expect(latest?.defaultUpToEpisodeIndex).toBe("3");
+    expect(latest?.defaultUpToEpisodeOrder).toBe("3");
     expect(latest?.requestedUpToEpisodeIndex).toBe("3");
     expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "3", { category: "main", page: 1 }, expect.any(AbortSignal));
 

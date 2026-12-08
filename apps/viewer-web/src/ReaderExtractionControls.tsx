@@ -4,7 +4,7 @@ import type { ExtractionGenerationStrategy } from "./features/extraction/types";
 type Props = {
   canClear: boolean;
   canGenerate: boolean;
-  defaultUpToEpisodeIndex: string | null;
+  defaultUpToEpisodeOrder: string | null;
   isClearing: boolean;
   isSubmitting: boolean;
   includeCurrentEpisode: boolean;
@@ -26,7 +26,7 @@ export const EXTRACTION_GENERATION_STRATEGY_LABELS: Record<ExtractionGenerationS
 export function ReaderExtractionControls({
   canClear,
   canGenerate,
-  defaultUpToEpisodeIndex,
+  defaultUpToEpisodeOrder,
   isClearing,
   isSubmitting,
   includeCurrentEpisode,
@@ -38,7 +38,7 @@ export function ReaderExtractionControls({
   requestedGenerationStrategy,
   requestedUpToEpisodeIndex
 }: Props) {
-  const boundary = resolveSpoilerBoundary(defaultUpToEpisodeIndex, !includeCurrentEpisode && defaultUpToEpisodeIndex === null);
+  const boundary = resolveSpoilerBoundary(defaultUpToEpisodeOrder, !includeCurrentEpisode && defaultUpToEpisodeOrder === null);
   return (
     <form
       className="reader-panel-card reader-panel-card--compact reader-character-form"
@@ -56,9 +56,9 @@ export function ReaderExtractionControls({
       <label className="reader-character-field">
         <span>生成対象話数</span>
         <input
-          disabled={defaultUpToEpisodeIndex === null}
+          disabled={defaultUpToEpisodeOrder === null}
           inputMode="numeric"
-          max={defaultUpToEpisodeIndex ?? undefined}
+          max={defaultUpToEpisodeOrder ?? undefined}
           min={1}
           onChange={(event) => onRequestedUpToEpisodeIndexChange(event.target.value)}
           type="number"
@@ -68,7 +68,7 @@ export function ReaderExtractionControls({
       <label className="reader-character-field">
         <span>抽出方式</span>
         <select
-          disabled={defaultUpToEpisodeIndex === null || isSubmitting}
+          disabled={defaultUpToEpisodeOrder === null || isSubmitting}
           onChange={(event) => onRequestedGenerationStrategyChange(event.target.value as ExtractionGenerationStrategy)}
           value={requestedGenerationStrategy}
         >
@@ -81,6 +81,7 @@ export function ReaderExtractionControls({
       </label>
       <div className="reader-character-actions">
         <button
+          aria-busy={isClearing}
           className="reader-character-clear-button"
           disabled={!canClear || isClearing || isSubmitting}
           onClick={() => {
@@ -92,7 +93,7 @@ export function ReaderExtractionControls({
         >
           {isClearing ? "クリア中..." : "生成データをクリア"}
         </button>
-        <button disabled={!boundary.canSubmit || !canGenerate || isSubmitting} type="submit">
+        <button aria-busy={isSubmitting} disabled={!boundary.canSubmit || !canGenerate || isSubmitting} type="submit">
           {isSubmitting ? "登録中..." : "人物と用語を抽出"}
         </button>
       </div>

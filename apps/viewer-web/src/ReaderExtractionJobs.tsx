@@ -63,6 +63,7 @@ function ExtractionJobCard({
   job: ExtractionJobSummary;
   onControlJob: Props["onControlJob"];
 }) {
+  const isControlling = controllingJobId === job.jobId;
   return (
     <article className={`reader-panel-card reader-character-job job-${job.status}`}>
       <div className="reader-character-job-header">
@@ -78,16 +79,16 @@ function ExtractionJobCard({
       {canControlJob(job) ? (
         <div className="reader-character-actions">
           {job.status === "queued" || job.status === "running" ? (
-            <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.jobId, "pause")} type="button">
+            <button aria-busy={isControlling} disabled={isControlling} onClick={() => void onControlJob(job.jobId, "pause")} type="button">
               一時停止
             </button>
           ) : null}
           {job.status === "paused" || job.status === "interrupted" ? (
-            <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.jobId, "resume")} type="button">
+            <button aria-busy={isControlling} disabled={isControlling} onClick={() => void onControlJob(job.jobId, "resume")} type="button">
               再開
             </button>
           ) : null}
-          <button className="reader-character-clear-button" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.jobId, "cancel")} type="button">
+          <button aria-busy={isControlling} className="reader-character-clear-button" disabled={isControlling} onClick={() => void onControlJob(job.jobId, "cancel")} type="button">
             取消
           </button>
         </div>

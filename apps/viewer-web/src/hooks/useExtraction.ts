@@ -74,7 +74,7 @@ type UseExtractionResult = {
   data: CharacterSummaryResponsePage | null;
   termsData: TermsResponsePage | null;
   extractionListControls: Record<ExtractionTab, ExtractionListControls>;
-  defaultUpToEpisodeIndex: string | null;
+  defaultUpToEpisodeOrder: string | null;
   error: string | null;
   handleClear: () => Promise<void>;
   handleControlJob: (jobId: string, action: "pause" | "resume" | "cancel") => Promise<void>;
@@ -142,7 +142,7 @@ export function useExtraction({
     selectionScopeRef.current = selectionScope;
   }, [selectionScope]);
 
-  const defaultUpToEpisodeIndex = useMemo(() => {
+  const defaultUpToEpisodeOrder = useMemo(() => {
     const episodeOrder = currentTocEpisodeIndex + (includeCurrentEpisode ? 1 : 0);
     if (episodeOrder <= 0) {
       return null;
@@ -163,8 +163,8 @@ export function useExtraction({
     return toc.episodes[requestedOrder - 1]?.episodeIndex ?? null;
   }, [requestedUpToEpisodeOrder, toc]);
   const displayOrder = resolveCharacterSummaryRefreshTarget({
-    defaultUpToEpisodeIndex,
-    requestedUpToEpisodeIndex: submittedBoundary?.defaultBoundary === defaultUpToEpisodeIndex
+    defaultUpToEpisodeOrder,
+    requestedUpToEpisodeOrder: submittedBoundary?.defaultBoundary === defaultUpToEpisodeOrder
       ? submittedBoundary?.order ?? null
       : null,
   });
@@ -226,8 +226,8 @@ export function useExtraction({
   const legacyMessage = characterList?.legacyMessage ?? termList?.legacyMessage;
   const legacyYaml = scopedJobs?.legacyYaml === true || legacyMessage !== undefined;
   const canGenerate = !legacyYaml && isCharacterSummaryRequestAllowed({
-    defaultUpToEpisodeIndex,
-    requestedUpToEpisodeIndex: requestedUpToEpisodeOrder,
+    defaultUpToEpisodeOrder,
+    requestedUpToEpisodeOrder,
   });
   const isLoading = open && !legacyYaml && currentBoundary !== null && visibleList?.version !== listVersion;
   const visibleResponse = visibleList?.response;
@@ -346,24 +346,24 @@ export function useExtraction({
 
   useEffect(() => {
     if (!open) return;
-    if (defaultUpToEpisodeIndex === null) {
+    if (defaultUpToEpisodeOrder === null) {
       setRequestedUpToEpisodeIndex("");
       return;
     }
     setRequestedUpToEpisodeIndex((current) => /^\d+$/.test(current) &&
-      compareEpisodeIndex(current, defaultUpToEpisodeIndex) <= 0 ? current : defaultUpToEpisodeIndex);
-  }, [defaultUpToEpisodeIndex, open]);
+      compareEpisodeIndex(current, defaultUpToEpisodeOrder) <= 0 ? current : defaultUpToEpisodeOrder);
+  }, [defaultUpToEpisodeOrder, open]);
 
   function handleOpen() {
     if (!onOpenPanel()) return;
-    if (!open) setRequestedUpToEpisodeIndex(defaultUpToEpisodeIndex ?? "");
+    if (!open) setRequestedUpToEpisodeIndex(defaultUpToEpisodeOrder ?? "");
     setError(null);
   }
 
   function handleOpenTerms(initialCategory?: "all" | "place") {
     if (!onOpenTermsPanel()) return;
     if (initialCategory) changeListRequest("terms", { category: initialCategory, page: 1 });
-    if (!open) setRequestedUpToEpisodeIndex(defaultUpToEpisodeIndex ?? "");
+    if (!open) setRequestedUpToEpisodeIndex(defaultUpToEpisodeOrder ?? "");
     setError(null);
   }
 
@@ -403,8 +403,8 @@ export function useExtraction({
     if (
       requestedUpToEpisodeActualIndex === null ||
       !isCharacterSummaryRequestAllowed({
-        defaultUpToEpisodeIndex,
-        requestedUpToEpisodeIndex: requestedUpToEpisodeOrder,
+        defaultUpToEpisodeOrder,
+        requestedUpToEpisodeOrder,
       })
     ) {
       return;
@@ -423,7 +423,7 @@ export function useExtraction({
         return;
       }
       setReaderNotice(result.message);
-      setSubmittedBoundary({ defaultBoundary: defaultUpToEpisodeIndex, order: requestedUpToEpisodeOrder ?? "" });
+      setSubmittedBoundary({ defaultBoundary: defaultUpToEpisodeOrder, order: requestedUpToEpisodeOrder ?? "" });
       setJobsRefresh((version) => version + 1);
     } catch (submitError) {
       if (scope.token !== selectionScopeRef.current.token) {
@@ -473,7 +473,7 @@ export function useExtraction({
     data,
     termsData,
     extractionListControls: { characters: listControls("characters"), terms: listControls("terms") },
-    defaultUpToEpisodeIndex,
+    defaultUpToEpisodeOrder,
     error: actionError ?? (legacyYaml ? null : visibleList?.error) ?? jobPollError,
     handleClear,
     handleControlJob,

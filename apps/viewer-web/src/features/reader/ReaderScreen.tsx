@@ -76,7 +76,7 @@ export type ReaderScreenState = {
   characterSummaryCompletedJobs: ExtractionJobSummary[];
   characterSummaryControllingJobId: string | null;
   characterSummaryData: CharacterSummaryResponsePage | null;
-  characterSummaryDefaultUpToEpisodeIndex: EpisodeIndex | null;
+  characterSummaryDefaultUpToEpisodeOrder: string | null;
   characterSummaryError: string | null;
   characterSummaryNotice: string | null;
   characterSummaryGenerationStrategy: ExtractionGenerationStrategy;
@@ -296,7 +296,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     characterSummaryCompletedJobs,
     characterSummaryControllingJobId,
     characterSummaryData,
-    characterSummaryDefaultUpToEpisodeIndex,
+    characterSummaryDefaultUpToEpisodeOrder,
     characterSummaryError,
     characterSummaryGenerationStrategy,
     spoilerIncludeCurrentEpisode,
@@ -856,7 +856,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 controllingJobId={characterSummaryControllingJobId}
                 data={characterSummaryData}
                 listControls={extractionListControls.characters}
-                defaultUpToEpisodeIndex={characterSummaryDefaultUpToEpisodeIndex}
+                defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}
@@ -882,7 +882,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 completedJobs={characterSummaryCompletedJobs}
                 controllingJobId={characterSummaryControllingJobId}
                 data={termsData}
-                defaultUpToEpisodeIndex={characterSummaryDefaultUpToEpisodeIndex}
+                defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}

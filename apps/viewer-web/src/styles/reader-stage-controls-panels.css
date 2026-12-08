@@ -1810,6 +1810,10 @@
 
 .reader-character-actions button:disabled {
   opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.reader-character-actions button:disabled[aria-busy="true"] {
   cursor: progress;
 }
 

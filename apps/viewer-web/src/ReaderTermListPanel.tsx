@@ -13,7 +13,7 @@ type Props = {
   completedJobs: ExtractionJobSummary[];
   controllingJobId: string | null;
   data: TermsResponsePage | null;
-  defaultUpToEpisodeIndex: string | null;
+  defaultUpToEpisodeOrder: string | null;
   error: string | null;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   isClearing: boolean;
@@ -50,7 +50,7 @@ export function ReaderTermListPanel({
   completedJobs,
   controllingJobId,
   data,
-  defaultUpToEpisodeIndex,
+  defaultUpToEpisodeOrder,
   error,
   formatEpisodeOrderLabel,
   isClearing,
@@ -74,17 +74,12 @@ export function ReaderTermListPanel({
       : (data?.upToEpisodeIndex ?? null);
   return (
     <>
-      <p className="message">{displayedBoundary
-          ? `第${formatEpisodeOrderLabel(displayedBoundary)}話時点の用語です。`
-          : defaultUpToEpisodeIndex === null && !includeCurrentEpisode
-            ? "第1話より前には生成対象がありません。"
-          : "抽出済みの用語を表示します。"}</p>
       {error ? <p className="message error">{error}</p> : null}
       {notice ? <p className="message">{notice}</p> : null}
       <ReaderExtractionControls
         canClear={canClear}
         canGenerate={canGenerate}
-        defaultUpToEpisodeIndex={defaultUpToEpisodeIndex}
+        defaultUpToEpisodeOrder={defaultUpToEpisodeOrder}
         isClearing={isClearing}
         isSubmitting={isSubmitting}
         includeCurrentEpisode={includeCurrentEpisode}
@@ -165,11 +160,9 @@ export function ReaderTermListPanel({
             この話数までに表示できる固有用語はありません。
           </p>
         )
-      ) : !isLoading && (defaultUpToEpisodeIndex === null || data?.status === "not_generated") ? (
+      ) : !isLoading && defaultUpToEpisodeOrder !== null && data?.status === "not_generated" ? (
         <p className="reader-panel-card reader-panel-card--compact">
-          {defaultUpToEpisodeIndex === null && !includeCurrentEpisode
-            ? "「現在話を含む」を有効にすると第1話を生成できます。"
-            : "用語一覧はまだ生成されていません。"}
+          用語一覧はまだ生成されていません。
         </p>
       ) : null}
     </>
