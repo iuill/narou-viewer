@@ -74,11 +74,6 @@ export function ReaderTermListPanel({
       : (data?.upToEpisodeIndex ?? null);
   return (
     <>
-      <p className="message">{displayedBoundary
-          ? `第${formatEpisodeOrderLabel(displayedBoundary)}話時点の用語です。`
-          : defaultUpToEpisodeIndex === null && !includeCurrentEpisode
-            ? "第1話より前には生成対象がありません。"
-          : "抽出済みの用語を表示します。"}</p>
       {error ? <p className="message error">{error}</p> : null}
       {notice ? <p className="message">{notice}</p> : null}
       <ReaderExtractionControls
@@ -167,8 +162,10 @@ export function ReaderTermListPanel({
         )
       ) : !isLoading && (defaultUpToEpisodeIndex === null || data?.status === "not_generated") ? (
         <p className="reader-panel-card reader-panel-card--compact">
-          {defaultUpToEpisodeIndex === null && !includeCurrentEpisode
-            ? "「現在話を含む」を有効にすると第1話を生成できます。"
+          {defaultUpToEpisodeIndex === null
+            ? includeCurrentEpisode
+              ? "生成対象の話を確認できません。"
+              : "「現在話を含む」を有効にすると第1話を生成できます。"
             : "用語一覧はまだ生成されていません。"}
         </p>
       ) : null}

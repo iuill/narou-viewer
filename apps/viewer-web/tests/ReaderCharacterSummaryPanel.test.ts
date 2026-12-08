@@ -225,7 +225,7 @@ describe("ReaderCharacterSummaryPanel", () => {
     });
     const { container, root, dom } = await renderPanel(props);
 
-    expect(container.textContent).toContain("第12話時点までの情報を確認します。");
+    expect(container.textContent).toContain("第12話までを参照します。");
     expect(container.textContent).toContain(
       "第11話時点までの生成済み一覧を表示しています。第12話時点の一覧はまだ生成されていません。"
     );
@@ -381,7 +381,7 @@ describe("ReaderCharacterSummaryPanel", () => {
     });
     const { container, root, dom } = await renderPanel(props);
 
-    expect(container.textContent).toContain("第1話より前には生成対象がありません。");
+    expect(container.textContent).toContain("第1話では「現在話を含む」を有効にしてください。");
     expect(container.textContent).toContain("「現在話を含む」を有効にすると第1話を生成できます。");
 
     const input = container.querySelector('input[type="number"]');

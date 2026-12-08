@@ -77,11 +77,6 @@ export function ReaderCharacterSummaryPanel({
 
   return (
     <>
-      <p className="message">{defaultUpToEpisodeIndex
-          ? `第${defaultUpToEpisodeIndex}話時点までの情報を確認します。`
-          : includeCurrentEpisode
-            ? "生成対象の話を確認できません。"
-            : "第1話より前には生成対象がありません。"}</p>
       {error ? <p className="message error">{error}</p> : null}
       {notice ? <p className="message">{notice}</p> : null}
       <ReaderExtractionControls

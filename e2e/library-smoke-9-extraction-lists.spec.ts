@@ -10,6 +10,31 @@ import {
 
 setupLibrarySmokeSuite(test);
 
+test("人物と用語が未生成なら同じ参照範囲を案内し、クリアボタンを処理中として表示しない", async ({ page, request }) => {
+  await page.route("**/extraction-jobs", (route) => route.fulfill({ json: { jobs: [] } }));
+  for (const kind of ["characters", "terms"]) {
+    await page.route(`**/${kind}?*`, (route) => route.fulfill({ json: {
+      status: "not_generated", upToEpisodeIndex: "1", processedUpToEpisodeIndex: null, [kind]: [],
+      page: { totalCount: 0, filteredCount: 0, offset: 0, limit: 50 }
+    } }));
+  }
+
+  await gotoLibrary(page);
+  await openNovelByTitle(page, request, readerControlsNarouTitle);
+  await openEpisodeByIndex(page, "2");
+  await clickReaderActionButton(page, "作品ガイド");
+  const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
+  for (const tab of ["人物", "用語"]) {
+    await panel.getByRole("button", { name: tab, exact: true }).click();
+    await expect(panel.getByText(`${tab}一覧はまだ生成されていません。`)).toBeVisible();
+    await expect(panel.getByText("第1話までを参照します。", { exact: true })).toBeVisible();
+    await expect(panel.getByText(/時点までの情報を確認します。|時点の用語です。/)).toHaveCount(0);
+    const clearButton = panel.getByRole("button", { name: "生成データをクリア", exact: true });
+    await expect(clearButton).toBeDisabled();
+    await expect(clearButton).toHaveCSS("cursor", "not-allowed");
+  }
+});
+
 test("作品ガイドは開いた一覧だけを取得し、人物と用語の結果を個別に表示する", async ({ page, request }) => {
   let termRequests = 0;
   const characterRequests: number[] = [];
