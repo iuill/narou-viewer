@@ -205,7 +205,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 
 - `/api/library/novels/{novelId}/memos` と `/api/library/novels/{novelId}/memo-assets`
   - メモ一覧、作成、バージョン付き更新・削除、並べ替え、画像アップロード、本文画像の取り込みと画像配信。詳細は [作品メモ](novel-memos.md) を参照。
-  - 話の資料候補の発見と外部画像の取得は `novel-fetcher` に委譲する。画像をメモへ保存する場合は既存のメモ添付 API を使い、`viewer-api` がメモと添付の正本を管理する。
+  - 話の資料候補の発見と外部画像の取得は `novel-fetcher` に委譲する。候補一覧は保存済み本文のみを使う。画像は利用者が選んだときにタスクキューを経由せず取得し、通常の外部取得と同じホスト別レートリミッターを使う。画像をメモへ保存する場合は既存のメモ添付 API を使い、`viewer-api` がメモと添付の正本を管理する。
 
 - `/api/library/novels/{novelId}/world-maps`
   - 目次で確認したネタバレ境界内から、地理情報と地図用プロンプトを生成し、結果とプロンプトの版を保存する。

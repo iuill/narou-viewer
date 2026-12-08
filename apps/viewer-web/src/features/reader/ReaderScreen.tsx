@@ -493,6 +493,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
     ? localEpisodeImagePath(imageViewer.src, episode.novelId)
     : null;
   const selectedToc = toc?.novelId === selectedNovelId ? toc : null;
+  function numberedEpisodeLabel(index: EpisodeIndex) {
+    return `第${episodeDisplayLookup.get(index)?.order ?? index}話`;
+  }
   const selectedTocEpisodePosition = selectedToc?.episodes.findIndex(
     (tocEpisode) => tocEpisode.episodeIndex === selectedEpisodeIndex
   ) ?? -1;
@@ -921,7 +924,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             onClose={closeActiveReaderPanel}
             referenceEpisode={selectedEpisodeIndex ? {
               index: selectedEpisodeIndex,
-              label: `第${episodeDisplayLookup.get(selectedEpisodeIndex)?.order ?? selectedEpisodeIndex}話`
+              label: numberedEpisodeLabel(selectedEpisodeIndex)
             } : undefined}
           />
         ) : null}
@@ -1093,7 +1096,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 novelId: episode.novelId,
                 episodeIndex: episode.episodeIndex,
                 imageUrl: episodeImagePath,
-                caption: `第${episodeDisplayLookup.get(episode.episodeIndex)?.order ?? episode.episodeIndex}話より`
+                caption: `${numberedEpisodeLabel(episode.episodeIndex)}より`
               });
             } : undefined}
             onInfoOpenChange={setIsImageViewerInfoOpen}

@@ -43,7 +43,7 @@ func (a *App) handleEpisodeReferences(w http.ResponseWriter, r *http.Request) {
 		if reference.ID != referenceID {
 			continue
 		}
-		image, err := a.references.FetchImage(r.Context(), reference, work.Author)
+		image, err := a.references.FetchImage(r.Context(), reference)
 		switch {
 		case errors.Is(err, sites.ErrReferenceImageNotFound):
 			writeError(w, http.StatusNotFound, "reference image was not found")

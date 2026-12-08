@@ -366,7 +366,7 @@ func (infiniteAReader) Read(p []byte) (int, error) {
 
 func TestFetchTextWithoutRedirectsKeepsRedirectPolicyScoped(t *testing.T) {
 	f := newTestRedirectFetcher(t)
-	if _, err := f.FetchText(WithoutRedirects(context.Background()), "https://example.com/start", FetchPolicy{}); err == nil {
+	if _, err := f.FetchText(context.Background(), "https://example.com/start", FetchPolicy{DisallowRedirects: true}); err == nil {
 		t.Fatal("redirect was followed for a restricted request")
 	}
 	if body, err := f.FetchText(context.Background(), "https://example.com/start", FetchPolicy{}); err != nil || body != "ok" {

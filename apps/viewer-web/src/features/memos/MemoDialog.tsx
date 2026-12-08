@@ -8,15 +8,23 @@ import { useDialogBackdropDismiss } from "../../hooks/useDialogBackdropDismiss";
 import { useReaderImageViewer } from "../../hooks/useReaderImageViewer";
 import {
   type EpisodeMemoImage, type EpisodeReference, type Memo, type MemoDraft,
-  copyEpisodeMemoAsset, copyEpisodeReference, episodeReferenceImageUrl, listEpisodeReferences,
+  copyEpisodeMemoAsset, fetchEpisodeReferenceImage, listEpisodeReferences,
   listMemos, reorderMemos, uploadMemoAsset, writeMemo
 } from "./api";
-import { EpisodeReferenceCard } from "./EpisodeReferenceCard";
-import { calculateImageViewerWidth } from "../reader/imageViewer";
+import { calculateImageViewerWidth, type ImageViewerState } from "../reader/imageViewer";
 import { MemoMarkdown } from "./MemoMarkdown";
 import { displayMemoTitle } from "./model";
 
 const emptyDraft = { title: "", body: "" };
+
+type ReferenceImage = {
+  kind: "reference";
+  file: File;
+  title: string;
+  caption: string;
+};
+type PendingImage = { kind: "episode"; image: EpisodeMemoImage } | ReferenceImage;
+type ReferencePreview = { image: ImageViewerState; attachment: ReferenceImage };
 
 export function MemoDialog({
   novelId,
@@ -30,7 +38,9 @@ export function MemoDialog({
   referenceEpisode?: { index: string; label: string };
 }) {
   const inReaderWorkspace = useContext(ReaderPanelWorkspaceContext) !== null;
-  const [pendingEpisodeImage, setPendingEpisodeImage] = useState(episodeImage);
+  const [pendingImage, setPendingImage] = useState<PendingImage | undefined>(
+    episodeImage ? { kind: "episode", image: episodeImage } : undefined
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const backdropEvents = useDialogBackdropDismiss(close);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -49,10 +59,18 @@ export function MemoDialog({
   const [references, setReferences] = useState<{ index: string; items: EpisodeReference[]; failed?: boolean } | null>(null);
   const referenceIndex = referenceEpisode?.index;
   const activeReferences = references && references.index === referenceIndex ? references : null;
+  const referencePreviews = useRef(new Map<string, ReferencePreview>());
+  const previewRequest = useRef<AbortController | null>(null);
+  const [loading, setLoadingReference] = useState<{ index: string; id: string } | null>(null);
+  const loadingReference = loading?.index === referenceIndex ? loading?.id ?? null : null;
+  const openReference = viewer.imageViewer
+    ? [...referencePreviews.current.values()].find(({ image }) => image === viewer.imageViewer)
+    : undefined;
 
   useEffect(() => {
     if (!referenceIndex) return;
     const controller = new AbortController();
+    const previews = referencePreviews.current;
     void listEpisodeReferences(novelId, referenceIndex, controller.signal).then(
       (items) => {
         if (!controller.signal.aborted) setReferences({ index: referenceIndex, items });
@@ -61,7 +79,13 @@ export function MemoDialog({
         if (!controller.signal.aborted) setReferences({ index: referenceIndex, items: [], failed: true });
       }
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      previewRequest.current?.abort();
+      previewRequest.current = null;
+      for (const { image } of previews.values()) URL.revokeObjectURL(image.src);
+      previews.clear();
+    };
   }, [novelId, referenceIndex]);
 
   const dirty = view === "edit" && (draft.title !== (memo?.title ?? "") || draft.body !== (memo?.body ?? ""));
@@ -121,7 +145,6 @@ export function MemoDialog({
         ? (current ?? []).map((item) => item.id === result.id ? result : item)
         : [...(current ?? []), result]);
       setDraft((current) => current === input ? { title: result.title, body: result.body } : current);
-      return result;
     } catch (failure) {
       const latest = conflictMemo(failure);
       if (latest) setConflict(latest);
@@ -138,21 +161,25 @@ export function MemoDialog({
     return () => window.clearTimeout(timer);
   }, [busy, conflict, deletedElsewhere, dirty, draft, error, memo, save]);
 
-  async function pasteEpisodeImage(target: Memo | null) {
-    if (!pendingEpisodeImage || busy) return;
+  async function pasteImage(target: Memo | null) {
+    if (!pendingImage || busy) return;
     setBusy("upload");
     setError("");
     try {
-      const { assetId } = await copyEpisodeMemoAsset(novelId, pendingEpisodeImage);
-      const source = !target ? { kind: "episode_asset" as const, episodeIndex: pendingEpisodeImage.episodeIndex } : undefined;
-      const image = `![](memo-asset:${assetId})\n\n${pendingEpisodeImage.caption}`;
+      const { assetId } = await (pendingImage.kind === "episode"
+        ? copyEpisodeMemoAsset(novelId, pendingImage.image)
+        : uploadMemoAsset(novelId, pendingImage.file));
+      const source = !target && pendingImage.kind === "episode"
+        ? { kind: "episode_asset" as const, episodeIndex: pendingImage.image.episodeIndex } : undefined;
+      const caption = pendingImage.kind === "episode" ? pendingImage.image.caption : pendingImage.caption;
+      const image = `![](memo-asset:${assetId})\n\n${caption}`;
       select(target, "edit");
       setDraft({
-        title: target?.title ?? "",
+        title: target?.title ?? (pendingImage.kind === "reference" ? pendingImage.title : ""),
         body: target?.body ? `${target.body}\n\n${image}` : image,
         source
       });
-      setPendingEpisodeImage(undefined);
+      setPendingImage(undefined);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -160,21 +187,53 @@ export function MemoDialog({
     }
   }
 
-  async function saveReference(reference: EpisodeReference) {
-    if (!referenceEpisode || busy) return;
-    setBusy("upload");
+  async function previewReference(reference: EpisodeReference) {
+    if (!referenceEpisode || busy || previewRequest.current) return;
     setError("");
+    const cached = referencePreviews.current.get(reference.id);
+    if (cached) {
+      viewer.openImageViewer(cached.image);
+      return;
+    }
+    const controller = new AbortController();
+    previewRequest.current = controller;
+    setLoadingReference({ index: referenceEpisode.index, id: reference.id });
+    let objectUrl: string | undefined;
     try {
-      const { assetId } = await copyEpisodeReference(novelId, referenceEpisode.index, reference.id);
-      const result = await save(null, {
-        title: `${referenceEpisode.label}の資料`,
-        body: `![](memo-asset:${assetId})\n\n${referenceEpisode.label}より · ${referenceSource(reference)}`
+      const file = await fetchEpisodeReferenceImage(novelId, referenceEpisode.index, reference.id, controller.signal);
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(file);
+      const decoded = new Image();
+      decoded.src = objectUrl;
+      await decoded.decode();
+      if (controller.signal.aborted) return;
+      const image = {
+        src: objectUrl,
+        originalUrl: reference.sourceUrl,
+        title: "資料画像",
+        alt: "資料画像",
+        naturalWidth: decoded.naturalWidth,
+        naturalHeight: decoded.naturalHeight
+      };
+      referencePreviews.current.set(reference.id, {
+        image,
+        attachment: {
+          kind: "reference",
+          file,
+          title: `${referenceEpisode.label}の資料`,
+          caption: `${referenceEpisode.label}より · [出典を開く](<${reference.sourceUrl}>)`
+        }
       });
-      if (result) select(result, "detail");
-    } catch (failure) {
-      setError(errorMessage(failure));
+      objectUrl = undefined;
+      viewer.openImageViewer(image);
+    } catch {
+      if (!controller.signal.aborted) setError("資料画像を表示できませんでした。出典から確認できます。");
     } finally {
-      setBusy(null);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (previewRequest.current === controller) {
+        previewRequest.current = null;
+        setLoadingReference(null);
+      }
     }
   }
 
@@ -275,10 +334,13 @@ export function MemoDialog({
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !viewer.imageViewer && mayLeave()} onClose={close} role="region" title="作品メモ">
         {error ? <p role="alert">{error}</p> : null}
-        {pendingEpisodeImage ? (
+        {pendingImage ? (
           <>
             <div className="reader-actions">
-              <button disabled={(!memos && !error) || !!busy} onClick={() => void pasteEpisodeImage(null)} type="button">新規メモに貼る</button>
+              <button disabled={(!memos && !error) || !!busy} onClick={() => void pasteImage(null)} type="button">新規メモに貼る</button>
+              {pendingImage.kind === "reference" ? (
+                <button disabled={!!busy} onClick={() => { setPendingImage(undefined); setError(""); }} type="button">資料候補に戻る</button>
+              ) : null}
             </div>
             {busy ? <p role="status">画像を取り込み中…</p> : null}
             {memos?.map((item) => (
@@ -287,7 +349,7 @@ export function MemoDialog({
                   className="reader-panel-link"
                   disabled={!!busy}
                   type="button"
-                  onClick={() => void pasteEpisodeImage(item)}
+                  onClick={() => void pasteImage(item)}
                 >
                   {displayMemoTitle(item.title)}に追記
                 </button>
@@ -297,22 +359,26 @@ export function MemoDialog({
         ) : view === "list" ? (
           <>
             <div className="reader-actions">
-              <button disabled={!memos || !!busy} onClick={() => select(null, "edit")} type="button">新規メモ</button>
+              <button disabled={!memos || !!busy || loadingReference !== null} onClick={() => select(null, "edit")} type="button">新規メモ</button>
             </div>
             {activeReferences?.failed ? <p role="status">この話の資料候補を読み込めませんでした。</p> : null}
             {referenceIndex && activeReferences?.items.length ? (
               <section aria-label="この話の資料候補">
                 <h3>この話の資料候補</h3>
-                {activeReferences.items.map((reference) => (
-                  <EpisodeReferenceCard
-                    key={`${referenceIndex}:${reference.id}`}
-                    disabled={!!busy || !memos}
-                    imageUrl={episodeReferenceImageUrl(novelId, referenceIndex, reference.id)}
-                    onOpen={viewer.openImageViewer}
-                    onSave={() => void saveReference(reference)}
-                    saved={memos?.some((item) => item.body.includes(referenceSource(reference))) ?? false}
-                    sourceUrl={reference.sourceUrl}
-                  />
+                {activeReferences.items.map((reference, index) => (
+                  <div className="reader-panel-card reader-panel-card--compact" key={reference.id}>
+                    {activeReferences.items.length > 1 ? <p>候補 {index + 1}</p> : null}
+                    <div className="reader-actions">
+                      <button
+                        disabled={!!busy || loadingReference !== null}
+                        type="button"
+                        onClick={() => void previewReference(reference)}
+                      >
+                        {loadingReference === reference.id ? "画像を読み込み中…" : "画像を見る"}
+                      </button>
+                      <a className="reader-panel-link" href={reference.sourceUrl} target="_blank" rel="noreferrer">出典を開く</a>
+                    </div>
+                  </div>
                 ))}
               </section>
             ) : null}
@@ -320,11 +386,11 @@ export function MemoDialog({
             {!memos && !error ? <p role="status">読み込み中…</p> : null}
             {memos?.map((item, index) => (
               <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
-                <button className="reader-panel-link" type="button" disabled={!!busy} onClick={() => select(item, "detail")}>
+                <button className="reader-panel-link" type="button" disabled={!!busy || loadingReference !== null} onClick={() => select(item, "detail")}>
                   {displayMemoTitle(item.title)}
                 </button>
-                <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={!!busy || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
-                <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={!!busy || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
+                <button aria-label={`${displayMemoTitle(item.title)}を上に移動`} disabled={!!busy || loadingReference !== null || index === 0} onClick={() => void move(index, -1)} type="button">↑</button>
+                <button aria-label={`${displayMemoTitle(item.title)}を下に移動`} disabled={!!busy || loadingReference !== null || index === memos.length - 1} onClick={() => void move(index, 1)} type="button">↓</button>
               </div>
             ))}
           </>
@@ -431,6 +497,10 @@ export function MemoDialog({
           isDragging={viewer.isImageViewerDragging}
           isInfoOpen={viewer.isImageViewerInfoOpen}
           onClose={viewer.closeImageViewer}
+          onPasteToMemo={openReference ? () => {
+            viewer.closeImageViewer();
+            setPendingImage(openReference.attachment);
+          } : undefined}
           onInfoOpenChange={viewer.setIsImageViewerInfoOpen}
           onPointerDown={viewer.handleImageViewerPointerDown}
           onPointerMove={viewer.handleImageViewerPointerMove}
@@ -442,10 +512,6 @@ export function MemoDialog({
       ) : null}
     </dialog>
   );
-}
-
-function referenceSource(reference: EpisodeReference) {
-  return `[出典を開く](<${reference.sourceUrl}>)`;
 }
 
 function errorMessage(error: unknown) {

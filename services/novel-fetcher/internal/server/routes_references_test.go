@@ -15,14 +15,12 @@ import (
 )
 
 type referenceRouteFetcher struct {
-	err    error
-	calls  []sites.EpisodeReference
-	author string
+	err   error
+	calls []sites.EpisodeReference
 }
 
-func (f *referenceRouteFetcher) FetchImage(_ context.Context, ref sites.EpisodeReference, author string) (fetcher.BinaryResponse, error) {
+func (f *referenceRouteFetcher) FetchImage(_ context.Context, ref sites.EpisodeReference) (fetcher.BinaryResponse, error) {
 	f.calls = append(f.calls, ref)
-	f.author = author
 	return fetcher.BinaryResponse{ContentType: "image/gif", Bytes: []byte("GIF89a")}, f.err
 }
 
@@ -55,7 +53,7 @@ func TestReferenceRouteOnlyFetchesLinksFromRequestedEpisode(t *testing.T) {
 	}
 	image := performRequest(app, http.MethodGet, base+"200/references/300", "")
 	want := []sites.EpisodeReference{{ID: "300", SourceURL: "https://kakuyomu.jp/users/synthetic/news/300"}}
-	if image.Code != http.StatusOK || image.Header().Get("Content-Type") != "image/gif" || image.Body.String() != "GIF89a" || !reflect.DeepEqual(remote.calls, want) || remote.author != "合成作者" {
+	if image.Code != http.StatusOK || image.Header().Get("Content-Type") != "image/gif" || image.Body.String() != "GIF89a" || !reflect.DeepEqual(remote.calls, want) {
 		t.Fatalf("image = %d %s, outbound calls = %v", image.Code, image.Body, remote.calls)
 	}
 

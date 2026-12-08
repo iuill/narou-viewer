@@ -26,8 +26,12 @@ func (s *Server) handleEpisodeReferences(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if work.Site != "kakuyomu" && len(parts) == 2 {
-		writeJSON(w, http.StatusOK, []fetcher.EpisodeReference{})
+	if work.Site != "kakuyomu" {
+		if len(parts) == 2 {
+			writeJSON(w, http.StatusOK, []fetcher.EpisodeReference{})
+		} else {
+			writeError(w, http.StatusNotFound, "Episode reference not found.")
+		}
 		return
 	}
 	episode, found, err := s.library.FindEpisode(work.ID, parts[0])
@@ -35,7 +39,7 @@ func (s *Server) handleEpisodeReferences(w http.ResponseWriter, r *http.Request,
 		writeResult(w, nil, err)
 		return
 	}
-	if !found || work.Site != "kakuyomu" {
+	if !found {
 		writeError(w, http.StatusNotFound, "Episode reference not found.")
 		return
 	}

@@ -18,7 +18,7 @@ import (
 )
 
 type EpisodeReferenceFetcher interface {
-	FetchImage(context.Context, sites.EpisodeReference, string) (fetcher.BinaryResponse, error)
+	FetchImage(context.Context, sites.EpisodeReference) (fetcher.BinaryResponse, error)
 }
 
 type Options struct {

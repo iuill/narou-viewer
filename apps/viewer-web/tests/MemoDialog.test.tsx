@@ -8,6 +8,8 @@ import type { EpisodeMemoImage, Memo } from "../src/features/memos/api";
 
 const api = vi.hoisted(() => ({
   listMemos: vi.fn(),
+  listEpisodeReferences: vi.fn(),
+  fetchEpisodeReferenceImage: vi.fn(),
   copyEpisodeMemoAsset: vi.fn(),
   memoAssetUrl: vi.fn(() => "/memo-image.png"),
   reorderMemos: vi.fn(),
@@ -21,7 +23,12 @@ const second: Memo = { ...first, id: "second", title: "次" };
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render(memos = [first, second], episodeImage?: EpisodeMemoImage, onClose = vi.fn()) {
+async function render(
+  memos = [first, second],
+  episodeImage?: EpisodeMemoImage,
+  onClose = vi.fn(),
+  referenceEpisode?: { index: string; label: string }
+) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
   vi.stubGlobal("window", browser.window);
@@ -35,7 +42,7 @@ async function render(memos = [first, second], episodeImage?: EpisodeMemoImage, 
   const container = browser.window.document.getElementById("root");
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
-  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} episodeImage={episodeImage} />));
+  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} episodeImage={episodeImage} referenceEpisode={referenceEpisode} />));
   return container;
 }
 
@@ -111,6 +118,63 @@ describe("作品メモ", () => {
     expect(api.writeMemo).toHaveBeenCalledWith("fixture", {
       title: "", body, source: { kind: "episode_asset", episodeIndex }
     }, null);
+  });
+
+  it("資料の候補一覧から画像を選び、取り直さずに既存メモに追記する", async () => {
+    const sourceUrl = "https://example.test/reference";
+    const assetId = `${"a".repeat(64)}.png`;
+    const attachment = new File(["image"], "map.png", { type: "image/png" });
+    const revoked = vi.fn();
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL = vi.fn(() => "blob:reference-preview");
+      static revokeObjectURL = revoked;
+    });
+    vi.stubGlobal("Image", class {
+      src = "";
+      naturalWidth = 480;
+      naturalHeight = 320;
+      decode = vi.fn().mockResolvedValue(undefined);
+    });
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl }]);
+    const container = await render([first], undefined, vi.fn(), { index: "1000", label: "第3話" });
+    expect(api.listEpisodeReferences).toHaveBeenCalledWith("fixture", "1000", expect.any(AbortSignal));
+    expect(container.querySelector('section[aria-label="この話の資料候補"] a')?.getAttribute("href")).toBe(sourceUrl);
+    expect(api.fetchEpisodeReferenceImage).not.toHaveBeenCalled();
+
+    api.fetchEpisodeReferenceImage.mockRejectedValueOnce(new Error("取得失敗"));
+    await click(container, "画像を見る");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("資料画像を表示できませんでした");
+
+    api.fetchEpisodeReferenceImage.mockResolvedValueOnce(attachment);
+    await click(container, "画像を見る");
+    expect(container.querySelector('[aria-label="画像拡大表示"] img')?.getAttribute("src")).toBe("blob:reference-preview");
+    expect(api.uploadMemoAsset).not.toHaveBeenCalled();
+    await click(container, "メモに貼る");
+    await click(container, "資料候補に戻る");
+    await click(container, "画像を見る");
+    await click(container, "メモに貼る");
+    expect(api.fetchEpisodeReferenceImage).toHaveBeenCalledTimes(2);
+
+    api.uploadMemoAsset.mockResolvedValueOnce({ assetId });
+    await click(container, "最初に追記");
+    const body = `本文\n\n![](memo-asset:${assetId})\n\n第3話より · [出典を開く](<${sourceUrl}>)`;
+    expect(api.uploadMemoAsset).toHaveBeenCalledWith("fixture", attachment);
+    expect(container.querySelector("textarea")?.value).toBe(body);
+    api.writeMemo.mockResolvedValueOnce({ ...first, body, version: 2 });
+    await click(container, "保存");
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", { title: "最初", body, source: undefined }, first);
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    expect(revoked).toHaveBeenCalledWith("blob:reference-preview");
+  });
+
+  it("資料候補の取得に失敗しても通常の作品メモを開ける", async () => {
+    api.listEpisodeReferences.mockRejectedValueOnce(new Error("取得失敗"));
+    const container = await render([first], undefined, vi.fn(), { index: "1000", label: "第3話" });
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("この話の資料候補を読み込めませんでした。");
+    await click(container, "最初");
+    expect(container.querySelector("article")?.textContent).toContain("本文");
   });
 
   it("空白だけのタイトルは無題と表示し、編集欄では空白を保持する", async () => {

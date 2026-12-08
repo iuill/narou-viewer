@@ -4,6 +4,7 @@ import {
   goToNextReaderPage,
   gotoLibrary,
   illustratedNarouTitle,
+  kakuyomuTitle,
   openEpisodeByIndex,
   openNovelByTitle,
   readerControlsNarouTitle,
@@ -184,45 +185,71 @@ test("本文の画像を新しい作品メモに取り込み、同じメモに�
 test.describe("話の資料候補", () => {
   test.use({ serviceWorkers: "block" });
 
-  test("参照画像を読書位置を変えずに拡大し、選んだときだけ作品メモに保存できる", async ({ page, request }, testInfo) => {
+  test("選んだ資料だけを取得し、取り直さずに新規メモと既存メモへ貼れる", async ({ page, request }, testInfo) => {
     await gotoLibrary(page);
-    const { novelId } = await openNovelByTitle(page, request, readerControlsNarouTitle);
-    await openEpisodeByIndex(page, "2");
+    const { novelId } = await openNovelByTitle(page, request, kakuyomuTitle);
+    const index = "0000000000000000002";
+    await openEpisodeByIndex(page, index);
     const sourceUrl = `https://example.test/synthetic-reference/${testInfo.project.name}`;
     const base = `/api/library/novels/${encodeURIComponent(novelId)}`;
     const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJElEQVR4nGO4/+YbTRHDqAWjFoxaMGrBqAWjFoxaMGrB0LAAAJumQ3mVbMY9AAAAAElFTkSuQmCC", "base64");
-    await page.route(`**${base}/episodes/2/references`, (route) =>
+    await page.route(`**${base}/episodes/${index}/references`, (route) =>
       route.fulfill({ json: [{ id: "123", sourceUrl }] }));
-    await page.route(`**${base}/episodes/2/references/123`, (route) =>
-      route.fulfill({ body: image, contentType: "image/png" }));
+    let imageRequests = 0;
+    await page.route(`**${base}/episodes/${index}/references/123`, (route) => {
+      imageRequests++;
+      return route.fulfill({ body: image, contentType: "image/png" });
+    });
+    const existingTitle = `資料追記先 ${testInfo.project.name}`;
+    const created = await request.post(`${base}/memos`, {
+      data: { title: existingTitle, body: "もとの合成メモ本文" }
+    });
+    expect(created.status()).toBe(201);
+    const existing = (await created.json()) as { id: string; version: number };
 
-    async function findSavedMemo() {
+    async function listSavedMemos() {
       const response = await request.get(`${base}/memos`);
       expect(response.ok()).toBe(true);
       const { memos } = (await response.json()) as { memos: { id: string; body: string; version: number }[] };
-      return memos.find((memo) => memo.body.includes(sourceUrl));
+      return memos;
     }
 
-    await clickReaderActionButton(page, "作品メモ");
     const memo = page.getByRole("dialog", { name: "作品メモ", exact: true });
     const candidates = memo.getByRole("region", { name: "この話の資料候補" });
+    const viewer = page.getByRole("dialog", { name: "画像拡大表示" });
     try {
+      await clickReaderActionButton(page, "作品メモ");
       await expect(candidates.getByRole("link", { name: "出典を開く" })).toHaveAttribute("href", sourceUrl);
+      expect(imageRequests).toBe(0);
       const addressBefore = page.url();
-      await candidates.getByRole("button", { name: "資料画像を拡大" }).click();
-      await expect(page.getByRole("dialog", { name: "画像拡大表示" })).toBeVisible();
-      await page.getByRole("button", { name: "画像拡大表示を閉じる" }).click();
-      expect(await findSavedMemo()).toBeUndefined();
-      await candidates.getByRole("button", { name: "メモに貼る" }).click();
-      await expect(memo.getByRole("img", { name: "メモ画像を拡大" })).toBeVisible();
-      expect((await findSavedMemo())?.body).toContain("memo-asset:");
+      await candidates.getByRole("button", { name: "画像を見る", exact: true }).click();
+      await expect(viewer).toBeVisible();
+      expect(imageRequests).toBe(1);
+      expect((await listSavedMemos()).filter((item) => item.body.includes(sourceUrl))).toHaveLength(0);
+
+      await viewer.getByRole("button", { name: "メモに貼る", exact: true }).click();
+      await memo.getByRole("button", { name: "新規メモに貼る" }).click();
+      await expect(memo.getByRole("status")).toHaveText("保存済み");
+      const saved = (await listSavedMemos()).find((item) => item.body.includes(sourceUrl));
+      expect(saved?.body).toContain("memo-asset:");
+      expect(saved?.id).not.toBe(existing.id);
+
+      await memo.getByRole("button", { name: "一覧へ", exact: true }).click();
+      await candidates.getByRole("button", { name: "画像を見る", exact: true }).click();
+      await viewer.getByRole("button", { name: "メモに貼る", exact: true }).click();
+      await memo.getByRole("button", { name: `${existingTitle}に追記` }).click();
+      await expect(memo.getByRole("status")).toHaveText("保存済み");
+      const updated = (await listSavedMemos()).find((item) => item.id === existing.id);
+      expect(updated?.body).toContain("もとの合成メモ本文");
+      expect(updated?.body).toContain(sourceUrl);
+      expect(imageRequests).toBe(1);
       await memo.getByRole("button", { name: "作品メモを閉じる" }).click();
       await expect(memo).toBeHidden();
       expect(page.url()).toBe(addressBefore);
     } finally {
-      const saved = await findSavedMemo();
-      if (saved) {
-        const removed = await request.delete(`${base}/memos/${saved.id}`, { data: { expectedVersion: saved.version } });
+      const cleanup = (await listSavedMemos()).filter((item) => item.id === existing.id || item.body.includes(sourceUrl));
+      for (const item of cleanup) {
+        const removed = await request.delete(`${base}/memos/${item.id}`, { data: { expectedVersion: item.version } });
         expect(removed.status()).toBe(204);
       }
     }

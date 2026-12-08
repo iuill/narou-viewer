@@ -8,11 +8,12 @@ import (
 )
 
 type FetchPolicy struct {
-	Interval   time.Duration
-	WaitSteps  int
-	StepsWait  time.Duration
-	RetryWait  time.Duration
-	MaxRetries int
+	Interval          time.Duration
+	WaitSteps         int
+	StepsWait         time.Duration
+	RetryWait         time.Duration
+	MaxRetries        int
+	DisallowRedirects bool
 }
 
 type HostRateLimiter struct {

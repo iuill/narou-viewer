@@ -87,13 +87,13 @@ export function listEpisodeReferences(novelId: string, episodeIndex: string, sig
   );
 }
 
-export function episodeReferenceImageUrl(novelId: string, episodeIndex: string, id: string) {
+function episodeReferenceImageUrl(novelId: string, episodeIndex: string, id: string) {
   return `${episodeReferencesPath(novelId, episodeIndex)}/${encodeURIComponent(id)}`;
 }
 
-export async function copyEpisodeReference(novelId: string, episodeIndex: string, id: string) {
-  const response = await apiFetch(episodeReferenceImageUrl(novelId, episodeIndex, id));
+export async function fetchEpisodeReferenceImage(novelId: string, episodeIndex: string, id: string, signal: AbortSignal) {
+  const response = await apiFetch(episodeReferenceImageUrl(novelId, episodeIndex, id), { signal });
   if (!response.ok) throw new Error("資料画像を読み込めませんでした。");
   const blob = await response.blob();
-  return uploadMemoAsset(novelId, new File([blob], "reference", { type: blob.type }));
+  return new File([blob], "reference", { type: blob.type });
 }
