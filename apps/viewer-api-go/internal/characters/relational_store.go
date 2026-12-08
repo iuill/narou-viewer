@@ -166,11 +166,17 @@ func readCharacterRows(tx *sql.Tx, kind string, owners []int, keepMentions bool)
 // Keep the canonical spelling for the existing ranking tie-breaker.
 func readRankingProfiles(tx *sql.Tx, scope string) ([]storedCharacter, error) {
 	var result []storedCharacter
-	err := extractiondb.Rows(tx, `SELECT r.ordinal,r.character_id,r.first_episode_id,n.role,n.episode_id,n.value
+	query := `SELECT r.ordinal,r.character_id,r.first_episode_id,n.role,n.episode_id,n.value
  FROM character_records r
  LEFT JOIN character_names n ON n.kind=r.kind AND n.character_ordinal=r.ordinal AND n.role IN ('canonical','preferred','alias')
- WHERE r.kind=? AND r.first_episode_id IN (SELECT value FROM json_each(?))
- ORDER BY r.ordinal,n.role,n.ordinal`, func(rows *sql.Rows) error {
+ WHERE r.kind=?`
+	args := []any{extractiondb.Profiles}
+	if scope != "" {
+		query += " AND r.first_episode_id IN (SELECT value FROM json_each(?))"
+		args = append(args, scope)
+	}
+	query += " ORDER BY r.ordinal,n.role,n.ordinal"
+	err := extractiondb.Rows(tx, query, func(rows *sql.Rows) error {
 		var ordinal int
 		var id, first string
 		var role, episode, name sql.NullString
@@ -191,7 +197,7 @@ func readRankingProfiles(tx *sql.Tx, scope string) ([]storedCharacter, error) {
 			profile.Aliases = append(profile.Aliases, value)
 		}
 		return nil
-	}, extractiondb.Profiles, scope)
+	}, args...)
 	return result, err
 }
 
@@ -292,7 +298,7 @@ func replaceProfiles(tx *sql.Tx, h profilesHeader, profiles []characterProfile) 
 			return err
 		}
 	}
-	return nil
+	return writeRankingIndex(tx, profiles)
 }
 
 func readProfiles(tx *sql.Tx) (profilesDocument, bool, error) {

@@ -3,6 +3,7 @@ package characters
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -22,15 +23,31 @@ const listSummaryCountsSQL = `WITH scope AS MATERIALIZED (SELECT value AS episod
 type mentionTotals struct{ count, mentions, last int }
 
 type rankedProfiles struct {
-	profiles   []characterProfile
-	ordinals   map[string]int
-	importance map[string]any
+	profiles     []characterProfile
+	ordinals     map[string]int
+	importance   map[string]any
+	mergedOwners map[string][]int
+	mergeEvents  []identityMergeEvent
 }
 
-// rankProfiles uses SQLite for ordinary profiles and reconstructs only the
-// visible merge groups, where occurrences from the same episode must be merged
-// before scoring. Both the reader's page and the generation preview use it.
+// Normally rank from the derived index. Raw rows remain authoritative when the
+// index is missing or malformed, or the visible merge graph is cyclic.
 func rankProfiles(tx *sql.Tx, boundary string, order episodeorder.Order) (rankedProfiles, error) {
+	index, err := readRankingIndex(tx)
+	if err == nil && index != nil {
+		var ranked rankedProfiles
+		ranked, err = rankIndexedProfiles(tx, index, boundary, order)
+		if err == nil {
+			return ranked, nil
+		}
+	}
+	if err != nil && !errors.Is(err, errRankingIndex) {
+		return rankedProfiles{}, err
+	}
+	return rankProfileRows(tx, boundary, order)
+}
+
+func rankProfileRows(tx *sql.Tx, boundary string, order episodeorder.Order) (rankedProfiles, error) {
 	kind := extractiondb.Profiles
 	// Pass the verified TOC prefix as query parameters, not a numeric range.
 	prefix, err := json.Marshal(order.Through(boundary))
@@ -144,6 +161,23 @@ func (r rankedProfiles) project(tx *sql.Tx, selected []characterProfile, boundar
 		}
 		for _, row := range rows {
 			details[row.record.CharacterID] = row.profile()
+		}
+	}
+	var mergedOwners []int
+	for _, profile := range selected {
+		mergedOwners = append(mergedOwners, r.mergedOwners[profile.CharacterID]...)
+	}
+	if len(mergedOwners) > 0 {
+		rows, err := readCharacterRows(tx, extractiondb.Profiles, mergedOwners, false)
+		if err != nil {
+			return nil, err
+		}
+		profiles := make([]characterProfile, 0, len(rows))
+		for _, row := range rows {
+			profiles = append(profiles, row.profile())
+		}
+		for _, profile := range projectMergedProfiles(profiles, r.mergeEvents, boundary, order) {
+			details[profile.CharacterID] = profile
 		}
 	}
 	result := make([]Character, 0, len(selected))

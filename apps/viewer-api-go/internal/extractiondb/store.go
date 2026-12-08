@@ -181,11 +181,11 @@ func schema(tx *sql.Tx, init bool) error {
 	if err := tx.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 		return err
 	}
-	if v == 2 {
-		if err := tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('result_sets','character_allocator','character_records','character_names','character_versions','character_mentions','character_merges','retired_characters','unresolved_mentions','unresolved_candidates','extracted_episodes','terms','term_versions')").Scan(&tables); err != nil {
+	if v == 3 {
+		if err := tx.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('result_sets','character_allocator','character_records','character_names','character_versions','character_mentions','character_merges','retired_characters','unresolved_mentions','unresolved_candidates','extracted_episodes','terms','term_versions','character_rank_index')").Scan(&tables); err != nil {
 			return err
 		}
-		if tables != 13 {
+		if tables != 14 {
 			return errors.New("extraction SQLite schema is incomplete")
 		}
 		return nil

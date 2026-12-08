@@ -140,7 +140,7 @@ async function hasCharacterProfilesFixture() {
     databases.every((entry) => {
       const db = new Database(path.join(extractionResultsDir, entry.name), { readonly: true });
       try {
-        return db.query("PRAGMA user_version").get().user_version === 2;
+        return db.query("PRAGMA user_version").get().user_version === 3;
       } finally {
         db.close();
       }

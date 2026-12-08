@@ -121,33 +121,37 @@ func TestLegacyAndFutureVersionBlockWrites(t *testing.T) {
 }
 
 func TestUnsupportedSQLiteCannotBeReadWrittenOrCleared(t *testing.T) {
-	dir := t.TempDir()
-	const id = "work"
-	db, err := open(dir, id, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec("CREATE TABLE documents(kind TEXT); INSERT INTO documents VALUES ('character_profiles'); PRAGMA user_version=1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	path := Path(dir, id)
-	before, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	callback := func(*sql.Tx) error { t.Fatal("unsupported DB reached application callback"); return nil }
-	_, kindsErr := Kinds(dir, id)
-	for _, err := range []error{Snapshot(dir, id, callback), Update(dir, id, callback), Preflight(dir, id), kindsErr} {
-		if err == nil || !strings.Contains(err.Error(), "unsupported extraction SQLite schema version 1") {
-			t.Fatalf("unsupported version was accepted: %v", err)
-		}
-	}
-	after, err := os.ReadFile(path)
-	if err != nil || string(before) != string(after) {
-		t.Fatalf("unsupported DB was modified: %v", err)
+	for _, version := range []string{"1", "2"} {
+		t.Run(version, func(t *testing.T) {
+			dir := t.TempDir()
+			const id = "work"
+			db, err := open(dir, id, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = db.Exec("CREATE TABLE documents(kind TEXT); INSERT INTO documents VALUES ('character_profiles'); PRAGMA user_version=" + version)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			path := Path(dir, id)
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			callback := func(*sql.Tx) error { t.Fatal("unsupported DB reached application callback"); return nil }
+			_, kindsErr := Kinds(dir, id)
+			for _, err := range []error{Snapshot(dir, id, callback), Update(dir, id, callback), Preflight(dir, id), kindsErr} {
+				if err == nil || !strings.Contains(err.Error(), "unsupported extraction SQLite schema version "+version) {
+					t.Fatalf("unsupported version was accepted: %v", err)
+				}
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || string(before) != string(after) {
+				t.Fatalf("unsupported DB was modified: %v", err)
+			}
+		})
 	}
 }
