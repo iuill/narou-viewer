@@ -22,6 +22,15 @@ type HTTPFetcherOptions struct {
 	Logger    *slog.Logger
 }
 
+type FetchPolicy struct {
+	Interval          time.Duration
+	WaitSteps         int
+	StepsWait         time.Duration
+	RetryWait         time.Duration
+	MaxRetries        int
+	DisallowRedirects bool
+}
+
 type HTTPFetcher struct {
 	client    *http.Client
 	limiter   *HostRateLimiter
@@ -59,7 +68,7 @@ func (f *HTTPFetcher) FetchText(ctx context.Context, rawURL string, policy Fetch
 			return "", err
 		}
 
-		body, retryable, err := f.fetchTextOnce(ctx, rawURL)
+		body, retryable, err := f.fetchTextOnce(ctx, rawURL, policy)
 		if err == nil {
 			return body, nil
 		}
@@ -95,7 +104,7 @@ func (f *HTTPFetcher) FetchBytes(ctx context.Context, rawURL string, policy Fetc
 			return BinaryResponse{}, err
 		}
 
-		body, retryable, err := f.fetchBytesOnce(ctx, rawURL)
+		body, retryable, err := f.fetchBytesOnce(ctx, rawURL, policy)
 		if err == nil {
 			return body, nil
 		}
@@ -119,7 +128,7 @@ func (f *HTTPFetcher) FetchBytes(ctx context.Context, rawURL string, policy Fetc
 	return BinaryResponse{}, lastErr
 }
 
-func (f *HTTPFetcher) fetchTextOnce(ctx context.Context, rawURL string) (string, bool, error) {
+func (f *HTTPFetcher) fetchTextOnce(ctx context.Context, rawURL string, policy FetchPolicy) (string, bool, error) {
 	if err := ValidateRemoteURL(rawURL); err != nil {
 		return "", false, err
 	}
@@ -133,7 +142,7 @@ func (f *HTTPFetcher) fetchTextOnce(ctx context.Context, rawURL string) (string,
 	request.Header.Set("Accept-Charset", "utf-8")
 	request.Header.Set("Connection", "keep-alive")
 
-	response, err := f.client.Do(request)
+	response, err := f.do(request, policy)
 	if err != nil {
 		return "", true, err
 	}
@@ -161,7 +170,7 @@ func (f *HTTPFetcher) fetchTextOnce(ctx context.Context, rawURL string) (string,
 	return string(bytes), false, nil
 }
 
-func (f *HTTPFetcher) fetchBytesOnce(ctx context.Context, rawURL string) (BinaryResponse, bool, error) {
+func (f *HTTPFetcher) fetchBytesOnce(ctx context.Context, rawURL string, policy FetchPolicy) (BinaryResponse, bool, error) {
 	if err := ValidateRemoteURL(rawURL); err != nil {
 		return BinaryResponse{}, false, err
 	}
@@ -175,7 +184,7 @@ func (f *HTTPFetcher) fetchBytesOnce(ctx context.Context, rawURL string) (Binary
 	request.Header.Set("Accept-Charset", "utf-8")
 	request.Header.Set("Connection", "keep-alive")
 
-	response, err := f.client.Do(request)
+	response, err := f.do(request, policy)
 	if err != nil {
 		return BinaryResponse{}, true, err
 	}
@@ -225,6 +234,17 @@ func safeTransport() *http.Transport {
 		return dialer.DialContext(ctx, network, dialAddress)
 	}
 	return transport
+}
+
+func (f *HTTPFetcher) do(request *http.Request, policy FetchPolicy) (*http.Response, error) {
+	if !policy.DisallowRedirects {
+		return f.client.Do(request)
+	}
+	client := *f.client
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return client.Do(request)
 }
 
 func validateRedirect(request *http.Request, _ []*http.Request) error {

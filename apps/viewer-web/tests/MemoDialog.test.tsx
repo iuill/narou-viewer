@@ -8,6 +8,8 @@ import type { EpisodeMemoImage, Memo } from "../src/features/memos/api";
 
 const api = vi.hoisted(() => ({
   listMemos: vi.fn(),
+  listEpisodeReferences: vi.fn(),
+  fetchEpisodeReferenceImage: vi.fn(),
   copyEpisodeMemoAsset: vi.fn(),
   memoAssetUrl: vi.fn(() => "/memo-image.png"),
   reorderMemos: vi.fn(),
@@ -21,11 +23,17 @@ const second: Memo = { ...first, id: "second", title: "次" };
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render(memos = [first, second], episodeImage?: EpisodeMemoImage, onClose = vi.fn()) {
+async function render(
+  memos = [first, second],
+  episodeImage?: EpisodeMemoImage,
+  onClose = vi.fn(),
+  referenceEpisode?: { index: string; label: string }
+) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
   vi.stubGlobal("window", browser.window);
   vi.stubGlobal("document", browser.window.document);
+  vi.stubGlobal("HTMLAnchorElement", browser.window.HTMLAnchorElement);
   vi.stubGlobal("navigator", browser.window.navigator);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
@@ -35,7 +43,7 @@ async function render(memos = [first, second], episodeImage?: EpisodeMemoImage, 
   const container = browser.window.document.getElementById("root");
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
-  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} episodeImage={episodeImage} />));
+  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} episodeImage={episodeImage} referenceEpisode={referenceEpisode} />));
   return container;
 }
 
@@ -45,6 +53,21 @@ async function click(container: HTMLElement, name: string) {
   );
   expect(button, name).toBeDefined();
   await act(async () => button?.click());
+}
+
+function mockReferenceImage() {
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = vi.fn(() => "blob:reference-preview");
+    static revokeObjectURL = revokeObjectURL;
+  });
+  vi.stubGlobal("Image", class {
+    src = "";
+    naturalWidth = 480;
+    naturalHeight = 320;
+    decode = vi.fn().mockResolvedValue(undefined);
+  });
+  return revokeObjectURL;
 }
 
 afterEach(async () => {
@@ -111,6 +134,101 @@ describe("作品メモ", () => {
     expect(api.writeMemo).toHaveBeenCalledWith("fixture", {
       title: "", body, source: { kind: "episode_asset", episodeIndex }
     }, null);
+  });
+
+  it("資料の候補一覧から画像を選び、取り直さずに既存メモに追記する", async () => {
+    const sourceUrl = "https://example.test/reference";
+    const assetId = `${"a".repeat(64)}.png`;
+    const attachment = new File(["image"], "map.png", { type: "image/png" });
+    const revoked = mockReferenceImage();
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl }]);
+    const container = await render([first], undefined, vi.fn(), { index: "1000", label: "第3話" });
+    expect(api.listEpisodeReferences).toHaveBeenCalledWith("fixture", "1000", expect.any(AbortSignal));
+    expect(container.querySelector('section[aria-label="この話の資料候補"] a')?.getAttribute("href")).toBe(sourceUrl);
+    expect(api.fetchEpisodeReferenceImage).not.toHaveBeenCalled();
+
+    api.fetchEpisodeReferenceImage.mockRejectedValueOnce(new Error("取得失敗"));
+    await click(container, "画像を見る");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("資料画像を表示できませんでした");
+
+    api.fetchEpisodeReferenceImage.mockResolvedValueOnce(attachment);
+    await click(container, "画像を見る");
+    expect(container.querySelector('[aria-label="画像拡大表示"] img')?.getAttribute("src")).toBe("blob:reference-preview");
+    expect(api.uploadMemoAsset).not.toHaveBeenCalled();
+    await click(container, "メモに貼る");
+    await click(container, "資料候補に戻る");
+    await click(container, "画像を見る");
+    await click(container, "メモに貼る");
+    expect(api.fetchEpisodeReferenceImage).toHaveBeenCalledTimes(2);
+
+    api.uploadMemoAsset.mockResolvedValueOnce({ assetId });
+    await click(container, "最初に追記");
+    const body = `本文\n\n![](memo-asset:${assetId})\n\n第3話より · [出典を開く](<${sourceUrl}>)`;
+    expect(api.uploadMemoAsset).toHaveBeenCalledWith("fixture", attachment);
+    expect(container.querySelector("textarea")?.value).toBe(body);
+    api.writeMemo.mockResolvedValueOnce({ ...first, body, version: 2 });
+    await click(container, "保存");
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", { title: "最初", body, source: undefined }, first);
+
+    await act(async () => root?.unmount());
+    root = undefined;
+    expect(revoked).toHaveBeenCalledWith("blob:reference-preview");
+  });
+
+  it("ウィンドウのEscapeで閉じた資料を別の画像に貼り付けない", async () => {
+    mockReferenceImage();
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl: "https://example.test/reference" }]);
+    api.fetchEpisodeReferenceImage.mockResolvedValue(new File(["image"], "map.png", { type: "image/png" }));
+    const memoWithImage = { ...first, body: `![](memo-asset:${"a".repeat(64)}.png)` };
+    const container = await render([memoWithImage], undefined, vi.fn(), { index: "1000", label: "第3話" });
+    await click(container, "画像を見る");
+    expect(container.querySelector('[aria-label="画像拡大表示"] .reader-image-viewer-memo-button')).not.toBeNull();
+
+    await act(async () => { window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" })); });
+    expect(container.querySelector('[aria-label="画像拡大表示"]')).toBeNull();
+
+    await click(container, "最初");
+    const memoImageButton = container.querySelector<HTMLButtonElement>("article .memo-image-button");
+    expect(memoImageButton).not.toBeNull();
+    await act(async () => memoImageButton?.click());
+    const viewer = container.querySelector('[aria-label="画像拡大表示"]');
+    expect(viewer?.querySelector("img")?.getAttribute("src")).toBe("/memo-image.png");
+    expect(viewer?.querySelector(".reader-image-viewer-memo-button")).toBeNull();
+  });
+
+  it("別の話の資料候補に前の話の画像エラーを表示しない", async () => {
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl: "https://example.test/reference" }]);
+    api.fetchEpisodeReferenceImage.mockRejectedValueOnce(new Error("画像の取得失敗"));
+    const onClose = vi.fn();
+    const container = await render([], undefined, onClose, { index: "1000", label: "第3話" });
+
+    await click(container, "画像を見る");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("資料画像を表示できませんでした");
+
+    await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} referenceEpisode={{ index: "2000", label: "第4話" }} />));
+    expect(api.listEpisodeReferences).toHaveBeenLastCalledWith("fixture", "2000", expect.any(AbortSignal));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("画像を取得し直してもメモ一覧取得のエラーが消えない", async () => {
+    api.listMemos.mockRejectedValueOnce(new Error("メモ一覧を取得できませんでした"));
+    api.listEpisodeReferences.mockResolvedValue([{ id: "123", sourceUrl: "https://example.test/reference" }]);
+    api.fetchEpisodeReferenceImage.mockRejectedValue(new Error("画像の取得失敗"));
+    const container = await render([], undefined, vi.fn(), { index: "1000", label: "第3話" });
+
+    await click(container, "画像を見る");
+    const notices = [...container.querySelectorAll('[role="alert"]')].map((item) => item.textContent);
+    expect(notices).toContain("メモ一覧を取得できませんでした");
+    expect(notices.some((notice) => notice?.includes("資料画像を表示できませんでした"))).toBe(true);
+    expect(container.textContent).not.toContain("読み込み中…");
+  });
+
+  it("資料候補の取得に失敗しても通常の作品メモを開ける", async () => {
+    api.listEpisodeReferences.mockRejectedValueOnce(new Error("取得失敗"));
+    const container = await render([first], undefined, vi.fn(), { index: "1000", label: "第3話" });
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("この話の資料候補を読み込めませんでした。");
+    await click(container, "最初");
+    expect(container.querySelector("article")?.textContent).toContain("本文");
   });
 
   it("空白だけのタイトルは無題と表示し、編集欄では空白を保持する", async () => {

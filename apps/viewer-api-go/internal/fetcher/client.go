@@ -637,6 +637,10 @@ func getJSON[T any](c *Client, ctx context.Context, path string) (T, error) {
 }
 
 func requestRaw(c *Client, ctx context.Context, method string, path string, body any) ([]byte, error) {
+	return requestRawLimited(c, ctx, method, path, body, 0)
+}
+
+func requestRawLimited(c *Client, ctx context.Context, method string, path string, body any, maxBytes int64) ([]byte, error) {
 	if c == nil || c.baseURL == "" {
 		return nil, ErrUnavailable
 	}
@@ -661,7 +665,14 @@ func requestRaw(c *Client, ctx context.Context, method string, path string, body
 		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	defer response.Body.Close()
-	raw, err := io.ReadAll(response.Body)
+	var responseBody io.Reader = response.Body
+	if maxBytes > 0 {
+		responseBody = io.LimitReader(responseBody, maxBytes+1)
+	}
+	raw, err := io.ReadAll(responseBody)
+	if maxBytes > 0 && int64(len(raw)) > maxBytes {
+		return nil, errors.New("novel-fetcher response exceeded size limit")
+	}
 	if err != nil {
 		return nil, err
 	}

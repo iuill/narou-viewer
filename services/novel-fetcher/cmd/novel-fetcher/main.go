@@ -45,10 +45,11 @@ func main() {
 		sites.NewKakuyomuFetcher(httpFetcher, cfg.FetchPolicy, logger),
 	)
 	app, err := server.NewWithError(server.Options{
-		Config:  cfg,
-		Store:   store,
-		Fetcher: siteFetcher,
-		Logger:  logger,
+		Config:     cfg,
+		References: sites.NewKakuyomuReferenceFetcher(httpFetcher, cfg.FetchPolicy),
+		Store:      store,
+		Fetcher:    siteFetcher,
+		Logger:     logger,
 	})
 	if err != nil {
 		logger.Error("failed to initialize novel-fetcher task state", "error", err)

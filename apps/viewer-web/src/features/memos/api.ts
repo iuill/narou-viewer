@@ -72,3 +72,28 @@ export function copyEpisodeMemoAsset(novelId: string, { episodeIndex, imageUrl }
     "本文画像を取り込めませんでした。"
   );
 }
+
+export type EpisodeReference = { id: string; sourceUrl: string };
+
+function episodeReferencesPath(novelId: string, episodeIndex: string) {
+  return `${novelPath(novelId)}/episodes/${encodeURIComponent(episodeIndex)}/references`;
+}
+
+export function listEpisodeReferences(novelId: string, episodeIndex: string, signal?: AbortSignal) {
+  return requestJson<EpisodeReference[]>(
+    episodeReferencesPath(novelId, episodeIndex),
+    { signal },
+    "この話の資料候補を取得できませんでした。"
+  );
+}
+
+function episodeReferenceImageUrl(novelId: string, episodeIndex: string, id: string) {
+  return `${episodeReferencesPath(novelId, episodeIndex)}/${encodeURIComponent(id)}`;
+}
+
+export async function fetchEpisodeReferenceImage(novelId: string, episodeIndex: string, id: string, signal: AbortSignal) {
+  const response = await apiFetch(episodeReferenceImageUrl(novelId, episodeIndex, id), { signal });
+  if (!response.ok) throw new Error("資料画像を読み込めませんでした。");
+  const blob = await response.blob();
+  return new File([blob], "reference", { type: blob.type });
+}

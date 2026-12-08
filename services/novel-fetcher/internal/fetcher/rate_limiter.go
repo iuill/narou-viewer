@@ -7,14 +7,6 @@ import (
 	"time"
 )
 
-type FetchPolicy struct {
-	Interval   time.Duration
-	WaitSteps  int
-	StepsWait  time.Duration
-	RetryWait  time.Duration
-	MaxRetries int
-}
-
 type HostRateLimiter struct {
 	mu    sync.Mutex
 	hosts map[string]*hostState

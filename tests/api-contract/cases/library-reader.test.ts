@@ -7,7 +7,7 @@ import {
   requestJson,
   requestRaw,
 } from "../harness/apiClient";
-import { findFixtureEpisode } from "../harness/fixtures";
+import { findFixtureEpisode, findFixtureEpisodeForNovelID } from "../harness/fixtures";
 import { expectNovelSummaryShape } from "../harness/shapes";
 
 type ReaderStateContract = {
@@ -66,6 +66,41 @@ describe("library and episode read contract", () => {
     );
     expectJsonResponse(assetNotFound, 404);
     expectErrorShape(assetNotFound.json);
+  });
+
+  it("returns an empty reference list for unsupported sites and 404 for a missing Kakuyomu episode", async () => {
+    const novels = await requestJson<{
+      novels: Array<{ novelId: string; tocUrl: string | null; totalEpisodes: number }>;
+    }>("/api/library/novels");
+    expectJsonResponse(novels);
+    const syosetu = novels.json.novels.find((novel) =>
+      /^https?:\/\/ncode\.syosetu\.com\//.test(novel.tocUrl ?? "") && novel.totalEpisodes > 0);
+    // The synthetic fixture uses kakuyomu.example instead of an actual work.
+    const kakuyomu = novels.json.novels.find((novel) =>
+      /^https?:\/\/kakuyomu\.(?:jp|example)\//.test(novel.tocUrl ?? ""));
+    expectNonEmptyFixtureArray([syosetu].filter(Boolean), "Syosetu reference fixture");
+    expectNonEmptyFixtureArray([kakuyomu].filter(Boolean), "Kakuyomu reference fixture");
+
+    if (syosetu) {
+      const episode = await findFixtureEpisodeForNovelID("unsupported reference site", syosetu.novelId);
+      if (episode) {
+        const base = `/api/library/novels/${encodeURIComponent(episode.novelId)}/episodes/${episode.episodeIndex}/references`;
+        const list = await requestJson(base);
+        expectJsonResponse(list);
+        expect(list.json).toEqual([]);
+        const image = await requestJson(`${base}/123`);
+        expectJsonResponse(image, 404);
+        expectErrorShape(image.json);
+      }
+    }
+
+    if (kakuyomu) {
+      const missing = await requestJson(
+        `/api/library/novels/${encodeURIComponent(kakuyomu.novelId)}/episodes/999999999999999999999999999999/references`,
+      );
+      expectJsonResponse(missing, 404);
+      expectErrorShape(missing.json);
+    }
   });
 
   it("returns toc and episode shapes when the fixture has novels", async () => {

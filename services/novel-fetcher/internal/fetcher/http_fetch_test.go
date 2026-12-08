@@ -363,3 +363,35 @@ func (infiniteAReader) Read(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+func TestFetchTextWithoutRedirectsKeepsRedirectPolicyScoped(t *testing.T) {
+	f := newTestRedirectFetcher(t)
+	if _, err := f.FetchText(context.Background(), "https://example.com/start", FetchPolicy{DisallowRedirects: true}); err == nil {
+		t.Fatal("redirect was followed for a restricted request")
+	}
+	if body, err := f.FetchText(context.Background(), "https://example.com/start", FetchPolicy{}); err != nil || body != "ok" {
+		t.Fatalf("normal redirect fetch = %q, %v", body, err)
+	}
+}
+
+func newTestRedirectFetcher(t *testing.T) *HTTPFetcher {
+	return &HTTPFetcher{
+		client: &http.Client{
+			CheckRedirect: validateRedirect,
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/start" {
+					return &http.Response{
+						StatusCode: http.StatusFound,
+						Header:     http.Header{"Location": []string{"https://example.com/end"}},
+						Body:       io.NopCloser(strings.NewReader("")),
+					}, nil
+				}
+				if req.URL.Path != "/end" {
+					t.Fatalf("unexpected test URL %s", req.URL)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("ok"))}, nil
+			}),
+		},
+		limiter: NewHostRateLimiter(),
+	}
+}
