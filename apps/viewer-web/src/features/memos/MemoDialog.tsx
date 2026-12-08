@@ -13,7 +13,7 @@ import {
 } from "./api";
 import { calculateImageViewerWidth, type ImageViewerState } from "../reader/imageViewer";
 import { MemoMarkdown } from "./MemoMarkdown";
-import { displayMemoTitle, sortMemos, type MemoEpisodeLookup, type MemoSortOrder } from "./model";
+import { displayMemoTitle, sortMemos, type MemoSortOrder } from "./model";
 
 const emptyDraft = { title: "", body: "" };
 
@@ -29,13 +29,11 @@ type ReferencePreview = { image: ImageViewerState; attachment: ReferenceImage };
 export function MemoDialog({
   novelId,
   onClose,
-  episodeLookup,
   episodeImage,
   referenceEpisode
 }: {
   novelId: string;
   onClose: () => void;
-  episodeLookup?: MemoEpisodeLookup;
   episodeImage?: EpisodeMemoImage;
   referenceEpisode?: { index: string; label: string };
 }) {
@@ -49,7 +47,7 @@ export function MemoDialog({
   const imageStage = useRef<HTMLDivElement>(null);
   const [memos, setMemos] = useState<Memo[] | null>(null);
   const [sortOrder, setSortOrder] = useState<MemoSortOrder>("created-desc");
-  const sortedMemos = useMemo(() => sortMemos(memos ?? [], sortOrder, episodeLookup), [episodeLookup, memos, sortOrder]);
+  const sortedMemos = useMemo(() => sortMemos(memos ?? [], sortOrder), [memos, sortOrder]);
   const [memo, setMemo] = useState<Memo | null>(null);
   const [draft, setDraft] = useState<MemoDraft>(emptyDraft);
   const [view, setView] = useState<"list" | "detail" | "edit">("list");
@@ -390,8 +388,6 @@ export function MemoDialog({
                 <select value={sortOrder} onChange={(event) => setSortOrder(event.currentTarget.value as MemoSortOrder)}>
                   <option value="created-desc">作成日時（新しい順）</option>
                   <option value="created-asc">作成日時（古い順）</option>
-                  <option value="toc-asc">目次順（先頭から）</option>
-                  <option value="toc-desc">目次順（末尾から）</option>
                 </select>
               </label>
             ) : null}

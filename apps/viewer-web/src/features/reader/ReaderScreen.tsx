@@ -921,7 +921,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
           <MemoDialog
             key={selectedNovelId}
             novelId={selectedNovelId}
-            episodeLookup={selectedToc ? episodeDisplayLookup : undefined}
             onClose={closeActiveReaderPanel}
             referenceEpisode={selectedEpisodeIndex ? {
               index: selectedEpisodeIndex,
@@ -1081,12 +1080,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
         />
         {memoImage && memoImage.novelId === selectedNovelId ? (
           <ReaderPanelWorkspaceContext.Provider value={null}>
-            <MemoDialog
-              novelId={memoImage.novelId}
-              episodeLookup={selectedToc ? episodeDisplayLookup : undefined}
-              episodeImage={memoImage}
-              onClose={() => setMemoImage(null)}
-            />
+            <MemoDialog novelId={memoImage.novelId} episodeImage={memoImage} onClose={() => setMemoImage(null)} />
           </ReaderPanelWorkspaceContext.Provider>
         ) : null}
         {imageViewer ? (

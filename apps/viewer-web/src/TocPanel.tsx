@@ -134,14 +134,7 @@ export function TocPanel({
 
   return (
     <section className="panel toc-panel">
-      {currentNovelId && memoNovelId === currentNovelId ? (
-        <MemoDialog
-          key={currentNovelId}
-          novelId={currentNovelId}
-          episodeLookup={toc?.novelId === currentNovelId ? episodeDisplayLookup : undefined}
-          onClose={() => setMemoNovelId(null)}
-        />
-      ) : null}
+      {currentNovelId && memoNovelId === currentNovelId ? <MemoDialog key={currentNovelId} novelId={currentNovelId} onClose={() => setMemoNovelId(null)} /> : null}
       <div className="panel-header">
         <div>
           <h2>{currentNovel?.title ?? "目次"}</h2>
