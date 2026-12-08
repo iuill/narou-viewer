@@ -8,6 +8,7 @@ import { fetchCharacterSummary } from "../src/features/characters/api";
 import type { CharacterSummaryResponsePage } from "../src/features/characters/types";
 import {
   clearExtraction,
+  controlExtractionJob,
   fetchExtractionJobs,
   submitExtraction,
 } from "../src/features/extraction/api";
@@ -22,6 +23,7 @@ vi.mock("../src/features/characters/api", () => ({
 }));
 vi.mock("../src/features/extraction/api", () => ({
   clearExtraction: vi.fn(),
+  controlExtractionJob: vi.fn(),
   fetchExtractionJobs: vi.fn(),
   submitExtraction: vi.fn(),
 }));
@@ -173,6 +175,7 @@ function createReadyTerms(upToEpisodeIndex: string): TermsResponsePage {
 
 function renderHookHarness(props: {
   currentTocEpisodeIndex?: number;
+  toc?: TocResponse;
   onRender: (result: HookResult, notices: string[], openCalls: number) => void;
 }): Root {
   const rootElement = document.getElementById("root");
@@ -209,7 +212,7 @@ function renderHookHarness(props: {
           notices.push(nextNotice);
         }
       },
-      toc: createToc(),
+      toc: props.toc ?? createToc(),
     });
     props.onRender(result, notices, openCalls);
     return null;
@@ -286,6 +289,35 @@ describe("useExtraction", () => {
     });
     expect(latest.activeJobs[0]?.progressStage).toBe("mergingCharacters");
     await act(async () => root.unmount());
+  });
+
+  it("tracks the job being paused until its request settles", async () => {
+    const dom = installDom();
+    const pause = deferred<Awaited<ReturnType<typeof controlExtractionJob>>>();
+    vi.mocked(controlExtractionJob).mockReturnValueOnce(pause.promise);
+    vi.mocked(fetchExtractionJobs).mockResolvedValue({ jobs: [runningJob] });
+
+    let latest!: HookResult;
+    let root!: Root;
+    await act(async () => {
+      root = renderHookHarness({ currentTocEpisodeIndex: 0, onRender: (result) => { latest = result; } });
+    });
+    try {
+      await act(async () => latest.handleOpen());
+      let operation!: Promise<void>;
+      await act(async () => { operation = latest.handleControlJob(runningJob.jobId, "pause"); });
+      expect(controlExtractionJob).toHaveBeenCalledExactlyOnceWith("novel-a", runningJob.jobId, "pause");
+      expect(latest.controllingJobId).toBe(runningJob.jobId);
+
+      await act(async () => {
+        pause.resolve({ ...runningJob, status: "pausing" });
+        await operation;
+      });
+      expect(latest.controllingJobId).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      dom.window.close();
+    }
   });
 
   it("loads only the active tab, preserves its cache, and shows jobs independently of list failures", async () => {
@@ -732,11 +764,14 @@ describe("useExtraction", () => {
     vi.mocked(fetchCharacterSummary).mockImplementation(async (_novelId, episodeIndex) => createReadySummary(episodeIndex));
     vi.mocked(fetchTerms).mockImplementation(async (_novelId, episodeIndex) => createReadyTerms(episodeIndex));
 
+    const toc = createToc();
+    toc.episodes = toc.episodes.map((episode) => ({ ...episode, episodeIndex: episode.episodeIndex.padStart(19, "0") }));
     let latest: HookResult | null = null;
     let root: Root | null = null;
     await act(async () => {
       root = renderHookHarness({
         currentTocEpisodeIndex: 2,
+        toc,
         onRender: (result) => {
           latest = result;
         },
@@ -747,6 +782,7 @@ describe("useExtraction", () => {
     await act(async () => latest?.handleOpen());
     expect(latest?.includeCurrentEpisode).toBe(false);
     expect(latest?.defaultUpToEpisodeOrder).toBe("2");
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "0000000000000000002", { category: "main", page: 1 }, expect.any(AbortSignal));
     await act(async () => {
       latest?.setIncludeCurrentEpisode(true);
       await flushAsyncWork();
@@ -754,7 +790,7 @@ describe("useExtraction", () => {
     expect(latest?.includeCurrentEpisode).toBe(true);
     expect(latest?.defaultUpToEpisodeOrder).toBe("3");
     expect(latest?.requestedUpToEpisodeIndex).toBe("3");
-    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "3", { category: "main", page: 1 }, expect.any(AbortSignal));
+    expect(fetchCharacterSummary).toHaveBeenCalledWith("novel-a", "0000000000000000003", { category: "main", page: 1 }, expect.any(AbortSignal));
 
     await act(async () => root?.unmount());
   });

@@ -64,7 +64,7 @@ test.describe("作品メモの背景操作", () => {
   });
 });
 
-test("作品メモを自動保存し、添付画像を拡大して、別端末との更新競合を解決できる", async ({ page, request }, testInfo) => {
+test("作品メモを自動保存して添付画像を拡大できる（PCでは更新競合も確認）", async ({ page, request }, testInfo) => {
   await gotoLibrary(page);
   const { novelId } = await openNovelByTitle(page, request, readerControlsNarouTitle);
   await openEpisodeByIndex(page, "2");
@@ -110,16 +110,19 @@ test("作品メモを自動保存し、添付画像を拡大して、別端末�
     await zoom.getByRole("button", { name: "画像拡大表示を閉じる" }).click();
     await expect(memoDialog).toBeVisible();
 
-    const updated = await request.put(`${path}/${saved.id}`, {
-      data: { title, body: `${saved.body}\n別端末の変更`, expectedVersion: saved.version }
+    await test.step("別端末との更新競合を解決する", async (step) => {
+      step.skip(testInfo.project.use.hasTouch === true, "更新競合は PC で代表する");
+      const updated = await request.put(`${path}/${saved.id}`, {
+        data: { title, body: `${saved.body}\n別端末の変更`, expectedVersion: saved.version }
+      });
+      expect(updated.ok()).toBe(true);
+      await memoDialog.getByRole("button", { name: "編集", exact: true }).click();
+      await memoDialog.getByLabel("本文（Markdown）").fill(`${saved.body}\nこの端末の変更`);
+      await expect(memoDialog.getByRole("alert")).toHaveText("別の端末で更新されました。");
+      await memoDialog.getByRole("button", { name: "こちらで上書き" }).click();
+      await expect(memoDialog.getByRole("status")).toHaveText("保存済み");
+      expect((await findMemo())?.body).toContain("この端末の変更");
     });
-    expect(updated.ok()).toBe(true);
-    await memoDialog.getByRole("button", { name: "編集", exact: true }).click();
-    await memoDialog.getByLabel("本文（Markdown）").fill(`${saved.body}\nこの端末の変更`);
-    await expect(memoDialog.getByRole("alert")).toHaveText("別の端末で更新されました。");
-    await memoDialog.getByRole("button", { name: "こちらで上書き" }).click();
-    await expect(memoDialog.getByRole("status")).toHaveText("保存済み");
-    expect((await findMemo())?.body).toContain("この端末の変更");
   } finally {
     const saved = await findMemo();
     if (saved) {
