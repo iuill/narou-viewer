@@ -100,4 +100,10 @@ CREATE TABLE term_versions (
     value TEXT NOT NULL,
     PRIMARY KEY (term_ordinal, field, ordinal)
 ) STRICT, WITHOUT ROWID;
-PRAGMA user_version=2;
+-- Derived ranking data is published and discarded with the character profiles.
+CREATE TABLE character_rank_index (
+    kind TEXT PRIMARY KEY CHECK (kind = 'character_profiles') REFERENCES result_sets(kind) ON DELETE CASCADE,
+    episode_ids TEXT NOT NULL,
+    payload BLOB NOT NULL
+) STRICT;
+PRAGMA user_version=3;

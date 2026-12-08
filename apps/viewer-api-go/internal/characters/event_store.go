@@ -336,6 +336,10 @@ func mergeRetiredCharacterEventRecords(records []characterEventRecord, retired [
 }
 
 func mergeIdentityCharacterEventRecordsAtBoundary(records []characterEventRecord, events []identityMergeEvent, boundary string, order episodeorder.Order) []characterEventRecord {
+	return mergeCharacterEventRecordsByID(records, identityMergeTargets(events, boundary, order), order)
+}
+
+func identityMergeTargets(events []identityMergeEvent, boundary string, order episodeorder.Order) map[string]string {
 	mergedInto := map[string]string{}
 	ordered := normalizeIdentityMergeEvents(events)
 	if order != nil {
@@ -349,7 +353,7 @@ func mergeIdentityCharacterEventRecordsAtBoundary(records []characterEventRecord
 		}
 		mergedInto[value.SourceCharacterID] = value.TargetCharacterID
 	}
-	return mergeCharacterEventRecordsByID(records, mergedInto, order)
+	return mergedInto
 }
 
 func mergeCharacterEventRecordsByID(records []characterEventRecord, mergedInto map[string]string, order episodeorder.Order) []characterEventRecord {

@@ -135,7 +135,7 @@ func TestSelectionLookupErrorsAndMissingData(t *testing.T) {
 		t.Fatal(err)
 	}
 	request(server, extractionListNovelID, http.MethodPost, body, 500, "Selection lookup could not be completed.")
-	if _, err = db.Exec("PRAGMA user_version=2"); err != nil {
+	if _, err = db.Exec("PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	request(server, extractionListNovelID, http.MethodPost, body, 500, "Selection lookup could not be completed.")
