@@ -185,6 +185,41 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(menu.getByRole("button", { name: "読書メニューを閉じる", exact: true })).toBeInViewport();
 });
 
+test("本文をダブルクリックすると読書メニューを開かずに文字を選択できる", async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.use.hasTouch === true, "マウス操作を検証する");
+  const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+  await page.route("**/api/reader/preferences", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), readingMode: "horizontal" } });
+  });
+
+  await page.goto(`/?novelId=${novelId}&episode=2`);
+  const passage = page.locator(".reader-section-body p").filter({ hasText: "合成本文" }).first();
+  await expect(passage).toBeInViewport();
+  await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
+  const word = "テスト";
+  const { x, y } = await passage.evaluate((paragraph, text) => {
+    const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const index = (node.textContent ?? "").indexOf(text);
+      if (index < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, index);
+      range.setEnd(node, index + text.length);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+    throw new Error("selection test word not found");
+  }, word);
+  const backdrop = page.locator(".reader-panel-workspace-backdrop");
+  await page.clock.install();
+  await page.mouse.dblclick(x, y);
+  await page.clock.runFor(600);
+  await expect(page.getByRole("dialog", { name: "選択したテキスト" })).toBeVisible();
+  await expect(backdrop).toHaveCount(0);
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(word);
+});
+
 test("読書メニューはカクヨムの話IDではなく目次順で進捗を表示する", async ({ page, request }) => {
   const novelId = await findNovelIdByTitle(request, kakuyomuTitle);
   const response = await request.get(`/api/library/novels/${encodeURIComponent(novelId)}/toc`);
