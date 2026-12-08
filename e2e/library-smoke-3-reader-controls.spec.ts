@@ -198,21 +198,33 @@ test("縦書きのルビは親文字と同じページでだけ表示される",
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), readingMode: "vertical" } });
   });
+  await page.route("**/api/reader/state?*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...await response.json(), lastReadEpisodeIndex: null, position: 0, scroll: null }
+    });
+  });
   await page.route(`**/api/library/novels/${encodeURIComponent(novelId)}/episodes/2`, async (route) => {
     const response = await route.fetch();
-    const inlines = Array.from({ length: 300 }, () => ({ type: "ruby", text: "月影", ruby: "つきかげ" }));
+    const blocks = Array.from({ length: 80 }, () => ({
+      type: "paragraph",
+      section: "body",
+      inlines: [{ type: "text", text: "夜空に" }, { type: "ruby", text: "月影", ruby: "つきかげ" }, { type: "text", text: "が浮かぶ。" }]
+    }));
     await route.fulfill({
       response,
       json: {
         ...await response.json(),
-        plainTextLength: inlines.length * 2,
-        readerDocument: { version: 1, blocks: [{ type: "paragraph", section: "body", inlines }] }
+        plainTextLength: blocks.length * 10,
+        readerDocument: { version: 1, blocks }
       }
     });
   });
 
   await page.goto(`/?novelId=${novelId}&episode=2`);
   await expect.poll(async () => (await readPageIndicator(page)).total).toBeGreaterThan(1);
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(1);
   await expect(page.locator(".reader-loading-overlay")).toHaveCount(0);
 
   const ruby = page.locator('.reader-prose-paged [data-reader-pagination-fragment="ruby"]');
