@@ -183,6 +183,7 @@ async function unmountHookRoot(root: Root): Promise<void> {
 
 describe("useReaderCommands", () => {
   afterEach(async () => {
+    vi.useRealTimers();
     await act(async () => {
       for (const root of mountedRoots) {
         root.unmount();
@@ -237,8 +238,9 @@ describe("useReaderCommands", () => {
     await unmountHookRoot(root);
   });
 
-  it("does not open the center menu for selection, ruby, illustrations, or links", async () => {
-    installDom();
+  it("opens the center menu only after a single click without text selection", async () => {
+    const dom = installDom();
+    vi.useFakeTimers();
     const viewport = document.createElement("div");
     viewport.innerHTML = '<p>本文<ruby>語<rt>ご</rt></ruby><img alt="挿絵"><a href="#link">リンク</a></p>';
     document.body.append(viewport);
@@ -250,9 +252,9 @@ describe("useReaderCommands", () => {
       latest = result;
     });
 
-    function click(selector: string) {
+    function click(selector: string, detail = 1) {
       latest?.handleViewportClick({
-        clientX: 200, currentTarget: viewport, detail: 1, target: viewport.querySelector(selector)
+        clientX: 200, currentTarget: viewport, detail, target: viewport.querySelector(selector)
       } as never);
     }
 
@@ -261,14 +263,32 @@ describe("useReaderCommands", () => {
     range.selectNodeContents(paragraph);
     selection?.addRange(range);
     click("p");
+    vi.runOnlyPendingTimers();
     selection?.removeAllRanges();
-    click("rt");
-    click("img");
-    click("a");
+    for (const selector of ["rt", "img", "a"]) {
+      click(selector);
+      vi.runOnlyPendingTimers();
+    }
     expect(toggleReaderPanel).not.toHaveBeenCalled();
 
     click("p");
+    viewport.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+    vi.runOnlyPendingTimers();
+    click("p", 2);
+    vi.runOnlyPendingTimers();
+    expect(toggleReaderPanel).not.toHaveBeenCalled();
+
+    click("p");
+    selection?.addRange(range);
+    vi.runOnlyPendingTimers();
+    expect(toggleReaderPanel).not.toHaveBeenCalled();
+    selection?.removeAllRanges();
+
+    click("p");
+    expect(toggleReaderPanel).not.toHaveBeenCalled();
+    vi.runOnlyPendingTimers();
     expect(toggleReaderPanel).toHaveBeenCalledExactlyOnceWith("center-menu");
+    vi.useRealTimers();
     await unmountHookRoot(root);
   });
 

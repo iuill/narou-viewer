@@ -28,6 +28,8 @@ import { useReaderControlActions } from "./useReaderControlActions";
 
 type ScreenMode = "library" | "reader";
 
+const READER_MENU_SINGLE_CLICK_DELAY_MS = 500;
+
 function isReaderMenuTapTarget(target: EventTarget): boolean {
   return target instanceof Element && !target.closest("ruby, img, a, button, [data-reader-panel-interactive]");
 }
@@ -161,6 +163,7 @@ export function useReaderCommands({
   stopReaderSpeech,
   toggleReaderPanel
 }: UseReaderCommandsOptions) {
+  const pendingReaderMenuClickRef = useRef<number | undefined>(undefined);
   const readerTouchGestureRef = useRef<ReaderTouchGesture | null>(null);
   const readerTouchTextSelectionGestureRef = useRef(false);
   const pendingReaderTouchNavigationRef = useRef<number | null>(null);
@@ -312,13 +315,33 @@ export function useReaderCommands({
     []
   );
 
+  const cancelPendingReaderMenuClick = useCallback(() => {
+    window.clearTimeout(pendingReaderMenuClickRef.current);
+    pendingReaderMenuClickRef.current = undefined;
+  }, []);
+
+  useEffect(() => {
+    if (!canUseReaderPageActions || isTouchDevice || !episode) {
+      return;
+    }
+    window.addEventListener("pointerdown", cancelPendingReaderMenuClick, true);
+    window.addEventListener("keydown", cancelPendingReaderMenuClick, true);
+    return () => {
+      cancelPendingReaderMenuClick();
+      window.removeEventListener("pointerdown", cancelPendingReaderMenuClick, true);
+      window.removeEventListener("keydown", cancelPendingReaderMenuClick, true);
+    };
+  }, [canUseReaderPageActions, cancelPendingReaderMenuClick, episode, isTouchDevice]);
+
   const handleViewportClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (event.defaultPrevented || hasReaderViewportTextSelection(event.currentTarget)) {
+      cancelPendingReaderMenuClick();
+      const viewport = event.currentTarget;
+      if (event.defaultPrevented || hasReaderViewportTextSelection(viewport)) {
         return;
       }
 
-      const rect = event.currentTarget.getBoundingClientRect();
+      const rect = viewport.getBoundingClientRect();
       const direction = resolveReaderEdgeNavigationDirection({
         viewportLeft: rect.left,
         viewportWidth: rect.width,
@@ -328,11 +351,17 @@ export function useReaderCommands({
 
       if (direction !== null) {
         handlePageMove(direction);
-      } else if (event.detail > 0 && canUseReaderPageActions && isReaderMenuTapTarget(event.target)) {
-        toggleReaderPanel("center-menu");
+      } else if (event.detail === 1 && canUseReaderPageActions && isReaderMenuTapTarget(event.target)) {
+        // Let a second press reach the text before opening the menu over it.
+        pendingReaderMenuClickRef.current = window.setTimeout(() => {
+          pendingReaderMenuClickRef.current = undefined;
+          if (viewport.isConnected && !hasReaderViewportTextSelection(viewport)) {
+            toggleReaderPanel("center-menu");
+          }
+        }, READER_MENU_SINGLE_CLICK_DELAY_MS);
       }
     },
-    [canUseReaderPageActions, edgeTapPageMoveDirections, handlePageMove, hasReaderViewportTextSelection, toggleReaderPanel]
+    [canUseReaderPageActions, cancelPendingReaderMenuClick, edgeTapPageMoveDirections, handlePageMove, hasReaderViewportTextSelection, toggleReaderPanel]
   );
 
   const cancelPendingReaderTouchNavigation = useCallback(() => {
