@@ -5,23 +5,33 @@ import { ReaderFloatingPanel } from "../../ReaderFloatingPanel";
 import { useDialogBackdropDismiss } from "../../hooks/useDialogBackdropDismiss";
 import { memoAssetUrl } from "../memos/api";
 import { notifyEpisodeIllustrationChanged } from "../memos/illustrationEvents";
-import { generateIllustration, type Illustration, type IllustrationPlan, type IllustrationStyle, illustrationStyles, prepareIllustration } from "./api";
+import { generateIllustration, getIllustrationRecap, type Illustration, type IllustrationPlan, type IllustrationStyle, illustrationStyles, prepareIllustration } from "./api";
 
 export function IllustrationDialog({
   episodeIndex,
   novelId,
   onClose,
+  previousEpisodeFetched,
+  previousEpisodeIndex,
   illustrations
 }: {
   episodeIndex: string;
   novelId: string;
   onClose: () => void;
+  previousEpisodeFetched: boolean;
+  previousEpisodeIndex: string | null;
   illustrations: Illustration[];
 }) {
   const inReaderWorkspace = useContext(ReaderPanelWorkspaceContext) !== null;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pending = useRef<AbortController | null>(null);
-  const [plan, setPlan] = useState<IllustrationPlan | null>(null);
+  const [mode, setMode] = useState<"current" | "recap">("current");
+  const [plans, setPlans] = useState<Record<typeof mode, IllustrationPlan | null>>({ current: null, recap: null });
+  const [savedRecap, setSavedRecap] = useState<Illustration | null>(null);
+  const [recapLoaded, setRecapLoaded] = useState(false);
+  const [recapLoadError, setRecapLoadError] = useState("");
+  const recap = mode === "recap";
+  const plan = plans[mode];
   const [style, setStyle] = useState<IllustrationStyle>("light_novel");
   const [busy, setBusy] = useState<"plan" | "image" | null>(null);
   const [error, setError] = useState("");
@@ -38,23 +48,55 @@ export function IllustrationDialog({
     };
   }, []);
 
+  useEffect(() => {
+    if (!recap || recapLoaded || recapLoadError) return;
+    const controller = new AbortController();
+    void getIllustrationRecap(novelId, episodeIndex, controller.signal).then(
+      (saved) => {
+        if (controller.signal.aborted) return;
+        setSavedRecap(saved);
+        setRecapLoaded(true);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setRecapLoadError(failure instanceof Error ? failure.message : "前話の振り返りを取得できませんでした。");
+      }
+    );
+    return () => controller.abort();
+  }, [recap, recapLoaded, recapLoadError, novelId, episodeIndex]);
+
+  function setPlan(next: IllustrationPlan | null) {
+    setPlans((current) => ({ ...current, [mode]: next }));
+  }
+
+  function chooseMode(next: typeof mode) {
+    if (pending.current || mode === next) return;
+    setError("");
+    setRecapLoadError("");
+    setMode(next);
+  }
+
   async function run(stage: "plan" | "image") {
-    if (pending.current) return;
+    if (pending.current || (stage === "plan" && recap && !previousEpisodeFetched)) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(stage);
     setError("");
     try {
       if (stage === "plan") {
-        const result = await prepareIllustration(novelId, episodeIndex, controller.signal);
+        const result = await prepareIllustration(novelId, episodeIndex, controller.signal, recap);
         if (!controller.signal.aborted) setPlan(result);
       } else if (plan) {
-        const saved = await generateIllustration(novelId, episodeIndex, plan, style, controller.signal);
+        const saved = await generateIllustration(novelId, episodeIndex, plan, style, controller.signal, recap);
         if (!controller.signal.aborted) {
-          setGenerated(saved);
-          setPreviewId(saved.memoId);
+          if (recap) {
+            setSavedRecap(saved);
+          } else {
+            setGenerated(saved);
+            setPreviewId(saved.memoId);
+            notifyEpisodeIllustrationChanged();
+          }
           setPlan(null);
-          notifyEpisodeIllustrationChanged();
         }
       }
     } catch (failure) {
@@ -68,8 +110,8 @@ export function IllustrationDialog({
   const items = generated && !illustrations.some((item) => item.memoId === generated.memoId)
     ? [...illustrations, generated]
     : illustrations;
-  const preview = items.find((item) => item.memoId === previewId) ?? items[0];
-  const planNotice = "場面の提案には現在話と直前最大2話を使います。人物を描く場合は、容姿の手がかりとして、人物一覧にある容姿と、検索した以前の話の抜粋も AI 生成設定の送信先に送ることがあります。";
+  const preview = recap ? savedRecap : items.find((item) => item.memoId === previewId) ?? items[0];
+  const planNotice = recap ? "あらすじと挿絵案を作るため、前話の本文または抜粋だけを AI 生成設定の送信先に送ります。現在話の本文は送りません。" : "場面の提案には現在話と直前最大2話を使います。人物を描く場合は、容姿の手がかりとして、人物一覧にある容姿と、検索した以前の話の抜粋も AI 生成設定の送信先に送ることがあります。";
 
   function close() {
     if (!pending.current) onClose();
@@ -85,22 +127,40 @@ export function IllustrationDialog({
       ref={dialogRef}
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !pending.current} onClose={busy ? undefined : close} role="region" title="AI挿絵">
-        <p className="reader-spoiler-boundary">挿絵にはこの話の後半の内容が含まれることがあります。</p>
+        {previousEpisodeIndex ? (
+          <fieldset aria-label="AI挿絵の対象" className="reader-actions illustration-mode">
+            <button aria-pressed={!recap} disabled={!!busy} onClick={() => chooseMode("current")} type="button">この話の挿絵</button>
+            <button aria-pressed={recap} disabled={!!busy} onClick={() => chooseMode("recap")} type="button">前話を振り返る</button>
+          </fieldset>
+        ) : null}
+        <p className="reader-spoiler-boundary">
+          {recap ? "前話の内容だけを振り返ります。" : "挿絵にはこの話の後半の内容が含まれることがあります。"}
+        </p>
         {error && (!preview || plan) ? <p role="alert">{error}</p> : null}
         {busy ? (
           <p className="reader-panel-progress" role="status">
             <span aria-hidden="true" className="reader-panel-spinner" />
-            {busy === "plan" ? "挿絵案を作成中…" : "画像を生成中…"}
+            {busy === "plan" ? (recap ? "前話の振り返りを作成中…" : "挿絵案を作成中…") : "画像を生成中…"}
           </p>
         ) : null}
-        {preview && !plan ? (
+        {recap && !recapLoaded ? (
+          recapLoadError ? (
+            <>
+              <p role="alert">{recapLoadError}</p>
+              <div className="reader-actions">
+                <button onClick={() => setRecapLoadError("")} type="button">読み込み直す</button>
+              </div>
+            </>
+          ) : <p role="status">前話の振り返りを読み込み中…</p>
+        ) : preview && !plan ? (
           <>
+            {recap ? <RecapSummary summary={preview.summary} /> : null}
             <div className="reader-panel-card illustration-result">
-              <img alt="この話のAI挿絵" src={memoAssetUrl(novelId, preview.assetId)} />
+              <img alt={recap ? "前話のAI挿絵" : "この話のAI挿絵"} src={memoAssetUrl(novelId, preview.assetId)} />
               {preview.scene ? <p>{preview.scene}</p> : null}
-              {generated ? <p role="status">作品メモに保存し、話のタイトル直後に追加しました。</p> : null}
+              {!recap && generated ? <p role="status">作品メモに保存し、話のタイトル直後に追加しました。</p> : null}
             </div>
-            {items.length > 1 ? (
+            {!recap && items.length > 1 ? (
               <fieldset className="reader-actions illustration-thumbnails">
                 <legend>保存した場面</legend>
                 {items.map((item, index) => (
@@ -116,7 +176,8 @@ export function IllustrationDialog({
                 ))}
               </fieldset>
             ) : null}
-            {busy ? null : (
+            {recap ? <p>作品メモに保存済みです。削除は作品メモから行えます。</p> : null}
+            {busy || recap ? null : (
               <>
                 <p>{planNotice}</p>
                 <p>作成済みの場面名も送って、別の場面を探します。テキスト生成にも料金がかかる場合があります。削除は作品メモから行えます。</p>
@@ -129,6 +190,7 @@ export function IllustrationDialog({
           </>
         ) : plan ? (
           <>
+            {recap ? <RecapSummary summary={plan.summary} /> : null}
             <div className="reader-panel-card memo-editor">
               <strong>選ばれた場面</strong>
               <p>{plan.scene}</p>
@@ -181,14 +243,34 @@ export function IllustrationDialog({
           </>
         ) : (
           <>
-            <p>{planNotice}</p>
-            <p>この操作では画像はまだ作りません。テキスト生成にも料金がかかる場合があります。</p>
+            {recap && !previousEpisodeFetched ? (
+              <p id="illustration-recap-body-unavailable">前話の本文が未取得です。取得後に振り返りを作れます。</p>
+            ) : (
+              <>
+                <p>{planNotice}</p>
+                <p>この操作では画像はまだ作りません。テキスト生成にも料金がかかる場合があります。</p>
+              </>
+            )}
             <div className="reader-actions">
-              <button disabled={!!busy} onClick={() => void run("plan")} type="button">挿絵案を作る</button>
+              <button
+                aria-describedby={recap && !previousEpisodeFetched ? "illustration-recap-body-unavailable" : undefined}
+                disabled={!!busy || (recap && !previousEpisodeFetched)}
+                onClick={() => void run("plan")}
+                type="button"
+              >{recap ? "あらすじと挿絵案を作る" : "挿絵案を作る"}</button>
             </div>
           </>
         )}
       </ReaderFloatingPanel>
     </dialog>
   );
+}
+
+function RecapSummary({ summary }: { summary?: string }) {
+  return summary ? (
+    <div className="reader-panel-card">
+      <strong>前話のあらすじ</strong>
+      <p>{summary}</p>
+    </div>
+  ) : null;
 }

@@ -127,3 +127,51 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   expect(planRequests).toBe(2);
   expect(imageRequests).toBe(2);
 });
+
+test("前話のあらすじを先に読めて、画像を作っても現在話の本文には追加しない", async ({ page, request }) => {
+  const summary = "旅人は港に着き、翌日の船を待った。";
+  const saved = { assetId: `${"c".repeat(64)}.png`, memoId: "memo_fixture_recap", scene: "港の旅人", summary };
+  let imageRequests = 0;
+  await page.route("**/episodes/2/illustration/recap/plan", (route) => {
+    expect(route.request().method()).toBe("POST");
+    return route.fulfill({ json: { scene: saved.scene, prompt: "霧の港", characters: [], summary, sourceEpisodeIndex: "1" } });
+  });
+  await page.route("**/episodes/2/illustration/recap", async (route) => {
+    if (route.request().method() === "POST") {
+      imageRequests++;
+      expect(route.request().postDataJSON()).toMatchObject({ stylePreset: "sumi_ink", summary, sourceEpisodeIndex: "1" });
+      await route.fulfill({ json: saved });
+    } else {
+      await route.fulfill({ json: imageRequests ? saved : {} });
+    }
+  });
+  await page.route("**/memo-assets/*.png", (route) => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2T8AAAAASUVORK5CYII=", "base64")
+  }));
+
+  const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+  await page.goto(`/?${new URLSearchParams({ novelId, episode: "2" })}`);
+  await expect(page.locator(".reader-loading-overlay")).toBeHidden();
+  await clickReaderActionButton(page, "AI挿絵");
+  const dialog = page.getByRole("dialog", { name: "AI挿絵" });
+  await dialog.getByRole("button", { name: "前話を振り返る" }).click();
+  await dialog.getByRole("button", { name: "あらすじと挿絵案を作る" }).click();
+  await expect(dialog.getByText(summary)).toBeVisible();
+  expect(imageRequests).toBe(0);
+  await dialog.getByRole("button", { name: "この話の挿絵" }).click();
+  await expect(dialog.getByText(summary)).toBeHidden();
+  await dialog.getByRole("button", { name: "前話を振り返る" }).click();
+  await expect(dialog.getByText(summary)).toBeVisible();
+  await dialog.getByRole("combobox", { name: "画風" }).selectOption("sumi_ink");
+  await dialog.getByRole("button", { name: "画像を生成して保存" }).click();
+  await expect(dialog.getByRole("img", { name: "前話のAI挿絵" })).toHaveAttribute("src", new RegExp(saved.assetId));
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".reader-episode-illustration img")).toHaveCount(0);
+  await clickReaderActionButton(page, "AI挿絵");
+  await dialog.getByRole("button", { name: "前話を振り返る" }).click();
+  await expect(dialog.getByText(summary)).toBeVisible();
+  await expect(dialog.getByRole("img", { name: "前話のAI挿絵" })).toBeVisible();
+  expect(imageRequests).toBe(1);
+});

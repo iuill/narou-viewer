@@ -245,7 +245,7 @@ novels:
 
 AI settings は schema version 3 でプロファイルに任意の `image_model` を追加します。version 2 を読み取り、画像モデル未設定として扱います。設定を書き込むときに version 3 を保存します。ワールドマップセッションは新規作成時と既存セッションへの候補画像追加時に version 2 を保存し、version 1 のプロンプト専用セッションも読み取れます。旧バージョンに戻すときは、対応する data root 全体のバックアップを使用します。採用済み画像は独立したメモ添付として扱います。
 
-話のAI挿絵は作品メモの任意の `source` に `kind: episode_illustration`、`asset_id`、任意の場面名 `scene` と場面照合用の `scene_key` を追加し、既存メモはそのまま読み取れます。挿絵画像は既存のメモ添付として保存します。挿絵やワールドマップなどが参照する話 ID（`source.episode_index`）は schema version 2 で10進数字文字列として保存します。version 1 の整数形式も読み取れ、メモを次回保存したときに version 2 へ更新します。事前移行は不要です。version 1 のみ対応する旧 build に戻すときは、更新前の data root 全体のバックアップと対応する旧 build を使用してください。
+話のAI挿絵は作品メモの任意の `source` に `kind: episode_illustration`、`asset_id`、任意の場面名 `scene` と場面照合用の `scene_key` を追加し、既存メモはそのまま読み取れます。前話の振り返りは `kind: episode_recap` と、対象話の `episode_index`、生成した短い `summary` を同じ任意の `source` に保持します。既存メモの事前移行は不要です。挿絵画像は既存のメモ添付として保存します。挿絵やワールドマップなどが参照する話 ID（`source.episode_index`）は schema version 2 で10進数字文字列として保存します。version 1 の整数形式も読み取れ、メモを次回保存したときに version 2 へ更新します。事前移行は不要です。version 1 のみ対応する旧 build に戻すときは、更新前の data root 全体のバックアップと対応する旧 build を使用してください。
 
 - document schema version と `api_key_version` を独立管理する。
 - encrypted credential の restore には同じ `AI_GENERATION_SETTINGS_MASTER_PASSPHRASE` が必要である。

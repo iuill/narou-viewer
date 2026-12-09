@@ -9,7 +9,7 @@ export type Memo = {
   createdAt: string;
   updatedAt: string;
   version: number;
-  source?: { kind: string; episodeIndex: string | null };
+  source?: { kind: string; episodeIndex: string | null; summary?: string };
 };
 
 export type MemoList = { memos: Memo[]; memoCount: number; assetCount: number };

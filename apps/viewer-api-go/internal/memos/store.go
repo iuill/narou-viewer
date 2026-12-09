@@ -69,6 +69,7 @@ func (m Memo) MarshalYAML() (any, error) {
 }
 
 type Source struct {
+	Summary               string  `json:"summary,omitempty" yaml:"summary,omitempty"`
 	Scene                 string  `json:"scene,omitempty" yaml:"scene,omitempty"`
 	SceneKey              string  `json:"-" yaml:"scene_key,omitempty"`
 	AssetID               string  `json:"assetId,omitempty" yaml:"asset_id,omitempty"`

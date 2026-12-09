@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/application/illustration"
@@ -21,23 +22,34 @@ func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, nove
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if len(parts) == 3 && parts[2] == "plan" {
+	prepare, generate := s.illustration.Prepare, s.illustration.Generate
+	suffix := strings.Join(parts[2:], "/")
+	recap := suffix == "recap" || suffix == "recap/plan"
+	if recap {
+		prepare, generate = s.illustration.PrepareRecap, s.illustration.GenerateRecap
+	}
+	if suffix == "plan" || suffix == "recap/plan" {
 		if !methodOnly(w, r, http.MethodPost) {
 			return
 		}
 		extendStreamingWriteDeadline(w)
 		ctx, cancel := context.WithTimeout(r.Context(), illustrationPlanTimeout)
 		defer cancel()
-		result, err := s.illustration.Prepare(ctx, novel, episode)
+		result, err := prepare(ctx, novel, episode)
 		writeIllustrationResult(w, result, err)
 		return
 	}
-	if len(parts) != 2 {
+	if len(parts) != 2 && suffix != "recap" {
 		writeError(w, http.StatusNotFound, "Not found.")
 		return
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if recap {
+			result, err := s.illustration.Recap(r.Context(), novel, episode)
+			writeIllustrationResult(w, result, err)
+			return
+		}
 		result, err := s.illustration.Current(r.Context(), novel, episode)
 		writeIllustrationResult(w, result, err)
 	case http.MethodPost:
@@ -50,7 +62,7 @@ func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, nove
 		// Paid image generation should finish saving even if the browser leaves.
 		ctx, cancel := context.WithTimeout(s.ctx, 135*time.Second)
 		defer cancel()
-		result, err := s.illustration.Generate(ctx, novel, episode, input)
+		result, err := generate(ctx, novel, episode, input)
 		writeIllustrationResult(w, result, err)
 	default:
 		w.Header().Set("Allow", "GET, POST")
@@ -64,11 +76,12 @@ func writeIllustrationResult(w http.ResponseWriter, result any, err error) {
 		writeJSON(w, http.StatusOK, result)
 	case errors.Is(err, os.ErrNotExist):
 		writeError(w, http.StatusNotFound, "対象の話が見つかりません。")
-	case errors.Is(err, illustration.ErrBusy), errors.Is(err, illustration.ErrExists):
+	case errors.Is(err, illustration.ErrBusy), errors.Is(err, illustration.ErrExists), errors.Is(err, illustration.ErrRecapExists),
+		errors.Is(err, illustration.ErrRecapSourceChanged), errors.Is(err, illustration.ErrRecapSaveTargetChanged):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, illustration.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
-	case errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText):
+	case errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText), errors.Is(err, illustration.ErrNoPrevious), errors.Is(err, illustration.ErrPreviousText):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, illustration.ErrPlan), errors.Is(err, illustration.ErrImage):
 		writeError(w, http.StatusBadGateway, err.Error())

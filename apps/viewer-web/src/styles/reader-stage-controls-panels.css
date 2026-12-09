@@ -2360,6 +2360,7 @@ label.memo-editor {
   gap: 8px;
 }
 
+.illustration-mode,
 .illustration-thumbnails {
   min-width: 0;
   margin: 0;
@@ -2376,6 +2377,7 @@ label.memo-editor {
   overflow-wrap: anywhere;
 }
 
+.illustration-mode button[aria-pressed="true"],
 .illustration-thumbnails button[aria-pressed="true"] {
   border-color: var(--accent);
 }
