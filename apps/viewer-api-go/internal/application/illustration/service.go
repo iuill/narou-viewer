@@ -26,17 +26,20 @@ import (
 )
 
 var (
-	ErrUnavailable = errors.New("AI 生成設定でテキストモデルと画像生成モデルを設定してください。")
-	ErrBusy        = errors.New("この作品の挿絵を処理中です。")
-	ErrExists      = errors.New("この場面の挿絵はすでにあります。保存した場面の一覧で「別の場面を描く」を押してください。")
-	ErrMemoLimit   = errors.New("作品メモの件数が上限に達しています。")
-	ErrNoPrevious  = errors.New("前話の本文を取得できませんでした。")
-	ErrRecapExists = errors.New("前話の振り返りはすでに保存されています。")
-	ErrNoText      = errors.New("現在話の本文を取得できませんでした。")
-	ErrStyle       = errors.New("指定された挿絵の画風は選べません。")
-	ErrDraft       = errors.New("場面または容姿の入力が空か、上限を超えています。")
-	ErrPlan        = errors.New("本文から挿絵案を作れませんでした。")
-	ErrImage       = errors.New("挿絵を生成できませんでした。")
+	ErrUnavailable            = errors.New("AI 生成設定でテキストモデルと画像生成モデルを設定してください。")
+	ErrBusy                   = errors.New("この作品の挿絵を処理中です。")
+	ErrExists                 = errors.New("この場面の挿絵はすでにあります。保存した場面の一覧で「別の場面を描く」を押してください。")
+	ErrMemoLimit              = errors.New("作品メモの件数が上限に達しています。")
+	ErrNoPrevious             = errors.New("この話には前話がありません。")
+	ErrPreviousText           = errors.New("前話の本文を取得できませんでした。前話の取得状況を確認してください。")
+	ErrRecapSourceChanged     = errors.New("目次が変わり、振り返りの対象が変わりました。パネルを開き直して案を作り直してください。")
+	ErrRecapSaveTargetChanged = errors.New("画像生成中に目次が変わったため、振り返りを保存できませんでした。画像生成の料金がかかる場合があります。")
+	ErrRecapExists            = errors.New("前話の振り返りはすでに保存されています。")
+	ErrNoText                 = errors.New("現在話の本文を取得できませんでした。")
+	ErrStyle                  = errors.New("指定された挿絵の画風は選べません。")
+	ErrDraft                  = errors.New("場面または容姿の入力が空か、上限を超えています。")
+	ErrPlan                   = errors.New("本文から挿絵案を作れませんでした。")
+	ErrImage                  = errors.New("挿絵を生成できませんでした。")
 )
 
 const recentCount = 2
@@ -241,8 +244,10 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 		return Plan{}, err
 	}
 	recentStart := max(0, len(scope)-recentCount-1)
+	noText := ErrNoText
 	if recap {
 		recentStart = len(scope) - 1
+		noText = ErrPreviousText
 	}
 	var excerpts []excerpt
 	for _, item := range scope[recentStart:] {
@@ -250,20 +255,14 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 		body, err := s.library.GetEpisode(ctx, novel, item.EpisodeIndex)
 		if err != nil || body == nil {
 			if current {
-				if recap {
-					return Plan{}, ErrNoPrevious
-				}
-				return Plan{}, ErrNoText
+				return Plan{}, noText
 			}
 			continue
 		}
 		text := strings.TrimSpace(readertextcache.BodyText(body.ReaderDocument))
 		if text == "" {
 			if current {
-				if recap {
-					return Plan{}, ErrNoPrevious
-				}
-				return Plan{}, ErrNoText
+				return Plan{}, noText
 			}
 			continue
 		}
@@ -303,11 +302,13 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 	}
 	result, err := s.chat(ctx, textConfig, messages)
 	plan, parseErr := parsePlan(result.Answer, excerpts)
-	plan.Summary = strings.TrimSpace(plan.Summary)
-	if !recap {
+	if recap {
+		plan.Summary = normalizeRecapSummary(plan.Summary)
+		if plan.Summary == "" {
+			parseErr = ErrPlan
+		}
+	} else {
 		plan.Summary = ""
-	} else if !validRecapSummary(plan.Summary) {
-		parseErr = ErrPlan
 	}
 	if parseErr == nil && alreadyIllustrated(saved, plan) {
 		parseErr = ErrExists
@@ -476,7 +477,7 @@ func (s *Service) generate(ctx context.Context, novel, episode string, request I
 	}
 	target := scope[len(scope)-1].EpisodeIndex
 	if recap && plan.SourceEpisodeIndex != target {
-		return Image{}, ErrDraft
+		return Image{}, ErrRecapSourceChanged
 	}
 	if err := s.withMemoStore(novel, func(db *memos.Store) error { return checkTargetSlot(db, target, plan, recap) }); err != nil {
 		return Image{}, err
@@ -497,11 +498,12 @@ func (s *Service) generate(ctx context.Context, novel, episode string, request I
 			return err
 		}
 		scope, _, err := s.targetScope(ctx, novel, episode, recap)
+		if recap && (errors.Is(err, ErrNoPrevious) || errors.Is(err, os.ErrNotExist) ||
+			(err == nil && scope[len(scope)-1].EpisodeIndex != target)) {
+			return ErrRecapSaveTargetChanged
+		}
 		if err != nil {
 			return err
-		}
-		if scope[len(scope)-1].EpisodeIndex != target {
-			return ErrNoPrevious
 		}
 		now := time.Now().UTC()
 		asset, err := db.PutAsset(image.Bytes, now)

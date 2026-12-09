@@ -18,7 +18,7 @@ const plan = {
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render(illustrations: Illustration[] = [], previousEpisodeIndex: string | null = null) {
+async function render(illustrations: Illustration[] = [], previousEpisodeIndex: string | null = null, previousEpisodeFetched = previousEpisodeIndex !== null) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
   vi.stubGlobal("window", browser.window);
@@ -33,7 +33,7 @@ async function render(illustrations: Illustration[] = [], previousEpisodeIndex: 
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
   await act(async () => root?.render(
-    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} previousEpisodeIndex={previousEpisodeIndex} />
+    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} previousEpisodeIndex={previousEpisodeIndex} previousEpisodeFetched={previousEpisodeFetched} />
   ));
   return {
     container,
@@ -165,5 +165,27 @@ describe("AI挿絵の確認", () => {
     expect(container.querySelector(".reader-panel-spinner")).toBeNull();
     await cancel();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("前話の振り返り", () => {
+  it("前話が未取得なら、保存済みの振り返りだけを照会して新しい案は作らない", async () => {
+    const { container, fetch } = await render([], "2", false);
+    fetch.mockResolvedValueOnce(Response.json({}));
+    await click(container, "前話を振り返る");
+    expect(container.textContent).toContain("前話の本文が未取得です。");
+    const prepare = button(container, "あらすじと挿絵案を作る");
+    expect(prepare.disabled).toBe(true);
+    await act(async () => prepare.click());
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenLastCalledWith("/api/library/novels/fixture/episodes/3/illustration/recap", expect.not.objectContaining({ method: "POST" }));
+  });
+
+  it("前話が未取得になっても、保存済みの振り返りは読める", async () => {
+    const { container, fetch } = await render([], "2", false);
+    fetch.mockResolvedValueOnce(Response.json({ assetId: "saved.png", memoId: "saved", summary: "旅人は港に着いた。" }));
+    await click(container, "前話を振り返る");
+    expect(container.textContent).toContain("旅人は港に着いた。");
+    expect(container.querySelector('img[alt="前話のAI挿絵"]')).not.toBeNull();
   });
 });

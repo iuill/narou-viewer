@@ -76,11 +76,12 @@ func writeIllustrationResult(w http.ResponseWriter, result any, err error) {
 		writeJSON(w, http.StatusOK, result)
 	case errors.Is(err, os.ErrNotExist):
 		writeError(w, http.StatusNotFound, "対象の話が見つかりません。")
-	case errors.Is(err, illustration.ErrBusy), errors.Is(err, illustration.ErrExists), errors.Is(err, illustration.ErrRecapExists):
+	case errors.Is(err, illustration.ErrBusy), errors.Is(err, illustration.ErrExists), errors.Is(err, illustration.ErrRecapExists),
+		errors.Is(err, illustration.ErrRecapSourceChanged), errors.Is(err, illustration.ErrRecapSaveTargetChanged):
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, illustration.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
-	case errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText), errors.Is(err, illustration.ErrNoPrevious):
+	case errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText), errors.Is(err, illustration.ErrNoPrevious), errors.Is(err, illustration.ErrPreviousText):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, illustration.ErrPlan), errors.Is(err, illustration.ErrImage):
 		writeError(w, http.StatusBadGateway, err.Error())

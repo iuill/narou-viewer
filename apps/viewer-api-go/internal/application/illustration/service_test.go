@@ -21,14 +21,21 @@ import (
 )
 
 type testLibrary struct {
-	loaded []string
-	texts  map[string]string
+	loaded     []string
+	texts      map[string]string
+	tocIndexes []string
 }
 
-func (*testLibrary) GetToc(_ context.Context, novel string) (*library.TocResponse, error) {
-	return &library.TocResponse{NovelID: novel, Episodes: []library.TocEpisodeSummary{
-		{EpisodeIndex: "4"}, {EpisodeIndex: "5"}, {EpisodeIndex: "7"}, {EpisodeIndex: "10"}, {EpisodeIndex: "12"},
-	}}, nil
+func (l *testLibrary) GetToc(_ context.Context, novel string) (*library.TocResponse, error) {
+	indexes := l.tocIndexes
+	if indexes == nil {
+		indexes = []string{"4", "5", "7", "10", "12"}
+	}
+	toc := &library.TocResponse{NovelID: novel}
+	for _, index := range indexes {
+		toc.Episodes = append(toc.Episodes, library.TocEpisodeSummary{EpisodeIndex: index})
+	}
+	return toc, nil
 }
 
 func (l *testLibrary) GetEpisode(_ context.Context, novel, episode string) (*library.EpisodeResponse, error) {
@@ -327,8 +334,12 @@ func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
 		return nil
 	}
 	imageCalls := 0
+	changeTOC := false
 	s.image = func(_ context.Context, _ ai.OpenRouterConfig, prompt, _ string) (ai.GeneratedImage, error) {
 		imageCalls++
+		if changeTOC {
+			lib.tocIndexes = []string{"4", "5", "10", "12"}
+		}
 		if !strings.Contains(prompt, "墨の濃淡") || strings.Contains(prompt, "旅の目的地") {
 			t.Fatalf("unexpected image prompt: %q", prompt)
 		}
@@ -347,16 +358,25 @@ func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
 		t.Fatalf("recap without a summary was accepted: %v", err)
 	}
 	answer = `{"scene":"港","sceneEvidence":"旅人は港に着いた。","prompt":"桟橋を描く","summary":"旅の目的地に着いた。","characters":[{"name":"旅人","appearance":"外套"}]}`
+	longSummary := strings.Repeat("あ", 301)
+	withSummary := strings.Replace(answer, "旅の目的地に着いた。", longSummary, 1)
+	reusableAnswer := answer
+	answer = withSummary
+	if overlong, err := s.PrepareRecap(ctx, "novel", "10"); err != nil ||
+		overlong.Summary != strings.Repeat("あ", 299)+"…" || !validRecapSummary(overlong.Summary) {
+		t.Fatalf("overlong summary: %#v, %v", overlong, err)
+	}
+	answer = reusableAnswer
 	plan, err := s.PrepareRecap(ctx, "novel", "10")
 	if err != nil || plan.Summary != "旅の目的地に着いた。" || plan.SourceEpisodeIndex != "7" ||
-		!slices.Equal(lib.loaded, []string{"7", "7", "7"}) || imageCalls != 0 {
+		!slices.Equal(lib.loaded, []string{"7", "7", "7", "7"}) || imageCalls != 0 {
 		t.Fatalf("recap plan: %#v, %v, loaded %v, image calls %d", plan, err, lib.loaded, imageCalls)
 	}
 	if saved, err := s.Recap(ctx, "novel", "10"); err != nil || saved.AssetID != "" {
 		t.Fatalf("draft must not be saved: %#v, %v", saved, err)
 	}
 	request := ImageRequest{Plan: plan, StylePreset: "sumi_ink"}
-	if _, err := s.GenerateRecap(ctx, "novel", "12", request); !errors.Is(err, ErrDraft) || imageCalls != 0 {
+	if _, err := s.GenerateRecap(ctx, "novel", "12", request); !errors.Is(err, ErrRecapSourceChanged) || imageCalls != 0 {
 		t.Fatalf("draft for a different preceding episode accepted: %v", err)
 	}
 	saved, err := s.GenerateRecap(ctx, "novel", "10", request)
@@ -387,6 +407,19 @@ func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
 	}
 	if loaded, err := s.Recap(ctx, "novel", "10"); err != nil || loaded.AssetID != "" {
 		t.Fatalf("recap with a removed image: %#v, %v", loaded, err)
+	}
+	changeTOC = true
+	if _, err := s.GenerateRecap(ctx, "novel", "10", request); !errors.Is(err, ErrRecapSaveTargetChanged) || imageCalls != 2 {
+		t.Fatalf("TOC change during image generation: %v, calls %d", err, imageCalls)
+	}
+	lib.tocIndexes = nil
+	if loaded, err := s.Recap(ctx, "novel", "10"); err != nil || loaded.AssetID != "" {
+		t.Fatalf("image was saved despite a changed target: %#v, %v", loaded, err)
+	}
+
+	lib.texts["7"] = " "
+	if _, err := s.PrepareRecap(ctx, "novel", "10"); !errors.Is(err, ErrPreviousText) {
+		t.Fatalf("empty preceding text: %v", err)
 	}
 }
 

@@ -11,12 +11,14 @@ export function IllustrationDialog({
   episodeIndex,
   novelId,
   onClose,
+  previousEpisodeFetched,
   previousEpisodeIndex,
   illustrations
 }: {
   episodeIndex: string;
   novelId: string;
   onClose: () => void;
+  previousEpisodeFetched: boolean;
   previousEpisodeIndex: string | null;
   illustrations: Illustration[];
 }) {
@@ -75,7 +77,7 @@ export function IllustrationDialog({
   }
 
   async function run(stage: "plan" | "image") {
-    if (pending.current) return;
+    if (pending.current || (stage === "plan" && recap && !previousEpisodeFetched)) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(stage);
@@ -241,10 +243,21 @@ export function IllustrationDialog({
           </>
         ) : (
           <>
-            <p>{planNotice}</p>
-            <p>この操作では画像はまだ作りません。テキスト生成にも料金がかかる場合があります。</p>
+            {recap && !previousEpisodeFetched ? (
+              <p id="illustration-recap-body-unavailable">前話の本文が未取得です。取得後に振り返りを作れます。</p>
+            ) : (
+              <>
+                <p>{planNotice}</p>
+                <p>この操作では画像はまだ作りません。テキスト生成にも料金がかかる場合があります。</p>
+              </>
+            )}
             <div className="reader-actions">
-              <button disabled={!!busy} onClick={() => void run("plan")} type="button">{recap ? "あらすじと挿絵案を作る" : "挿絵案を作る"}</button>
+              <button
+                aria-describedby={recap && !previousEpisodeFetched ? "illustration-recap-body-unavailable" : undefined}
+                disabled={!!busy || (recap && !previousEpisodeFetched)}
+                onClick={() => void run("plan")}
+                type="button"
+              >{recap ? "あらすじと挿絵案を作る" : "挿絵案を作る"}</button>
             </div>
           </>
         )}

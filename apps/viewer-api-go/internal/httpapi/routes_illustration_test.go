@@ -70,7 +70,10 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	requestJSON(t, handler, http.MethodPost, missing+"/plan", nil, 404)
 	requestJSON(t, handler, http.MethodGet, path+"/unknown", nil, 404)
 	requestJSON(t, handler, http.MethodGet, path+"/plan", nil, 405)
-	requestJSON(t, handler, http.MethodGet, path+"/recap", nil, 422)
+	if recap := requestJSON(t, handler, http.MethodGet, path+"/recap", nil, 200); len(recap) != 0 {
+		t.Fatalf("first episode returned a recap: %v", recap)
+	}
+	requestJSON(t, handler, http.MethodGet, missing+"/recap", nil, 404)
 	requestJSON(t, handler, http.MethodPost, path+"/recap/plan", nil, 422)
 	requestJSON(t, handler, http.MethodGet, path+"/recap/plan", nil, 405)
 	requestJSON(t, handler, http.MethodGet, path+"/recap/unknown", nil, 404)

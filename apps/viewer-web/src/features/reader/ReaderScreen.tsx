@@ -501,8 +501,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
   const selectedTocEpisodePosition = selectedToc?.episodes.findIndex(
     (tocEpisode) => tocEpisode.episodeIndex === selectedEpisodeIndex
   ) ?? -1;
-  const previousEpisodeIndex =
-    selectedTocEpisodePosition > 0 ? selectedToc?.episodes[selectedTocEpisodePosition - 1]?.episodeIndex ?? null : null;
+  const previousTocEpisode =
+    selectedTocEpisodePosition > 0 ? selectedToc?.episodes[selectedTocEpisodePosition - 1] : undefined;
+  const previousEpisodeIndex = previousTocEpisode?.episodeIndex ?? null;
   const selectionIsCurrent = selection !== null && selection.episode === episode &&
     selection.page === displayedPageNumber && hasStableReaderEpisode;
   const selectionBoundary = spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
@@ -996,6 +997,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             novelId={selectedNovelId}
             onClose={closeActiveReaderPanel}
             illustrations={illustrations}
+            previousEpisodeFetched={isTocEpisodeFetched(previousTocEpisode)}
             previousEpisodeIndex={previousEpisodeIndex}
           />
         ) : null}

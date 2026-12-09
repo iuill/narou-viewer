@@ -61,7 +61,7 @@
 
 ### 前話を振り返る
 
-AI挿絵パネルの「前話を振り返る」は、目次順で直前の話があるときだけ表示されます。「あらすじと挿絵案を作る」を押すと、前話の本文（最大16,000字。長い場合は先頭と末尾からの抜粋）だけが AI 生成設定の送信先に送られます。現在話や以前の話の検索抜粋、人物一覧の情報は使いません。AI が前話を短く要約し、その中から一枚に描く場面を選びます。
+AI挿絵パネルの「前話を振り返る」は、目次順で直前の話があるときだけ表示されます。「あらすじと挿絵案を作る」を押すと、前話の本文（最大16,000字。長い場合は先頭と末尾からの抜粋）だけが AI 生成設定の送信先に送られます。現在話や以前の話の検索抜粋、人物一覧の情報は使いません。AI が前話を短く要約し、その中から一枚に描く場面を選びます。前話の本文が未取得の場合は新しい案を作れませんが、保存済みの振り返りは表示できます。
 
 あらすじは画像生成前に読めます。画像が不要ならそのままパネルを閉じられますが、案は保存されません。画像を生成する場合は、確認した画風・構図・容姿の指定だけを OpenRouter に送り、あらすじは画像生成に送りません。画像とあらすじは前話に紐づく作品メモに一組だけ保存します。次回からパネルで再表示でき、本文の挿絵や読書位置には影響しません。メモの削除または画像参照の取り除きで、パネルからも消えます。案と画像の生成にはそれぞれ料金がかかる場合があります。
 
@@ -74,9 +74,9 @@ AI挿絵パネルの「前話を振り返る」は、目次順で直前の話が
 | GET | （なし） | 先頭の `assetId` と `illustrations`（`assetId`、`memoId`、任意の `scene`）を返す。未作成の場合は空のオブジェクト |
 | POST | `/plan` | `scene`（場面名）、`sceneKey`（場面照合用の識別子）、`prompt`（構図）、`characters`（`name`、`appearance`、任意の `evidence`）、確認用の `imageModel` を返す |
 | POST | （なし） | 確認後の `scene`、`prompt`、`characters` と任意の `sceneKey`、 `stylePreset`（`light_novel` が既定、ほかに `monochrome`、`watercolor`、`sumi_ink`、`american_comic`、`oil_painting`）を送り、生成・保存した画像の `assetId`、`memoId`、`scene` を返す |
-| GET | `/recap` | 直前話の振り返りの `assetId`、`memoId`、`scene`、`summary` を返す。未作成の場合は空のオブジェクト |
-| POST | `/recap/plan` | 直前話だけを使い、通常の挿絵案と同じ項目に加えて `summary`（200字以内）と `sourceEpisodeIndex`（直前話の ID）を返す |
-| POST | `/recap` | 通常の画像生成の入力に加えて確認済みの `summary` と `sourceEpisodeIndex` を送り、保存した振り返りを返す。すでに保存済みなら 409、前話がない場合は 422 |
+| GET | `/recap` | 直前話の振り返りの `assetId`、`memoId`、`scene`、`summary` を返す。未作成または前話がない場合は空のオブジェクト |
+| POST | `/recap/plan` | 直前話だけを使い、通常の挿絵案と同じ項目に加えて `summary`（200字を目安に生成し、最大300字）と `sourceEpisodeIndex`（直前話の ID）を返す |
+| POST | `/recap` | 通常の画像生成の入力に加えて確認済みの `summary` と `sourceEpisodeIndex` を送り、保存した振り返りを返す。すでに保存済み、または振り返りの対象が変更された場合は 409、前話がない場合は 422 |
 
 作品メモの任意の `source` で `kind: episode_illustration`、`episode_index`、`asset_id`、任意の `scene` と `scene_key` を保持します。前話の振り返りは `kind: episode_recap`、前話の `episode_index`、`asset_id`、`scene`、`scene_key`、`summary` を保持します。場面の根拠に用いた引用そのものはメモに保存しません。画像の保存先、削除・回収、バックアップは他のメモ添付と共通です。
 

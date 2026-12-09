@@ -2,6 +2,7 @@ package illustration
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -9,10 +10,21 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 )
 
-const recapSourceKind = "episode_recap"
+const (
+	recapSourceKind      = "episode_recap"
+	recapSummaryMaxRunes = 300
+)
 
 func validRecapSummary(summary string) bool {
-	return summary != "" && utf8.RuneCountInString(summary) <= 200
+	return summary != "" && utf8.RuneCountInString(summary) <= recapSummaryMaxRunes
+}
+
+func normalizeRecapSummary(summary string) string {
+	summary = strings.TrimSpace(summary)
+	if runes := []rune(summary); len(runes) > recapSummaryMaxRunes {
+		return strings.TrimSpace(string(runes[:recapSummaryMaxRunes-1])) + "…"
+	}
+	return summary
 }
 
 // Resolve the source by TOC order, never by subtracting from an episode ID.
@@ -54,6 +66,9 @@ func checkTargetSlot(db *memos.Store, episode string, plan Plan, recap bool) err
 
 func (s *Service) Recap(ctx context.Context, novel, episode string) (Image, error) {
 	scope, _, err := s.targetScope(ctx, novel, episode, true)
+	if errors.Is(err, ErrNoPrevious) {
+		return Image{}, nil
+	}
 	if err != nil {
 		return Image{}, err
 	}
