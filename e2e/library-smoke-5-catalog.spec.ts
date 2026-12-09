@@ -61,6 +61,28 @@ test.describe("pc-xga 代表の catalog checks", () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   });
 
+  test("右ペインの下部で話一覧を切り替えると新しいページの先頭へ戻る", async ({ page, request }) => {
+    const novelId = await findNovelIdByTitle(request, readerControlsNarouTitle);
+    const tocPath = `/api/library/novels/${encodeURIComponent(novelId)}/toc`;
+    const response = await request.get(tocPath);
+    expect(response.ok()).toBe(true);
+    const toc = await response.json() as { episodes: Record<string, unknown>[] };
+    expect(toc.episodes[0]).toBeDefined();
+    const episodes = Array.from({ length: 75 }, (_, index) => ({
+      ...toc.episodes[0], episodeIndex: String(index + 1), title: `確認用の第${index + 1}話`
+    }));
+    await page.route(`**${tocPath}`, (route) => route.fulfill({ json: { ...toc, totalEpisodes: episodes.length, episodes } }));
+    await page.goto(`/?${new URLSearchParams({ novelId })}`);
+
+    const pane = page.locator(".toc-panel");
+    const top = pane.getByRole("navigation", { name: "話一覧ページ切り替え", exact: true });
+    const bottom = pane.getByRole("navigation", { name: "話一覧ページ切り替え（下部）", exact: true });
+    await bottom.getByRole("button", { name: "次へ" }).click();
+    await expect(top).toHaveText(/51-75 \/ 75 件/u);
+    await expect(top).toBeFocused();
+    await expect(pane.locator('.toc-item[data-episode-index="51"]')).toBeInViewport();
+  });
+
   test("ライブラリ一覧をタイトルや作者名で絞り込みできる", async ({ page, request }) => {
     const library = await loadLibrary(request);
     await gotoLibrary(page);
@@ -207,6 +229,7 @@ test("Library の上下からページを切り替えられる", async ({ page, 
   await expect(bottom).toContainText(`1-${libraryPageSize} / ${libraryPageSize + 1} 件`);
   await bottom.getByRole("button", { name: "次へ" }).click();
   await expect(top).toContainText("2 / 2 ページ");
+  await expect(top).toBeFocused();
   await expect(bottom).toContainText("2 / 2 ページ");
   const cards = page.locator(".library-card");
   await expect(cards).toHaveCount(1);

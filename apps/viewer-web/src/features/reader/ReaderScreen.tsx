@@ -480,7 +480,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     visibleBookmarks,
     visibleTocEpisodes,
   } = flatProps;
-  const readerTocPagerTopRef = useRef<HTMLDivElement>(null);
+  const readerTocPagerTopRef = useRef<HTMLElement>(null);
   const tocPagerProps = {
     currentPage: tocPagination.currentPage,
     endItemNumber: tocPagination.endItemNumber,
@@ -631,9 +631,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                   <p className="message">話データがありません。</p>
                 ) : (
                   <>
-                    <div ref={readerTocPagerTopRef} tabIndex={-1}>
-                      <ListPaginationControls {...tocPagerProps} />
-                    </div>
+                    <ListPaginationControls {...tocPagerProps} navRef={readerTocPagerTopRef} />
                     <div className="toc-list">
                       {visibleTocEpisodes.map((tocEpisode: (typeof visibleTocEpisodes)[number]) => {
                         const isFetched = isTocEpisodeFetched(tocEpisode);
@@ -667,11 +665,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                       <ListPaginationControls
                         {...tocPagerProps}
                         ariaLabel="本文画面の話一覧ページ切り替え（下部）"
-                        onPageChange={(page) => {
-                          setTocPage(page);
-                          readerTocPagerTopRef.current?.focus({ preventScroll: true });
-                          readerTocPagerTopRef.current?.scrollIntoView({ block: "start" });
-                        }}
+                        returnFocusTo={readerTocPagerTopRef}
                       />
                     ) : null}
                   </>

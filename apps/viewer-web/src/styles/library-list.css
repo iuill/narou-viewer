@@ -88,8 +88,8 @@
   font-weight: 700;
 }
 
-.workspace-grid .list-pagination-controls button:first-child::before,
-.workspace-grid .list-pagination-controls button:last-child::after {
+.workspace-grid .list-pagination-prev::before,
+.workspace-grid .list-pagination-next::after {
   width: 6px;
   height: 6px;
   border-top: 1.5px solid currentColor;
@@ -98,7 +98,7 @@
   transform: rotate(45deg);
 }
 
-.workspace-grid .list-pagination-controls button:first-child::before {
+.workspace-grid .list-pagination-prev::before {
   transform: rotate(-135deg);
 }
 

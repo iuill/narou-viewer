@@ -341,6 +341,7 @@ test("本文の目次は一覧の下部からページを切り替えられる",
 
   await bottom.getByRole("button", { name: "次へ" }).click();
   await expect(top).toContainText("51-51 / 51 件");
+  await expect(top).toBeFocused();
   await expect(bottom).toContainText("51-51 / 51 件");
   await expect(bottom.getByRole("button", { name: "次へ" })).toBeDisabled();
   await expect(panel.locator('[data-episode-index="51"]')).toBeInViewport();

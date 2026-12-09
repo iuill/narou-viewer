@@ -190,7 +190,7 @@ export function LibraryPanel({
   const downloadComposerRef = useRef<HTMLDivElement>(null);
   const managementMenuRef = useRef<HTMLDetailsElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
-  const libraryPagerTopRef = useRef<HTMLDivElement>(null);
+  const libraryPagerTopRef = useRef<HTMLElement>(null);
   const isMobileDownloadTab = mobileHomeTab === "download";
 
   useEffect(() => {
@@ -637,9 +637,7 @@ export function LibraryPanel({
               </button>
             ) : null}
           </div>
-          <div ref={libraryPagerTopRef} tabIndex={-1}>
-            <ListPaginationControls {...libraryPagerProps} />
-          </div>
+          <ListPaginationControls {...libraryPagerProps} navRef={libraryPagerTopRef} />
           <div className="library-list">
             {filteredNovelsCount === 0 ? (
               <div className="library-empty-card">
@@ -819,11 +817,7 @@ export function LibraryPanel({
             <ListPaginationControls
               {...libraryPagerProps}
               ariaLabel="ライブラリ一覧ページ切り替え（下部）"
-              onPageChange={(page) => {
-                onLibraryPageChange(page);
-                libraryPagerTopRef.current?.focus({ preventScroll: true });
-                libraryPagerTopRef.current?.scrollIntoView({ block: "start" });
-              }}
+              returnFocusTo={libraryPagerTopRef}
             />
           ) : null}
           {googleBooksCoverCredit}
