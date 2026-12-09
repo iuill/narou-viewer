@@ -222,8 +222,19 @@ describe("LibraryPanel", () => {
     await submitForm(form, dom);
     await click(getButtonByText(container, "閉じる"), dom);
     await click(getButtonByText(container, "クリア"), dom);
-    await click(getButtonByText(container, "前へ"), dom);
-    await click(getButtonByText(container, "次へ"), dom);
+    const topPager = container.querySelector<HTMLElement>('nav[aria-label="ライブラリ一覧ページ切り替え"]');
+    const bottomPager = container.querySelector<HTMLElement>('nav[aria-label="ライブラリ一覧ページ切り替え（下部）"]');
+    const topPagerAnchor = topPager?.parentElement;
+    if (!topPager || !topPagerAnchor || !bottomPager) {
+      throw new Error("library pagers not found");
+    }
+    const scrollIntoView = vi.fn();
+    topPagerAnchor.scrollIntoView = scrollIntoView;
+    expect(bottomPager.textContent).toBe(topPager.textContent);
+    await click(getButtonByText(topPager, "前へ"), dom);
+    await click(getButtonByText(bottomPager, "次へ"), dom);
+    expect(document.activeElement).toBe(topPagerAnchor);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     await click(getButtonByText(container, "書き出す"), dom);
     await click(getButtonByText(container, "小説B"), dom);
     await click(container.querySelector('button[aria-label="作品を追加"]') as Element, dom);

@@ -180,6 +180,43 @@ test.describe("pc-xga 代表の catalog checks", () => {
   });
 });
 
+test("Library の上下からページを切り替えられる", async ({ page, request }) => {
+  const { novels } = await loadLibrary(request);
+  const [fixture] = novels;
+  if (!fixture) {
+    throw new Error("ページ切り替え用の合成作品がありません");
+  }
+  await page.route("**/api/library/novels", (route) =>
+    route.fulfill({
+      json: {
+        novels: [
+          fixture,
+          ...Array.from({ length: libraryPageSize }, (_, index) => ({
+            ...fixture,
+            novelId: `paging-fixture-${index + 1}`,
+            title: `ページ切り替え確認 ${index + 1}`
+          }))
+        ]
+      }
+    })
+  );
+  await gotoLibrary(page);
+
+  const top = page.getByRole("navigation", { name: "ライブラリ一覧ページ切り替え", exact: true });
+  const bottom = page.getByRole("navigation", { name: "ライブラリ一覧ページ切り替え（下部）", exact: true });
+  await expect(bottom).toContainText(`1-${libraryPageSize} / ${libraryPageSize + 1} 件`);
+  await bottom.getByRole("button", { name: "次へ" }).click();
+  await expect(top).toContainText("2 / 2 ページ");
+  await expect(bottom).toContainText("2 / 2 ページ");
+  const cards = page.locator(".library-card");
+  await expect(cards).toHaveCount(1);
+  await expect(cards.locator(".library-card-title-row")).toBeInViewport();
+
+  await top.getByRole("button", { name: "前へ" }).click();
+  await expect(bottom).toContainText("1 / 2 ページ");
+  await expect(cards).toHaveCount(libraryPageSize);
+});
+
 test("ISBN 追加後に書籍情報タブで表紙を確認できる", async ({ page, request, hasTouch }) => {
   const novelId = await findNovelIdByTitle(request, illustratedNarouTitle);
   const publications = `/api/library/novels/${encodeURIComponent(novelId)}/publications`;
