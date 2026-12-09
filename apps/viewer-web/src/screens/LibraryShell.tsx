@@ -58,7 +58,7 @@ export function LibraryShell({
   const mobileStatusPanel = <MobileStatusPanel aiGeneration={aiGeneration} queue={queue} status={status} />;
 
   return (
-    <main className={`app-shell ${isMobileLibraryViewport ? "mobile-home-shell" : ""}`}>
+    <main className={`app-shell ${isMobileLibraryViewport ? "mobile-home-shell" : "library-split-shell"}`}>
       <section className="hero">
         <div className="hero-brand">
           <img alt="" className="hero-logo" height="180" src="/apple-touch-icon.png" width="180" />

@@ -32,7 +32,7 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     entries: [novelEntry],
     isLoading: false,
     savingEntryId: null,
-    onCreateISBN: vi.fn(),
+    onCreateISBN: vi.fn().mockResolvedValue(true),
     onSaveISBN: vi.fn(),
     onClear: vi.fn(),
     onDisable: vi.fn(),
@@ -166,14 +166,15 @@ describe("PublicationPanel", () => {
     const { container, root, dom } = await renderPanel(props);
 
     const addInput = getInputByLabel(container, "小説版を追加 ISBN13");
-    await changeInput(addInput, "9784040000008", dom);
+    await changeInput(addInput, "9784040000015", dom);
     const addForm = addInput.closest("form");
     if (!(addForm instanceof HTMLFormElement)) {
       throw new Error("add form not found");
     }
     await submit(addForm, dom);
 
-    expect(props.onCreateISBN).toHaveBeenCalledWith("novel", "9784040000008");
+    expect(props.onCreateISBN).toHaveBeenCalledWith("novel", "9784040000015");
+    expect(addInput.value).toBe("");
 
     await act(async () => {
       root.unmount();

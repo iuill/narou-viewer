@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { normalizeISBN13 } from "./features/publications/isbn";
 import type { PublicationEntry, PublicationKind } from "./features/publications/types";
 import { formatDate } from "./shared/date";
@@ -8,7 +8,7 @@ type Props = {
   entries: PublicationEntry[];
   isLoading: boolean;
   savingEntryId: string | null;
-  onCreateISBN: (kind: PublicationKind, isbn13: string) => void | Promise<void>;
+  onCreateISBN: (kind: PublicationKind, isbn13: string) => Promise<boolean>;
   onSaveISBN: (entryId: string, isbn13: string) => void | Promise<void>;
   onClear: (entry: PublicationEntry) => void | Promise<void>;
   onDisable: (entry: PublicationEntry) => void | Promise<void>;
@@ -102,9 +102,17 @@ export function PublicationPanel({
 }: Props) {
   const [isbnDrafts, setIsbnDrafts] = useState<Record<string, string>>({});
   const [isbnErrors, setIsbnErrors] = useState<Record<string, string>>({});
+  const [addedEdition, setAddedEdition] = useState<{ kind: PublicationKind; isbn13: string } | null>(null);
+  const addedCoverRef = useRef<HTMLDivElement>(null);
   const usesNDL = hasProvider(entries, "NDL") || hasProvider(entries, "ndl");
   const usesGoogleBooks = hasProvider(entries, "Google Books") || hasProvider(entries, "google_books");
   const fallbackDisplayCoverEntryId = displayCoverEntryId === "" ? resolveFallbackDisplayCoverEntryId(entries) : "";
+
+  useEffect(() => {
+    if (addedEdition) {
+      addedCoverRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [addedEdition]);
 
   function handleEntrySubmit(entry: PublicationEntry, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,7 +126,7 @@ export function PublicationPanel({
     void onSaveISBN(entry.id, isbn13);
   }
 
-  function handleCreateSubmit(kind: PublicationKind, event: FormEvent<HTMLFormElement>) {
+  async function handleCreateSubmit(kind: PublicationKind, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const draftKey = `create-${kind}`;
     const rawISBN = (isbnDrafts[draftKey] ?? "").trim();
@@ -128,7 +136,10 @@ export function PublicationPanel({
       return;
     }
     setIsbnErrors((current) => ({ ...current, [draftKey]: "" }));
-    void onCreateISBN(kind, isbn13);
+    if (await onCreateISBN(kind, isbn13)) {
+      setIsbnDrafts((current) => ({ ...current, [draftKey]: "" }));
+      setAddedEdition({ kind, isbn13 });
+    }
   }
 
   function handleISBNDraftChange(key: string, value: string) {
@@ -172,7 +183,11 @@ export function PublicationPanel({
                 const labelWithIndex = kindEntries.length > 1 ? `${kindLabel(kind)} ${index + 1}` : kindLabel(kind);
                 return (
                   <article className={`publication-card ${shouldShowCover ? "has-cover" : ""}`} key={entry.id}>
-                    <div className="publication-cover" aria-hidden="true">
+                    <div
+                      aria-hidden="true"
+                      className="publication-cover"
+                      ref={addedEdition?.kind === kind && addedEdition.isbn13 === entry.isbn13 ? addedCoverRef : undefined}
+                    >
                       {shouldShowCover && entry.imageUrl ? <img alt="" src={entry.imageUrl} /> : <span>{labelWithIndex}</span>}
                     </div>
                     <div className="publication-body">

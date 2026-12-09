@@ -19,7 +19,7 @@ type UseNovelPublicationsResult = {
   entries: PublicationEntry[];
   isLoading: boolean;
   savingEntryId: string | null;
-  createEntry: (body: PublicationEntryRequest) => Promise<void>;
+  createEntry: (body: PublicationEntryRequest) => Promise<boolean>;
   saveEntry: (entryId: string, body: PublicationEntryRequest) => Promise<void>;
   setDisplayCover: (body: PublicationDisplayCoverRequest) => Promise<void>;
 };
@@ -69,7 +69,7 @@ export function useNovelPublications({ novelId, onError, onSaved }: UseNovelPubl
   const runMutation = useCallback(
     async (savingId: string, mutate: (activeNovelId: string) => Promise<NovelPublicationsResponse>) => {
       if (!novelId) {
-        return;
+        return false;
       }
       const activeNovelId = novelId;
       setSavingEntryId(savingId);
@@ -79,6 +79,7 @@ export function useNovelPublications({ novelId, onError, onSaved }: UseNovelPubl
         if (activeNovelIdRef.current === activeNovelId && nextData.novelId === activeNovelId) {
           setData(nextData);
           onSaved?.();
+          return true;
         }
       } catch (error) {
         if (activeNovelIdRef.current === activeNovelId) {
@@ -89,14 +90,14 @@ export function useNovelPublications({ novelId, onError, onSaved }: UseNovelPubl
           setSavingEntryId(null);
         }
       }
+      return false;
     },
     [novelId, onError, onSaved]
   );
 
   const createEntry = useCallback(
-    async (body: PublicationEntryRequest) => {
-      await runMutation(`create-${body.kind ?? "entry"}`, (activeNovelId) => createPublicationEntry(activeNovelId, body));
-    },
+    (body: PublicationEntryRequest) =>
+      runMutation(`create-${body.kind ?? "entry"}`, (activeNovelId) => createPublicationEntry(activeNovelId, body)),
     [runMutation]
   );
 
