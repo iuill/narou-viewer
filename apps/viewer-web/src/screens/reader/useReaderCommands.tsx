@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "../../features/reader/tocEpisodeAvailability";
 import {
   type Dispatch,
   type MouseEvent as ReactMouseEvent,
@@ -32,10 +33,6 @@ const READER_MENU_SINGLE_CLICK_DELAY_MS = 500;
 
 function isReaderMenuTapTarget(target: EventTarget): boolean {
   return target instanceof Element && !target.closest("ruby, img, a, button, [data-reader-panel-interactive]");
-}
-
-function isTocEpisodeFetched(episode: TocEpisode | null | undefined): episode is TocEpisode {
-  return Boolean(episode && (!episode.bodyStatus || episode.bodyStatus === "complete"));
 }
 
 type UseReaderCommandsOptions = {
@@ -73,6 +70,7 @@ type UseReaderCommandsOptions = {
   isReaderSpeechOpen: boolean;
   isReaderSpeechPaused: boolean;
   isReaderSpeechPlaying: boolean;
+  isReaderJumpHistoryOpen: boolean;
   isReaderTocOpen: boolean;
   isTouchDevice: boolean;
   movePage: (direction: -1 | 1) => void;
@@ -82,6 +80,7 @@ type UseReaderCommandsOptions = {
   pageMoveDirections: ReaderPageMoveDirections;
   pendingNextEpisodeConfirmation: TocEpisode | null;
   previousEpisode: TocEpisode | null;
+  jumpToEpisode: (episodeIndex: Bookmark["episodeIndex"], position: number) => boolean;
   readerCommands: ReaderSessionCommands;
   readerControlViewportWidth: number;
   readerForwardPageDirection: -1 | 1;
@@ -136,6 +135,7 @@ export function useReaderCommands({
   isReaderSpeechOpen,
   isReaderSpeechPaused,
   isReaderSpeechPlaying,
+  isReaderJumpHistoryOpen,
   isReaderTocOpen,
   isTouchDevice,
   movePage,
@@ -145,6 +145,7 @@ export function useReaderCommands({
   pageMoveDirections,
   pendingNextEpisodeConfirmation,
   previousEpisode,
+  jumpToEpisode,
   readerCommands,
   readerControlViewportWidth,
   readerForwardPageDirection,
@@ -255,8 +256,8 @@ export function useReaderCommands({
 
   const handleOpenBookmark = useCallback((bookmark: Bookmark) => {
     closeReaderPanel();
-    readerCommands.openEpisode(bookmark.episodeIndex, bookmark.position);
-  }, [closeReaderPanel, readerCommands]);
+    jumpToEpisode(bookmark.episodeIndex, bookmark.position);
+  }, [closeReaderPanel, jumpToEpisode]);
 
   const handleEpisodeMove = useCallback((direction: -1 | 1) => {
     if (isReaderModalOpen) {
@@ -579,6 +580,7 @@ export function useReaderCommands({
     isReaderSpeechOpen,
     isReaderSpeechPaused,
     isReaderSpeechPlaying,
+    isReaderJumpHistoryOpen,
     isReaderTocOpen,
     isTouchDevice,
     readerForwardPageDirection,

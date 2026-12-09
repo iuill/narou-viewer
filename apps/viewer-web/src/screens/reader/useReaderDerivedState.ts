@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "../../features/reader/tocEpisodeAvailability";
 import { useCallback, useMemo } from "react";
 import { memoAssetUrl } from "../../features/memos/api";
 import { useEpisodeIllustration } from "../../features/illustration/useEpisodeIllustration";
@@ -29,10 +30,6 @@ const NOVEL_STORY_PREVIEW_LENGTH = 120;
 const TOC_PAGE_SIZE = 50;
 
 type ScreenMode = "library" | "reader";
-
-function isTocEpisodeFetched(episode: TocEpisode | null | undefined): episode is TocEpisode {
-  return Boolean(episode && (!episode.bodyStatus || episode.bodyStatus === "complete"));
-}
 
 type UseReaderDerivedStateOptions = {
   currentNovel: NovelSummary | null;
@@ -173,23 +170,6 @@ export function useReaderDerivedState({
           preferFriendlyEpisodeLabels
         )
       : null;
-  const readerSyncConflictApplyDisabledReason = (() => {
-    if (!readerSyncConflictServerState) {
-      return null;
-    }
-    const targetEpisodeIndex = readerSyncConflictServerState.lastReadEpisodeIndex;
-    if (targetEpisodeIndex === null) {
-      return "反映できる既読位置がありません。";
-    }
-    const targetEpisode = toc?.episodes.find((tocEpisode) => tocEpisode.episodeIndex === targetEpisodeIndex) ?? null;
-    if (!targetEpisode) {
-      return "対象の話が目次にありません。";
-    }
-    if (!isTocEpisodeFetched(targetEpisode)) {
-      return "対象の話はまだ本文が取得されていません。";
-    }
-    return null;
-  })();
   const readerInfoEpisodeReferenceLabel =
     selectedEpisodeIndex !== null
       ? formatEpisodeReferenceLabel(selectedEpisodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)
@@ -232,7 +212,6 @@ export function useReaderDerivedState({
     readerInfoPageLabel,
     readerInfoSourceUrl,
     readerLoadingEpisodeTitle,
-    readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
     renderedEpisodeHtml,
     illustrations,

@@ -75,7 +75,7 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(menu.getByRole("region", { name: "移動" }).getByRole("button")).toHaveText(["一覧へ戻る", "次の話", "前の話"]);
   const readingGroup = menu.getByRole("region", { name: "読書操作" });
   await expect(readingGroup.getByRole("heading", { name: "読書操作", exact: true })).toBeVisible();
-  await expect(readingGroup.getByRole("button")).toHaveText(["目次・検索", "栞一覧", "作品メモ", "読み上げ"]);
+  await expect(readingGroup.getByRole("button")).toHaveText(["目次・検索", "移動履歴", "栞一覧", "作品メモ", "読み上げ"]);
   const aiGroup = menu.getByRole("region", { name: "AIで知る・作る", exact: true });
   await expect(aiGroup.getByRole("heading", { name: "AIで知る・作る", exact: true })).toBeVisible();
   await expect(aiGroup.getByRole("button")).toHaveText(["読書AI", "作品ガイド", "AI挿絵"]);
@@ -109,8 +109,8 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   const bottomButtons = settings.getByRole("region", { name: "下部ボタン" });
   await expect(bottomButtons.getByRole("switch", { name: "情報", exact: true })).toHaveCount(0);
   await expect(bottomButtons.locator(".reader-settings-switch-label").filter({
-    hasText: /^(目次・検索|栞|作品メモ|読み上げ|読書AI|作品ガイド|AI挿絵)$/
-  })).toHaveText(["目次・検索", "栞", "作品メモ", "読み上げ", "読書AI", "作品ガイド", "AI挿絵"]);
+    hasText: /^(目次・検索|移動履歴|栞|作品メモ|読み上げ|読書AI|作品ガイド|AI挿絵)$/
+  })).toHaveText(["目次・検索", "移動履歴", "栞", "作品メモ", "読み上げ", "読書AI", "作品ガイド", "AI挿絵"]);
   await bottomButtons.getByRole("switch", { name: "読書AI" }).click();
   await bottomButtons.getByRole("switch", { name: "目次・検索" }).click();
   await expect(controls.getByRole("button", { name: "目次・検索", exact: true })).toBeVisible();

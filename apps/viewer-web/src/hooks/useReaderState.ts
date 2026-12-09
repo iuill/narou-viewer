@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "../features/reader/tocEpisodeAvailability";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { fetchEpisode, fetchNovelContext } from "../features/reader/api";
 import type { NovelSummary } from "../features/library/types";
@@ -58,10 +59,6 @@ export type UseReaderStateResult = {
 };
 
 const READER_LOADING_OVERLAY_MIN_VISIBLE_MS = 1000;
-
-function isTocEpisodeFetched(episode: TocEpisode | null | undefined): episode is TocEpisode {
-  return Boolean(episode && (!episode.bodyStatus || episode.bodyStatus === "complete"));
-}
 
 function findFetchedTocEpisode(episodes: TocEpisode[], episodeIndex: EpisodeIndex | null): TocEpisode | null {
   if (episodeIndex === null) {

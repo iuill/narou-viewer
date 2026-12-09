@@ -57,6 +57,7 @@ type UseReaderEffectsOptions = ReturnType<typeof useReaderPagingHelpers> & {
   selectedEpisodeIndex: EpisodeIndex | null;
   selectedEpisodeIndexRef: MutableRefObject<EpisodeIndex | null>;
   selectedNovelId: string | null;
+  jumpRevision: number;
   selectedPosition: number | null;
   selectedPositionRef: MutableRefObject<number | null>;
   setCurrentPageIndex: Dispatch<SetStateAction<number>>;
@@ -110,6 +111,7 @@ export function useReaderEffects({
   selectedEpisodeIndex,
   selectedEpisodeIndexRef,
   selectedNovelId,
+  jumpRevision,
   selectedPosition,
   selectedPositionRef,
   setCurrentPageIndex,
@@ -356,6 +358,7 @@ export function useReaderEffects({
   }, [
     screenMode,
     episode?.contentEtag,
+    jumpRevision,
     selectedPosition,
     readingMode,
     readerArticleFontFamilyCss,

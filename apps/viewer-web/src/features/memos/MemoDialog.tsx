@@ -29,11 +29,13 @@ type ReferencePreview = { image: ImageViewerState; attachment: ReferenceImage };
 export function MemoDialog({
   novelId,
   onClose,
+  onJumpToEpisode,
   episodeImage,
   referenceEpisode
 }: {
   novelId: string;
   onClose: () => void;
+  onJumpToEpisode?: (episodeIndex: string) => boolean;
   episodeImage?: EpisodeMemoImage;
   referenceEpisode?: { index: string; label: string };
 }) {
@@ -487,7 +489,16 @@ export function MemoDialog({
           <article className="reader-panel-card">
             <h3>{displayMemoTitle(draft.title)}</h3>
             {memo?.source?.kind === "episode_illustration" && memo.source.episodeIndex !== null ? (
-              <a className="reader-panel-link" href={`/?${new URLSearchParams({ novelId, episode: memo.source.episodeIndex })}`}>
+              <a
+                className="reader-panel-link"
+                href={`/?${new URLSearchParams({ novelId, episode: memo.source.episodeIndex })}`}
+                onClick={(event) => {
+                  const index = memo.source?.episodeIndex;
+                  if (!onJumpToEpisode || !index || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  if (mayLeave() && onJumpToEpisode(index)) onClose();
+                }}
+              >
                 元の話を開く
               </a>
             ) : null}

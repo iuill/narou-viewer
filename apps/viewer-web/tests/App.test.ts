@@ -453,6 +453,9 @@ function createReaderFetchHandler(options?: {
 
   const fetchHandler: FetchHandler = async (url, init) => {
     const requestUrl = new URL(url, "http://localhost");
+    if (requestUrl.pathname === "/api/reader/jump-history") {
+      return init?.method === "POST" ? new Response(null, { status: 204 }) : jsonResponse({ entries: [] });
+    }
 
     if (requestUrl.pathname === "/api/system/status") {
       return jsonResponse({
@@ -4435,7 +4438,119 @@ describe("App", () => {
     });
   });
 
-  it("reader 復帰時に別端末の既読更新を検知して反映できる", async () => {
+  it("AI挿絵から飛んだ移動元に、次話に進んだ後も履歴から戻れる", async () => {
+    const episodes = ["10", "11", "100"].map((index) => ({
+      episodeIndex: index,
+      title: `第${index}話`,
+      chapter: null,
+      subchapter: null,
+      sourceUrl: `https://example.com/n1/${index}/`,
+      updatedAt: "2026-03-20T10:00:00Z",
+      contentEtag: `etag-${index}`,
+      bodyStatus: "complete"
+    }));
+    const reader = createReaderFetchHandler({
+      episodes,
+      episodeResponses: Object.fromEntries(episodes.map((episode) => [
+        episode.episodeIndex,
+        {
+          ...episode,
+          novelId: "n1",
+          html: "",
+          plainTextLength: 10,
+          readerDocument: {
+            version: 1,
+            blocks: [{
+              type: "paragraph",
+              section: "body",
+              inlines: [{ type: "text", text: `本文${episode.episodeIndex}です。` }]
+            }]
+          }
+        }
+      ]))
+    });
+    const history: Array<{ episodeIndex: string; position: number; createdAt: string }> = [];
+    let delayEpisode10 = false;
+    let episode10Started = false;
+    let resolveEpisode10: ((response: Response) => void) | undefined;
+    const pendingEpisode10 = new Promise<Response>((resolve) => { resolveEpisode10 = resolve; });
+    const fetchHandler: FetchHandler = async (url, init) => {
+      const path = new URL(url, "http://localhost").pathname;
+      if (path === "/api/library/novels/n1/episodes/10" && delayEpisode10) {
+        episode10Started = true;
+        return pendingEpisode10;
+      }
+      if (path === "/api/reader/jump-history") {
+        if (init?.method === "POST") {
+          const { episodeIndex, position } = JSON.parse(String(init.body));
+          history.unshift({ episodeIndex, position, createdAt: "2026-03-20T10:00:00Z" });
+          return new Response(null, { status: 204 });
+        }
+        return jsonResponse({ entries: history });
+      }
+      if (path === "/api/library/novels/n1/memos") {
+        return jsonResponse({ memos: [{
+          id: "memo-1",
+          title: "挿絵のメモ",
+          body: "合成メモ",
+          createdAt: "2026-03-20T10:00:00Z",
+          updatedAt: "2026-03-20T10:00:00Z",
+          version: 1,
+          source: { kind: "episode_illustration", episodeIndex: "10" }
+        }], memoCount: 1, assetCount: 0 });
+      }
+      return reader(url, init);
+    };
+    const { container, root, dom } = await renderApp(fetchHandler, {
+      url: "http://localhost/?novelId=n1&episode=100"
+    });
+
+    await waitFor(() => container.textContent?.includes("本文100です。") === true);
+    expect(history).toHaveLength(0);
+    Object.defineProperties(dom.window.HTMLDialogElement.prototype, {
+      showModal: { value(this: HTMLDialogElement) { this.open = true; } },
+      close: { value(this: HTMLDialogElement) { this.open = false; } }
+    });
+    await clickReaderMenuAction(container, "作品メモ", dom);
+    await waitFor(() => container.textContent?.includes("挿絵のメモ") === true);
+    await click(getButtonByText(container, "挿絵のメモ"), dom);
+    const source = container.querySelector<HTMLAnchorElement>('a[href="/?novelId=n1&episode=10"]');
+    expect(source?.textContent?.trim()).toBe("元の話を開く");
+    if (source) await click(source, dom, { cancelable: true });
+    await waitFor(() => container.textContent?.includes("本文10です。") === true && history.length === 1);
+    expect(history[0]?.episodeIndex).toBe("100");
+
+    const next = getButtonByLabel(container, "次の話へ進む");
+    await waitFor(() => !next.disabled);
+    await click(next, dom);
+    await waitFor(() => container.textContent?.includes("本文11です。") === true);
+    expect(history).toHaveLength(1);
+
+    await clickReaderMenuAction(container, "移動履歴", dom);
+    await waitFor(() => Boolean(container.querySelector(".reader-jump-history-panel .reader-toc-entry")));
+    await click(getButtonByText(container, "第100話", "reader-toc-entry"), dom);
+    await waitFor(() => container.textContent?.includes("本文100です。") === true && history.length === 2);
+    expect(history.map((entry) => entry.episodeIndex)).toEqual(["11", "100"]);
+    // A second jump while the first destination is still loading keeps the original departure.
+    const jumpViaToc = async (index: string) => {
+      await clickReaderMenuAction(container, "目次・検索", dom);
+      const target = container.querySelector(`.reader-toc-panel [data-episode-index="${index}"]`);
+      if (!target) throw new Error(`TOC entry not found: ${index}`);
+      await click(target, dom);
+    };
+    delayEpisode10 = true;
+    await jumpViaToc("10");
+    await waitFor(() => episode10Started);
+    await jumpViaToc("11");
+    await waitFor(() => container.textContent?.includes("本文11です。") === true && history.length === 3);
+    expect(history.map((entry) => entry.episodeIndex)).toEqual(["100", "11", "100"]);
+    await act(async () => {
+      resolveEpisode10?.(await reader("/api/library/novels/n1/episodes/10"));
+      root.unmount();
+    });
+  });
+
+  it("反映クリック時に既読位置を再取得し、失敗時は古い位置へ移動しない", async () => {
     let readerState = {
       novelId: "n1",
       lastReadEpisodeIndex: "1",
@@ -4445,8 +4560,16 @@ describe("App", () => {
       updatedByClientId: "client-a"
     };
 
+    let failReaderStateGet = false;
     const fetchHandler: FetchHandler = async (url, init) => {
       const requestUrl = new URL(url, "http://localhost");
+
+      if (requestUrl.pathname === "/api/reader/jump-history") {
+        return new Response(null, { status: 204 });
+      }
+      if (requestUrl.pathname.endsWith("/ai-proofread")) {
+        return jsonResponse(null);
+      }
 
       if (requestUrl.pathname === "/api/system/status") {
         return jsonResponse({
@@ -4577,7 +4700,7 @@ describe("App", () => {
           };
         }
 
-        return jsonResponse(readerState);
+        return failReaderStateGet ? jsonResponse({ error: "offline" }, { status: 503 }) : jsonResponse(readerState);
       }
 
       if (requestUrl.pathname === "/api/bookmarks") {
@@ -4650,8 +4773,8 @@ describe("App", () => {
 
     readerState = {
       novelId: "n1",
-      lastReadEpisodeIndex: "2",
-      position: 0,
+      lastReadEpisodeIndex: "1",
+      position: 30,
       updatedAt: "2026-03-22T10:06:00Z",
       stateVersion: 2,
       updatedByClientId: "other-device"
@@ -4673,11 +4796,23 @@ describe("App", () => {
     expect(getButtonByLabel(container, "一覧へ戻る").disabled).toBe(true);
     expect(container.textContent).toContain("別端末で最終既読が更新されました。");
 
+    // No intervening focus event. Only the apply click should request this new state.
+    readerState = { ...readerState, lastReadEpisodeIndex: "2", position: 0, stateVersion: 3 };
+    failReaderStateGet = true;
+    await click(getButtonByText(container, "反映して移動"), dom);
+    await waitFor(() => container.textContent?.includes("最新の既読位置を確認できませんでした。") === true);
+    expect(container.textContent).toContain("本文1です。");
+    expect(container.querySelector(".reader-sync-conflict")).not.toBeNull();
+
+    failReaderStateGet = false;
     await click(getButtonByText(container, "反映して移動"), dom);
 
     await waitFor(() => container.textContent?.includes("本文2です。") === true);
-    expect(container.textContent).toContain("別端末の既読位置を反映しました。");
+    const moveNotice = "別端末の最新位置「第一章 - 第2話」へ移動しました。";
+    await waitFor(() => container.querySelector(".reader-notice[role=status]")?.textContent === moveNotice);
+    expect(container.querySelector(".reader-loading-overlay")).toBeNull();
     expect(container.querySelector(".reader-sync-conflict")).toBeNull();
+    await waitFor(() => !container.querySelector(".reader-notice"));
 
     await act(async () => {
       root.unmount();
@@ -5338,13 +5473,9 @@ describe("App", () => {
     });
     await waitFor(() => Boolean(container.querySelector(".reader-sync-conflict")));
     const applyButton = getButtonByText(container, "反映して移動");
-    expect(applyButton.disabled).toBe(true);
-    expect(container.textContent).toContain("対象の話はまだ本文が取得されていません。");
-
+    expect(applyButton.disabled).toBe(false);
     await click(applyButton, dom);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-    });
+    await waitFor(() => container.querySelector(".reader-sync-conflict [role=alert]")?.textContent?.includes("対象の話はまだ本文が取得されていません。") === true);
 
     expect(container.querySelector(".reader-sync-conflict")).not.toBeNull();
     expect(readerStatePuts).toHaveLength(putCountBeforeConflict);
@@ -5522,13 +5653,9 @@ describe("App", () => {
       });
       await waitFor(() => Boolean(container.querySelector(".reader-sync-conflict")));
       const applyButton = getButtonByText(container, "反映して移動");
-      expect(applyButton.disabled).toBe(true);
-      expect(container.textContent).toContain(scenario.expectedReason);
-
+      expect(applyButton.disabled).toBe(false);
       await click(applyButton, dom);
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 40));
-      });
+      await waitFor(() => container.querySelector(".reader-sync-conflict [role=alert]")?.textContent?.includes(scenario.expectedReason) === true);
 
       expect(container.querySelector(".reader-sync-conflict")).not.toBeNull();
       expect(readerStatePuts).toHaveLength(putCountBeforeConflict);

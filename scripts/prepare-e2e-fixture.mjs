@@ -234,6 +234,7 @@ async function writeStateDocuments() {
     fs.rm(characterEventsDir, { recursive: true, force: true }),
     fs.rm(termProfilesDir, { recursive: true, force: true }),
     fs.rm(extractionResultsDir, { recursive: true, force: true }),
+    fs.rm(path.join(stateDir, "reader_jump_history.yaml"), { force: true }),
     fs.rm(path.join(stateDir, "novel_memos"), { recursive: true, force: true }),
     fs.rm(path.join(stateDir, "novel_memo_assets"), { recursive: true, force: true }),
   ]);

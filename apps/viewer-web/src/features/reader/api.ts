@@ -239,7 +239,7 @@ export async function putReaderState(payload: ReaderStatePutRequest, signal?: Ab
 }
 
 export async function fetchReaderState(novelId: string): Promise<ReaderState | null> {
-  const response = await apiFetch(`/api/reader/state?novelId=${encodeURIComponent(novelId)}`);
+  const response = await apiFetch(`/api/reader/state?novelId=${encodeURIComponent(novelId)}`, { cache: "no-store" });
   if (!response.ok) {
     return null;
   }

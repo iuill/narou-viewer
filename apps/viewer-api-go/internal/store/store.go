@@ -12,6 +12,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/state/aisettings"
 	"narou-viewer/apps/viewer-api-go/internal/state/bookmarks"
+	"narou-viewer/apps/viewer-api-go/internal/state/jumphistory"
 	"narou-viewer/apps/viewer-api-go/internal/state/novelsettings"
 	"narou-viewer/apps/viewer-api-go/internal/state/preferences"
 	"narou-viewer/apps/viewer-api-go/internal/state/readingstate"
@@ -38,6 +39,7 @@ type Store struct {
 	stateDir      string
 	readingState  *readingstate.Repository
 	bookmarks     *bookmarks.Repository
+	jumpHistory   *jumphistory.Repository
 	preferences   *preferences.Repository
 	novelSettings *novelsettings.Repository
 	aiSettings    *aisettings.Repository
@@ -82,6 +84,7 @@ func New(dataDir string) *Store {
 		stateDir:      stateDir,
 		readingState:  readingstate.NewRepository(stateDir),
 		bookmarks:     bookmarks.NewRepository(stateDir),
+		jumpHistory:   jumphistory.NewRepository(stateDir),
 		preferences:   preferences.NewRepository(stateDir),
 		novelSettings: novelsettings.NewRepository(stateDir),
 		aiSettings:    aisettings.NewRepository(stateDir),
@@ -352,6 +355,9 @@ func (s *Store) PruneNovelState(novelID string) (NovelStatePruneResult, error) {
 		return NovelStatePruneResult{}, err
 	}
 	result.BookmarksDeleted = bookmarksDeleted
+	if err := s.jumpHistory.Prune(novelID); err != nil {
+		return NovelStatePruneResult{}, err
+	}
 	if _, err := s.novelSettings.PruneNovel(novelID); err != nil {
 		return NovelStatePruneResult{}, err
 	}
@@ -382,7 +388,8 @@ func (s *Store) preflightPruneNovelStateLocked(novelID string) error {
 	if _, err := s.novelSettings.Get(novelID); err != nil {
 		return err
 	}
-	return nil
+	_, err := s.jumpHistory.List(novelID)
+	return err
 }
 
 func (s *Store) isNovelDeletedLocked(novelID string) (bool, error) {

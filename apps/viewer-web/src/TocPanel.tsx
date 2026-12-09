@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
 import { useEffect, useState } from "react";
 import { formatDate } from "./shared/date";
@@ -315,7 +316,7 @@ export function TocPanel({
             ) : (
               <div className="toc-list">
                 {visibleTocEpisodes.map((tocEpisode) => {
-                  const isFetched = !tocEpisode.bodyStatus || tocEpisode.bodyStatus === "complete";
+                  const isFetched = isTocEpisodeFetched(tocEpisode);
                   const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
 
                   return (

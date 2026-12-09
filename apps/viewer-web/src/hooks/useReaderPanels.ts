@@ -5,6 +5,7 @@ import type { ScreenMode } from "./useReaderState";
 export type ReaderPanelView =
   | "center-menu"
   | "toc"
+  | "jump-history"
   | "bookmarks"
   | "speech"
   | "settings"
@@ -209,6 +210,7 @@ export function useReaderPanels({
     isReaderOverflowOpen,
     isReaderSettingsOpen: activeReaderPanel === "settings",
     isReaderSpeechOpen: activeReaderPanel === "speech",
+    isReaderJumpHistoryOpen: activeReaderPanel === "jump-history",
     isReaderTocOpen: activeReaderPanel === "toc",
     openCharacterSummaryPanel,
     openReaderAiAssistantPanel,

@@ -30,6 +30,7 @@ func (s *Server) registerAIGenerationRoutes() {
 
 func (s *Server) registerReaderRoutes() {
 	s.mux.HandleFunc("/api/reader/state", s.handleReaderState)
+	s.mux.HandleFunc("/api/reader/jump-history", s.handleReaderJumpHistory)
 	s.mux.HandleFunc("/api/reader/preferences", s.handleReaderPreferences)
 	s.mux.HandleFunc("/api/bookmarks/", s.handleBookmarkByID)
 	s.mux.HandleFunc("/api/bookmarks", s.handleBookmarks)

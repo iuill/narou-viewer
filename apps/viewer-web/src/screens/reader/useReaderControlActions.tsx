@@ -44,6 +44,7 @@ type UseReaderControlActionsOptions = {
   isReaderSpeechOpen: boolean;
   isReaderSpeechPaused: boolean;
   isReaderSpeechPlaying: boolean;
+  isReaderJumpHistoryOpen: boolean;
   isReaderTocOpen: boolean;
   isTouchDevice: boolean;
   readerForwardPageDirection: -1 | 1;
@@ -86,6 +87,7 @@ export function useReaderControlActions({
   isReaderSpeechOpen,
   isReaderSpeechPaused,
   isReaderSpeechPlaying,
+  isReaderJumpHistoryOpen,
   isReaderTocOpen,
   isTouchDevice,
   readerForwardPageDirection,
@@ -176,6 +178,18 @@ export function useReaderControlActions({
       icon: (
         <svg aria-hidden="true" className="reader-episode-previous-icon" viewBox="0 0 24 24">
           <path transform={mirrorForHorizontal} d="m11.7 6.4 1.4-1.4 7 7-7 7-1.4-1.4 5.6-5.6Z M5.7 6.4l1.4-1.4 7 7-7 7-1.4-1.4 5.6-5.6Z" />
+        </svg>
+      )
+    },
+    "jump-history": {
+      label: "移動履歴",
+      title: "移動履歴",
+      className: "reader-jump-history-button",
+      ariaExpanded: isReaderJumpHistoryOpen,
+      onClick: () => toggleReaderPanel("jump-history"),
+      icon: (
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M12 4a8 8 0 1 1-7.5 11h2.2A6 6 0 1 0 7.5 8H11v2H4V3h2v3.4A8 8 0 0 1 12 4Zm1 4v4l3 1.8-1 1.7-4-2.4V8Z" />
         </svg>
       )
     },

@@ -3,10 +3,8 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { ReaderState } from "./features/reader/types";
 
 type ReaderSyncConflictPanelProps = {
-  canApply: boolean;
   canOverwrite: boolean;
   episodeLabel: string | null;
-  applyDisabledReason: string | null;
   overwriteDisabledReason: string | null;
   resolutionError: string | null;
   resolutionState: "idle" | "applying" | "overwriting";
@@ -17,10 +15,8 @@ type ReaderSyncConflictPanelProps = {
 };
 
 export function ReaderSyncConflictPanel({
-  canApply,
   canOverwrite,
   episodeLabel,
-  applyDisabledReason,
   overwriteDisabledReason,
   resolutionError,
   resolutionState,
@@ -117,14 +113,11 @@ export function ReaderSyncConflictPanel({
             {resolutionError}
           </p>
         ) : null}
-        {!canApply && applyDisabledReason ? (
-          <p className="reader-sync-conflict-hint">{applyDisabledReason}</p>
-        ) : null}
         {!canOverwrite && overwriteDisabledReason ? (
           <p className="reader-sync-conflict-hint">{overwriteDisabledReason}</p>
         ) : null}
         <div className="reader-actions reader-sync-conflict-actions">
-          <button disabled={isResolving || !canApply} ref={primaryButtonRef} onClick={onApply} type="button">
+          <button disabled={isResolving} ref={primaryButtonRef} onClick={onApply} type="button">
             {resolutionState === "applying" ? "反映中..." : "反映して移動"}
           </button>
           <button
