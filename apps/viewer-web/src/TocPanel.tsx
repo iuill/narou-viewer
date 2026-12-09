@@ -121,6 +121,8 @@ export function TocPanel({
   const [activeSection, setActiveSection] = useState<TocSection>(initialSection);
   const [memoNovelId, setMemoNovelId] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const tocPagerTopRef = useRef<HTMLElement>(null);
+  const tocPagerProps = { ...tocPagination, label: "話一覧", onPageChange: onTocPageChange };
   const currentNovelId = currentNovel?.novelId ?? null;
   const lastReadEpisodeIndex = currentNovel?.lastReadEpisodeIndex ?? null;
   const publicationCount = publicationProps.entries.filter(
@@ -310,15 +312,7 @@ export function TocPanel({
                   : "0 件"}
               </p>
             </div>
-            <ListPaginationControls
-              currentPage={tocPagination.currentPage}
-              endItemNumber={tocPagination.endItemNumber}
-              label="話一覧"
-              onPageChange={onTocPageChange}
-              startItemNumber={tocPagination.startItemNumber}
-              totalItems={tocPagination.totalItems}
-              totalPages={tocPagination.totalPages}
-            />
+            <ListPaginationControls {...tocPagerProps} navRef={tocPagerTopRef} />
             {tocPagination.totalItems === 0 ? (
               <p className="message">話データがありません。</p>
             ) : (
@@ -348,14 +342,9 @@ export function TocPanel({
             )}
             {tocPagination.totalPages > 1 ? (
               <ListPaginationControls
+                {...tocPagerProps}
                 ariaLabel="話一覧ページ切り替え（下部）"
-                currentPage={tocPagination.currentPage}
-                endItemNumber={tocPagination.endItemNumber}
-                label="話一覧"
-                onPageChange={onTocPageChange}
-                startItemNumber={tocPagination.startItemNumber}
-                totalItems={tocPagination.totalItems}
-                totalPages={tocPagination.totalPages}
+                returnFocusTo={tocPagerTopRef}
               />
             ) : null}
           </section>

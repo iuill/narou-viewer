@@ -190,6 +190,7 @@ export function LibraryPanel({
   const downloadComposerRef = useRef<HTMLDivElement>(null);
   const managementMenuRef = useRef<HTMLDetailsElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const libraryPagerTopRef = useRef<HTMLElement>(null);
   const isMobileDownloadTab = mobileHomeTab === "download";
 
   useEffect(() => {
@@ -274,6 +275,11 @@ export function LibraryPanel({
   const shouldShowLibraryList = !isMobileDownloadTab;
   const hasResumableNovels = resumableNovels.length > 0;
   const hasUpdatableNovels = updatableNovels.length > 0;
+  const libraryPagerProps = {
+    ...libraryPagination,
+    label: "ライブラリ一覧",
+    onPageChange: onLibraryPageChange
+  };
 
   function handleImportFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -631,15 +637,7 @@ export function LibraryPanel({
               </button>
             ) : null}
           </div>
-          <ListPaginationControls
-            currentPage={libraryPagination.currentPage}
-            endItemNumber={libraryPagination.endItemNumber}
-            label="ライブラリ一覧"
-            onPageChange={onLibraryPageChange}
-            startItemNumber={libraryPagination.startItemNumber}
-            totalItems={libraryPagination.totalItems}
-            totalPages={libraryPagination.totalPages}
-          />
+          <ListPaginationControls {...libraryPagerProps} navRef={libraryPagerTopRef} />
           <div className="library-list">
             {filteredNovelsCount === 0 ? (
               <div className="library-empty-card">
@@ -815,6 +813,13 @@ export function LibraryPanel({
               })
             )}
           </div>
+          {libraryPagination.totalPages > 1 ? (
+            <ListPaginationControls
+              {...libraryPagerProps}
+              ariaLabel="ライブラリ一覧ページ切り替え（下部）"
+              returnFocusTo={libraryPagerTopRef}
+            />
+          ) : null}
           {googleBooksCoverCredit}
         </>
       ) : null}
