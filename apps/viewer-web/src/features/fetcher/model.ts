@@ -34,6 +34,7 @@ export type FetcherTask = {
 
 export type FetcherTaskSummary = {
   current: FetcherTask | null;
+  running: FetcherTask[];
   queued: FetcherTask[];
   paused: FetcherTask[];
   interrupted: FetcherTask[];
@@ -264,8 +265,10 @@ function normalizeTaskArray(tasks: unknown): FetcherTask[] {
 }
 
 export function toFetcherTaskSummary(value: FetcherTaskSummaryResponse): FetcherTaskSummary {
+  const current = normalizeTask(value.current);
   return {
-    current: normalizeTask(value.current),
+    current,
+    running: Array.isArray(value.running) ? normalizeTaskArray(value.running) : current ? [current] : [],
     queued: normalizeTaskArray(value.queued),
     paused: normalizeTaskArray(value.paused),
     interrupted: normalizeTaskArray(value.interrupted),
@@ -305,17 +308,16 @@ export function formatFetcherTaskFailure(task: FetcherTask): string {
   return task.errorMessage ?? task.message ?? "理由は取得できませんでした。";
 }
 
-export function getFetcherActiveTasks(summary: FetcherTaskSummary | null): FetcherTask[] {
+export function getFetcherRunningTasks(summary: FetcherTaskSummary | null): FetcherTask[] {
   if (!summary) {
     return [];
   }
 
-  return [
-    summary.current,
-    summary.convertCurrent,
-    ...summary.queued,
-    ...summary.convertQueued,
-  ].filter((task): task is FetcherTask => task !== null);
+  return summary.convertCurrent ? [...summary.running, summary.convertCurrent] : summary.running;
+}
+
+export function getFetcherActiveTasks(summary: FetcherTaskSummary | null): FetcherTask[] {
+  return [...getFetcherRunningTasks(summary), ...getFetcherQueuedTasks(summary)];
 }
 
 export function getFetcherQueuedTasks(summary: FetcherTaskSummary | null): FetcherTask[] {

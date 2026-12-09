@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
+	"narou-viewer/services/novel-fetcher/internal/model"
 	"narou-viewer/services/novel-fetcher/internal/sites"
 	"narou-viewer/services/novel-fetcher/internal/taskstate"
 )
@@ -14,27 +16,34 @@ import (
 // repository. Task state itself always lives in the repository.
 type Queue struct {
 	repository taskstate.Repository
+	wakeMu     sync.Mutex
 	wake       chan struct{}
 }
 
 func NewQueue(repository taskstate.Repository) *Queue {
-	return &Queue{repository: repository, wake: make(chan struct{}, 1)}
+	return &Queue{repository: repository, wake: make(chan struct{})}
 }
 
-func (q *Queue) Wake() <-chan struct{} { return q.wake }
+// Wake returns the current broadcast channel. Workers take a snapshot before
+// checking for work so enqueue and resume cannot race with going idle.
+func (q *Queue) Wake() <-chan struct{} {
+	q.wakeMu.Lock()
+	defer q.wakeMu.Unlock()
+	return q.wake
+}
 
-func (q *Queue) Notify() {
-	select {
-	case q.wake <- struct{}{}:
-	default:
-	}
+func (q *Queue) notify() {
+	q.wakeMu.Lock()
+	defer q.wakeMu.Unlock()
+	close(q.wake)
+	q.wake = make(chan struct{})
 }
 
 func (q *Queue) Enqueue(tasks ...*Task) error {
 	if _, err := q.repository.Enqueue(context.Background(), tasks); err != nil {
 		return err
 	}
-	q.Notify()
+	q.notify()
 	return nil
 }
 
@@ -59,6 +68,7 @@ func (q *Queue) Summary() (Summary, error) {
 	}
 	return Summary{
 		Current:          Payload(state.Current),
+		Running:          Payloads(state.Running),
 		Queued:           Payloads(state.Queued),
 		Paused:           Payloads(state.Paused),
 		Interrupted:      Payloads(state.Interrupted),
@@ -74,6 +84,10 @@ func (q *Queue) Summary() (Summary, error) {
 
 func (q *Queue) ClaimNext() (*Task, error) {
 	return q.repository.ClaimNext(context.Background(), time.Now().UTC())
+}
+
+func (q *Queue) ClaimNextForSite(ctx context.Context, site model.Site) (*Task, error) {
+	return q.repository.ClaimNextForSite(ctx, time.Now().UTC(), site)
 }
 
 func (q *Queue) HasQueuedTasks() (bool, error) {
@@ -154,7 +168,7 @@ func setOutcomeFromError(outcome *taskstate.Outcome, err error) {
 func (q *Queue) RequestPause(taskID string) (taskstate.ControlResult, error) {
 	result, err := q.repository.RequestPause(context.Background(), taskID)
 	if err == nil && result.Changed {
-		q.Notify()
+		q.notify()
 	}
 	return result, err
 }
@@ -162,7 +176,7 @@ func (q *Queue) RequestPause(taskID string) (taskstate.ControlResult, error) {
 func (q *Queue) RequestResume(taskID string) (taskstate.ControlResult, error) {
 	result, err := q.repository.RequestResume(context.Background(), taskID)
 	if err == nil && result.Changed {
-		q.Notify()
+		q.notify()
 	}
 	return result, err
 }
@@ -170,7 +184,7 @@ func (q *Queue) RequestResume(taskID string) (taskstate.ControlResult, error) {
 func (q *Queue) RequestCancel(taskID string) (taskstate.ControlResult, error) {
 	result, err := q.repository.RequestCancel(context.Background(), taskID)
 	if err == nil && result.Changed {
-		q.Notify()
+		q.notify()
 	}
 	return result, err
 }

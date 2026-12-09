@@ -97,6 +97,15 @@ describe("fetcherTaskUtils", () => {
     expect(summary.failedCount).toBe(1);
   });
 
+  it("includes both running sites without duplicating the legacy current task", () => {
+    const first = { id: "syosetu", type: "download", status: "running", novelIds: ["10"] };
+    const second = { id: "kakuyomu", type: "download", status: "running", novelIds: ["20"] };
+    const summary = toFetcherTaskSummary({ current: first, running: [first, second] });
+
+    expect(getFetcherActiveTasks(summary).map((task) => task.id)).toEqual(["syosetu", "kakuyomu"]);
+    expect(getFetcherBusyFetcherWorkIds(summary)).toEqual(new Set(["10", "20"]));
+  });
+
   it("collects current and queued active tasks in display order", () => {
     const summary = toFetcherTaskSummary({
       current: { id: "download-current", type: "download", status: "running" },

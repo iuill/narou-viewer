@@ -273,7 +273,7 @@ export function useLibraryShellModel({
             }
     },
     queue: {
-      currentFetcherTask: fetcher.currentFetcherTask,
+      runningFetcherTasks: fetcher.runningFetcherTasks,
       fetcherQueue: fetcher.fetcherQueue,
       fetcherStatusCheckedAt: fetcher.fetcherStatusCheckedAt,
       fetcherStatusError: fetcher.fetcherStatusError,

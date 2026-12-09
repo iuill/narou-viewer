@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"narou-viewer/services/novel-fetcher/internal/model"
 	"narou-viewer/services/novel-fetcher/internal/taskqueue"
 	"narou-viewer/services/novel-fetcher/internal/taskstate"
 )
@@ -22,15 +23,19 @@ type Runner struct {
 	workInterval time.Duration
 	logger       *slog.Logger
 
-	taskLocksMu    sync.Mutex
-	taskLocks      map[string]*runnerTaskLock
-	mu             sync.Mutex
-	cancel         context.CancelCauseFunc
-	taskRef        taskstate.TaskRef
-	taskFinalizing bool
-	taskAction     taskstate.RequestedAction
-	taskCancel     context.CancelCauseFunc
-	done           chan struct{}
+	taskLocksMu sync.Mutex
+	taskLocks   map[string]*runnerTaskLock
+	mu          sync.Mutex
+	cancel      context.CancelCauseFunc
+	active      map[string]*runningTask
+	done        chan struct{}
+}
+
+type runningTask struct {
+	ref        taskstate.TaskRef
+	finalizing bool
+	action     taskstate.RequestedAction
+	cancel     context.CancelCauseFunc
 }
 
 type runnerTaskLock struct {
@@ -51,6 +56,7 @@ func NewRunner(options Options) *Runner {
 		executor:     options.Executor,
 		workInterval: options.WorkInterval,
 		logger:       options.Logger,
+		active:       make(map[string]*runningTask),
 	}
 }
 
@@ -68,9 +74,14 @@ func (r *Runner) Start(ctx context.Context) {
 
 	go func() {
 		defer close(done)
-		r.loop(runCtx)
+		var workers sync.WaitGroup
+		// Unsupported targets still run through the executor to report their
+		// normal failure, but do not occupy either supported site's worker.
+		for _, site := range []model.Site{model.SiteSyosetu, model.SiteKakuyomu, ""} {
+			workers.Go(func() { r.loop(runCtx, site) })
+		}
+		workers.Wait()
 	}()
-	r.queue.Notify()
 }
 
 func (r *Runner) Stop(ctx context.Context) {
@@ -105,7 +116,7 @@ func (r *Runner) RequestResume(taskID string) (taskstate.ControlResult, error) {
 	defer unlockTask()
 
 	r.mu.Lock()
-	if r.taskRef.TaskID == taskID && r.taskFinalizing {
+	if task := r.active[taskID]; task != nil && task.finalizing {
 		r.mu.Unlock()
 		return taskstate.ControlResult{}, fmt.Errorf("%w: task %s is finalizing", taskstate.ErrTaskStateConflict, taskID)
 	}
@@ -121,23 +132,23 @@ func (r *Runner) requestControl(taskID string, action taskstate.RequestedAction,
 	defer unlockTask()
 
 	r.mu.Lock()
-	if r.taskRef.TaskID == taskID {
-		if r.taskAction != taskstate.RequestedActionNone && r.taskAction != action {
-			current := r.taskAction
+	if task := r.active[taskID]; task != nil {
+		if task.action != taskstate.RequestedActionNone && task.action != action {
+			current := task.action
 			r.mu.Unlock()
 			return taskstate.ControlResult{}, fmt.Errorf("%w: task %s already has requested action %s", taskstate.ErrTaskStateConflict, taskID, current)
 		}
-		if r.taskFinalizing && r.taskAction == taskstate.RequestedActionNone {
+		if task.finalizing && task.action == taskstate.RequestedActionNone {
 			r.mu.Unlock()
 			return taskstate.ControlResult{}, fmt.Errorf("%w: task %s is finalizing", taskstate.ErrTaskStateConflict, taskID)
 		}
 
-		newSignal := r.taskAction == taskstate.RequestedActionNone
-		r.taskAction = action
-		if newSignal && r.taskCancel != nil {
+		newSignal := task.action == taskstate.RequestedActionNone
+		task.action = action
+		if newSignal && task.cancel != nil {
 			// Signal before the SQLite write. Asset localization can own the
 			// single writer connection, and cancellation is what releases it.
-			r.taskCancel(cause)
+			task.cancel(cause)
 		}
 		r.mu.Unlock()
 		return r.persistControl(taskID, action)
@@ -178,33 +189,26 @@ func (r *Runner) persistControl(taskID string, action taskstate.RequestedAction)
 	return r.queue.RequestPause(taskID)
 }
 
-func (r *Runner) loop(ctx context.Context) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-r.queue.Wake():
-			if !r.drain(ctx) {
-				return
-			}
-		}
-	}
-}
-
-func (r *Runner) drain(ctx context.Context) bool {
-	for {
-		next, taskCtx, cancel, err := r.claimNext(ctx)
+func (r *Runner) loop(ctx context.Context, site model.Site) {
+	for ctx.Err() == nil {
+		wake := r.queue.Wake()
+		next, taskCtx, cancel, err := r.claimNext(ctx, site)
 		if err != nil {
-			if r.logger != nil {
-				r.logger.Error("failed to claim next task", "error", err)
+			if ctx.Err() == nil && r.logger != nil {
+				r.logger.Error("failed to claim next task", "site", site, "error", err)
 			}
 			if !r.waitForRetry(ctx) {
-				return false
+				return
 			}
 			continue
 		}
 		if next == nil {
-			return true
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+				continue
+			}
 		}
 
 		ref := taskstate.TaskRef{TaskID: next.ID, Attempt: next.AttemptCount}
@@ -220,32 +224,19 @@ func (r *Runner) drain(ctx context.Context) bool {
 				r.logger.Error("task finalization failed", "taskID", next.ID, "error", finalizeErr)
 			}
 			if !r.waitForRetry(ctx) {
-				return false
+				return
 			}
 		}
 		r.clearTask(ref)
 
-		hasQueued, queueErr := r.queue.HasQueuedTasks()
-		if queueErr != nil {
-			if r.logger != nil {
-				r.logger.Error("failed to read queued task state", "error", queueErr)
-			}
-			if !r.waitForRetry(ctx) {
-				return false
-			}
-			continue
-		}
-		if !hasQueued {
-			return true
-		}
 		if !r.waitForNextWork(ctx) {
-			return false
+			return
 		}
 	}
 }
 
-func (r *Runner) claimNext(ctx context.Context) (*taskqueue.Task, context.Context, context.CancelCauseFunc, error) {
-	next, err := r.queue.ClaimNext()
+func (r *Runner) claimNext(ctx context.Context, site model.Site) (*taskqueue.Task, context.Context, context.CancelCauseFunc, error) {
+	next, err := r.queue.ClaimNextForSite(ctx, site)
 	if err != nil || next == nil {
 		return next, nil, nil, err
 	}
@@ -258,10 +249,7 @@ func (r *Runner) claimNext(ctx context.Context) (*taskqueue.Task, context.Contex
 		action, readErr := r.queue.RequestedAction(ref)
 		if readErr == nil {
 			r.mu.Lock()
-			r.taskRef = ref
-			r.taskAction = action
-			r.taskFinalizing = false
-			r.taskCancel = cancel
+			r.active[ref.TaskID] = &runningTask{ref: ref, action: action, cancel: cancel}
 			if action == taskstate.RequestedActionPause {
 				cancel(taskstate.ErrTaskPauseRequested)
 			} else if action == taskstate.RequestedActionCancel {
@@ -288,12 +276,13 @@ func (r *Runner) beginFinalizing(ctx context.Context, ref taskstate.TaskRef, tas
 	defer unlockTask()
 
 	r.mu.Lock()
-	if r.taskRef != ref {
+	task := r.active[ref.TaskID]
+	if task == nil || task.ref != ref {
 		r.mu.Unlock()
 		return executorErr
 	}
-	r.taskFinalizing = true
-	action := r.taskAction
+	task.finalizing = true
+	action := task.action
 	r.mu.Unlock()
 
 	for action != taskstate.RequestedActionNone {
@@ -340,13 +329,9 @@ func retryableControlPersistence(err error) bool {
 func (r *Runner) clearTask(ref taskstate.TaskRef) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.taskRef != ref {
-		return
+	if task := r.active[ref.TaskID]; task != nil && task.ref == ref {
+		delete(r.active, ref.TaskID)
 	}
-	r.taskRef = taskstate.TaskRef{}
-	r.taskFinalizing = false
-	r.taskAction = taskstate.RequestedActionNone
-	r.taskCancel = nil
 }
 
 func (r *Runner) waitForNextWork(ctx context.Context) bool {

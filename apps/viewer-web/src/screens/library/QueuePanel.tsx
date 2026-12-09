@@ -17,7 +17,7 @@ export type FetcherTaskListEntry = {
 };
 
 export type QueuePanelProps = {
-  currentFetcherTask: FetcherTask | null;
+  runningFetcherTasks: FetcherTask[];
   fetcherQueue: FetcherQueueResponse | null;
   fetcherStatusCheckedAt: string | null;
   fetcherStatusError: string | null;
@@ -46,7 +46,7 @@ export type QueuePanelComponentProps = {
 
 export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentProps) {
   const {
-    currentFetcherTask,
+    runningFetcherTasks,
     fetcherQueue,
     fetcherStatusCheckedAt,
     fetcherStatusError,
@@ -103,24 +103,7 @@ export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentP
           {fetcherStatusError ? <p className="queue-card-message">{fetcherStatusError}</p> : null}
           {hasFetcherStatus ? (
             <div className="queue-card-body">
-              <div className="queue-card-block">
-                <strong>現在</strong>
-                <p>{formatFetcherTask(currentFetcherTask)}</p>
-                {currentFetcherTask ? (
-                  <div className="queue-inline-progress">
-                    <div
-                      aria-hidden="true"
-                      className={`queue-inline-progress-bar ${hasFetcherTaskDeterminateProgress(currentFetcherTask) ? "" : "indeterminate"}`}
-                    >
-                      <span style={{ width: `${getFetcherTaskProgressValue(currentFetcherTask)}%` }} />
-                    </div>
-                    <div className="queue-inline-progress-copy">
-                      <strong>{formatFetcherTaskProgress(currentFetcherTask)}</strong>
-                      <span>{formatFetcherTaskStepProgress(currentFetcherTask) ?? (currentFetcherTask.message ?? "進捗情報なし")}</span>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
+              <FetcherRunningTasks tasks={runningFetcherTasks} />
               <div className="queue-card-block">
                 <strong>待機列</strong>
                 {queuedTaskPreviewEntries.length > 0 ? (
@@ -179,6 +162,31 @@ export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentP
           ) : null}
         </section>
       ) : null}
+    </div>
+  );
+}
+
+export function FetcherRunningTasks({ tasks }: { tasks: FetcherTask[] }) {
+  return (
+    <div className="queue-card-block">
+      <strong>現在</strong>
+      {tasks.length === 0 ? <p>タスクなし</p> : tasks.map((task, index) => (
+        <div key={task.id || index}>
+          <p>{formatFetcherTask(task)}</p>
+          <div className="queue-inline-progress">
+            <div
+              aria-hidden="true"
+              className={`queue-inline-progress-bar ${hasFetcherTaskDeterminateProgress(task) ? "" : "indeterminate"}`}
+            >
+              <span style={{ width: `${getFetcherTaskProgressValue(task)}%` }} />
+            </div>
+            <div className="queue-inline-progress-copy">
+              <strong>{formatFetcherTaskProgress(task)}</strong>
+              <span>{formatFetcherTaskStepProgress(task) ?? task.message ?? "進捗情報なし"}</span>
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

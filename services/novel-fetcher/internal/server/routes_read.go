@@ -59,6 +59,7 @@ func (a *App) handleTasksSummary(writer http.ResponseWriter, _ *http.Request) {
 
 	writeEnvelope(writer, http.StatusOK, map[string]any{
 		"current":           summary.Current,
+		"running":           summary.Running,
 		"queued":            summary.Queued,
 		"recent_completed":  summary.RecentCompleted,
 		"recent_failed":     summary.RecentFailed,

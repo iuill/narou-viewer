@@ -4,6 +4,7 @@ import "time"
 
 type Summary struct {
 	Current          map[string]any
+	Running          []map[string]any
 	Queued           []map[string]any
 	Paused           []map[string]any
 	Interrupted      []map[string]any

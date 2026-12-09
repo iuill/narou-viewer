@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"narou-viewer/services/novel-fetcher/internal/model"
 	"narou-viewer/services/novel-fetcher/internal/storage"
 	"narou-viewer/services/novel-fetcher/internal/taskqueue"
 	"narou-viewer/services/novel-fetcher/internal/taskstate"
@@ -83,8 +84,8 @@ func (e *immediateExecutor) RunTask(_ context.Context, _ *taskqueue.Task) error 
 	return nil
 }
 
-func (r *claimHandoffRepository) ClaimNext(ctx context.Context, now time.Time) (*taskstate.Task, error) {
-	task, err := r.Repository.ClaimNext(ctx, now)
+func (r *claimHandoffRepository) ClaimNextForSite(ctx context.Context, now time.Time, site model.Site) (*taskstate.Task, error) {
+	task, err := r.Repository.ClaimNextForSite(ctx, now, site)
 	if err == nil && task != nil {
 		r.once.Do(func() { close(r.claimed) })
 		<-r.release
@@ -706,7 +707,7 @@ func waitForRunnerIdle(t *testing.T, runner *Runner) {
 	deadline := time.After(time.Second)
 	for {
 		runner.mu.Lock()
-		idle := runner.taskRef.TaskID == ""
+		idle := len(runner.active) == 0
 		runner.mu.Unlock()
 		if idle {
 			return
@@ -788,4 +789,78 @@ func TestRunnerRetriesFailedTaskFinalizationUntilShutdown(t *testing.T) {
 	stopCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	runner.Stop(stopCtx)
+}
+
+type parallelTestExecutor struct {
+	started chan string
+}
+
+func (e parallelTestExecutor) RunTask(ctx context.Context, task *taskqueue.Task) error {
+	e.started <- task.ID
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestRunnerProcessesDifferentSitesInParallelAndKeepsSiteOrder(t *testing.T) {
+	queue, repository := newRunnerTestQueue(t)
+	executor := parallelTestExecutor{started: make(chan string, 4)}
+	runner := NewRunner(Options{Queue: queue, Executor: executor})
+	runner.Start(context.Background())
+	defer runner.Stop(context.Background())
+
+	first := taskqueue.NewTask("download")
+	first.Target = "n0001aa"
+	second := taskqueue.NewTask("download")
+	second.Target = "https://ncode.syosetu.com/n0002aa/"
+	third := taskqueue.NewTask("download")
+	third.Target = "//ncode.syosetu.com/n0003aa/"
+	other := taskqueue.NewTask("download")
+	other.Target = "//kakuyomu.jp/works/1001/episodes/1"
+	waitForStart := func(want string) {
+		t.Helper()
+		select {
+		case got := <-executor.started:
+			if got != want {
+				t.Fatalf("task %s started, want %s", got, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("task %s did not start", want)
+		}
+	}
+
+	if err := queue.Enqueue(first, second, third); err != nil {
+		t.Fatal(err)
+	}
+	waitForStart(first.ID)
+
+	// The idle Kakuyomu worker must wake even when the Syosetu worker
+	// is already busy and more Syosetu tasks are ahead in the queue.
+	if err := queue.Enqueue(other); err != nil {
+		t.Fatal(err)
+	}
+	waitForStart(other.ID)
+	summary := runnerQueueSummary(t, queue)
+	if len(summary.Running) != 2 || len(summary.Queued) != 2 {
+		t.Fatalf("running = %v, queued = %v", summary.Running, summary.Queued)
+	}
+	if summary.Current["id"] != first.ID || summary.Running[1]["id"] != other.ID {
+		t.Fatalf("current = %v, running = %v", summary.Current, summary.Running)
+	}
+
+	if _, err := runner.RequestPause(first.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitForTaskStatus(t, repository, first.ID, taskqueue.StatusPaused)
+	waitForStart(second.ID)
+	waitForTaskStatus(t, repository, other.ID, taskqueue.StatusRunning)
+
+	if _, err := runner.RequestCancel(second.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitForTaskStatus(t, repository, second.ID, taskqueue.StatusCanceled)
+	waitForStart(third.ID)
+
+	runner.Stop(context.Background())
+	waitForTaskStatus(t, repository, third.ID, taskqueue.StatusInterrupted)
+	waitForTaskStatus(t, repository, other.ID, taskqueue.StatusInterrupted)
 }

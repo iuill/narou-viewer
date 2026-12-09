@@ -91,6 +91,41 @@ func TestRunUpgradesPartiallyInitializedSchema(t *testing.T) {
 	assertTableExists(t, db, "fetch_runs")
 }
 
+func TestRunKeepsQueuedTasksWhenAddingPerSiteExecution(t *testing.T) {
+	db := openTestDB(t)
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, migration := range migrations[:4] {
+		if err := runMigration(db, migration); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`
+		INSERT INTO fetch_tasks(task_id, request_version, kind, request_json, status, dedupe_key,
+			request_fingerprint, created_at, last_enqueued_at, updated_at)
+		VALUES ('synthetic', 1, 'download', '{"kind":"download","target":"n0001aa","options":{}}',
+			'queued', 'site:syosetu:n0001aa', 'fingerprint', '', '', '');
+		INSERT INTO fetch_task_queue(seq, task_id, enqueued_at) VALUES (7, 'synthetic', '');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Run(db, ":memory:"); err != nil {
+		t.Fatal(err)
+	}
+	var status, runningSite string
+	var position int
+	err := db.QueryRow(`
+		SELECT t.status, t.running_site, q.seq FROM fetch_tasks t
+		JOIN fetch_task_queue q ON q.task_id = t.task_id WHERE t.task_id = 'synthetic'
+	`).Scan(&status, &runningSite, &position)
+	if err != nil || status != "queued" || runningSite != "" || position != 7 {
+		t.Fatalf("migrated task = %q/%q position=%d, error = %v", status, runningSite, position, err)
+	}
+}
+
 func TestRunMigrationSkipsAlreadyAppliedVersion(t *testing.T) {
 	db := openTestDB(t)
 	defer db.Close()

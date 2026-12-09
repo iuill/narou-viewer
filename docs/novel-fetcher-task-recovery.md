@@ -4,7 +4,7 @@
 
 ## 状態の意味
 
-- `queued`: queue 順に自動実行される。
+- `queued`: 同じサイトの queue 順に自動実行される。
 - `running`: 現在実行中。process 再起動後に残っていた場合は startup recovery の対象になる。
 - `paused`: 利用者が一時停止した task。自動実行せず、同じ task ID の再開操作を待つ。
 - `interrupted`: shutdown、異常終了、または recovery により実行が確定しなかった task。自動再実行せず、明示的な再開を待つ。
@@ -23,9 +23,17 @@ download の予約 identity は、対応サイトの作品 ID を正規形とし
 永続 request は `download` なら 1 target、`update` / `resume` なら 1 work ID だけを保持します。
 task summary の `targets` / `novelIds` は Service API 契約との互換性のため配列で返しますが、1 task に複数 resource は含めません。
 
+## サイト別の実行順
+
+小説家になろうとカクヨムはそれぞれ 1 作品ずつ並行に処理します。同じサイトの新規ダウンロード・更新・取得再開は同じ実行枠で、投入順に処理します。他サイトの実行中タスクや待機列はその開始を妨げません。URL と N コードは取得時と同じサイト判定を使い、作品 ID 指定の更新・取得再開は保存済みの取得元 URL を参照します。対応サイトを判定できない対象は別枠で従来どおりエラー処理します。
+
+作品間の待機 `NOVEL_FETCHER_WORK_INTERVAL_MILLIS` は実行枠ごとに適用します。ホスト別のリクエスト間隔と retry、SQLite の単一 writer は変更しません。
+
+既存 DB は起動時に migration 5 が適用されます。タスク・待機順・保存済みのデータはそのままで、実行中の一意制約だけがサイト単位になります。migration 5 適用後に旧 build へ戻す場合は、事前に取得した対応 backup を使います。
+
 ## 通常の確認
 
-1. viewer の取得状況で、現在の task、待機列、一時停止・中断件数を確認する。
+1. viewer の取得状況で、実行中の task、待機列、一時停止・中断件数を確認する。
 2. task card の進捗、対象、`resumeEpisodeId` を確認する。
 3. `paused` / `interrupted` / `failed` は、原因と保存済み話数を確認してから「再開」または「再試行」を押す。
 4. 再開後は同じ task ID のまま queue 末尾へ入り、同じ task の有効な episode checkpoint は再取得されないことを確認する。
@@ -43,7 +51,7 @@ POST /api/fetcher/tasks/{taskId}/cancel
 
 1. writer を停止した状態で cold backup / restore を実施する。
 2. 対応 build を起動し、migration と startup recovery のログを確認する。
-3. `queued` が queue 順に実行されることを確認する。
+3. `queued` が同じサイトの queue 順に実行されることを確認する。
 4. `interrupted` が勝手に実行されていないことを確認する。必要なものだけ明示的に再開する。
 5. novel-fetcher の startup recovery log に task request、queue、checkpoint、canonical file の error がないことを確認する。SQLite 自体の切り分けが必要なら、writer 停止中に `PRAGMA quick_check` を実行する。
 
@@ -71,7 +79,7 @@ task 状態の正本は SQLite だけです。
 `taskqueue.Queue` は永続 repository と wake 通知をまとめる adapter であり、別の queue 状態を memory に保持しません。
 
 control と claim handoff は task ID 単位で直列化します。
-runner は `ClaimNext` 後の `requested_action` を読んでから executor を開始するため、開始境界でも SQLite が受理した action を context cancellation に反映します。
+runner は task を claim した後の `requested_action` を読んでから executor を開始するため、開始境界でも SQLite が受理した action を context cancellation に反映します。
 別 task の control は同じ lock を共有しないため、SQLite writer を待っている queued task が実行中 task の context cancellation を妨げることもありません。
 
 `running` 中は、最初の pause または cancel が context を停止してから同じ action を SQLite へ保存します。

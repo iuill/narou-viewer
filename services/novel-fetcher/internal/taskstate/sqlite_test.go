@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"narou-viewer/services/novel-fetcher/internal/model"
 	"narou-viewer/services/novel-fetcher/internal/storage/migration"
 
 	_ "modernc.org/sqlite"
@@ -92,6 +93,49 @@ func TestSQLiteRepositoryPersistsQueueOrderAcrossStoreReopen(t *testing.T) {
 	claimed, err := repository.ClaimNext(context.Background(), time.Now())
 	if err != nil || claimed == nil || claimed.ID != first.ID || claimed.AttemptCount != 1 {
 		t.Fatalf("claimed = %#v, err = %v", claimed, err)
+	}
+}
+
+func TestSQLiteRepositoryClaimsExistingWorksBySourceSite(t *testing.T) {
+	db, repository := newRepository(t)
+	ctx := context.Background()
+	for id, source := range map[int]string{1: "https://ncode.syosetu.com/n0001aa/", 2: "https://kakuyomu.jp/works/1001"} {
+		if _, err := db.Exec(`INSERT INTO works(id, site, site_name, site_work_id, source_url, title, author, story, directory, fetched_at)
+			VALUES (?, '', '', ?, ?, '', '', '', '', '')`, id, id, source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update := NewTask("update")
+	update.WorkID = 1
+	resume := NewTask("resume")
+	resume.WorkID = 2
+	if _, err := repository.Enqueue(ctx, []*Task{update, resume}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		site model.Site
+		want string
+	}{{model.SiteKakuyomu, resume.ID}, {model.SiteSyosetu, update.ID}} {
+		task, err := repository.ClaimNextForSite(ctx, time.Now(), test.site)
+		if err != nil || task == nil || task.ID != test.want {
+			t.Fatalf("claim for %s = %v, err = %v, want %s", test.site, task, err, test.want)
+		}
+	}
+
+	if _, err := repository.RequestCancel(ctx, resume.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.RecoverOnStartup(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		id   string
+		want Status
+	}{{update.ID, StatusInterrupted}, {resume.ID, StatusCanceled}} {
+		task, found, err := repository.Get(ctx, test.id)
+		if err != nil || !found || task.Status != test.want {
+			t.Fatalf("recovered task %v, err = %v, want %s", task, err, test.want)
+		}
 	}
 }
 

@@ -72,6 +72,7 @@ func (payload *TaskPayload) UnmarshalJSON(raw []byte) error {
 
 type TaskSummaryResponse struct {
 	Current          *TaskPayload  `json:"current"`
+	Running          []TaskPayload `json:"running"`
 	Queued           []TaskPayload `json:"queued"`
 	Paused           []TaskPayload `json:"paused"`
 	Interrupted      []TaskPayload `json:"interrupted"`
@@ -236,6 +237,7 @@ type queueData struct {
 
 type taskSummaryData struct {
 	Current          *TaskPayload  `json:"current"`
+	Running          []TaskPayload `json:"running"`
 	Queued           []TaskPayload `json:"queued"`
 	Paused           []TaskPayload `json:"paused"`
 	Interrupted      []TaskPayload `json:"interrupted"`
@@ -420,8 +422,14 @@ func (c *Client) TasksSummary(ctx context.Context) (TaskSummaryResponse, error) 
 	if err != nil {
 		return TaskSummaryResponse{}, err
 	}
+	current := taskPointer(payload.Current)
+	running := taskList(payload.Running)
+	if payload.Running == nil && current != nil {
+		running = append(running, *current)
+	}
 	return TaskSummaryResponse{
-		Current:          taskPointer(payload.Current),
+		Current:          current,
+		Running:          running,
 		Queued:           taskList(payload.Queued),
 		Paused:           taskList(payload.Paused),
 		Interrupted:      taskList(payload.Interrupted),

@@ -130,7 +130,7 @@ function mobileStatusProps(overrides: Partial<MobileStatusPanelProps> = {}): Mob
       triggerStatus: "warning"
     },
     queue: {
-      currentFetcherTask: {
+      runningFetcherTasks: [{
         completedAt: null,
         currentStep: 1,
         elapsedTime: null,
@@ -151,7 +151,7 @@ function mobileStatusProps(overrides: Partial<MobileStatusPanelProps> = {}): Mob
         totalSteps: 2,
         type: "download",
         warnings: []
-      },
+      }],
       fetcherQueue: { available: true, running: true, total: 3, webWorker: 1, worker: 2 },
       fetcherStatusCheckedAt: "2026-07-01T00:00:00.000Z",
       fetcherStatusError: "取得状態に警告",
@@ -502,7 +502,7 @@ describe("AI generation and mobile status views", () => {
           },
           queue: {
             ...mobileStatusProps().queue,
-            currentFetcherTask: null,
+            runningFetcherTasks: [],
             fetcherQueue: null,
             fetcherStatusCheckedAt: null,
             fetcherStatusError: null,

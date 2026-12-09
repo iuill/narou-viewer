@@ -5,6 +5,7 @@ function expectCanonicalTaskSummaryShape(value: unknown): void {
   expect(value).toEqual(
     expect.objectContaining({
       queued: expect.any(Array),
+      running: expect.any(Array),
       paused: expect.any(Array),
       interrupted: expect.any(Array),
       recentCompleted: expect.any(Array),

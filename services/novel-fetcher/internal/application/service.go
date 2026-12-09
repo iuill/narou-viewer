@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync"
 
 	"narou-viewer/services/novel-fetcher/internal/model"
 	"narou-viewer/services/novel-fetcher/internal/sites"
@@ -39,9 +40,12 @@ type TaskReporter interface {
 }
 
 type Service struct {
-	store    LibraryStore
-	fetcher  sites.WorkFetcher
-	reporter TaskReporter
+	// Keep the cross-site duplicate check and registration together when
+	// downloads from different sites complete their TOC fetch concurrently.
+	registerDownloadMu sync.Mutex
+	store              LibraryStore
+	fetcher            sites.WorkFetcher
+	reporter           TaskReporter
 }
 
 type Options struct {
@@ -83,17 +87,7 @@ func (s *Service) runDownload(ctx context.Context, next *taskqueue.Task) error {
 		return err
 	}
 	s.reporter.SetTaskTarget(next.ID, work.Title)
-	if err := s.rejectDuplicateTitleAcrossSites(next.ID, work); err != nil {
-		return err
-	}
-	existingWork, previousEpisodes, err := s.existingStateForWork(work)
-	if err != nil {
-		return err
-	}
-	if err := s.store.PreflightWorkMutation(existingWork, work); err != nil {
-		return err
-	}
-	stored, err := s.store.UpsertWorkToc(ctx, work, storage.FetchStatusPartial)
+	stored, previousEpisodes, err := s.registerDownload(ctx, next.ID, work)
 	if err != nil {
 		return err
 	}
@@ -108,6 +102,29 @@ func (s *Service) runDownload(ctx context.Context, next *taskqueue.Task) error {
 	}
 	s.reporter.SetTaskMessage(next.ID, fmt.Sprintf("saved %s", stored.Title))
 	return nil
+}
+
+func (s *Service) registerDownload(ctx context.Context, taskID string, work model.Work) (model.StoredWork, []model.StoredEpisode, error) {
+	s.registerDownloadMu.Lock()
+	defer s.registerDownloadMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return model.StoredWork{}, nil, err
+	}
+	if err := s.rejectDuplicateTitleAcrossSites(taskID, work); err != nil {
+		return model.StoredWork{}, nil, err
+	}
+	existingWork, previousEpisodes, err := s.existingStateForWork(work)
+	if err != nil {
+		return model.StoredWork{}, nil, err
+	}
+	if err := s.store.PreflightWorkMutation(existingWork, work); err != nil {
+		return model.StoredWork{}, nil, err
+	}
+	stored, err := s.store.UpsertWorkToc(ctx, work, storage.FetchStatusPartial)
+	if err != nil {
+		return model.StoredWork{}, nil, err
+	}
+	return stored, previousEpisodes, nil
 }
 
 func (s *Service) rejectDuplicateTitleAcrossSites(taskID string, work model.Work) error {

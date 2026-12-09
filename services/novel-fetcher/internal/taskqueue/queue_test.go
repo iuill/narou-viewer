@@ -19,6 +19,7 @@ func TestQueueUsesRepositoryForLifecycleAndControls(t *testing.T) {
 	queue := NewQueue(taskstate.NewSQLiteRepository(store.DB()))
 	task := NewTask("update")
 	task.WorkID = 99
+	wake := queue.Wake()
 	if err := queue.Enqueue(task); err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +27,7 @@ func TestQueueUsesRepositoryForLifecycleAndControls(t *testing.T) {
 		t.Fatalf("task ids = %#v", ids)
 	}
 	select {
-	case <-queue.Wake():
+	case <-wake:
 	default:
 		t.Fatal("enqueue did not notify the runner")
 	}

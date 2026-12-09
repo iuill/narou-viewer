@@ -21,6 +21,7 @@ type UseFetcherStatusResult = {
 
 const EMPTY_FETCHER_TASK_SUMMARY: FetcherTaskSummary = {
   current: null,
+  running: [],
   queued: [],
   paused: [],
   interrupted: [],
@@ -39,7 +40,7 @@ function hasActiveFetcherWork(queue: FetcherQueueResponse | null, tasks: Fetcher
   return (
     (queue?.running ?? false) ||
     (queue?.total ?? 0) > 0 ||
-    tasks.current !== null ||
+    tasks.running.length > 0 ||
     tasks.queued.length > 0 ||
     tasks.convertCurrent !== null ||
     tasks.convertQueued.length > 0

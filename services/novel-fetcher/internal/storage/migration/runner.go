@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const SupportedLatestVersion = 4
+const SupportedLatestVersion = 5
 
 type ErrFutureSchema struct {
 	Path      string
@@ -266,6 +266,23 @@ var migrations = []Migration{
 				`CREATE UNIQUE INDEX IF NOT EXISTS fetch_tasks_reserved_work_idx ON fetch_tasks(primary_work_id) WHERE primary_work_id > 0 AND status IN ('queued', 'running', 'paused', 'interrupted')`,
 				`CREATE INDEX IF NOT EXISTS fetch_tasks_status_updated_idx ON fetch_tasks(status, updated_at DESC)`,
 				`CREATE INDEX IF NOT EXISTS fetch_task_checkpoints_work_idx ON fetch_task_episode_checkpoints(task_id, work_id, sort_order)`,
+			}
+			for _, statement := range statements {
+				if _, err := db.Exec(statement); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
+	{
+		Version: 5,
+		Name:    "fetch_tasks_running_site",
+		Up: func(db dbtx) error {
+			statements := []string{
+				`ALTER TABLE fetch_tasks ADD COLUMN running_site TEXT NOT NULL DEFAULT '' CHECK (running_site IN ('', 'syosetu', 'kakuyomu'))`,
+				`DROP INDEX fetch_tasks_one_running_idx`,
+				`CREATE UNIQUE INDEX fetch_tasks_one_running_per_site_idx ON fetch_tasks(running_site) WHERE status = 'running'`,
 			}
 			for _, statement := range statements {
 				if _, err := db.Exec(statement); err != nil {
