@@ -355,10 +355,13 @@ func (s *Store) PruneNovelState(novelID string) (NovelStatePruneResult, error) {
 		return NovelStatePruneResult{}, err
 	}
 	result.BookmarksDeleted = bookmarksDeleted
+	if err := s.jumpHistory.Prune(novelID); err != nil {
+		return NovelStatePruneResult{}, err
+	}
 	if _, err := s.novelSettings.PruneNovel(novelID); err != nil {
 		return NovelStatePruneResult{}, err
 	}
-	return result, s.jumpHistory.Prune(novelID)
+	return result, nil
 }
 
 func (s *Store) PreflightPruneNovelState(novelID string) error {

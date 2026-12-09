@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatDate } from "../../shared/date";
 import type { ReaderJumpEntry } from "./jumpHistory";
 import type { EpisodeIndex } from "./types";
 
@@ -44,6 +45,7 @@ export function ReaderJumpHistory({ novelId, load, episodeLabel, episodeTitle, o
             <span className="reader-panel-list-item-meta reader-toc-status">
               {entry.position === 0 ? "本文先頭" : `${entry.position + 1}文字目付近`}
             </span>
+            <time className="reader-panel-list-item-meta" dateTime={entry.createdAt}>{formatDate(entry.createdAt)}</time>
           </button>
         );
       })}

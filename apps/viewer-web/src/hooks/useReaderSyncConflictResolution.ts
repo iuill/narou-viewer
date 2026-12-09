@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "../features/reader/tocEpisodeAvailability";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { fetchEpisode, fetchReaderState, ReaderStateConflictError } from "../features/reader/api";
 import type { EpisodeIndex, EpisodeResponse, ReaderState, TocEpisode, TocResponse } from "../features/reader/types";
@@ -15,6 +16,7 @@ type UseReaderSyncConflictResolutionOptions = {
   handleOpenEpisode: (episodeIndex: EpisodeIndex, position: number) => boolean;
   hasStableReaderEpisode: boolean;
   isEpisodeLoading: boolean;
+  isReaderLoadingOverlayVisible: boolean;
   pendingReadingStateKeyRef: MutableRefObject<string | null>;
   savePosition: (input: PutReaderStateInput) => Promise<ReaderState>;
   readerSyncConflict: ReaderSyncConflict | null;
@@ -52,6 +54,7 @@ export function useReaderSyncConflictResolution({
   handleOpenEpisode,
   hasStableReaderEpisode,
   isEpisodeLoading,
+  isReaderLoadingOverlayVisible,
   pendingReadingStateKeyRef,
   savePosition,
   readerSyncConflict,
@@ -72,6 +75,19 @@ export function useReaderSyncConflictResolution({
   const previousReaderSyncConflictRef = useRef(readerSyncConflict);
   const latestReaderSyncConflictRef = useRef(readerSyncConflict);
   latestReaderSyncConflictRef.current = readerSyncConflict;
+  const isDestinationVisible = hasStableReaderEpisode && !isReaderLoadingOverlayVisible;
+  const pendingDestinationNotice = useRef<{ novelId: string; episodeIndex: EpisodeIndex; message: string } | null>(null);
+
+  useEffect(() => {
+    const pending = pendingDestinationNotice.current;
+    if (!pending) return;
+    if (pending.novelId !== selectedNovelId || pending.episodeIndex !== selectedEpisodeIndex) {
+      pendingDestinationNotice.current = null;
+    } else if (isDestinationVisible) {
+      pendingDestinationNotice.current = null;
+      setReaderNotice(pending.message);
+    }
+  }, [isDestinationVisible, selectedEpisodeIndex, selectedNovelId, setReaderNotice]);
 
   useEffect(() => {
     const previousReaderSyncConflict = previousReaderSyncConflictRef.current;
@@ -107,6 +123,7 @@ export function useReaderSyncConflictResolution({
     }
 
     const { novelId, stateVersion } = readerSyncConflict.serverState;
+    pendingDestinationNotice.current = null;
     markReaderSyncConflictResolution("applying");
     setReaderSyncConflictResolutionError(null);
 
@@ -130,7 +147,7 @@ export function useReaderSyncConflictResolution({
       fail("対象の話が目次にありません。");
       return;
     }
-    if (targetEpisode.bodyStatus && targetEpisode.bodyStatus !== "complete") {
+    if (!isTocEpisodeFetched(targetEpisode)) {
       fail("対象の話はまだ本文が取得されていません。");
       return;
     }
@@ -180,7 +197,20 @@ export function useReaderSyncConflictResolution({
     clearReaderSyncConflict();
     applyServerState(nextReaderState);
     setError(null);
-    setReaderNotice("別端末の既読位置を反映しました。");
+    if (nextReaderState.lastReadEpisodeIndex !== readerSyncConflict.serverState.lastReadEpisodeIndex) {
+      const message = `別端末の最新位置「${targetEpisode.title.trim() || `#${targetEpisode.episodeIndex}`}」へ移動しました。`;
+      if (isDestinationVisible && selectedEpisodeIndex === nextReaderState.lastReadEpisodeIndex) {
+        setReaderNotice(message);
+      } else {
+        pendingDestinationNotice.current = {
+          novelId,
+          episodeIndex: nextReaderState.lastReadEpisodeIndex,
+          message
+        };
+      }
+    } else {
+      setReaderNotice("別端末の既読位置を反映しました。");
+    }
     markReaderSyncConflictResolution("idle");
   }, [
     appliedReaderStateAutoSaveGuardRef,
@@ -189,11 +219,13 @@ export function useReaderSyncConflictResolution({
     clearReaderSyncConflict,
     episode,
     handleOpenEpisode,
+    isDestinationVisible,
     isEpisodeLoading,
     markReaderSyncConflictResolution,
     pendingReadingStateKeyRef,
     readerSyncConflict,
     readerSyncConflictResolutionState,
+    selectedEpisodeIndex,
     setError,
     setReaderNotice
   ]);

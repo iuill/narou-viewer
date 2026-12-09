@@ -1,7 +1,6 @@
+import { isTocEpisodeFetched } from "./tocEpisodeAvailability";
 import { useCallback, useMemo, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { EpisodeIndex, TocResponse } from "./types";
-
-type TocEpisodeLike = TocResponse["episodes"][number];
 
 type ReaderSelectionSessionCommands = {
   clearSelection: (options?: { clearNovel?: boolean }) => void;
@@ -29,10 +28,6 @@ export type ReaderSessionCommands = {
   selectNovel: (novelId: string, options?: { openInReader?: boolean }) => void;
   updateSelectedPosition: Dispatch<SetStateAction<number | null>>;
 };
-
-function isTocEpisodeFetched(episode: TocEpisodeLike | null | undefined): episode is TocEpisodeLike {
-  return Boolean(episode && (!episode.bodyStatus || episode.bodyStatus === "complete"));
-}
 
 export function useReaderSessionCommands({
   currentEpisodeIndex,

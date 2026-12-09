@@ -26,9 +26,15 @@ export function useReaderJumpHistory({
 
     if (!openEpisode(to, position)) return false;
 
-    pending.current = novelId !== null && episodeIndex !== null && fromPosition !== null
-      ? { novelId, from: { episodeIndex, position: fromPosition }, to }
-      : null;
+    const previousJump = pending.current;
+    if (novelId !== null && episodeIndex !== null && fromPosition !== null) {
+      pending.current = { novelId, from: { episodeIndex, position: fromPosition }, to };
+    } else if (previousJump && previousJump.novelId === novelId && previousJump.to === episodeIndex) {
+      // No readable position yet in the intermediate episode. Keep the original departure.
+      pending.current = { ...previousJump, to };
+    } else {
+      pending.current = null;
+    }
     setJumpRevision((current) => current + 1);
     return true;
   }, [episodeIndex, getViewportPosition, hasStableEpisode, novelId, openEpisode, selectedPosition]);

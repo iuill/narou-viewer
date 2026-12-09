@@ -34,6 +34,11 @@ func TestReaderJumpHistoryPersistsLatestTenPerNovel(t *testing.T) {
 		}, http.StatusNoContent)
 	}
 
+	// An identical consecutive location doesn't consume one of the remaining slots.
+	requestRaw(t, handler, http.MethodPost, endpoint, map[string]any{
+		"novelId": novelID, "episodeIndex": "1", "position": 11,
+	}, http.StatusNoContent)
+
 	// A separate store and HTTP client read the committed history.
 	state = store.New(dataDir)
 	handler = newTestServerWithLibraryAndStore(dataDir, libraryService, state)

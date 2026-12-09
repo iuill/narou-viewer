@@ -66,7 +66,11 @@ func (r *Repository) Append(novelID string, location Location) error {
 	if doc.Novels == nil {
 		doc.Novels = make(map[string][]Entry)
 	}
-	entries := append([]Entry{{Location: location, CreatedAt: time.Now().UTC()}}, doc.Novels[novelID]...)
+	history := doc.Novels[novelID]
+	if len(history) > 0 && history[0].Location == location {
+		return nil
+	}
+	entries := append([]Entry{{Location: location, CreatedAt: time.Now().UTC()}}, history...)
 	doc.Novels[novelID] = entries[:min(len(entries), limit)]
 	return yamlfile.WriteAtomic(r.path, doc)
 }

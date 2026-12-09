@@ -572,6 +572,7 @@ export function useReaderWorkspaceModel({
     toc,
     hasStableReaderEpisode,
     isEpisodeLoading,
+    isReaderLoadingOverlayVisible,
     pendingReadingStateKeyRef,
     savePosition: readerSessionCommands.savePosition,
     readerSyncConflict,

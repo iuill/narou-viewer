@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "../../features/reader/tocEpisodeAvailability";
 import {
   type Dispatch,
   type MouseEvent as ReactMouseEvent,
@@ -32,10 +33,6 @@ const READER_MENU_SINGLE_CLICK_DELAY_MS = 500;
 
 function isReaderMenuTapTarget(target: EventTarget): boolean {
   return target instanceof Element && !target.closest("ruby, img, a, button, [data-reader-panel-interactive]");
-}
-
-function isTocEpisodeFetched(episode: TocEpisode | null | undefined): episode is TocEpisode {
-  return Boolean(episode && (!episode.bodyStatus || episode.bodyStatus === "complete"));
 }
 
 type UseReaderCommandsOptions = {

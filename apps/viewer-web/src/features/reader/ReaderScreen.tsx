@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "./tocEpisodeAvailability";
 import { useEffect, useRef, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
 import type { Illustration } from "../illustration/api";
@@ -594,7 +595,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
               episodeLabel={(index) => formatEpisodeIndexLabel(index, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
               episodeTitle={(index) => {
                 const item = toc?.episodes.find((entry) => entry.episodeIndex === index);
-                return item && (!item.bodyStatus || item.bodyStatus === "complete") ? buildEpisodeLabel(item) : null;
+                return isTocEpisodeFetched(item) ? buildEpisodeLabel(item) : null;
               }}
               onJump={({ episodeIndex, position }) => {
                 if (jumpToEpisode(episodeIndex, position)) closeReaderPanel();
@@ -634,7 +635,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                     </div>
                     <div className="toc-list">
                       {visibleTocEpisodes.map((tocEpisode: (typeof visibleTocEpisodes)[number]) => {
-                        const isFetched = !tocEpisode.bodyStatus || tocEpisode.bodyStatus === "complete";
+                        const isFetched = isTocEpisodeFetched(tocEpisode);
                         const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
 
                         return (
@@ -997,7 +998,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             illustrations={illustrations}
           />
         ) : null}
-        {readerNotice && !isReaderCenterMenuOpen ? <p className="reader-notice">{readerNotice}</p> : null}
+        {readerNotice && !isReaderCenterMenuOpen ? <p className="reader-notice" role="status">{readerNotice}</p> : null}
         {clientUpdateRequired ? (
           <div className="client-update-required-backdrop">
             <section aria-label="アプリの更新が必要です" aria-modal="true" className="client-update-required" role="alertdialog">

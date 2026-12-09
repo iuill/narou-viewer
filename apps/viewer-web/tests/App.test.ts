@@ -4470,8 +4470,16 @@ describe("App", () => {
       ]))
     });
     const history: Array<{ episodeIndex: string; position: number; createdAt: string }> = [];
+    let delayEpisode10 = false;
+    let episode10Started = false;
+    let resolveEpisode10: ((response: Response) => void) | undefined;
+    const pendingEpisode10 = new Promise<Response>((resolve) => { resolveEpisode10 = resolve; });
     const fetchHandler: FetchHandler = async (url, init) => {
       const path = new URL(url, "http://localhost").pathname;
+      if (path === "/api/library/novels/n1/episodes/10" && delayEpisode10) {
+        episode10Started = true;
+        return pendingEpisode10;
+      }
       if (path === "/api/reader/jump-history") {
         if (init?.method === "POST") {
           const { episodeIndex, position } = JSON.parse(String(init.body));
@@ -4523,7 +4531,23 @@ describe("App", () => {
     await click(getButtonByText(container, "第100話", "reader-toc-entry"), dom);
     await waitFor(() => container.textContent?.includes("本文100です。") === true && history.length === 2);
     expect(history.map((entry) => entry.episodeIndex)).toEqual(["11", "100"]);
-    await act(async () => { root.unmount(); });
+    // A second jump while the first destination is still loading keeps the original departure.
+    const jumpViaToc = async (index: string) => {
+      await clickReaderMenuAction(container, "目次・検索", dom);
+      const target = container.querySelector(`.reader-toc-panel [data-episode-index="${index}"]`);
+      if (!target) throw new Error(`TOC entry not found: ${index}`);
+      await click(target, dom);
+    };
+    delayEpisode10 = true;
+    await jumpViaToc("10");
+    await waitFor(() => episode10Started);
+    await jumpViaToc("11");
+    await waitFor(() => container.textContent?.includes("本文11です。") === true && history.length === 3);
+    expect(history.map((entry) => entry.episodeIndex)).toEqual(["100", "11", "100"]);
+    await act(async () => {
+      resolveEpisode10?.(await reader("/api/library/novels/n1/episodes/10"));
+      root.unmount();
+    });
   });
 
   it("反映クリック時に既読位置を再取得し、失敗時は古い位置へ移動しない", async () => {
@@ -4784,8 +4808,11 @@ describe("App", () => {
     await click(getButtonByText(container, "反映して移動"), dom);
 
     await waitFor(() => container.textContent?.includes("本文2です。") === true);
-    expect(container.textContent).toContain("別端末の既読位置を反映しました。");
+    const moveNotice = "別端末の最新位置「第2話」へ移動しました。";
+    await waitFor(() => container.querySelector(".reader-notice[role=status]")?.textContent === moveNotice);
+    expect(container.querySelector(".reader-loading-overlay")).toBeNull();
     expect(container.querySelector(".reader-sync-conflict")).toBeNull();
+    await waitFor(() => !container.querySelector(".reader-notice"));
 
     await act(async () => {
       root.unmount();

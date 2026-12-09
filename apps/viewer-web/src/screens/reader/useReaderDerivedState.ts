@@ -1,3 +1,4 @@
+import { isTocEpisodeFetched } from "../../features/reader/tocEpisodeAvailability";
 import { useCallback, useMemo } from "react";
 import { memoAssetUrl } from "../../features/memos/api";
 import { useEpisodeIllustration } from "../../features/illustration/useEpisodeIllustration";
@@ -29,10 +30,6 @@ const NOVEL_STORY_PREVIEW_LENGTH = 120;
 const TOC_PAGE_SIZE = 50;
 
 type ScreenMode = "library" | "reader";
-
-function isTocEpisodeFetched(episode: TocEpisode | null | undefined): episode is TocEpisode {
-  return Boolean(episode && (!episode.bodyStatus || episode.bodyStatus === "complete"));
-}
 
 type UseReaderDerivedStateOptions = {
   currentNovel: NovelSummary | null;
