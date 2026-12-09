@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { fetchEpisode, ReaderStateConflictError } from "../features/reader/api";
-import type { EpisodeIndex, EpisodeResponse, ReaderState, TocEpisode } from "../features/reader/types";
+import { fetchEpisode, fetchReaderState, ReaderStateConflictError } from "../features/reader/api";
+import type { EpisodeIndex, EpisodeResponse, ReaderState, TocEpisode, TocResponse } from "../features/reader/types";
 import { createReadingStateKey } from "../features/reader/readerStateKey";
 import type { AppliedReaderStateAutoSaveGuard } from "../readerStateAutoSaveGuard";
 import type { PutReaderStateInput, ReaderSyncConflict, ReaderSyncConflictResolutionState } from "./useReaderStateSync";
 
 type UseReaderSyncConflictResolutionOptions = {
   appliedReaderStateAutoSaveGuardRef: MutableRefObject<AppliedReaderStateAutoSaveGuard | null>;
-  applyDisabledReason: string | null;
+  toc: TocResponse | null;
   closeActiveReaderPanel: () => void;
   closeImageViewer: () => void;
   episode: EpisodeResponse | null;
   getCurrentReaderViewportPosition: () => number | null;
-  handleOpenEpisode: (episodeIndex: EpisodeIndex, position?: number | null) => boolean;
+  handleOpenEpisode: (episodeIndex: EpisodeIndex, position: number) => boolean;
   hasStableReaderEpisode: boolean;
   isEpisodeLoading: boolean;
   pendingReadingStateKeyRef: MutableRefObject<string | null>;
@@ -33,7 +33,6 @@ type UseReaderSyncConflictResolutionOptions = {
 };
 
 type UseReaderSyncConflictResolutionResult = {
-  canApplyReaderSyncConflict: boolean;
   handleApplyReaderSyncConflict: () => Promise<void>;
   handleOverwriteReaderSyncConflict: () => Promise<void>;
   readerSyncConflictResolutionError: string | null;
@@ -45,7 +44,7 @@ function toErrorMessage(error: unknown): string {
 
 export function useReaderSyncConflictResolution({
   appliedReaderStateAutoSaveGuardRef,
-  applyDisabledReason,
+  toc,
   closeActiveReaderPanel,
   closeImageViewer,
   episode,
@@ -107,18 +106,35 @@ export function useReaderSyncConflictResolution({
       return;
     }
 
-    const nextReaderState = readerSyncConflict.serverState;
-    if (applyDisabledReason !== null) {
-      setReaderSyncConflictResolutionError(applyDisabledReason);
+    const { novelId, stateVersion } = readerSyncConflict.serverState;
+    markReaderSyncConflictResolution("applying");
+    setReaderSyncConflictResolutionError(null);
+
+    const fail = (message: string) => {
+      markReaderSyncConflictResolution("idle");
+      setReaderSyncConflictResolutionError(message);
+    };
+    const nextReaderState = await fetchReaderState(novelId).catch(() => null);
+    if (!nextReaderState || nextReaderState.novelId !== novelId || nextReaderState.stateVersion < stateVersion) {
+      fail("最新の既読位置を確認できませんでした。もう一度お試しください。");
       return;
     }
     if (nextReaderState.lastReadEpisodeIndex === null) {
-      setReaderSyncConflictResolutionError("反映できる既読位置がありません。");
+      fail("反映できる既読位置がありません。");
+      return;
+    }
+    const targetEpisode = toc?.novelId === novelId
+      ? toc.episodes.find((item) => item.episodeIndex === nextReaderState.lastReadEpisodeIndex)
+      : null;
+    if (!targetEpisode) {
+      fail("対象の話が目次にありません。");
+      return;
+    }
+    if (targetEpisode.bodyStatus && targetEpisode.bodyStatus !== "complete") {
+      fail("対象の話はまだ本文が取得されていません。");
       return;
     }
 
-    markReaderSyncConflictResolution("applying");
-    setReaderSyncConflictResolutionError(null);
     const isTargetEpisodeAlreadyLoaded =
       episode?.novelId === nextReaderState.novelId &&
       episode.episodeIndex === nextReaderState.lastReadEpisodeIndex &&
@@ -135,7 +151,7 @@ export function useReaderSyncConflictResolution({
     const visibleConflict = latestReaderSyncConflictRef.current;
     const isResolvingCurrentConflict =
       visibleConflict?.serverState.novelId === nextReaderState.novelId &&
-      visibleConflict.serverState.stateVersion === nextReaderState.stateVersion;
+      visibleConflict.serverState.stateVersion <= nextReaderState.stateVersion;
     if (!isResolvingCurrentConflict) {
       markReaderSyncConflictResolution("idle");
       setReaderSyncConflictResolutionError("さらに新しい既読位置が保存されています。もう一度確認してください。");
@@ -168,7 +184,7 @@ export function useReaderSyncConflictResolution({
     markReaderSyncConflictResolution("idle");
   }, [
     appliedReaderStateAutoSaveGuardRef,
-    applyDisabledReason,
+    toc,
     applyServerState,
     clearReaderSyncConflict,
     episode,
@@ -241,7 +257,6 @@ export function useReaderSyncConflictResolution({
   ]);
 
   return {
-    canApplyReaderSyncConflict: readerSyncConflict !== null && applyDisabledReason === null,
     handleApplyReaderSyncConflict,
     handleOverwriteReaderSyncConflict,
     readerSyncConflictResolutionError

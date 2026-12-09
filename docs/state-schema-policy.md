@@ -154,6 +154,7 @@ path は `data/` からの相対 path を表す。
 | --- | --- | --- | --- | --- | --- | --- |
 | `VA-READING` | `state/reading_state.yaml` | viewer-api / 実装済み | 利用者正本 | 再構築不能。既読位置、CAS 世代、tombstone を失う | 物理削除せず tombstone 化 | 読書行動 |
 | `VA-BOOKMARKS` | `state/bookmarks.yaml` | viewer-api / 実装済み | 利用者正本 | 再構築不能 | 作品単位で削除 | 読書行動、利用者 label |
+| `VA-JUMP-HISTORY` | `state/reader_jump_history.yaml` | viewer-api / 実装済み | 履歴 | 再構築不能。作品ごとに直近10件。library export / import 対象外 | 作品単位で削除 | 読書行動 |
 | `VA-PREFERENCES` | `state/reader_preferences.yaml` | viewer-api / 実装済み | 利用者正本 | 元設定は再構築不能。既定値へ戻すことは可能 | 対象外 | 利用者設定 |
 | `VA-NOVEL-SETTINGS` | `state/novel_reader_settings.yaml` | viewer-api / 実装済み | 利用者正本 | 元設定は再構築不能 | 作品単位で削除 | 利用者設定 |
 | `VA-AI-SETTINGS` | `state/ai_generation_settings.yaml` | viewer-api / 実装済み | 設定正本 | profile / model は再構築不能。credential 復号には同じ passphrase が必要 | 対象外 | credentials、provider / model 設定 |
@@ -183,6 +184,7 @@ path は `data/` からの相対 path を表す。
 | --- | --- | --- | --- |
 | `VA-READING` | `schema_version: 3`、supported legacy なし | current のみ typed read / write / prune。欠落・malformed・未知 version は mutation 前に拒否し、元 bytes を維持 | 対応 build または supported backup を使う。tombstone の `state_version` は schema version と別軸 |
 | `VA-BOOKMARKS` | `schema_version: 3`、supported legacy なし | current のみ typed read / write / prune。未知 version は作品単位 prune でも拒否 | 対応 build または supported backup を使う |
+| `VA-JUMP-HISTORY` | `schema_version: 1`、supported legacy なし | 初回の履歴追加時に作成し、以後は atomic write。未知 version は read / write / prune を拒否 | データルートのバックアップから復元 |
 | `VA-PREFERENCES` | `schema_version: 3`、supported legacy なし | current のみ typed read / write。未知 version を既定値へ暗黙変換しない | 対応 build または supported backup を使う |
 | `VA-NOVEL-SETTINGS` | `schema_version: 5`、legacy v3 / v4 | v3 / v4をreadし、次回writeでv5化する。v5では作品単位の任意文字列置換ルールを追加する。その他の未知versionを作品単位pruneで上書きしない | v3 / v4は対応buildでmigration。その他は対応buildまたはsupported backupを使う |
 | `VA-AI-SETTINGS` | document `schema_version: 3`、legacy v2、credential `api_key_version: 1` | document / crypto を独立判定。v2 は画像モデル未設定として読み取り、次回の書き込みで v3 を保存する。平文 key は passphrase があれば encrypted v1 へ lazy migration し、未知 crypto payload は decrypt・消去・再保存しない | document または crypto に対応する build と同じ master passphrase を使う |
@@ -299,7 +301,7 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 
 作品削除成功後、`viewer-api` は対象 ID を正規化・重複排除し、全対象について次を read-only preflight する。
 
-1. reading、bookmarks、novel settings
+1. reading、bookmarks、reader jump history、novel settings
 2. 抽出結果 SQLite、extraction jobs、checkpoints
 3. publications
 4. `ai_usage.sqlite` の future migration と baseline migration 可能性
@@ -307,7 +309,7 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 
 いずれかに unknown version、malformed document、I/O error、partial usage schema があれば最初の mutation 前に全体を拒否する。特に malformed extraction job / checkpoint は `novel_id` を安全に特定できないため、対象外作品の削除も停止する。malformed job はさらにjob一覧・新規queue・起動 recoveryを停止し、checkpointは対象生成・対応jobのrecoveryでprovider呼出し前に停止する。preflight 後は再生成可能な `reader_search.sqlite` の作品 row を先に削除し、各作品について次の順に処理する。
 
-1. reading state を tombstone 化し、bookmarks と novel reader settings を削除
+1. reading state を tombstone 化し、bookmarks、reader jump history、novel reader settings を削除
 2. 抽出結果 SQLite、旧抽出 YAML、derived job index、job、checkpoint を削除
 3. publications の作品 entry を削除
 4. AI 校正の派生データを削除

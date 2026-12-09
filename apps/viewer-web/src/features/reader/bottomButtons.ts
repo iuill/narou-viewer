@@ -7,6 +7,7 @@ export const READER_BOTTOM_BUTTONS = {
   "page-next": "次のページ",
   "episode-next": "次の話",
   toc: "目次・検索",
+  "jump-history": "移動履歴",
   bookmark: "栞",
   memo: "作品メモ",
   speech: "読み上げ",
@@ -19,7 +20,7 @@ export const READER_BOTTOM_BUTTONS = {
 } as const;
 
 export type ReaderBottomButton = keyof typeof READER_BOTTOM_BUTTONS;
-export const READER_MENU_READING_BUTTONS = ["toc", "bookmark", "memo", "speech"] as const;
+export const READER_MENU_READING_BUTTONS = ["toc", "jump-history", "bookmark", "memo", "speech"] as const;
 export const READER_MENU_AI_BUTTONS = ["reader-ai", "characters", "illustration"] as const;
 export const READER_MENU_DISPLAY_BUTTONS = ["settings", "experimental-font", "fullscreen"] as const;
 

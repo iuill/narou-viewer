@@ -173,23 +173,6 @@ export function useReaderDerivedState({
           preferFriendlyEpisodeLabels
         )
       : null;
-  const readerSyncConflictApplyDisabledReason = (() => {
-    if (!readerSyncConflictServerState) {
-      return null;
-    }
-    const targetEpisodeIndex = readerSyncConflictServerState.lastReadEpisodeIndex;
-    if (targetEpisodeIndex === null) {
-      return "反映できる既読位置がありません。";
-    }
-    const targetEpisode = toc?.episodes.find((tocEpisode) => tocEpisode.episodeIndex === targetEpisodeIndex) ?? null;
-    if (!targetEpisode) {
-      return "対象の話が目次にありません。";
-    }
-    if (!isTocEpisodeFetched(targetEpisode)) {
-      return "対象の話はまだ本文が取得されていません。";
-    }
-    return null;
-  })();
   const readerInfoEpisodeReferenceLabel =
     selectedEpisodeIndex !== null
       ? formatEpisodeReferenceLabel(selectedEpisodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)
@@ -232,7 +215,6 @@ export function useReaderDerivedState({
     readerInfoPageLabel,
     readerInfoSourceUrl,
     readerLoadingEpisodeTitle,
-    readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
     renderedEpisodeHtml,
     illustrations,

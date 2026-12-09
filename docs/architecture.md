@@ -138,6 +138,8 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 ### 5.2 `viewer-api` が管理
 
 - `state/reading_state.yaml`
+- `state/reader_jump_history.yaml`
+  - 作品ごとの直近10件の移動元。最終既読とは別に端末間で共有する。
 - `state/bookmarks.yaml`
 - `state/reader_preferences.yaml`
 - `state/novel_reader_settings.yaml`
@@ -178,7 +180,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `viewer-api` は `novel-fetcher/works/**` に直接書き込まない。作品更新は必ず選択中の取得 backend API 経由で実行する。
 - 作品更新は `novel-fetcher` API を使う。
 - `state/*` は `viewer-api` のみが更新する。
-- `viewer-api` 内では `FileStateStore` facade が state 更新を直列化し、`reading_state.yaml` / `bookmarks.yaml` / `reader_preferences.yaml` / `novel_reader_settings.yaml` の schema と単一 file 更新は各 Repository が所有する。
+- `viewer-api` 内では `FileStateStore` facade が state 更新を直列化し、`reading_state.yaml` / `bookmarks.yaml` / `reader_jump_history.yaml` / `reader_preferences.yaml` / `novel_reader_settings.yaml` の schema と単一 file 更新は各 Repository が所有する。
 - reader state / reader preferences / bookmarks のような単一 state file に閉じた薄い CRUD は、route handler 近くで request validation を行い `FileStateStore` facade を呼ぶ。取得 backend 削除後の state pruning、publication cover 合成、reader correction 適用、AI usage coordination のように複数 domain を跨ぐ処理は application service へ切り出す。
 - YAML / JSON などの file state 書き込みは、共通の atomic file helper を通して「最新読込 -> メモリ上で変更 -> temp file -> fsync -> rename -> parent dir fsync」で行う。
 - `state/ai_usage.sqlite` は AI 利用履歴専用の例外であり、`AiUsageStore` が SQLite transaction と process 内 write mutex で更新する。既存 DB の supported migration は viewer-api 起動時に適用し、read path は read-only connection で version と schema を検証する。未知の将来 version では startup / read / write / prune を停止する。cold backup を単一 main file に保つため `journal_mode=DELETE` を明示する。`state/reader_search.sqlite` は `PRAGMA user_version` で table schema と本文正規化 contract を一体管理する再生成可能 cache であり、version mismatch / corruption は connection close 後に旧 DB を quarantine して lazy rebuild する。
@@ -317,6 +319,14 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 9. `viewer-web`: 画像クリック時に拡大ビューを開き、倍率変更とビュー内移動をクライアント側状態で処理
 10. `viewer-web` -> `viewer-api`: `PUT /api/reader/state`（最終既読話・本文内位置保存）
 11. `viewer-web` -> `viewer-api`: `PUT /api/reader/preferences`（組み方向、フォント種別、テーマ保存）
+
+#### 移動履歴と既読同期
+
+読書画面の「読書メニュー → 移動履歴」から、同じ作品の直近10件の移動元を新しい順に選べる。目次、本文検索、栞、作品メモのAI挿絵からの「元の話を開く」、別端末の既読位置の「反映して移動」、移動履歴からのジャンプで、移動先を開けたときに移動元の話と本文位置を記録する。位置が変わらない操作、スクロール、ページ送り、前後の話への順送り、読書の再開は記録しない。
+
+- `POST /api/reader/jump-history` は `novelId`、`episodeIndex`、`position` を受け取り、サーバーで新着順に追加して古い履歴を10件に切り詰める。
+- `GET /api/reader/jump-history?novelId=...` は `entries`（各項目は `episodeIndex`、`position`、`createdAt`）を返す。移動履歴を開くたびに取得する。
+- 「反映して移動」は押した時点で `GET /api/reader/state` を呼び直す。再取得に失敗した場合は古い位置に移動しない。本文取得中にさらに新しい競合を検知した場合も移動せず、再確認を求める。
 
 ### 7.3 非AI作品内検索
 

@@ -112,6 +112,7 @@ function renderHookHarness(
       isReaderSpeechOpen: false,
       isReaderSpeechPaused: false,
       isReaderSpeechPlaying: false,
+      isReaderJumpHistoryOpen: false,
       isReaderTocOpen: false,
       isTouchDevice: false,
       movePage: vi.fn(),
@@ -121,6 +122,7 @@ function renderHookHarness(
       pageMoveDirections: { next: 1, previous: -1 },
       pendingNextEpisodeConfirmation: pending,
       previousEpisode: createEpisode("0"),
+      jumpToEpisode: vi.fn(() => true),
       readerCommands: {
         clearSelection: vi.fn(),
         openEpisode: vi.fn(() => true),
@@ -295,6 +297,7 @@ describe("useReaderCommands", () => {
   it("confirms next episodes, traps focus, opens bookmarks, and resets speech settings", async () => {
     installDom();
     const openEpisode = vi.fn(() => true);
+    const jumpToEpisode = vi.fn(() => true);
     const stopReaderSpeech = vi.fn().mockResolvedValue(undefined);
     const setReaderSpeechEnabled = vi.fn();
     const setReaderSpeechRate = vi.fn();
@@ -307,6 +310,7 @@ describe("useReaderCommands", () => {
     const root = renderHookHarness(
       {
         pendingNextEpisodeConfirmation: createEpisode("2"),
+        jumpToEpisode,
         readerCommands: {
           clearSelection: vi.fn(),
           openEpisode,
@@ -343,7 +347,7 @@ describe("useReaderCommands", () => {
       await flushAsyncWork();
     });
     expect(closeReaderPanel).toHaveBeenCalled();
-    expect(openEpisode).toHaveBeenCalledWith("1", 5);
+    expect(jumpToEpisode).toHaveBeenCalledWith("1", 5);
 
     latest?.handleResetReaderSpeechPreferences();
     expect(setReaderSpeechEnabled).toHaveBeenCalledWith(true);

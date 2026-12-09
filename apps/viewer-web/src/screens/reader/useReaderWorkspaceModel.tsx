@@ -30,6 +30,7 @@ import type { ReaderScreenModel } from "../ReaderShell";
 import { useReaderCommands } from "./useReaderCommands";
 import { useReaderDerivedState } from "./useReaderDerivedState";
 import { useReaderEffects } from "./useReaderEffects";
+import { useReaderJumpHistory } from "./useReaderJumpHistory";
 import { useReaderPagingHelpers } from "./useReaderPagingHelpers";
 import { useReaderRefs } from "./useReaderRefs";
 import { useReaderScreenModel } from "./useReaderScreenModel";
@@ -247,6 +248,7 @@ export function useReaderWorkspaceModel({
     isReaderExperimentalFontOpen,
     isReaderSettingsOpen,
     isReaderSpeechOpen,
+    isReaderJumpHistoryOpen,
     isReaderTocOpen,
     isReaderOverflowOpen,
     openCharacterSummaryPanel,
@@ -350,7 +352,6 @@ export function useReaderWorkspaceModel({
     readerInfoPageLabel,
     readerInfoSourceUrl,
     readerLoadingEpisodeTitle,
-    readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
     renderedEpisodeHtml,
     illustrations,
@@ -546,19 +547,29 @@ export function useReaderWorkspaceModel({
     else void handleOpenCharacterSummary();
   }
 
+  const { jumpToEpisode, jumpRevision, loadJumpHistory } = useReaderJumpHistory({
+    novelId: selectedNovelId,
+    episodeIndex: selectedEpisodeIndex,
+    hasStableEpisode: hasStableReaderEpisode,
+    error,
+    getViewportPosition: getCurrentReaderViewportPosition,
+    openEpisode: readerCommands.openEpisode,
+    selectedPosition,
+    setNotice: setReaderNotice
+  });
+
   const {
-    canApplyReaderSyncConflict,
     handleApplyReaderSyncConflict,
     handleOverwriteReaderSyncConflict,
     readerSyncConflictResolutionError
   } = useReaderSyncConflictResolution({
     appliedReaderStateAutoSaveGuardRef,
-    applyDisabledReason: readerSyncConflictApplyDisabledReason,
     closeActiveReaderPanel,
     closeImageViewer,
     episode,
     getCurrentReaderViewportPosition,
-    handleOpenEpisode: readerCommands.openEpisode,
+    handleOpenEpisode: jumpToEpisode,
+    toc,
     hasStableReaderEpisode,
     isEpisodeLoading,
     pendingReadingStateKeyRef,
@@ -579,6 +590,7 @@ export function useReaderWorkspaceModel({
   });
 
   useReaderEffects({
+    jumpRevision,
     appliedReaderStateAutoSaveGuardRef,
     clearVerticalPageVisibility,
     currentPageIndex,
@@ -648,6 +660,7 @@ export function useReaderWorkspaceModel({
     readerOverflowActions,
     readerVisibleActions
   } = useReaderCommands({
+    jumpToEpisode,
     bottomButtons: selectedBottomButtons,
     isReaderCenterMenuOpen,
     canMoveForwardReaderPage,
@@ -682,6 +695,7 @@ export function useReaderWorkspaceModel({
     isReaderSpeechOpen,
     isReaderSpeechPaused,
     isReaderSpeechPlaying,
+    isReaderJumpHistoryOpen,
     isReaderTocOpen,
     isTouchDevice,
     movePage: movePageWithCachedScroll,
@@ -712,6 +726,8 @@ export function useReaderWorkspaceModel({
 
   const displayedPageNumber = currentPageIndex + 1;
   const model: ReaderScreenModel = useReaderScreenModel({
+    jumpToEpisode,
+    loadJumpHistory,
     animateReaderMenuEntrance,
     bottomButtons: selectedBottomButtons,
     handleBottomButtonChange,
@@ -720,7 +736,6 @@ export function useReaderWorkspaceModel({
     showReaderMenu,
     activeReaderSettings,
     bookmarks,
-    canApplyReaderSyncConflict,
     characterSummaryActiveJobs,
     characterSummaryCanClear,
     characterSummaryCanGenerate,
@@ -774,6 +789,7 @@ export function useReaderWorkspaceModel({
     isReaderSpeechPaused,
     isReaderSpeechPlaying,
     isReaderSpeechSupported,
+    isReaderJumpHistoryOpen,
     isReaderTocOpen,
     isShowingAllBookmarks,
     isTouchDevice,
@@ -808,7 +824,6 @@ export function useReaderWorkspaceModel({
     readerSpeechVoiceUri,
     readerSpeechVoices,
     readerSyncConflict,
-    readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
     readerSyncConflictResolutionError,
     readerSyncConflictResolutionState,
@@ -866,7 +881,6 @@ export function useReaderWorkspaceModel({
     handleViewportTouchCancel,
     handleViewportTouchEnd,
     handleViewportTouchStart,
-    readerCommands,
     readerSessionCommands,
     setCharacterSummaryGenerationStrategy,
     setSpoilerIncludeCurrentEpisode,

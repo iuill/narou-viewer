@@ -4,6 +4,8 @@ import type { Illustration } from "../illustration/api";
 import { IllustrationDialog } from "../illustration/IllustrationDialog";
 import { WorldMapPanel } from "../world-map/WorldMapPanel";
 import { ReaderExtractionTabs, type StoryGuideTab } from "../../ReaderExtractionTabs";
+import { ReaderJumpHistory } from "./ReaderJumpHistory";
+import type { ReaderJumpEntry } from "./jumpHistory";
 import { MemoDialog } from "../memos/MemoDialog";
 import type {
   Dispatch,
@@ -60,7 +62,6 @@ import type {
 import type { ReaderBottomButton } from "./bottomButtons";
 import { ReaderPanelWorkspaceContext } from "./readerPanelWorkspace";
 import { ReaderNovelSearch } from "./ReaderNovelSearch";
-import type { ReaderSessionCommands as ReaderSelectionCommands } from "./useReaderSessionCommands";
 import type { ReaderSessionCommands as ReaderStateCommands } from "./useReaderSession";
 
 type ReaderExperimentalFontLoadStatus = "idle" | "loading" | "ready" | "error";
@@ -69,7 +70,6 @@ export type ReaderScreenState = {
   activeReaderSettings: NovelReaderSettingsResponse | null;
   bookmarks: Bookmark[];
   bottomButtons: readonly ReaderBottomButton[];
-  canApplyReaderSyncConflict: boolean;
   characterSummaryActiveJobs: ExtractionJobSummary[];
   characterSummaryCanClear: boolean;
   characterSummaryCanGenerate: boolean;
@@ -126,6 +126,7 @@ export type ReaderScreenState = {
   isReaderSpeechPaused: boolean;
   isReaderSpeechPlaying: boolean;
   isReaderSpeechSupported: boolean;
+  isReaderJumpHistoryOpen: boolean;
   isReaderTocOpen: boolean;
   isShowingAllBookmarks: boolean;
   isTouchDevice: boolean;
@@ -160,7 +161,6 @@ export type ReaderScreenState = {
   readerSpeechVoiceUri: string | null;
   readerSpeechVoices: ReaderSpeechVoiceOption[];
   readerSyncConflict: ReaderSyncConflict | null;
-  readerSyncConflictApplyDisabledReason: string | null;
   readerSyncConflictEpisodeLabel: string | null;
   readerSyncConflictResolutionError: string | null;
   readerSyncConflictResolutionState: ReaderSyncConflictResolutionState;
@@ -223,7 +223,8 @@ export type ReaderScreenCommands = {
   handleViewportTouchCancel: () => void;
   handleViewportTouchEnd: (event: ReactTouchEvent<HTMLDivElement>) => void;
   handleViewportTouchStart: (event: ReactTouchEvent<HTMLDivElement>) => void;
-  readerCommands: ReaderSelectionCommands;
+  jumpToEpisode: (episodeIndex: EpisodeIndex, position?: number) => boolean;
+  loadJumpHistory: (novelId: string, signal: AbortSignal) => Promise<ReaderJumpEntry[]>;
   readerSessionCommands: ReaderStateCommands;
   setCharacterSummaryGenerationStrategy: Dispatch<SetStateAction<ExtractionGenerationStrategy>>;
   setSpoilerIncludeCurrentEpisode: (include: boolean) => void;
@@ -289,7 +290,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
     activeReaderSettings,
     bookmarks,
     bottomButtons,
-    canApplyReaderSyncConflict,
     characterSummaryActiveJobs,
     characterSummaryCanClear,
     characterSummaryCanGenerate,
@@ -383,6 +383,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     isReaderSpeechPaused,
     isReaderSpeechPlaying,
     isReaderSpeechSupported,
+    isReaderJumpHistoryOpen,
     isReaderTocOpen,
     isShowingAllBookmarks,
     isTouchDevice,
@@ -397,7 +398,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
     readerAiAssistantUnavailableMessage,
     readerArticleFontFamilyCss,
     readerArticleFontWeight,
-    readerCommands,
+    jumpToEpisode,
+    loadJumpHistory,
     readerControlsRef,
     readerExperimentalFontId,
     readerExperimentalFontLoadStatus,
@@ -427,7 +429,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
     readerSpeechVoiceUri,
     readerSpeechVoices,
     readerSyncConflict,
-    readerSyncConflictApplyDisabledReason,
     readerSyncConflictEpisodeLabel,
     readerSyncConflictResolutionError,
     readerSyncConflictResolutionState,
@@ -578,6 +579,29 @@ export function ReaderScreen(props: ReaderScreenProps) {
             sourceUrl={readerInfoSourceUrl}
           />
         ) : null}
+        {isReaderJumpHistoryOpen && selectedNovelId ? (
+          <ReaderFloatingPanel
+            className="reader-jump-history-panel reader-overlay-panel--bookmarks"
+            description="この作品で移動する直前にいた位置。ほかの端末と共有されます。"
+            onClose={closeReaderPanel}
+            ref={readerPanelRef}
+            title="移動履歴"
+          >
+            <ReaderJumpHistory
+              key={selectedNovelId}
+              novelId={selectedNovelId}
+              load={loadJumpHistory}
+              episodeLabel={(index) => formatEpisodeIndexLabel(index, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
+              episodeTitle={(index) => {
+                const item = toc?.episodes.find((entry) => entry.episodeIndex === index);
+                return item && (!item.bodyStatus || item.bodyStatus === "complete") ? buildEpisodeLabel(item) : null;
+              }}
+              onJump={({ episodeIndex, position }) => {
+                if (jumpToEpisode(episodeIndex, position)) closeReaderPanel();
+              }}
+            />
+          </ReaderFloatingPanel>
+        ) : null}
         {isReaderTocOpen ? (
           <ReaderFloatingPanel
             ariaLabel="本文画面の目次"
@@ -596,7 +620,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 novelId={selectedNovelId}
                 onRead={(match) => {
                   closeReaderPanel();
-                  readerCommands.openEpisode(match.episodeIndex, match.position);
+                  jumpToEpisode(match.episodeIndex, match.position);
                 }}
               >
                 {!toc ? (
@@ -624,7 +648,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                             disabled={!isFetched}
                             onClick={() => {
                               closeReaderPanel();
-                              readerCommands.openEpisode(tocEpisode.episodeIndex);
+                              jumpToEpisode(tocEpisode.episodeIndex);
                             }}
                             type="button"
                           >
@@ -922,6 +946,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             key={selectedNovelId}
             novelId={selectedNovelId}
             onClose={closeActiveReaderPanel}
+            onJumpToEpisode={jumpToEpisode}
             referenceEpisode={selectedEpisodeIndex ? {
               index: selectedEpisodeIndex,
               label: numberedEpisodeLabel(selectedEpisodeIndex)
@@ -1024,8 +1049,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
         ) : null}
         {readerSyncConflict ? (
           <ReaderSyncConflictPanel
-            applyDisabledReason={readerSyncConflictApplyDisabledReason}
-            canApply={canApplyReaderSyncConflict}
             canOverwrite={hasStableReaderEpisode}
             episodeLabel={readerSyncConflictEpisodeLabel}
             formatDate={formatDate}
