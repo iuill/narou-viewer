@@ -4808,7 +4808,7 @@ describe("App", () => {
     await click(getButtonByText(container, "反映して移動"), dom);
 
     await waitFor(() => container.textContent?.includes("本文2です。") === true);
-    const moveNotice = "別端末の最新位置「第2話」へ移動しました。";
+    const moveNotice = "別端末の最新位置「第一章 - 第2話」へ移動しました。";
     await waitFor(() => container.querySelector(".reader-notice[role=status]")?.textContent === moveNotice);
     expect(container.querySelector(".reader-loading-overlay")).toBeNull();
     expect(container.querySelector(".reader-sync-conflict")).toBeNull();

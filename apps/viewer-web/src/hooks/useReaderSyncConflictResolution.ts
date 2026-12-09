@@ -1,3 +1,4 @@
+import { buildEpisodeLabel } from "../features/reader/episodeLabels";
 import { isTocEpisodeFetched } from "../features/reader/tocEpisodeAvailability";
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { fetchEpisode, fetchReaderState, ReaderStateConflictError } from "../features/reader/api";
@@ -198,7 +199,8 @@ export function useReaderSyncConflictResolution({
     applyServerState(nextReaderState);
     setError(null);
     if (nextReaderState.lastReadEpisodeIndex !== readerSyncConflict.serverState.lastReadEpisodeIndex) {
-      const message = `別端末の最新位置「${targetEpisode.title.trim() || `#${targetEpisode.episodeIndex}`}」へ移動しました。`;
+      const destinationLabel = buildEpisodeLabel(targetEpisode);
+      const message = `別端末の最新位置「${destinationLabel}」へ移動しました。`;
       if (isDestinationVisible && selectedEpisodeIndex === nextReaderState.lastReadEpisodeIndex) {
         setReaderNotice(message);
       } else {
