@@ -24,3 +24,33 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+@media (width > 1000px) {
+  .library-split-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    padding-bottom: 16px;
+  }
+
+  .workspace-grid--split {
+    flex: 1 1 0;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: min(16rem, 50dvh);
+    align-items: stretch;
+  }
+
+  .workspace-grid--split > .panel {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--accent) 75%, transparent) transparent;
+  }
+
+  .workspace-grid--split > .panel:is(:hover, :focus-within) {
+    scrollbar-color: var(--accent) transparent;
+  }
+
+  .workspace-grid--split > .library-panel {
+    container-type: inline-size;
+  }
+}

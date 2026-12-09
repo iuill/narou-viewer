@@ -87,7 +87,6 @@ export function useLibrary({
     let cancelled = false;
 
     async function loadInitialData() {
-      setIsInitialLoading(true);
       onError(null);
 
       try {

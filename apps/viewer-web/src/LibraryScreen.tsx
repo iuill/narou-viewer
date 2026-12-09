@@ -79,7 +79,7 @@ export function LibraryScreen({
           </nav>
         </div>
       ) : (
-        <div className="workspace-grid">
+        <div className="workspace-grid workspace-grid--split">
           <LibraryPanel {...libraryPanelProps} />
           {tocPanelProps ? <TocPanel {...tocPanelProps} /> : null}
         </div>

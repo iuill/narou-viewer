@@ -1,6 +1,6 @@
 import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatDate } from "./shared/date";
 import { ListPaginationControls } from "./ListPaginationControls";
 import { PublicationPanel } from "./PublicationPanel";
@@ -36,7 +36,7 @@ type Props = {
     entries: PublicationEntry[];
     isLoading: boolean;
     savingEntryId: string | null;
-    onCreateISBN: (kind: PublicationKind, isbn13: string) => void | Promise<void>;
+    onCreateISBN: (kind: PublicationKind, isbn13: string) => Promise<boolean>;
     onSaveISBN: (entryId: string, isbn13: string) => void | Promise<void>;
     onClear: (entry: PublicationEntry) => void | Promise<void>;
     onDisable: (entry: PublicationEntry) => void | Promise<void>;
@@ -120,6 +120,7 @@ export function TocPanel({
   );
   const [activeSection, setActiveSection] = useState<TocSection>(initialSection);
   const [memoNovelId, setMemoNovelId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const currentNovelId = currentNovel?.novelId ?? null;
   const lastReadEpisodeIndex = currentNovel?.lastReadEpisodeIndex ?? null;
   const publicationCount = publicationProps.entries.filter(
@@ -133,8 +134,15 @@ export function TocPanel({
     setActiveSection(initialSection);
   }, [currentNovelId, initialSection]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A different novel starts at the top of the desktop pane.
+  useEffect(() => {
+    if (!isMobileLibraryViewport && panelRef.current) {
+      panelRef.current.scrollTop = 0;
+    }
+  }, [currentNovelId, isMobileLibraryViewport]);
+
   return (
-    <section className="panel toc-panel">
+    <section className="panel toc-panel" ref={panelRef}>
       {currentNovelId && memoNovelId === currentNovelId ? <MemoDialog key={currentNovelId} novelId={currentNovelId} onClose={() => setMemoNovelId(null)} /> : null}
       <div className="panel-header">
         <div>
@@ -355,7 +363,7 @@ export function TocPanel({
 
           {activeSection === "publications" ? (
             <div aria-labelledby="toc-section-tab-publications" id="toc-section-publications" role="tabpanel">
-              <PublicationPanel {...publicationProps} />
+              <PublicationPanel key={currentNovelId} {...publicationProps} />
             </div>
           ) : null}
 

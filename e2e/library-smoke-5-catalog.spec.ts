@@ -16,6 +16,7 @@ import {
   novelStoryPreviewLength,
   openNovelDetailsByTitle,
   putReadingState,
+  readerControlsNarouTitle,
   setupLibrarySmokeSuite
 } from "./library-smoke.helpers";
 
@@ -23,6 +24,42 @@ setupLibrarySmokeSuite(test);
 
 test.describe("pc-xga 代表の catalog checks", () => {
   test.skip(({ hasTouch }) => hasTouch === true, "catalog の非エンジン依存確認は pc-xga で代表する");
+
+  test("Library と右ペインをそれぞれスクロールできる", async ({ page, request }) => {
+    await gotoLibrary(page);
+    await openNovelDetailsByTitle(page, request, readerControlsNarouTitle);
+
+    const library = page.locator(".library-panel");
+    const details = page.locator(".toc-panel");
+    const title = details.getByRole("heading", { name: readerControlsNarouTitle });
+    await expect(title).toBeInViewport();
+    await library.hover();
+    await page.mouse.wheel(0, 600);
+    await expect.poll(() => library.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await expect(title).toBeInViewport();
+    expect(await details.evaluate((element) => element.scrollTop)).toBe(0);
+
+    const libraryScrollTop = await library.evaluate((element) => element.scrollTop);
+    await details.hover();
+    await page.mouse.wheel(0, 500);
+    await expect.poll(() => details.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    expect(await library.evaluate((element) => element.scrollTop)).toBe(libraryScrollTop);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("高さの小さい画面では Library の末尾からページをスクロールできる", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 480 });
+    await gotoLibrary(page);
+
+    const library = page.locator(".library-panel");
+    await library.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await library.hover({ position: { x: 20, y: 20 } });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.mouse.wheel(0, 500);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  });
 
   test("ライブラリ一覧をタイトルや作者名で絞り込みできる", async ({ page, request }) => {
     const library = await loadLibrary(request);
@@ -141,6 +178,70 @@ test.describe("pc-xga 代表の catalog checks", () => {
       await putReadingState(request, novelId, null);
     }
   });
+});
+
+test("ISBN 追加後に書籍情報タブで表紙を確認できる", async ({ page, request, hasTouch }) => {
+  const novelId = await findNovelIdByTitle(request, illustratedNarouTitle);
+  const publications = `/api/library/novels/${encodeURIComponent(novelId)}/publications`;
+  const isbn13 = "9784040000008";
+  const coverUrl = "/apple-touch-icon.png";
+  let saved = false;
+  await page.route("**/api/library/novels", async (route) => {
+    const response = await route.fetch();
+    if (!saved || !response.ok()) {
+      await route.fulfill({ response });
+      return;
+    }
+    const library: Awaited<ReturnType<typeof loadLibrary>> = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        novels: library.novels.map((novel) =>
+          novel.novelId === novelId ? { ...novel, publicationCoverImageUrl: coverUrl } : novel
+        )
+      }
+    });
+  });
+  await page.route(`**${publications}`, (route) =>
+    route.fulfill({ json: { novelId, entries: [] } })
+  );
+  await page.route(`**${publications}/entries`, async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ kind: "novel", mode: "isbn", isbn13 });
+    saved = true;
+    await route.fulfill({
+      status: 201,
+      json: {
+        novelId,
+        entries: [{ id: `novel-${isbn13}`, kind: "novel", status: "manual", override: "isbn", isbn13, imageUrl: coverUrl }]
+      }
+    });
+  });
+
+  await gotoLibrary(page);
+  if (hasTouch) {
+    await page.getByRole("searchbox", { name: "ライブラリ絞り込み" }).fill(illustratedNarouTitle);
+    await page.getByRole("button", { name: `${illustratedNarouTitle} の書籍情報を開く` }).click();
+  } else {
+    await openNovelDetailsByTitle(page, request, illustratedNarouTitle);
+    await page.getByRole("tab", { name: /書籍情報/ }).click();
+  }
+
+  const input = page.getByRole("textbox", { name: "小説版を追加 ISBN13" });
+  await input.fill(isbn13);
+  const refresh = page.waitForResponse((response) => saved && new URL(response.url()).pathname === "/api/library/novels");
+  await page.getByRole("button", { name: "小説版を追加", exact: true }).click();
+  await refresh;
+  const cover = page.locator(".publication-card .publication-cover img");
+  await expect(cover).toHaveAttribute("src", coverUrl);
+  await expect(cover).toBeInViewport({ ratio: 0.9 });
+  await expect(input).toHaveValue("");
+  await expect(page.getByRole("tab", { name: /書籍情報/ })).toHaveAttribute("aria-selected", "true");
+
+  if (hasTouch) {
+    await page.getByRole("button", { name: "ライブラリへ" }).click();
+  }
+  const listCard = page.locator(".library-card").filter({ hasText: illustratedNarouTitle });
+  await expect(listCard.locator(".library-card-cover img")).toHaveAttribute("src", coverUrl);
 });
 
 test("トップページ右ペインの長いあらすじを展開と折りたたみで切り替えられる", async ({ page, request }) => {
