@@ -30,6 +30,8 @@ var (
 	ErrBusy        = errors.New("この作品の挿絵を処理中です。")
 	ErrExists      = errors.New("この場面の挿絵はすでにあります。保存した場面の一覧で「別の場面を描く」を押してください。")
 	ErrMemoLimit   = errors.New("作品メモの件数が上限に達しています。")
+	ErrNoPrevious  = errors.New("前話の本文を取得できませんでした。")
+	ErrRecapExists = errors.New("前話の振り返りはすでに保存されています。")
 	ErrNoText      = errors.New("現在話の本文を取得できませんでした。")
 	ErrStyle       = errors.New("指定された挿絵の画風は選べません。")
 	ErrDraft       = errors.New("場面または容姿の入力が空か、上限を超えています。")
@@ -48,11 +50,13 @@ type Character struct {
 }
 
 type Plan struct {
-	ImageModel string      `json:"imageModel,omitempty"`
-	Scene      string      `json:"scene"`
-	SceneKey   string      `json:"sceneKey,omitempty"`
-	Prompt     string      `json:"prompt"`
-	Characters []Character `json:"characters"`
+	SourceEpisodeIndex string      `json:"sourceEpisodeIndex,omitempty"`
+	Summary            string      `json:"summary,omitempty"`
+	ImageModel         string      `json:"imageModel,omitempty"`
+	Scene              string      `json:"scene"`
+	SceneKey           string      `json:"sceneKey,omitempty"`
+	Prompt             string      `json:"prompt"`
+	Characters         []Character `json:"characters"`
 }
 
 type ImageRequest struct {
@@ -61,6 +65,7 @@ type ImageRequest struct {
 }
 
 type Image struct {
+	Summary string `json:"summary,omitempty"`
 	AssetID string `json:"assetId,omitempty"`
 	MemoID  string `json:"memoId,omitempty"`
 	Scene   string `json:"scene,omitempty"`
@@ -134,7 +139,7 @@ func (s *Service) Current(ctx context.Context, novel, episode string) (Gallery, 
 }
 
 func imageFromMemo(memo memos.Memo) Image {
-	return Image{AssetID: memo.Source.AssetID, MemoID: memo.ID, Scene: memo.Source.Scene}
+	return Image{Summary: memo.Source.Summary, AssetID: memo.Source.AssetID, MemoID: memo.ID, Scene: memo.Source.Scene}
 }
 
 func savedScenes(items []memos.Memo, episode string) []memos.Memo {
@@ -202,20 +207,31 @@ appearance はその場面の髪・服装などの短い案。evidence は資料
 画像内の文字、セリフ、ロゴは不要。`
 
 func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, error) {
+	return s.prepare(ctx, novel, episode, false)
+}
+
+func (s *Service) PrepareRecap(ctx context.Context, novel, episode string) (Plan, error) {
+	return s.prepare(ctx, novel, episode, true)
+}
+
+func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool) (Plan, error) {
 	if _, busy := s.active.LoadOrStore(novel, true); busy {
 		return Plan{}, ErrBusy
 	}
 	defer s.active.Delete(novel)
-	scope, _, err := s.episodeScope(ctx, novel, episode)
+	scope, _, err := s.targetScope(ctx, novel, episode, recap)
 	if err != nil {
 		return Plan{}, err
 	}
+	target := scope[len(scope)-1].EpisodeIndex
 	var saved []memos.Memo
 	if err := s.withMemoStore(novel, func(db *memos.Store) error {
-		if err := checkSlot(db, episode, Plan{}); err != nil {
+		if err := checkTargetSlot(db, target, Plan{}, recap); err != nil {
 			return err
 		}
-		saved = savedScenes(db.Memos(), episode)
+		if !recap {
+			saved = savedScenes(db.Memos(), target)
+		}
 		return nil
 	}); err != nil {
 		return Plan{}, err
@@ -225,12 +241,18 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 		return Plan{}, err
 	}
 	recentStart := max(0, len(scope)-recentCount-1)
+	if recap {
+		recentStart = len(scope) - 1
+	}
 	var excerpts []excerpt
 	for _, item := range scope[recentStart:] {
-		current := item.EpisodeIndex == episode
+		current := item.EpisodeIndex == target
 		body, err := s.library.GetEpisode(ctx, novel, item.EpisodeIndex)
 		if err != nil || body == nil {
 			if current {
+				if recap {
+					return Plan{}, ErrNoPrevious
+				}
 				return Plan{}, ErrNoText
 			}
 			continue
@@ -238,6 +260,9 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 		text := strings.TrimSpace(readertextcache.BodyText(body.ReaderDocument))
 		if text == "" {
 			if current {
+				if recap {
+					return Plan{}, ErrNoPrevious
+				}
 				return Plan{}, ErrNoText
 			}
 			continue
@@ -258,7 +283,11 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 		AllowFallbacks: config.AllowFallbacks, RequireParameters: config.RequireParameters, ReasoningEffort: config.ReasoningEffort,
 		IncludeUsage: true, MaxTokens: 2400, ResponseFormat: map[string]string{"type": "json_object"},
 	}
-	messages := []ai.ChatMessage{{Role: "system", Content: planInstructions}, {Role: "user", Content: string(payload)}}
+	instructions := planInstructions
+	if recap {
+		instructions += "\n直前の一話だけを振り返る。JSON に summary を追加し、資料内の主要な出来事を日本語の短い文章2〜3文（200字以内）でまとめる。長い引用を避け、資料にない出来事や後続話の予測を書かない。"
+	}
+	messages := []ai.ChatMessage{{Role: "system", Content: instructions}, {Role: "user", Content: string(payload)}}
 	var previousNames []string
 	for _, memo := range saved {
 		if memo.Source.Scene != "" {
@@ -274,17 +303,29 @@ func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, err
 	}
 	result, err := s.chat(ctx, textConfig, messages)
 	plan, parseErr := parsePlan(result.Answer, excerpts)
+	plan.Summary = strings.TrimSpace(plan.Summary)
+	if !recap {
+		plan.Summary = ""
+	} else if !validRecapSummary(plan.Summary) {
+		parseErr = ErrPlan
+	}
 	if parseErr == nil && alreadyIllustrated(saved, plan) {
 		parseErr = ErrExists
 	}
-	s.usage(novel, episode, config.ModelID, ai.FeatureEpisodeIllustrationPlan, start, result, err == nil && parseErr == nil)
+	s.usage(novel, target, config.ModelID, ai.FeatureEpisodeIllustrationPlan, start, result, err == nil && parseErr == nil)
 	if err != nil {
 		return Plan{}, ErrPlan
 	}
 	if parseErr != nil {
 		return Plan{}, parseErr
 	}
-	s.enrichAppearances(ctx, novel, episode, scope, recentStart, textConfig, &plan)
+	if !recap {
+		s.enrichAppearances(ctx, novel, target, scope, recentStart, textConfig, &plan)
+	}
+	plan.SourceEpisodeIndex = ""
+	if recap {
+		plan.SourceEpisodeIndex = target
+	}
 	plan.ImageModel = config.ImageModel
 	return plan, nil
 }
@@ -374,9 +415,12 @@ func (p Plan) valid() bool {
 const illustrationAspectRatio = "3:4"
 
 var illustrationStyles = map[string]string{
-	"light_novel": "日本のライトノベルの挿絵。すっきりした線画、繊細で淡い彩色。人物の表情と背景を丁寧に描く。",
-	"monochrome":  "日本の小説のモノクロ挿絵。黒インクの線画と濃淡で描き、着色はしない。",
-	"watercolor":  "透明水彩の小説挿絵。柔らかな輪郭と薄い色の重なりで、風景や光、場面の余韻を描く。",
+	"light_novel":    "日本のライトノベルの挿絵。すっきりした線画、繊細で淡い彩色。人物の表情と背景を丁寧に描く。",
+	"monochrome":     "日本の小説のモノクロ挿絵。黒インクの線画と濃淡で描き、着色はしない。",
+	"watercolor":     "透明水彩の小説挿絵。柔らかな輪郭と薄い色の重なりで、風景や光、場面の余韻を描く。",
+	"sumi_ink":       "水墨画。墨の濃淡、筆のかすれとにじみ、余白で奥行きと静けさを描く。彩色しない。",
+	"american_comic": "アメコミの一枚絵。太い輪郭線、強い陰影、鮮やかな色と大胆な遠近感。コマ割り、吹き出し、効果音の文字は入れない。",
+	"oil_painting":   "油彩の一枚絵。厚みのある筆致、重ねた色、豊かな明暗で光と素材の質感を描く。",
 }
 
 func imagePrompt(plan Plan, style string) string {
@@ -394,7 +438,23 @@ func imagePrompt(plan Plan, style string) string {
 }
 
 func (s *Service) Generate(ctx context.Context, novel, episode string, request ImageRequest) (Image, error) {
+	return s.generate(ctx, novel, episode, request, false)
+}
+
+func (s *Service) GenerateRecap(ctx context.Context, novel, episode string, request ImageRequest) (Image, error) {
+	return s.generate(ctx, novel, episode, request, true)
+}
+
+func (s *Service) generate(ctx context.Context, novel, episode string, request ImageRequest, recap bool) (Image, error) {
 	plan := request.Plan
+	if recap {
+		plan.Summary = strings.TrimSpace(plan.Summary)
+		if !validRecapSummary(plan.Summary) {
+			return Image{}, ErrDraft
+		}
+	} else {
+		plan.Summary = ""
+	}
 	if !plan.valid() || (plan.SceneKey != "" && !sceneKeyPattern.MatchString(plan.SceneKey)) {
 		return Image{}, ErrDraft
 	}
@@ -410,11 +470,15 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 		return Image{}, ErrBusy
 	}
 	defer s.active.Delete(novel)
-	_, number, err := s.episodeScope(ctx, novel, episode)
+	scope, number, err := s.targetScope(ctx, novel, episode, recap)
 	if err != nil {
 		return Image{}, err
 	}
-	if err := s.withMemoStore(novel, func(db *memos.Store) error { return checkSlot(db, episode, plan) }); err != nil {
+	target := scope[len(scope)-1].EpisodeIndex
+	if recap && plan.SourceEpisodeIndex != target {
+		return Image{}, ErrDraft
+	}
+	if err := s.withMemoStore(novel, func(db *memos.Store) error { return checkTargetSlot(db, target, plan, recap) }); err != nil {
 		return Image{}, err
 	}
 	config, err := s.config()
@@ -423,17 +487,21 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 	}
 	start := time.Now()
 	image, err := s.image(ctx, ai.OpenRouterConfig{APIKey: config.APIKey, ModelID: config.ImageModel}, imagePrompt(plan, style), illustrationAspectRatio)
-	s.usage(novel, episode, config.ImageModel, ai.FeatureEpisodeIllustrationImage, start, image.Usage, err == nil)
+	s.usage(novel, target, config.ImageModel, ai.FeatureEpisodeIllustrationImage, start, image.Usage, err == nil)
 	if err != nil {
 		return Image{}, ErrImage
 	}
 	var result Image
 	err = s.withMemoStore(novel, func(db *memos.Store) error {
-		if err := checkSlot(db, episode, plan); err != nil {
+		if err := checkTargetSlot(db, target, plan, recap); err != nil {
 			return err
 		}
-		if _, _, err := s.episodeScope(ctx, novel, episode); err != nil {
+		scope, _, err := s.targetScope(ctx, novel, episode, recap)
+		if err != nil {
 			return err
+		}
+		if scope[len(scope)-1].EpisodeIndex != target {
+			return ErrNoPrevious
 		}
 		now := time.Now().UTC()
 		asset, err := db.PutAsset(image.Bytes, now)
@@ -444,7 +512,13 @@ func (s *Service) Generate(ctx context.Context, novel, episode string, request I
 			ID: "memo_" + rand.Text(), Title: fmt.Sprintf("第%d話のAI挿絵 — %s", number, strings.TrimSpace(plan.Scene)),
 			Body:    fmt.Sprintf("![AI挿絵](memo-asset:%s)\n\n第%d話の場面をもとに AI で生成", asset, number),
 			Version: 1, CreatedAt: now, UpdatedAt: now,
-			Source: &memos.Source{Kind: "episode_illustration", EpisodeIndex: &episode, AssetID: asset, Scene: strings.TrimSpace(plan.Scene), SceneKey: plan.SceneKey},
+			Source: &memos.Source{Kind: "episode_illustration", EpisodeIndex: &target, AssetID: asset, Scene: strings.TrimSpace(plan.Scene), SceneKey: plan.SceneKey},
+		}
+		if recap {
+			memo.Title = fmt.Sprintf("第%d話の振り返り — %s", number, strings.TrimSpace(plan.Scene))
+			memo.Body = fmt.Sprintf("![前話のAI挿絵](memo-asset:%s)\n\n第%d話の振り返りを AI で生成", asset, number)
+			memo.Source.Kind = recapSourceKind
+			memo.Source.Summary = plan.Summary
 		}
 		if err := db.Save(append(slices.Clone(db.Memos()), memo)); err != nil {
 			return err

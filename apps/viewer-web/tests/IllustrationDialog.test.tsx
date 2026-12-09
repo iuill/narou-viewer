@@ -18,7 +18,7 @@ const plan = {
 let root: Root | undefined;
 let dom: JSDOM | undefined;
 
-async function render(illustrations: Illustration[] = []) {
+async function render(illustrations: Illustration[] = [], previousEpisodeIndex: string | null = null) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
   vi.stubGlobal("window", browser.window);
@@ -33,7 +33,7 @@ async function render(illustrations: Illustration[] = []) {
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
   await act(async () => root?.render(
-    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} />
+    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} previousEpisodeIndex={previousEpisodeIndex} />
   ));
   return {
     container,
@@ -73,6 +73,7 @@ describe("AI挿絵の確認", () => {
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/library/novels/fixture/memo-assets/saved.png");
     expect(button(container, "別の場面を描く")).toBeDefined();
     expect(fetch).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("前話を振り返る");
     await click(container, "AI挿絵を閉じる");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -97,7 +98,7 @@ describe("AI挿絵の確認", () => {
     const style = container.querySelector("select");
     expect(style?.value).toBe("light_novel");
     expect([...style?.options ?? []].map((option) => option.textContent)).toEqual([
-      "ライトノベル風", "モノクロ挿絵風", "水彩風"
+      "ライトノベル風", "モノクロ挿絵風", "水彩風", "水墨画風", "アメコミ風", "油彩風"
     ]);
     fetch.mockRejectedValueOnce("timeout");
     await click(container, "画像を生成して保存");

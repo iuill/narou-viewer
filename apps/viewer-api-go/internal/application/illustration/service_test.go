@@ -303,3 +303,103 @@ func TestAppearanceProfileLookupUsesOnlyUniqueVisibleNames(t *testing.T) {
 		}
 	}
 }
+
+func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	lib := &testLibrary{texts: map[string]string{"7": "旅人は港に着いた。", "10": "続きの展開"}}
+	s := &Service{library: lib, dir: dir, usageDB: filepath.Join(dir, "ai_usage.sqlite")}
+	s.resolve = func() (*store.ResolvedAIGenerationConfig, error) {
+		return &store.ResolvedAIGenerationConfig{APIKey: "mock-key", ModelID: "text-model", ImageModel: "image-model"}, nil
+	}
+	var answer string
+	s.chat = func(_ context.Context, _ ai.OpenRouterConfig, messages []ai.ChatMessage) (ai.ChatResult, error) {
+		var excerpts []excerpt
+		if err := json.Unmarshal([]byte(messages[1].Content.(string)), &excerpts); err != nil ||
+			len(messages) != 2 || len(excerpts) != 1 || !excerpts[0].Current || excerpts[0].Episode != "7" ||
+			!slices.Equal(excerpts[0].Text, []string{"旅人は港に着いた。"}) {
+			t.Fatalf("recap excerpt scope: %#v, %v", excerpts, err)
+		}
+		return ai.ChatResult{Answer: answer}, nil
+	}
+	s.search = func(context.Context, readerassistant.Context, string, int, int, int) map[string]any {
+		t.Fatal("recap must not look up earlier character information")
+		return nil
+	}
+	imageCalls := 0
+	s.image = func(_ context.Context, _ ai.OpenRouterConfig, prompt, _ string) (ai.GeneratedImage, error) {
+		imageCalls++
+		if !strings.Contains(prompt, "墨の濃淡") || strings.Contains(prompt, "旅の目的地") {
+			t.Fatalf("unexpected image prompt: %q", prompt)
+		}
+		return ai.GeneratedImage{Bytes: []byte("\x89PNG\r\n\x1a\nsynthetic")}, nil
+	}
+
+	if _, err := s.PrepareRecap(ctx, "novel", "4"); !errors.Is(err, ErrNoPrevious) || len(lib.loaded) != 0 {
+		t.Fatalf("first episode: %v, loaded %v", err, lib.loaded)
+	}
+	answer = `{"scene":"港","sceneEvidence":"続きの展開","prompt":"桟橋を描く","summary":"旅の目的地に着いた。","characters":[]}`
+	if _, err := s.PrepareRecap(ctx, "novel", "10"); !errors.Is(err, ErrPlan) {
+		t.Fatalf("scene from displayed episode was accepted: %v", err)
+	}
+	answer = `{"scene":"港","sceneEvidence":"旅人は港に着いた。","prompt":"桟橋を描く","characters":[]}`
+	if _, err := s.PrepareRecap(ctx, "novel", "10"); !errors.Is(err, ErrPlan) {
+		t.Fatalf("recap without a summary was accepted: %v", err)
+	}
+	answer = `{"scene":"港","sceneEvidence":"旅人は港に着いた。","prompt":"桟橋を描く","summary":"旅の目的地に着いた。","characters":[{"name":"旅人","appearance":"外套"}]}`
+	plan, err := s.PrepareRecap(ctx, "novel", "10")
+	if err != nil || plan.Summary != "旅の目的地に着いた。" || plan.SourceEpisodeIndex != "7" ||
+		!slices.Equal(lib.loaded, []string{"7", "7", "7"}) || imageCalls != 0 {
+		t.Fatalf("recap plan: %#v, %v, loaded %v, image calls %d", plan, err, lib.loaded, imageCalls)
+	}
+	if saved, err := s.Recap(ctx, "novel", "10"); err != nil || saved.AssetID != "" {
+		t.Fatalf("draft must not be saved: %#v, %v", saved, err)
+	}
+	request := ImageRequest{Plan: plan, StylePreset: "sumi_ink"}
+	if _, err := s.GenerateRecap(ctx, "novel", "12", request); !errors.Is(err, ErrDraft) || imageCalls != 0 {
+		t.Fatalf("draft for a different preceding episode accepted: %v", err)
+	}
+	saved, err := s.GenerateRecap(ctx, "novel", "10", request)
+	if err != nil || saved.AssetID == "" || saved.Summary != plan.Summary || imageCalls != 1 {
+		t.Fatalf("saved recap: %#v, %v, image calls %d", saved, err, imageCalls)
+	}
+	if _, err := s.GenerateRecap(ctx, "novel", "10", request); !errors.Is(err, ErrRecapExists) || imageCalls != 1 {
+		t.Fatalf("duplicate generation: %v, image calls %d", err, imageCalls)
+	}
+	if loaded, err := s.Recap(ctx, "novel", "10"); err != nil || loaded != saved {
+		t.Fatalf("recap reload: %#v, %v", loaded, err)
+	}
+	for _, episode := range []string{"7", "10"} {
+		if gallery, err := s.Current(ctx, "novel", episode); err != nil || gallery.AssetID != "" {
+			t.Fatalf("recap leaked into the regular gallery for %s: %#v, %v", episode, gallery, err)
+		}
+	}
+	if err := s.withMemoStore("novel", func(db *memos.Store) error {
+		items := db.Memos()
+		if len(items) != 1 || items[0].Source.Kind != recapSourceKind || *items[0].Source.EpisodeIndex != "7" {
+			t.Fatalf("unexpected saved memo: %#v", items)
+		}
+		revised := slices.Clone(items)
+		revised[0].Body = "画像なし"
+		return db.Save(revised)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, err := s.Recap(ctx, "novel", "10"); err != nil || loaded.AssetID != "" {
+		t.Fatalf("recap with a removed image: %#v, %v", loaded, err)
+	}
+}
+
+func TestNewIllustrationStylesOnlyChangeDrawingStyle(t *testing.T) {
+	for preset, distinctive := range map[string]string{
+		"sumi_ink": "筆のかすれ", "american_comic": "大胆な遠近感", "oil_painting": "厚みのある筆致",
+	} {
+		style, ok := illustrationStyles[preset]
+		prompt := imagePrompt(Plan{Prompt: "石造りの門"}, style)
+		for _, expected := range []string{distinctive, "石造りの門", "舞台、時代、建築、服装、人物の容姿は場面と人物の指定に従う"} {
+			if !ok || !strings.Contains(prompt, expected) {
+				t.Errorf("%s: missing %q in %q", preset, expected, prompt)
+			}
+		}
+	}
+}

@@ -991,11 +991,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
         ) : null}
         {isReaderIllustrationOpen && selectedNovelId && selectedEpisodeIndex ? (
           <IllustrationDialog
-            key={illustrationEpisodeKey}
+            key={JSON.stringify([illustrationEpisodeKey, previousEpisodeIndex])}
             episodeIndex={selectedEpisodeIndex}
             novelId={selectedNovelId}
             onClose={closeActiveReaderPanel}
             illustrations={illustrations}
+            previousEpisodeIndex={previousEpisodeIndex}
           />
         ) : null}
         {readerNotice && !isReaderCenterMenuOpen ? <p className="reader-notice" role="status">{readerNotice}</p> : null}

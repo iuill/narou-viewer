@@ -283,7 +283,8 @@ export function MemoDialog({
   }
 
   async function remove(expected: Memo) {
-    const notice = expected.source?.kind === "episode_illustration" ? "本文の挿絵も消えます。" : "";
+    const notice = expected.source?.kind === "episode_illustration" ? "本文の挿絵も消えます。"
+      : expected.source?.kind === "episode_recap" ? "AI挿絵パネルの前話の振り返りも消えます。" : "";
     if (!window.confirm(`「${displayMemoTitle(expected.title)}」を削除しますか？${notice}`)) return;
     setBusy("delete");
     setError("");
@@ -488,7 +489,7 @@ export function MemoDialog({
         {view === "detail" || (view === "edit" && preview) ? (
           <article className="reader-panel-card">
             <h3>{displayMemoTitle(draft.title)}</h3>
-            {memo?.source?.kind === "episode_illustration" && memo.source.episodeIndex !== null ? (
+            {(memo?.source?.kind === "episode_illustration" || memo?.source?.kind === "episode_recap") && memo.source.episodeIndex !== null ? (
               <a
                 className="reader-panel-link"
                 href={`/?${new URLSearchParams({ novelId, episode: memo.source.episodeIndex })}`}
@@ -501,6 +502,12 @@ export function MemoDialog({
               >
                 元の話を開く
               </a>
+            ) : null}
+            {memo?.source?.kind === "episode_recap" && memo.source.summary ? (
+              <>
+                <h4>前話のあらすじ</h4>
+                <p>{memo.source.summary}</p>
+              </>
             ) : null}
             <MemoMarkdown body={draft.body} novelId={novelId} onOpenImage={viewer.openImageViewer} />
           </article>
