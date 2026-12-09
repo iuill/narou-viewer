@@ -42,7 +42,6 @@
 
   .workspace-grid--split > .panel {
     overflow-y: auto;
-    overscroll-behavior-y: contain;
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--accent) 75%, transparent) transparent;
   }

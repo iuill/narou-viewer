@@ -47,6 +47,20 @@ test.describe("pc-xga 代表の catalog checks", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  test("高さの小さい画面では Library の末尾からページをスクロールできる", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 480 });
+    await gotoLibrary(page);
+
+    const library = page.locator(".library-panel");
+    await library.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await library.hover({ position: { x: 20, y: 20 } });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.mouse.wheel(0, 500);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  });
+
   test("ライブラリ一覧をタイトルや作者名で絞り込みできる", async ({ page, request }) => {
     const library = await loadLibrary(request);
     await gotoLibrary(page);
