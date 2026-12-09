@@ -20,7 +20,6 @@ type UseFetcherStatusResult = {
 };
 
 const EMPTY_FETCHER_TASK_SUMMARY: FetcherTaskSummary = {
-  current: null,
   running: [],
   queued: [],
   paused: [],

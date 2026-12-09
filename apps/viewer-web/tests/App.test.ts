@@ -501,7 +501,7 @@ function createReaderFetchHandler(options?: {
 
     if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
       return jsonResponse({
-        current: null,
+        running: [],
         queued: [],
         recentCompleted: [],
         recentFailed: [],
@@ -922,20 +922,22 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: {
-            id: "task-1",
-            type: "download",
-            novelId: "n1",
-            novelTitle: "小説A",
-            novelAuthor: "作者A",
-            status: "running",
-            message: "取得中",
-            createdAt: "2026-03-22T10:00:00Z",
-            startedAt: "2026-03-22T10:01:00Z",
-            progress: 50,
-            totalSteps: 10,
-            currentStep: 5
-          },
+          running: [
+            {
+              id: "task-1",
+              type: "download",
+              novelId: "n1",
+              novelTitle: "小説A",
+              novelAuthor: "作者A",
+              status: "running",
+              message: "取得中",
+              createdAt: "2026-03-22T10:00:00Z",
+              startedAt: "2026-03-22T10:01:00Z",
+              progress: 50,
+              totalSteps: 10,
+              currentStep: 5
+            }
+          ],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -1144,7 +1146,7 @@ describe("App", () => {
       }
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
-        return jsonResponse({ current: null, queued: [], recentCompleted: [], recentFailed: [], completedCount: 0, failedCount: 0 });
+        return jsonResponse({ running: [], queued: [], recentCompleted: [], recentFailed: [], completedCount: 0, failedCount: 0 });
       }
 
       if (requestUrl.pathname === "/api/ai-generation/settings") {
@@ -1280,14 +1282,16 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: {
-            id: "update-running",
-            type: "update",
-            novelIds: ["101"],
-            novelTitle: "更新対象",
-            status: "running",
-            message: "更新中"
-          },
+          running: [
+            {
+              id: "update-running",
+              type: "update",
+              novelIds: ["101"],
+              novelTitle: "更新対象",
+              status: "running",
+              message: "更新中"
+            }
+          ],
           queued: [
             {
               id: "resume-queued",
@@ -1368,7 +1372,7 @@ describe("App", () => {
 
   it("モバイル取得タブでは古い空ステータスで送信中の更新ボタンを再有効化しない", async () => {
     const emptyTaskSummary = {
-      current: null,
+      running: [],
       queued: [],
       recentCompleted: [],
       recentFailed: [],
@@ -1527,7 +1531,7 @@ describe("App", () => {
 
   it("モバイル取得タブではactive検出後のdegraded空ステータスで更新ボタンを再有効化しない", async () => {
     const emptyTaskSummary = {
-      current: null,
+      running: [],
       queued: [],
       recentCompleted: [],
       recentFailed: [],
@@ -1601,14 +1605,16 @@ describe("App", () => {
         taskSummaryRequestsAfterUpdate += 1;
         if (taskSummaryRequestsAfterUpdate === 1) {
           return jsonResponse({
-            current: {
-              id: "update-task-1",
-              type: "update",
-              novelIds: ["101"],
-              novelTitle: "更新対象",
-              status: "running",
-              message: "更新中"
-            },
+            running: [
+              {
+                id: "update-task-1",
+                type: "update",
+                novelIds: ["101"],
+                novelTitle: "更新対象",
+                status: "running",
+                message: "更新中"
+              }
+            ],
             queued: [],
             recentCompleted: [],
             recentFailed: [],
@@ -1697,7 +1703,7 @@ describe("App", () => {
 
   it("モバイル取得タブでは外部実行中タスクがdegraded空ステータス後も更新ボタンをロックする", async () => {
     const emptyTaskSummary = {
-      current: null,
+      running: [],
       queued: [],
       recentCompleted: [],
       recentFailed: [],
@@ -1762,14 +1768,16 @@ describe("App", () => {
         taskSummaryRequests += 1;
         if (taskSummaryRequests === 1) {
           return jsonResponse({
-            current: {
-              id: "update-task-1",
-              type: "update",
-              novelIds: ["101"],
-              novelTitle: "更新対象",
-              status: "running",
-              message: "更新中"
-            },
+            running: [
+              {
+                id: "update-task-1",
+                type: "update",
+                novelIds: ["101"],
+                novelTitle: "更新対象",
+                status: "running",
+                message: "更新中"
+              }
+            ],
             queued: [],
             recentCompleted: [],
             recentFailed: [],
@@ -1899,7 +1907,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -2088,7 +2096,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -2287,7 +2295,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -2492,7 +2500,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -2889,7 +2897,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -3121,7 +3129,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -3607,7 +3615,7 @@ describe("App", () => {
         return jsonResponse({ total: 0, webWorker: 0, worker: 0, running: false });
       }
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
-        return jsonResponse({ current: null, queued: [], recentCompleted: [], recentFailed: [], completedCount: 0, failedCount: 0 });
+        return jsonResponse({ running: [], queued: [], recentCompleted: [], recentFailed: [], completedCount: 0, failedCount: 0 });
       }
       if (requestUrl.pathname === "/api/ai-generation/settings") {
         return jsonResponse({ preferredMode: "heuristic", effectiveGenerationMode: "heuristic", settings: { selectedProfileId: "default", profiles: [] } });
@@ -4040,7 +4048,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -4323,7 +4331,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -4615,7 +4623,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -6064,7 +6072,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -6368,7 +6376,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -6618,7 +6626,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: updateAccepted
             ? [{ id: "update-task-1", type: "update", novelIds: ["321"], status: "completed", novelTitle: "小説A" }]
@@ -6828,7 +6836,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -6968,7 +6976,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -7092,7 +7100,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],
@@ -7289,7 +7297,7 @@ describe("App", () => {
 
       if (requestUrl.pathname === "/api/fetcher/tasks/summary") {
         return jsonResponse({
-          current: null,
+          running: [],
           queued: [],
           recentCompleted: [],
           recentFailed: [],

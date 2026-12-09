@@ -33,7 +33,6 @@ export type FetcherTask = {
 };
 
 export type FetcherTaskSummary = {
-  current: FetcherTask | null;
   running: FetcherTask[];
   queued: FetcherTask[];
   paused: FetcherTask[];
@@ -265,10 +264,8 @@ function normalizeTaskArray(tasks: unknown): FetcherTask[] {
 }
 
 export function toFetcherTaskSummary(value: FetcherTaskSummaryResponse): FetcherTaskSummary {
-  const current = normalizeTask(value.current);
   return {
-    current,
-    running: Array.isArray(value.running) ? normalizeTaskArray(value.running) : current ? [current] : [],
+    running: normalizeTaskArray(value.running),
     queued: normalizeTaskArray(value.queued),
     paused: normalizeTaskArray(value.paused),
     interrupted: normalizeTaskArray(value.interrupted),
