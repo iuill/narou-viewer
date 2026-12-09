@@ -1623,6 +1623,63 @@ func TestSaveEpisodeBodyPropagatesAssetContextCancellation(t *testing.T) {
 	}
 }
 
+func TestSaveEpisodeBodyRollsBackStagedAssetsWhenPublishingFails(t *testing.T) {
+	stagingRoot := t.TempDir()
+	t.Setenv("TMPDIR", stagingRoot)
+	rootDir := t.TempDir()
+	store, err := NewStore(rootDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	ctx := context.Background()
+	work := model.Work{
+		Site: model.SiteSyosetu, SiteWorkID: "n1234ab",
+		SourceURL: "https://ncode.syosetu.com/n1234ab/", Title: "合成作品",
+		Episodes: []model.Episode{{Index: "1", Href: "/n1234ab/1/", Title: "第一話",
+			Element: model.EpisodeElement{DataType: "html", Body: "<p>保存済み本文</p>"}}},
+	}
+	stored, err := saveWorkFully(t, store, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := store.findEpisodeRequired(stored.ID, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force publication of the replacement raw file to fail after the staged
+	// asset has been published, while the old canonical body remains usable.
+	if err := os.MkdirAll(filepath.Join(rootDir, stored.Directory, "raw", "episodes", "1.html"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store.SetAssetFetcher(&fakeAssetFetcher{bytes: testPNG(t, 3, 2), contentType: "image/png"}, fetcher.FetchPolicy{})
+	replacement := work.Episodes[0]
+	replacement.RawHTML = "<p>合成 raw</p>"
+	replacement.Element.Body = `<p><img src="https://example.com/image.png"></p>`
+	if _, err := store.SaveEpisodeBody(ctx, work, stored, replacement, 0); err == nil {
+		t.Fatal("expected raw file publication failure")
+	}
+	current, err := store.findEpisodeRequired(stored.ID, "1")
+	if err != nil || current.ContentHash != original.ContentHash {
+		t.Fatalf("episode after publication failure = %#v, err = %v", current, err)
+	}
+	if _, err := store.ReadCanonicalEpisode(current); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(rootDir, stored.Directory, "assets", "episodes", "1"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("asset files after rollback = %v, err = %v", entries, err)
+	}
+	entries, err = os.ReadDir(stagingRoot)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("temporary files after rollback = %v, err = %v", entries, err)
+	}
+	var assetCount int
+	if err := store.DB().QueryRow(`SELECT COUNT(*) FROM assets WHERE work_id = ?`, stored.ID).Scan(&assetCount); err != nil || assetCount != 0 {
+		t.Fatalf("assets after rollback = %d, err = %v", assetCount, err)
+	}
+}
+
 func TestStoreKeepsOriginalImageWhenAssetFetchFails(t *testing.T) {
 	for _, test := range []struct {
 		name         string

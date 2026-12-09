@@ -3,13 +3,11 @@ import {
   type FetcherTask,
   formatFetcherTask,
   formatFetcherTaskFailure,
-  formatFetcherTaskProgress,
   formatFetcherTaskStepProgress,
-  getFetcherTaskProgressValue,
-  getFetcherTaskTargetLabel,
-  hasFetcherTaskDeterminateProgress
+  getFetcherTaskTargetLabel
 } from "../../features/fetcher/model";
 import type { FetcherQueueResponse } from "../../features/fetcher/types";
+import { FetcherRunningTasks } from "./FetcherRunningTasks";
 
 export type FetcherTaskListEntry = {
   key: string;
@@ -162,31 +160,6 @@ export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentP
           ) : null}
         </section>
       ) : null}
-    </div>
-  );
-}
-
-export function FetcherRunningTasks({ tasks }: { tasks: FetcherTask[] }) {
-  return (
-    <div className="queue-card-block">
-      <strong>現在</strong>
-      {tasks.length === 0 ? <p>タスクなし</p> : tasks.map((task, index) => (
-        <div key={task.id || index}>
-          <p>{formatFetcherTask(task)}</p>
-          <div className="queue-inline-progress">
-            <div
-              aria-hidden="true"
-              className={`queue-inline-progress-bar ${hasFetcherTaskDeterminateProgress(task) ? "" : "indeterminate"}`}
-            >
-              <span style={{ width: `${getFetcherTaskProgressValue(task)}%` }} />
-            </div>
-            <div className="queue-inline-progress-copy">
-              <strong>{formatFetcherTaskProgress(task)}</strong>
-              <span>{formatFetcherTaskStepProgress(task) ?? task.message ?? "進捗情報なし"}</span>
-            </div>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

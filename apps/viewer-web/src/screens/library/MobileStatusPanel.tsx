@@ -1,5 +1,6 @@
 import { AiGenerationNavList, type AiGenerationMenuProps } from "./AiGenerationMenu";
-import { FetcherRunningTasks, type QueuePanelProps } from "./QueuePanel";
+import { FetcherRunningTasks } from "./FetcherRunningTasks";
+import type { QueuePanelProps } from "./QueuePanel";
 import type { LibraryStatusPanelProps } from "./StatusPanel";
 
 export type MobileStatusPanelProps = {

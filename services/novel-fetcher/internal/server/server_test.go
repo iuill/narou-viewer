@@ -49,6 +49,20 @@ type staticFetcher struct {
 	err  error
 }
 
+// The Kakuyomu task waits in TOC retrieval while the Syosetu task reaches
+// episode image retrieval, so their cancellation paths can be tested independently.
+type twoSiteControlFetcher struct {
+	staticFetcher
+	kakuyomu *blockingTocFetcher
+}
+
+func (f twoSiteControlFetcher) FetchToc(ctx context.Context, target string, report sites.ProgressReporter) (model.Work, error) {
+	if sites.SiteForTarget(target) == model.SiteKakuyomu {
+		return f.kakuyomu.FetchToc(ctx, target, report)
+	}
+	return f.staticFetcher.FetchToc(ctx, target, report)
+}
+
 type partialFailFetcher struct{}
 
 type countingFetcher struct {
@@ -1087,23 +1101,26 @@ func TestRunningTaskCancelInterruptsAssetHTTPBeforeDurableControlWrite(t *testin
 	waitForIdleApp(t, app)
 }
 
-func TestQueuedTaskControlWaitingOnSQLiteDoesNotBlockCurrentTaskCancel(t *testing.T) {
+func TestBlockedImageFetchDoesNotDelayAnotherSitesTaskControl(t *testing.T) {
 	store, err := storage.NewStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	assetFetcher := &blockingAssetFetcher{entered: make(chan struct{})}
+	otherFetcher := &blockingTocFetcher{entered: make(chan struct{})}
 	store.SetAssetFetcher(assetFetcher, fetcher.FetchPolicy{})
 	app := New(Options{
-		Config: config.Config{},
-		Store:  store,
-		Fetcher: staticFetcher{work: model.Work{
-			Site: model.SiteSyosetu, SiteName: "小説家になろう", SiteWorkID: "n8888ab", Title: "task別制御作品", Author: "作者",
-			Episodes: []model.Episode{{
-				Index: "1", Href: "/n8888ab/1/", Title: "第一話", FetchedAt: time.Now(),
-				Element: model.EpisodeElement{DataType: "html", Body: `<p><img src="https://example.com/image.png"></p>`},
+		Store: store,
+		Fetcher: twoSiteControlFetcher{
+			staticFetcher: staticFetcher{work: model.Work{
+				Site: model.SiteSyosetu, SiteName: "小説家になろう", SiteWorkID: "n8888ab", Title: "task別制御作品",
+				Episodes: []model.Episode{{
+					Index: "1", Href: "/n8888ab/1/", Title: "第一話", FetchedAt: time.Now(),
+					Element: model.EpisodeElement{DataType: "html", Body: `<p><img src="https://example.com/image.png"></p>`},
+				}},
 			}},
-		}},
+			kakuyomu: otherFetcher,
+		},
 		Logger: slog.Default(),
 	})
 	t.Cleanup(func() {
@@ -1112,55 +1129,51 @@ func TestQueuedTaskControlWaitingOnSQLiteDoesNotBlockCurrentTaskCancel(t *testin
 	})
 
 	current := taskqueue.NewTask("download")
-	current.Target = "https://example.com/current-with-asset"
-	queued := taskqueue.NewTask("download")
-	queued.Target = "https://example.com/queued-control"
-	if err := app.queue.Enqueue(current, queued); err != nil {
+	current.Target = "n8888ab"
+	other := taskqueue.NewTask("download")
+	other.Target = "https://kakuyomu.jp/works/1001"
+	if err := app.queue.Enqueue(current); err != nil {
 		t.Fatal(err)
 	}
 	startApp(t, app)
 	select {
 	case <-assetFetcher.entered:
-	case <-time.After(time.Second):
-		t.Fatal("asset fetch did not start")
+	case <-time.After(2 * time.Second):
+		t.Fatal("Syosetu asset fetch did not start")
 	}
 
-	waitCount := store.DB().Stats().WaitCount
-	queuedResponse := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		queuedResponse <- performRequest(app, http.MethodPost, "/api/v2/tasks/"+queued.ID+"/pause", "")
-	}()
-	deadline := time.After(time.Second)
-	for store.DB().Stats().WaitCount == waitCount {
-		select {
-		case response := <-queuedResponse:
-			t.Fatalf("queued pause returned before entering SQLite wait: %d: %s", response.Code, response.Body.String())
-		case <-deadline:
-			t.Fatal("queued pause did not wait for the SQLite connection")
-		case <-time.After(time.Millisecond):
+	enqueue := make(chan error, 1)
+	go func() { enqueue <- app.queue.Enqueue(other) }()
+	select {
+	case err := <-enqueue:
+		if err != nil {
+			t.Fatal(err)
 		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Kakuyomu enqueue was blocked by Syosetu asset retrieval")
+	}
+	select {
+	case <-otherFetcher.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Kakuyomu task did not start")
 	}
 
-	currentResponse := make(chan *httptest.ResponseRecorder, 1)
+	paused := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
-		currentResponse <- performRequest(app, http.MethodPost, "/api/v2/tasks/"+current.ID+"/cancel", "")
+		paused <- performRequest(app, http.MethodPost, "/api/v2/tasks/"+other.ID+"/pause", "")
 	}()
-	for name, responses := range map[string]<-chan *httptest.ResponseRecorder{
-		"queued pause":   queuedResponse,
-		"current cancel": currentResponse,
-	} {
-		select {
-		case response := <-responses:
-			if response.Code != http.StatusOK && response.Code != http.StatusAccepted {
-				t.Fatalf("%s status = %d: %s", name, response.Code, response.Body.String())
-			}
-		case <-time.After(time.Second):
-			t.Fatalf("%s remained blocked", name)
+	select {
+	case response := <-paused:
+		if response.Code != http.StatusOK && response.Code != http.StatusAccepted {
+			t.Fatalf("Kakuyomu pause = %d: %s", response.Code, response.Body.String())
 		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Kakuyomu pause was blocked by Syosetu asset retrieval")
 	}
-	waitForIdleApp(t, app)
+	if task, found, err := app.queue.GetTask(current.ID); err != nil || !found || task.Status != taskqueue.StatusRunning {
+		t.Fatalf("Syosetu task = %#v, found = %v, err = %v", task, found, err)
+	}
 }
-
 func (f *progressFetcher) FetchToc(_ context.Context, target string, _ sites.ProgressReporter) (model.Work, error) {
 	return model.Work{
 		Site:       model.SiteSyosetu,

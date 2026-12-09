@@ -655,67 +655,80 @@ func (s *Store) saveEpisodeBody(ctx context.Context, work model.Work, storedWork
 		return model.StoredEpisode{}, err
 	}
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return model.StoredEpisode{}, err
-	}
-	fileRollbacks := []fileRollbackEntry{}
-	writeTrackedFile := func(path string, bytes []byte) error {
-		rollback, snapshotErr := snapshotFile(path)
-		if snapshotErr != nil {
-			return snapshotErr
-		}
-		fileRollbacks = append(fileRollbacks, rollback)
-		return writeFileAtomic(path, bytes)
-	}
+	// Download into private temporary files before acquiring the shared SQLite
+	// writer. Keep at most one fetched image's bytes in memory while staging.
+	type stagedAsset struct{ target, temp string }
+	var stagedDir string
+	var stagedAssets []stagedAsset
 	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-			restoreFileRollbacks(fileRollbacks)
+		if stagedDir != "" {
+			_ = os.RemoveAll(stagedDir)
 		}
 	}()
-
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	rawRelPath := ""
-	if episode.RawHTML != "" {
-		rawRelPath = filepath.ToSlash(filepath.Join(storedWork.Directory, "raw", "episodes", sanitizePathSegment(episodeID)+".html"))
-		if writeErr := writeTrackedFile(filepath.Join(s.rootDir, rawRelPath), []byte(episode.RawHTML)); writeErr != nil {
-			err = writeErr
-			return model.StoredEpisode{}, err
+	stageAsset := func(target string, content []byte) error {
+		if stagedDir == "" {
+			dir, err := os.MkdirTemp("", "novel-fetcher-episode-assets-")
+			if err != nil {
+				return err
+			}
+			stagedDir = dir
 		}
-	}
-
-	staleFiles, staleErr := s.collectFilesReplacedByEpisodeSave(tx, storedWork.ID, episodeID, bodyRelPath, rawRelPath)
-	if staleErr != nil {
-		err = staleErr
-		return model.StoredEpisode{}, err
-	}
-	if _, execErr := tx.Exec(`DELETE FROM assets WHERE work_id = ? AND episode_id = ?`, storedWork.ID, episodeID); execErr != nil {
-		err = execErr
-		return model.StoredEpisode{}, err
+		temp := filepath.Join(stagedDir, strconv.Itoa(len(stagedAssets)))
+		if err := os.WriteFile(temp, content, 0o600); err != nil {
+			return err
+		}
+		stagedAssets = append(stagedAssets, stagedAsset{target: target, temp: temp})
+		return nil
 	}
 	episode.SourceURL = episodeSourceURL(work.SourceURL, episode)
-	localizedEpisode, assets, localizeErr := s.assetMaterializer.LocalizeEpisodeAssets(ctx, storageassets.LocalizeInput{
+	localizedEpisode, assets, err := s.assetMaterializer.LocalizeEpisodeAssets(ctx, storageassets.LocalizeInput{
 		WorkDirectory: storedWork.Directory,
 		WorkID:        storedWork.ID,
 		EpisodeID:     episodeID,
 		WorkURL:       work.SourceURL,
 		Episode:       episode,
-		WriteFile:     writeTrackedFile,
+		WriteFile:     stageAsset,
 	})
-	if localizeErr != nil {
-		err = localizeErr
+	if err != nil {
 		return model.StoredEpisode{}, err
 	}
-	canonical := toCanonicalEpisode(localizedEpisode, episodeID, sortOrder)
-	canonicalBytes, marshalErr := marshalCanonicalEpisode(canonical)
-	if marshalErr != nil {
-		err = marshalErr
+	canonicalBytes, err := marshalCanonicalEpisode(toCanonicalEpisode(localizedEpisode, episodeID, sortOrder))
+	if err != nil {
 		return model.StoredEpisode{}, err
 	}
 	contentHash := sha256Hex(canonicalBytes)
-	if writeErr := writeTrackedFile(filepath.Join(s.rootDir, bodyRelPath), canonicalBytes); writeErr != nil {
-		err = writeErr
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return model.StoredEpisode{}, err
+	}
+	var fileRollbacks []fileRollbackEntry
+	committed := false
+	defer func() {
+		if !committed {
+			restoreFileRollbacks(fileRollbacks)
+			_ = tx.Rollback()
+		}
+	}()
+	writeTrackedFile := func(path string, content []byte) error {
+		rollback, err := snapshotFile(path)
+		if err != nil {
+			return err
+		}
+		fileRollbacks = append(fileRollbacks, rollback)
+		return writeFileAtomic(path, content)
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	rawRelPath := ""
+	if episode.RawHTML != "" {
+		rawRelPath = filepath.ToSlash(filepath.Join(storedWork.Directory, "raw", "episodes", sanitizePathSegment(episodeID)+".html"))
+	}
+	staleFiles, err := s.collectFilesReplacedByEpisodeSave(tx, storedWork.ID, episodeID, bodyRelPath, rawRelPath)
+	if err != nil {
+		return model.StoredEpisode{}, err
+	}
+	if _, err := tx.Exec(`DELETE FROM assets WHERE work_id = ? AND episode_id = ?`, storedWork.ID, episodeID); err != nil {
 		return model.StoredEpisode{}, err
 	}
 
@@ -818,9 +831,30 @@ func (s *Store) saveEpisodeBody(ctx context.Context, work model.Work, storedWork
 		}
 	}
 
+	// Publish only after the DB updates and task checkpoint have been
+	// validated. If publication or commit fails, restore the previous files.
+	for _, asset := range stagedAssets {
+		content, err := os.ReadFile(asset.temp)
+		if err != nil {
+			return model.StoredEpisode{}, err
+		}
+		if err := writeTrackedFile(asset.target, content); err != nil {
+			return model.StoredEpisode{}, err
+		}
+	}
+	if rawRelPath != "" {
+		if err := writeTrackedFile(filepath.Join(s.rootDir, rawRelPath), []byte(episode.RawHTML)); err != nil {
+			return model.StoredEpisode{}, err
+		}
+	}
+	if err := writeTrackedFile(filepath.Join(s.rootDir, bodyRelPath), canonicalBytes); err != nil {
+		return model.StoredEpisode{}, err
+	}
+
 	if err = tx.Commit(); err != nil {
 		return model.StoredEpisode{}, err
 	}
+	committed = true
 	_ = s.removeRelativeFiles(staleFiles)
 	return s.findEpisodeRequired(storedWork.ID, episodeID)
 }

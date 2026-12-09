@@ -146,8 +146,8 @@ func (r *Runner) requestControl(taskID string, action taskstate.RequestedAction,
 		newSignal := task.action == taskstate.RequestedActionNone
 		task.action = action
 		if newSignal && task.cancel != nil {
-			// Signal before the SQLite write. Asset localization can own the
-			// single writer connection, and cancellation is what releases it.
+			// Stop external work promptly even if the durable action must
+			// wait for another SQLite write.
 			task.cancel(cause)
 		}
 		r.mu.Unlock()
