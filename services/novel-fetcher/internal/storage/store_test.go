@@ -218,7 +218,7 @@ func TestCompleteWorkForTaskDoesNotCrossAcceptedControl(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*taskstate.Task{task}); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatalf("claim = %#v, err = %v", claimed, err)
 	}
@@ -316,9 +316,9 @@ func TestTaskEpisodeCheckpointRequiresMatchingCanonicalBody(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*taskstate.Task{task}); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now().UTC())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now().UTC(), "")
 	if err != nil || claimed == nil {
-		t.Fatalf("ClaimNext() = %#v, err = %v", claimed, err)
+		t.Fatalf("ClaimNextForSite() = %#v, err = %v", claimed, err)
 	}
 	ref := taskstate.TaskRef{TaskID: task.ID, Attempt: claimed.AttemptCount}
 	if err := store.RecordTaskEpisodeCheckpoint(context.Background(), ref, stored.ID, "missing", 0, ""); err == nil {

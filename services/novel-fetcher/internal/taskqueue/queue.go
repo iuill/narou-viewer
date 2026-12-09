@@ -82,16 +82,8 @@ func (q *Queue) Summary() (Summary, error) {
 	}, nil
 }
 
-func (q *Queue) ClaimNext() (*Task, error) {
-	return q.repository.ClaimNext(context.Background(), time.Now().UTC())
-}
-
 func (q *Queue) ClaimNextForSite(ctx context.Context, site model.Site) (*Task, error) {
 	return q.repository.ClaimNextForSite(ctx, time.Now().UTC(), site)
-}
-
-func (q *Queue) HasQueuedTasks() (bool, error) {
-	return q.repository.HasQueuedTasks(context.Background())
 }
 
 func (q *Queue) SetTaskProgress(taskID string, progress sites.Progress) {

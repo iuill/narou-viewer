@@ -913,9 +913,9 @@ func TestResumeTaskReturnsConflictWhenDownloadTargetIsAlreadyActive(t *testing.T
 		t.Fatal(err)
 	}
 	repository := taskstate.NewSQLiteRepository(store.DB())
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
-		t.Fatalf("ClaimNext() = %#v, err = %v", claimed, err)
+		t.Fatalf("ClaimNextForSite() = %#v, err = %v", claimed, err)
 	}
 	if err := repository.Finalize(context.Background(), taskstate.TaskRef{TaskID: claimed.ID, Attempt: claimed.AttemptCount}, taskstate.Outcome{Status: taskstate.StatusFailed, Error: errors.New("temporary")}); err != nil {
 		t.Fatal(err)

@@ -147,11 +147,8 @@ func TestQueueReadsDoNotReportClosedStoreAsEmpty(t *testing.T) {
 	if _, err := queue.Summary(); err == nil {
 		t.Fatal("closed store was reported as an empty summary")
 	}
-	if _, err := queue.ClaimNext(); err == nil {
+	if _, err := queue.ClaimNextForSite(context.Background(), ""); err == nil {
 		t.Fatal("closed store was reported as no next task")
-	}
-	if _, err := queue.HasQueuedTasks(); err == nil {
-		t.Fatal("closed store was reported as no queued tasks")
 	}
 	if err := queue.SetTaskWorkID("missing", 1); err == nil {
 		t.Fatal("closed store accepted a task identity update")
@@ -183,7 +180,7 @@ func TestQueueRejectsIdentityUpdateForNonRunningTask(t *testing.T) {
 
 func claimTask(t *testing.T, queue *Queue) *Task {
 	t.Helper()
-	task, err := queue.ClaimNext()
+	task, err := queue.ClaimNextForSite(context.Background(), "")
 	if err != nil {
 		t.Fatal(err)
 	}

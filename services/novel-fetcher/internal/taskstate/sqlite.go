@@ -133,15 +133,7 @@ func (r *SQLiteRepository) Enqueue(ctx context.Context, tasks []*Task) (EnqueueR
 	return result, nil
 }
 
-func (r *SQLiteRepository) ClaimNext(ctx context.Context, now time.Time) (*Task, error) {
-	return r.claimNext(ctx, now, nil)
-}
-
 func (r *SQLiteRepository) ClaimNextForSite(ctx context.Context, now time.Time, site model.Site) (*Task, error) {
-	return r.claimNext(ctx, now, &site)
-}
-
-func (r *SQLiteRepository) claimNext(ctx context.Context, now time.Time, site *model.Site) (*Task, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -161,12 +153,8 @@ func (r *SQLiteRepository) claimNext(ctx context.Context, now time.Time, site *m
 	if status != StatusQueued {
 		return nil, fmt.Errorf("%w: queued task %s has status %s", ErrTaskStateConflict, taskID, status)
 	}
-	runningSite := model.Site("")
-	if site != nil {
-		runningSite = *site
-	}
 	stamp := now.UTC().Format(time.RFC3339Nano)
-	if _, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = 'running', running_site = ?, requested_action = '', attempt_count = attempt_count + 1, execution_committed = 0, started_at = ?, updated_at = ? WHERE task_id = ? AND status = 'queued'`, runningSite, stamp, stamp, taskID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = 'running', running_site = ?, requested_action = '', attempt_count = attempt_count + 1, execution_committed = 0, started_at = ?, updated_at = ? WHERE task_id = ? AND status = 'queued'`, site, stamp, stamp, taskID); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM fetch_task_queue WHERE task_id = ?`, taskID); err != nil {
@@ -187,12 +175,7 @@ func (r *SQLiteRepository) claimNext(ctx context.Context, now time.Time, site *m
 
 // Select and claim in the same writer transaction. For existing works, use
 // the source URL the executor will fetch, not the numeric work ID or label.
-func nextQueuedTaskID(ctx context.Context, tx *sql.Tx, site *model.Site) (string, error) {
-	if site == nil {
-		var id string
-		err := tx.QueryRowContext(ctx, `SELECT task_id FROM fetch_task_queue ORDER BY seq ASC LIMIT 1`).Scan(&id)
-		return id, err
-	}
+func nextQueuedTaskID(ctx context.Context, tx *sql.Tx, site model.Site) (string, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT q.task_id, t.request_json, COALESCE(w.source_url, '')
 		FROM fetch_task_queue q
@@ -216,7 +199,7 @@ func nextQueuedTaskID(ctx context.Context, tx *sql.Tx, site *model.Site) (string
 		if request.Kind == "download" {
 			sourceURL = request.Target
 		}
-		if sites.SiteForTarget(sourceURL) == *site {
+		if sites.SiteForTarget(sourceURL) == site {
 			return id, nil
 		}
 	}
@@ -291,12 +274,6 @@ func (r *SQLiteRepository) QueueCounts(ctx context.Context) (QueueCounts, error)
 		return QueueCounts{}, err
 	}
 	return QueueCounts{Total: queued + running, Queued: queued, Running: running > 0, Paused: paused, Interrupted: interrupted}, nil
-}
-
-func (r *SQLiteRepository) HasQueuedTasks(ctx context.Context) (bool, error) {
-	var count int
-	err := r.readDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM fetch_tasks WHERE status = 'queued'`).Scan(&count)
-	return count > 0, err
 }
 
 func (r *SQLiteRepository) Get(ctx context.Context, taskID string) (*Task, bool, error) {
