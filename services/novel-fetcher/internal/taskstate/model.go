@@ -96,6 +96,7 @@ type Outcome struct {
 
 type Summary struct {
 	Current          *Task
+	Running          []*Task
 	Queued           []*Task
 	Paused           []*Task
 	Interrupted      []*Task

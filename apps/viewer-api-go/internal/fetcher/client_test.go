@@ -78,6 +78,9 @@ func TestClientReadsStatusQueueSummaryAndMutations(t *testing.T) {
 	if len(summary.Queued) != 1 || summary.FailedCount != 0 {
 		t.Fatalf("unexpected summary normalization: %+v", summary)
 	}
+	if len(summary.Running) != 1 || string(summary.Running[0]["taskId"]) != `"current"` {
+		t.Fatalf("legacy summary did not populate running: %v", summary.Running)
+	}
 	if summary.Current == nil {
 		t.Fatal("current task should be present")
 	}
@@ -463,5 +466,23 @@ func writeEnvelope(t *testing.T, w http.ResponseWriter, data map[string]any, mes
 	}
 	if err := json.NewEncoder(w).Encode(envelope); err != nil {
 		t.Fatalf("write envelope: %v", err)
+	}
+}
+
+func TestTasksSummaryReturnsAllRunningTasks(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		first := map[string]any{"task_id": "syosetu", "status": "running"}
+		second := map[string]any{"task_id": "kakuyomu", "status": "running", "current_step": 2}
+		writeEnvelope(t, w, map[string]any{"current": first, "running": []any{first, second}})
+	}))
+	defer server.Close()
+
+	summary, err := NewClient(server.URL).TasksSummary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Running) != 2 || string(summary.Running[0]["taskId"]) != `"syosetu"` ||
+		string(summary.Running[1]["taskId"]) != `"kakuyomu"` || string(summary.Running[1]["currentStep"]) != "2" {
+		t.Fatalf("running tasks = %v", summary.Running)
 	}
 }

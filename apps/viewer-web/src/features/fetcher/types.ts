@@ -13,7 +13,7 @@ export type FetcherQueueResponse = {
 };
 
 export type FetcherTaskSummaryResponse = {
-  current?: JsonRecord | null;
+  running?: JsonRecord[];
   queued?: JsonRecord[];
   paused?: JsonRecord[];
   interrupted?: JsonRecord[];

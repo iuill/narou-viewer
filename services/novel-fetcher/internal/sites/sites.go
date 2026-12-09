@@ -11,6 +11,17 @@ import (
 
 var ErrUnsupportedSite = errors.New("unsupported site")
 
+// SiteForTarget uses the same target resolvers and precedence as the production fetcher.
+func SiteForTarget(target string) model.Site {
+	if _, err := resolveNCode(target); err == nil {
+		return model.SiteSyosetu
+	}
+	if _, err := resolveKakuyomuWorkID(target); err == nil {
+		return model.SiteKakuyomu
+	}
+	return ""
+}
+
 type Progress struct {
 	Phase       string
 	CurrentStep int

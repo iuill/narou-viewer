@@ -13,6 +13,7 @@ import {
   getFetcherActiveTaskEntries,
   getFetcherBusyFetcherWorkIds,
   getFetcherQueuedTasks,
+  getFetcherRunningTasks,
   getFetcherResumableTaskEntries,
   getFetcherResumableTaskWorkIds,
   getFetcherTaskListEntries
@@ -601,7 +602,7 @@ export function useFetcherLibraryModel({
   );
   const hasActiveFetcherTasks = activeFetcherTasks.length > 0;
   const hasFetcherTaskActivity = hasActiveFetcherTasks || resumableFetcherTaskEntries.length > 0;
-  const currentFetcherTask = fetcherTasks?.current ?? fetcherTasks?.convertCurrent ?? null;
+  const runningFetcherTasks = getFetcherRunningTasks(fetcherTasks);
   const queuedTaskPreviewEntries = useMemo(
     () => getFetcherTaskListEntries(getFetcherQueuedTasks(fetcherTasks).slice(0, 3)),
     [fetcherTasks]
@@ -673,7 +674,7 @@ export function useFetcherLibraryModel({
     activeFetcherTasks,
     cancelingFetcherTaskIds,
     controllingFetcherTaskIds,
-    currentFetcherTask,
+    runningFetcherTasks,
     downloadForce,
     downloadTarget,
     fetcherActionBusyNovelIds,

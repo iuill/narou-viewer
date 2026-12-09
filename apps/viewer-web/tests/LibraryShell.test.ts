@@ -41,7 +41,7 @@ function createBaseProps(overrides: Partial<LibraryShellProps> = {}): LibraryShe
     isMobileLibraryViewport: false,
     libraryScreenProps: {} as LibraryShellProps["libraryScreenProps"],
     queue: {
-      currentFetcherTask: null,
+      runningFetcherTasks: [],
       fetcherQueue: { available: true, running: false, total: 0, webWorker: 0, worker: 0 },
       fetcherStatusCheckedAt: null,
       fetcherStatusError: null,
@@ -177,7 +177,7 @@ describe("LibraryShell", () => {
           formatDate: (value: string | null) => value ?? "確認中",
           onToggle: vi.fn(),
           queue: {
-            currentFetcherTask: {
+            runningFetcherTasks: [{
               completedAt: null,
               currentStep: 1,
               elapsedTime: null,
@@ -198,7 +198,7 @@ describe("LibraryShell", () => {
               totalSteps: 2,
               type: "download",
               warnings: []
-            },
+            }],
             fetcherQueue: { available: true, running: true, total: 2, webWorker: 0, worker: 2 },
             fetcherStatusCheckedAt: "2026-07-01T00:00:00.000Z",
             fetcherStatusError: "一部取得失敗",

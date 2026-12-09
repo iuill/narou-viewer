@@ -218,7 +218,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `GET /api/fetcher/queue`
   - 取得 sidecar の `/api/v2/system/queue` を queue polling / UI 表示向けに返す最小 BFF
 - `GET /api/fetcher/tasks/summary`
-  - 取得 sidecar のタスク状況を polling 用に camelCase DTO で返す最小 BFF
+  - 取得 sidecar のタスク状況を polling 用に camelCase DTO で返す最小 BFF。実行中の全タスクを `running` 配列で返す。viewer-web と viewer-api は一括更新を前提とし、画面は `running` を使う。API では互換性のため `current` にも先頭の実行中タスクを返す。
 - `POST /api/fetcher/works/download`
   - N コードまたは作品 URL を受け取り、新規ダウンロードを取得 sidecar へ中継する
 - `POST /api/fetcher/works/update`

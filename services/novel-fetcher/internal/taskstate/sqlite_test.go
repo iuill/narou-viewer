@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"narou-viewer/services/novel-fetcher/internal/model"
 	"narou-viewer/services/novel-fetcher/internal/storage/migration"
 
 	_ "modernc.org/sqlite"
@@ -89,9 +90,52 @@ func TestSQLiteRepositoryPersistsQueueOrderAcrossStoreReopen(t *testing.T) {
 	if summary.Queued[0].QueuePosition == nil || *summary.Queued[0].QueuePosition != 1 {
 		t.Fatalf("queue position = %#v", summary.Queued[0].QueuePosition)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil || claimed.ID != first.ID || claimed.AttemptCount != 1 {
 		t.Fatalf("claimed = %#v, err = %v", claimed, err)
+	}
+}
+
+func TestSQLiteRepositoryClaimsExistingWorksBySourceSite(t *testing.T) {
+	db, repository := newRepository(t)
+	ctx := context.Background()
+	for id, source := range map[int]string{1: "https://ncode.syosetu.com/n0001aa/", 2: "https://kakuyomu.jp/works/1001"} {
+		if _, err := db.Exec(`INSERT INTO works(id, site, site_name, site_work_id, source_url, title, author, story, directory, fetched_at)
+			VALUES (?, '', '', ?, ?, '', '', '', '', '')`, id, id, source); err != nil {
+			t.Fatal(err)
+		}
+	}
+	update := NewTask("update")
+	update.WorkID = 1
+	resume := NewTask("resume")
+	resume.WorkID = 2
+	if _, err := repository.Enqueue(ctx, []*Task{update, resume}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		site model.Site
+		want string
+	}{{model.SiteKakuyomu, resume.ID}, {model.SiteSyosetu, update.ID}} {
+		task, err := repository.ClaimNextForSite(ctx, time.Now(), test.site)
+		if err != nil || task == nil || task.ID != test.want {
+			t.Fatalf("claim for %s = %v, err = %v, want %s", test.site, task, err, test.want)
+		}
+	}
+
+	if _, err := repository.RequestCancel(ctx, resume.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.RecoverOnStartup(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		id   string
+		want Status
+	}{{update.ID, StatusInterrupted}, {resume.ID, StatusCanceled}} {
+		task, found, err := repository.Get(ctx, test.id)
+		if err != nil || !found || task.Status != test.want {
+			t.Fatalf("recovered task %v, err = %v, want %s", task, err, test.want)
+		}
 	}
 }
 
@@ -150,7 +194,7 @@ func TestSQLiteRepositoryRejectsWorkReservationDiscoveredDuringDownload(t *testi
 	if _, err := repository.Enqueue(context.Background(), []*Task{download}); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), model.SiteSyosetu)
 	if err != nil || claimed == nil {
 		t.Fatalf("claim = %#v, err = %v", claimed, err)
 	}
@@ -171,7 +215,7 @@ func TestSQLiteRepositoryRecoveryDoesNotAutoResumeRunningTask(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatalf("claim = %#v, err = %v", claimed, err)
 	}
@@ -185,12 +229,9 @@ func TestSQLiteRepositoryRecoveryDoesNotAutoResumeRunningTask(t *testing.T) {
 	if recovered.Status != StatusInterrupted {
 		t.Fatalf("status = %s", recovered.Status)
 	}
-	queued, err := repository.HasQueuedTasks(context.Background())
-	if err != nil || queued {
-		t.Fatalf("queued = %v, err = %v", queued, err)
-	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
-		t.Fatal(err)
+	next, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
+	if err != nil || next != nil {
+		t.Fatalf("claim after recovery = %#v, err = %v", next, err)
 	}
 }
 
@@ -209,7 +250,7 @@ func TestSQLiteRepositoryControlTransitionsArePersistent(t *testing.T) {
 	if err != nil || resumed.Task.Status != StatusQueued || !resumed.Changed {
 		t.Fatalf("resume = %#v, err = %v", resumed, err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatalf("claim = %#v, err = %v", claimed, err)
 	}
@@ -233,7 +274,7 @@ func TestSQLiteRepositoryPersistsProgressAndFinalOutcome(t *testing.T) {
 	if err != nil || counts.Total != 1 || counts.Running {
 		t.Fatalf("counts = %#v, err = %v", counts, err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatalf("claim = %#v, err = %v", claimed, err)
 	}
@@ -301,7 +342,7 @@ func TestSQLiteRepositoryResumeFailedTaskAndCancelTerminalCandidates(t *testing.
 	if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatal(err)
 	}
@@ -313,7 +354,7 @@ func TestSQLiteRepositoryResumeFailedTaskAndCancelTerminalCandidates(t *testing.
 	if err != nil || !resumed.Changed || resumed.Task.Status != StatusQueued {
 		t.Fatalf("resume = %#v, err = %v", resumed, err)
 	}
-	claimed, err = repository.ClaimNext(context.Background(), time.Now())
+	claimed, err = repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil || claimed.AttemptCount != 2 {
 		t.Fatalf("second claim = %#v, err = %v", claimed, err)
 	}
@@ -505,7 +546,7 @@ func TestSQLiteRepositoryControlIdempotencyAndRecoveryOutcomes(t *testing.T) {
 			if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 				t.Fatal(err)
 			}
-			claimed, err := repository.ClaimNext(context.Background(), time.Now())
+			claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 			if err != nil || claimed == nil {
 				t.Fatalf("claim = %#v, err = %v", claimed, err)
 			}
@@ -548,7 +589,7 @@ func TestSQLiteRepositoryRejectsStaleAttemptForAllCriticalWrites(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatal(err)
 	}
@@ -610,7 +651,7 @@ func TestSQLiteRepositoryCoversStateMatrixAndTerminalFields(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{second}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if result, err := repository.RequestResume(context.Background(), second.ID); err != nil || result.Changed || result.Task.Status != StatusRunning {
@@ -628,13 +669,13 @@ func TestSQLiteRepositoryCoversStateMatrixAndTerminalFields(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{third}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err == nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err == nil {
 		t.Fatal("second running claim unexpectedly succeeded")
 	}
 	if err := repository.Finalize(context.Background(), TaskRef{TaskID: second.ID, Attempt: 1}, Outcome{Status: StatusSucceeded, ExecutionCommitted: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := repository.Finalize(context.Background(), TaskRef{TaskID: third.ID, Attempt: 1}, Outcome{Status: StatusPaused}); err != nil {
@@ -648,10 +689,10 @@ func TestSQLiteRepositoryCoversStateMatrixAndTerminalFields(t *testing.T) {
 		t.Fatalf("paused pause = %#v, err = %v", result, err)
 	}
 
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := repository.Finalize(context.Background(), TaskRef{TaskID: third.ID, Attempt: 1}, Outcome{Status: StatusSucceeded}); err == nil {
@@ -684,7 +725,7 @@ func TestSQLiteRepositorySummaryIncludesPersistentHistoryBuckets(t *testing.T) {
 		t.Fatal(err)
 	}
 	interrupted := makeTask("interrupted")
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatal(err)
 	}
@@ -695,7 +736,7 @@ func TestSQLiteRepositorySummaryIncludesPersistentHistoryBuckets(t *testing.T) {
 		t.Fatalf("interrupted = %#v, err = %v", recovered, err)
 	}
 	succeeded := makeTask("succeeded")
-	claimed, err = repository.ClaimNext(context.Background(), time.Now())
+	claimed, err = repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatal(err)
 	}
@@ -703,7 +744,7 @@ func TestSQLiteRepositorySummaryIncludesPersistentHistoryBuckets(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := makeTask("failed")
-	claimed, err = repository.ClaimNext(context.Background(), time.Now())
+	claimed, err = repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatal(err)
 	}
@@ -711,7 +752,7 @@ func TestSQLiteRepositorySummaryIncludesPersistentHistoryBuckets(t *testing.T) {
 		t.Fatal(err)
 	}
 	canceled := makeTask("canceled")
-	claimed, err = repository.ClaimNext(context.Background(), time.Now())
+	claimed, err = repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatal(err)
 	}
@@ -742,7 +783,7 @@ func TestSQLiteRepositorySummaryIncludesPersistentHistoryBuckets(t *testing.T) {
 	if _, found, err := repository.Get(context.Background(), "missing"); err != nil || found {
 		t.Fatalf("missing task = found %v, err %v", found, err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	_ = store
@@ -764,7 +805,7 @@ func TestSQLiteRepositoryRejectsMalformedStoredTaskAndInvalidClaimState(t *testi
 	if _, err := store.Exec(`UPDATE fetch_tasks SET warnings_json = '[]', status = 'paused' WHERE task_id = ?`, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); !errors.Is(err, ErrTaskStateConflict) {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); !errors.Is(err, ErrTaskStateConflict) {
 		t.Fatalf("invalid claim state error = %v", err)
 	}
 	if err := repository.RecoverOnStartup(context.Background(), time.Now()); !errors.Is(err, ErrTaskStateConflict) {
@@ -831,7 +872,7 @@ func TestSQLiteRepositoryTerminalControlMatrixAndResumeConflict(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{running}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if result, err := repository.RequestResume(context.Background(), running.ID); err != nil || result.Changed || result.Task.Status != StatusRunning {
@@ -846,7 +887,7 @@ func TestSQLiteRepositoryTerminalControlMatrixAndResumeConflict(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{conflict}); err != nil {
 		t.Fatal(err)
 	}
-	claimedConflict, err := repository.ClaimNext(context.Background(), time.Now())
+	claimedConflict, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -870,7 +911,7 @@ func TestSQLiteRepositoryTerminalControlMatrixAndResumeConflict(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{failedDownload}); err != nil {
 		t.Fatal(err)
 	}
-	claimedDownload, err := repository.ClaimNext(context.Background(), time.Now())
+	claimedDownload, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -889,7 +930,7 @@ func TestSQLiteRepositoryTerminalControlMatrixAndResumeConflict(t *testing.T) {
 
 func TestSQLiteRepositoryRejectsUnknownRequestVersionAndInvalidFinalization(t *testing.T) {
 	store, repository := newRepository(t)
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	task := NewTask("download")
@@ -948,7 +989,7 @@ func TestSQLiteRepositoryRejectsConflictingRunningControlActions(t *testing.T) {
 			if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+			if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 				t.Fatal(err)
 			}
 			first, err := test.requestOne(repository, context.Background(), task.ID)
@@ -985,7 +1026,7 @@ func TestSQLiteRepositoryFinalizeUsesDurableControlAndCommitFence(t *testing.T) 
 			if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 				t.Fatal(err)
 			}
-			claimed, err := repository.ClaimNext(context.Background(), time.Now())
+			claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 			if err != nil || claimed == nil {
 				t.Fatalf("claim = %#v, err = %v", claimed, err)
 			}
@@ -1023,7 +1064,7 @@ func TestSQLiteRepositoryRejectsControlAfterCommitFence(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err != nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Exec(`UPDATE fetch_tasks SET execution_committed = 1 WHERE task_id = ?`, task.ID); err != nil {
@@ -1056,7 +1097,7 @@ func TestSQLiteRepositoryNoopAndMissingControlPaths(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{task}); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := repository.ClaimNext(context.Background(), time.Now())
+	claimed, err := repository.ClaimNextForSite(context.Background(), time.Now(), "")
 	if err != nil || claimed == nil {
 		t.Fatal(err)
 	}
@@ -1130,7 +1171,7 @@ func TestSQLiteRepositoryPropagatesClosedDatabaseErrors(t *testing.T) {
 	if _, err := repository.Enqueue(context.Background(), []*Task{task}); err == nil {
 		t.Fatal("enqueue accepted closed database")
 	}
-	if _, err := repository.ClaimNext(context.Background(), time.Now()); err == nil {
+	if _, err := repository.ClaimNextForSite(context.Background(), time.Now(), ""); err == nil {
 		t.Fatal("claim accepted closed database")
 	}
 	if _, err := repository.Summary(context.Background(), 20); err == nil {
@@ -1138,9 +1179,6 @@ func TestSQLiteRepositoryPropagatesClosedDatabaseErrors(t *testing.T) {
 	}
 	if _, err := repository.QueueCounts(context.Background()); err == nil {
 		t.Fatal("counts accepted closed database")
-	}
-	if _, err := repository.HasQueuedTasks(context.Background()); err == nil {
-		t.Fatal("has queued accepted closed database")
 	}
 	if _, _, err := repository.Get(context.Background(), task.ID); err == nil {
 		t.Fatal("get accepted closed database")

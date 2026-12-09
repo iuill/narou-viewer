@@ -69,7 +69,7 @@ function createStatus(overrides: Partial<FetcherStatusSnapshot> = {}): FetcherSt
       running: false
     },
     tasks: {
-      current: null,
+      running: [],
       queued: [],
       recentCompleted: [],
       recentFailed: [],
@@ -142,11 +142,13 @@ describe("useFetcherStatus", () => {
             running: true
           },
           tasks: {
-            current: {
-              id: "task-1",
-              type: "download",
-              status: "running"
-            },
+            running: [
+              {
+                id: "task-1",
+                type: "download",
+                status: "running"
+              }
+            ],
             queued: [],
             recentCompleted: [],
             recentFailed: [],
@@ -166,7 +168,7 @@ describe("useFetcherStatus", () => {
             running: false
           },
           tasks: {
-            current: null,
+            running: [],
             queued: [],
             recentCompleted: [],
             recentFailed: [],
@@ -234,12 +236,14 @@ describe("useFetcherStatus", () => {
       releaseStatusResponses[0]?.(
         createStatus({
           tasks: {
-            current: {
-              id: "update-task-1",
-              type: "update",
-              novelIds: ["101"],
-              status: "running"
-            },
+            running: [
+              {
+                id: "update-task-1",
+                type: "update",
+                novelIds: ["101"],
+                status: "running"
+              }
+            ],
             queued: [],
             recentCompleted: [],
             recentFailed: [],
@@ -252,7 +256,7 @@ describe("useFetcherStatus", () => {
       );
       await flushAsyncWork();
     });
-    expect(latest?.tasks?.current?.id).toBe("update-task-1");
+    expect(latest?.tasks?.running[0]?.id).toBe("update-task-1");
 
     await act(async () => {
       root?.unmount();

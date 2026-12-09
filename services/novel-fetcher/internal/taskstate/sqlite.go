@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"narou-viewer/services/novel-fetcher/internal/model"
+	"narou-viewer/services/novel-fetcher/internal/sites"
 )
 
 var (
@@ -130,14 +133,13 @@ func (r *SQLiteRepository) Enqueue(ctx context.Context, tasks []*Task) (EnqueueR
 	return result, nil
 }
 
-func (r *SQLiteRepository) ClaimNext(ctx context.Context, now time.Time) (*Task, error) {
+func (r *SQLiteRepository) ClaimNextForSite(ctx context.Context, now time.Time, site model.Site) (*Task, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var taskID string
-	err = tx.QueryRowContext(ctx, `SELECT task_id FROM fetch_task_queue ORDER BY seq ASC LIMIT 1`).Scan(&taskID)
+	taskID, err := nextQueuedTaskID(ctx, tx, site)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -152,7 +154,7 @@ func (r *SQLiteRepository) ClaimNext(ctx context.Context, now time.Time) (*Task,
 		return nil, fmt.Errorf("%w: queued task %s has status %s", ErrTaskStateConflict, taskID, status)
 	}
 	stamp := now.UTC().Format(time.RFC3339Nano)
-	if _, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = 'running', requested_action = '', attempt_count = attempt_count + 1, execution_committed = 0, started_at = ?, updated_at = ? WHERE task_id = ? AND status = 'queued'`, stamp, stamp, taskID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = 'running', running_site = ?, requested_action = '', attempt_count = attempt_count + 1, execution_committed = 0, started_at = ?, updated_at = ? WHERE task_id = ? AND status = 'queued'`, site, stamp, stamp, taskID); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM fetch_task_queue WHERE task_id = ?`, taskID); err != nil {
@@ -171,6 +173,42 @@ func (r *SQLiteRepository) ClaimNext(ctx context.Context, now time.Time) (*Task,
 	return task, nil
 }
 
+// Select and claim in the same writer transaction. For existing works, use
+// the source URL the executor will fetch, not the numeric work ID or label.
+func nextQueuedTaskID(ctx context.Context, tx *sql.Tx, site model.Site) (string, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT q.task_id, t.request_json, COALESCE(w.source_url, '')
+		FROM fetch_task_queue q
+		JOIN fetch_tasks t ON t.task_id = q.task_id
+		LEFT JOIN works w ON w.id = t.primary_work_id
+		ORDER BY q.seq ASC
+	`)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, rawRequest, sourceURL string
+		if err := rows.Scan(&id, &rawRequest, &sourceURL); err != nil {
+			return "", err
+		}
+		request, err := DecodeRequest(rawRequest)
+		if err != nil {
+			return "", fmt.Errorf("task %q: %w", id, err)
+		}
+		if request.Kind == "download" {
+			sourceURL = request.Target
+		}
+		if sites.SiteForTarget(sourceURL) == site {
+			return id, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return "", sql.ErrNoRows
+}
+
 func (r *SQLiteRepository) Summary(ctx context.Context, recentLimit int) (Summary, error) {
 	if recentLimit <= 0 {
 		recentLimit = 20
@@ -181,8 +219,11 @@ func (r *SQLiteRepository) Summary(ctx context.Context, recentLimit int) (Summar
 	}
 	defer func() { _ = tx.Rollback() }()
 	var summary Summary
-	if summary.Current, err = r.oneByStatus(ctx, tx, StatusRunning); err != nil {
+	if summary.Running, err = r.list(ctx, tx, `status = 'running' ORDER BY started_at ASC, task_id ASC`); err != nil {
 		return Summary{}, err
+	}
+	if len(summary.Running) > 0 {
+		summary.Current = summary.Running[0]
 	}
 	if summary.Queued, err = r.list(ctx, tx, `status = 'queued' ORDER BY (SELECT seq FROM fetch_task_queue WHERE task_id = fetch_tasks.task_id) ASC`); err != nil {
 		return Summary{}, err
@@ -233,12 +274,6 @@ func (r *SQLiteRepository) QueueCounts(ctx context.Context) (QueueCounts, error)
 		return QueueCounts{}, err
 	}
 	return QueueCounts{Total: queued + running, Queued: queued, Running: running > 0, Paused: paused, Interrupted: interrupted}, nil
-}
-
-func (r *SQLiteRepository) HasQueuedTasks(ctx context.Context) (bool, error) {
-	var count int
-	err := r.readDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM fetch_tasks WHERE status = 'queued'`).Scan(&count)
-	return count > 0, err
 }
 
 func (r *SQLiteRepository) Get(ctx context.Context, taskID string) (*Task, bool, error) {
@@ -551,7 +586,7 @@ func (r *SQLiteRepository) Finalize(ctx context.Context, ref TaskRef, outcome Ou
 	if outcome.Error != nil {
 		errorMessage = outcome.Error.Error()
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = ?, requested_action = '', message = CASE WHEN ? <> '' THEN ? ELSE message END, error_message = ?, execution_committed = CASE WHEN ? THEN 1 ELSE execution_committed END, finished_at = ?, updated_at = ?, paused_at = CASE WHEN ? = 'paused' THEN ? ELSE paused_at END, interrupted_at = CASE WHEN ? = 'interrupted' THEN ? ELSE interrupted_at END WHERE task_id = ? AND status = 'running' AND attempt_count = ?`, outcome.Status, message, message, errorMessage, outcome.ExecutionCommitted, now, now, outcome.Status, now, outcome.Status, now, ref.TaskID, ref.Attempt)
+	result, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = ?, running_site = '', requested_action = '', message = CASE WHEN ? <> '' THEN ? ELSE message END, error_message = ?, execution_committed = CASE WHEN ? THEN 1 ELSE execution_committed END, finished_at = ?, updated_at = ?, paused_at = CASE WHEN ? = 'paused' THEN ? ELSE paused_at END, interrupted_at = CASE WHEN ? = 'interrupted' THEN ? ELSE interrupted_at END WHERE task_id = ? AND status = 'running' AND attempt_count = ?`, outcome.Status, message, message, errorMessage, outcome.ExecutionCommitted, now, now, outcome.Status, now, outcome.Status, now, ref.TaskID, ref.Attempt)
 	if err != nil {
 		return err
 	}
@@ -611,39 +646,43 @@ func (r *SQLiteRepository) RecoverOnStartup(ctx context.Context, now time.Time) 
 	if invalid > 0 {
 		return fmt.Errorf("%w: non-queued task has queue row", ErrTaskStateConflict)
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM fetch_tasks WHERE status = 'running'`).Scan(&invalid); err != nil {
-		return err
-	}
-	if invalid > 1 {
-		return fmt.Errorf("%w: more than one running task", ErrTaskStateConflict)
+	// Read all attempts before updating rows in the same table. Recovery must
+	// finalize every site, including the legacy single running task after upgrade.
+	type runningAttempt struct {
+		taskID    string
+		action    RequestedAction
+		committed bool
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT task_id, requested_action, execution_committed FROM fetch_tasks WHERE status = 'running'`)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	stamp := now.UTC().Format(time.RFC3339Nano)
+	var running []runningAttempt
 	for rows.Next() {
-		var taskID string
-		var rawAction string
-		var committed int
-		if err := rows.Scan(&taskID, &rawAction, &committed); err != nil {
+		var attempt runningAttempt
+		if err := rows.Scan(&attempt.taskID, &attempt.action, &attempt.committed); err != nil {
+			_ = rows.Close()
 			return err
 		}
-		action := RequestedAction(rawAction)
-		status := StatusInterrupted
-		message := "Task interrupted during process recovery"
-		if committed != 0 {
-			status, message = StatusSucceeded, "Task completed"
-		} else if action == RequestedActionCancel {
-			status, message = StatusCanceled, "Task cancelled during process recovery"
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = ?, requested_action = '', message = ?, finished_at = ?, updated_at = ?, paused_at = '', interrupted_at = CASE WHEN ? = 'interrupted' THEN ? ELSE interrupted_at END WHERE task_id = ? AND status = 'running'`, status, message, stamp, stamp, status, stamp, taskID); err != nil {
-			return err
-		}
+		running = append(running, attempt)
 	}
 	if err := rows.Err(); err != nil {
+		_ = rows.Close()
 		return err
+	}
+	_ = rows.Close()
+	stamp := now.UTC().Format(time.RFC3339Nano)
+	for _, attempt := range running {
+		status := StatusInterrupted
+		message := "Task interrupted during process recovery"
+		if attempt.committed {
+			status, message = StatusSucceeded, "Task completed"
+		} else if attempt.action == RequestedActionCancel {
+			status, message = StatusCanceled, "Task cancelled during process recovery"
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE fetch_tasks SET status = ?, running_site = '', requested_action = '', message = ?, finished_at = ?, updated_at = ?, paused_at = '', interrupted_at = CASE WHEN ? = 'interrupted' THEN ? ELSE interrupted_at END WHERE task_id = ? AND status = 'running'`, status, message, stamp, stamp, status, stamp, attempt.taskID); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -656,17 +695,6 @@ type queryer interface {
 func (r *SQLiteRepository) getTx(ctx context.Context, q queryer, taskID string) (*Task, bool, error) {
 	row := q.QueryRowContext(ctx, `SELECT task_id, request_version, kind, request_json, status, requested_action, dedupe_key, request_fingerprint, primary_work_id, target_label, phase, current_step, total_steps, saved_episode_count, failed_episode_id, resume_episode_id, message, warnings_json, error_message, attempt_count, execution_committed, created_at, started_at, updated_at, paused_at, interrupted_at, finished_at FROM fetch_tasks WHERE task_id = ?`, taskID)
 	return scanTask(row)
-}
-
-func (r *SQLiteRepository) oneByStatus(ctx context.Context, q queryer, status Status) (*Task, error) {
-	rows, err := r.list(ctx, q, `status = ? ORDER BY updated_at DESC LIMIT 1`, status)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	return rows[0], nil
 }
 
 func (r *SQLiteRepository) list(ctx context.Context, q queryer, clause string, args ...any) ([]*Task, error) {

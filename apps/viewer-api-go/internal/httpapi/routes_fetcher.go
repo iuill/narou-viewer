@@ -231,6 +231,7 @@ func statusTaskSummaryShape() map[string]any {
 		"paused":           []any{},
 		"interrupted":      []any{},
 		"recentCompleted":  []any{},
+		"running":          []any{},
 		"recentFailed":     []any{},
 		"completedCount":   0,
 		"failedCount":      0,

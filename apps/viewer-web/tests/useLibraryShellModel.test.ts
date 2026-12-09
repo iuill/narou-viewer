@@ -52,7 +52,7 @@ function createFetcherModel() {
     activeFetcherTaskEntries: [],
     activeFetcherTasks: [],
     cancelingFetcherTaskIds: new Set<string>(),
-    currentFetcherTask: null,
+    runningFetcherTasks: [],
     downloadForce: false,
     downloadTarget: "",
     fetcherActionBusyNovelIds: new Set<string>(),

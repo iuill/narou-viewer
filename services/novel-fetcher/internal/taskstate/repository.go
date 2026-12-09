@@ -3,14 +3,15 @@ package taskstate
 import (
 	"context"
 	"time"
+
+	"narou-viewer/services/novel-fetcher/internal/model"
 )
 
 type Repository interface {
 	Enqueue(ctx context.Context, tasks []*Task) (EnqueueResult, error)
-	ClaimNext(ctx context.Context, now time.Time) (*Task, error)
+	ClaimNextForSite(ctx context.Context, now time.Time, site model.Site) (*Task, error)
 	Summary(ctx context.Context, recentLimit int) (Summary, error)
 	QueueCounts(ctx context.Context) (QueueCounts, error)
-	HasQueuedTasks(ctx context.Context) (bool, error)
 	Get(ctx context.Context, taskID string) (*Task, bool, error)
 	RequestPause(ctx context.Context, taskID string) (ControlResult, error)
 	RequestResume(ctx context.Context, taskID string) (ControlResult, error)

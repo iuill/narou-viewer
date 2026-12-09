@@ -1,11 +1,5 @@
-import {
-  formatFetcherTask,
-  formatFetcherTaskProgress,
-  formatFetcherTaskStepProgress,
-  getFetcherTaskProgressValue,
-  hasFetcherTaskDeterminateProgress
-} from "../../features/fetcher/model";
 import { AiGenerationNavList, type AiGenerationMenuProps } from "./AiGenerationMenu";
+import { FetcherRunningTasks } from "./FetcherRunningTasks";
 import type { QueuePanelProps } from "./QueuePanel";
 import type { LibraryStatusPanelProps } from "./StatusPanel";
 
@@ -18,7 +12,7 @@ export type MobileStatusPanelProps = {
 export function MobileStatusPanel({ aiGeneration, queue, status }: MobileStatusPanelProps) {
   const { formatDate, runtimeStatus, runtimeStatusLabel } = status;
   const {
-    currentFetcherTask,
+    runningFetcherTasks,
     fetcherQueue,
     fetcherStatusCheckedAt,
     fetcherStatusError,
@@ -82,24 +76,7 @@ export function MobileStatusPanel({ aiGeneration, queue, status }: MobileStatusP
           <span className="queue-chip">web: {fetcherQueue?.webWorker ?? 0}</span>
         </div>
         {fetcherStatusError ? <p className="queue-card-message">{fetcherStatusError}</p> : null}
-        <div className="queue-card-block">
-          <strong>現在</strong>
-          <p>{formatFetcherTask(currentFetcherTask)}</p>
-          {currentFetcherTask ? (
-            <div className="queue-inline-progress">
-              <div
-                aria-hidden="true"
-                className={`queue-inline-progress-bar ${hasFetcherTaskDeterminateProgress(currentFetcherTask) ? "" : "indeterminate"}`}
-              >
-                <span style={{ width: `${getFetcherTaskProgressValue(currentFetcherTask)}%` }} />
-              </div>
-              <div className="queue-inline-progress-copy">
-                <strong>{formatFetcherTaskProgress(currentFetcherTask)}</strong>
-                <span>{formatFetcherTaskStepProgress(currentFetcherTask) ?? (currentFetcherTask.message ?? "進捗情報なし")}</span>
-              </div>
-            </div>
-          ) : null}
-        </div>
+        <FetcherRunningTasks tasks={runningFetcherTasks} />
         <button className="queue-detail-button" onClick={onScrollToQueueProgress} type="button">
           取得タブで見る
         </button>
