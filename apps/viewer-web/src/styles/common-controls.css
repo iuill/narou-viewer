@@ -1,56 +1,144 @@
 .mode-toggle,
 .reader-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
-.mode-toggle button:not(.field-help),
-.reader-actions button,
-.bookmark-item button,
 .library-card,
 .toc-item {
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+  border: 1px solid var(--border-subtle);
+  transition: background-color var(--duration) ease, border-color var(--duration) ease;
 }
 
-.mode-toggle button:not(.field-help),
-.reader-actions button,
-.bookmark-item button {
-  padding: 10px 14px;
-  border-radius: 999px;
-  background: #fffaf2;
-  color: var(--text);
-}
-
-.reader-shell .reader-actions button {
-  border-color: var(--reader-surface-border);
-  background: color-mix(in srgb, var(--reader-panel-surface) 92%, white 8%);
-  color: var(--text);
-  box-shadow: var(--reader-surface-shadow);
-}
-
-.mode-toggle button.active:not(.field-help),
-.reader-actions button:hover,
-.bookmark-item button:hover,
 .library-card:hover,
 .library-card:focus-within,
 .toc-item:hover:not(.unfetched) {
-  border-color: rgba(157, 75, 47, 0.3);
+  border-color: var(--border-accent);
   background: var(--accent-soft);
 }
 
-.mode-toggle button.active:not(.field-help) {
-  background: var(--accent);
-  color: #fffaf2;
+.btn,
+.file-input::file-selector-button,
+.mode-toggle button:not(.field-help),
+.reader-actions button,
+.bookmark-item button,
+.download-form-actions button {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-full);
+  background-color: var(--surface-raised);
+  color: var(--text);
+  transition: background-color var(--duration) ease, border-color var(--duration) ease;
 }
 
-.reader-actions button:disabled {
+.btn.btn--tonal,
+.file-input::file-selector-button {
+  border-color: transparent;
+  background-color: var(--tonal-bg);
+  color: var(--accent-text);
+}
+
+:is(.mode-toggle, .reader-actions) button[aria-pressed="true"] {
+  border-color: var(--selected-border);
+  background-color: var(--selected-bg);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.mode-toggle button.active:not(.field-help) {
+  border-color: var(--selected-border);
+  background-color: var(--selected-bg);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled),
+.file-input:hover:not(:disabled)::file-selector-button {
+  background-image: linear-gradient(var(--state-hover), var(--state-hover));
+}
+
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled),
+.file-input:active:not(:disabled)::file-selector-button {
+  background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
+}
+
+.btn.btn--primary,
+.download-form-actions button[type="submit"] {
+  border-color: transparent;
+  background-color: var(--primary-bg);
+  color: var(--on-primary);
+  font-weight: 700;
+}
+
+.btn.btn--primary:hover:not(:disabled),
+.download-form-actions button[type="submit"]:hover:not(:disabled) {
+  background-color: var(--primary-bg-hover);
+  background-image: none;
+}
+
+.btn.btn--primary:active:not(:disabled),
+.download-form-actions button[type="submit"]:active:not(:disabled) {
+  background-color: var(--primary-bg-pressed);
+  background-image: none;
+}
+
+.btn.btn--danger {
+  border-color: var(--danger);
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+.btn:disabled,
+.file-input:disabled,
+:is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
+.reader-fab:disabled {
   cursor: not-allowed;
-  opacity: 1;
+  opacity: var(--disabled-opacity);
+}
+
+.btn[aria-busy="true"]:disabled,
+.reader-actions button[aria-busy="true"]:disabled {
+  cursor: progress;
+}
+
+.file-input {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+}
+
+.file-input::file-selector-button {
+  margin-inline-end: var(--space-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-input:disabled::file-selector-button {
+  cursor: not-allowed;
+}
+
+.download-form-field :is(input, select),
+.library-filter-field input,
+.publication-form input,
+.reader-search-row input,
+.reader-settings-field select,
+.reader-settings-replacement-row input,
+.reader-ai-form textarea,
+.memo-editor :is(textarea, select, input:not([type="file"], [type="checkbox"])) {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface-field);
+  color: var(--text);
+  font-size: var(--font-md);
+}
+
+:where(input, textarea)::placeholder {
   color: var(--text-soft);
-  background: color-mix(in srgb, var(--reader-panel-surface) 96%, transparent);
-  border-color: color-mix(in srgb, var(--reader-surface-border) 78%, transparent);
+  opacity: 1;
 }
 
 .reader-speech-actions {
@@ -66,7 +154,7 @@
   gap: 10px;
   min-height: 50px;
   padding: 10px 14px;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   font-size: 0.95rem;
   font-weight: 600;
   line-height: 1.2;
@@ -79,7 +167,7 @@
 }
 
 .reader-shell .reader-speech-action-button--secondary {
-  background: color-mix(in srgb, var(--reader-panel-surface) 92%, white 8%);
+  background: var(--surface-panel);
 }
 
 .reader-shell .reader-speech-action-button:hover:not(:disabled) {
@@ -199,8 +287,8 @@
 
 .message {
   padding: 12px 16px;
-  border-radius: 16px;
-  background: rgba(255, 249, 238, 0.85);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
 }
 
 .reader-shell .message {
@@ -212,18 +300,47 @@
 
 .message.error {
   color: var(--danger);
-  background: rgba(171, 47, 41, 0.08);
+  background: var(--danger-soft);
 }
 
 .ai-settings-alert {
-  border: 1px solid rgba(171, 47, 41, 0.22);
-  box-shadow: 0 8px 22px rgba(171, 47, 41, 0.08);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
   font-weight: 600;
 }
 
 .empty-state {
-  border-radius: 28px;
+  border-radius: var(--radius-lg);
   padding: 28px;
   display: grid;
   gap: 12px;
+}
+
+/* Status callouts share a treatment without changing their positioning or semantics. */
+.reader-notice {
+  --callout-tone: var(--info);
+  --callout-surface: var(--info-soft);
+}
+
+.storage-usage-warning,
+.reader-sync-conflict-hint {
+  --callout-tone: var(--warning);
+  --callout-surface: var(--warning-soft);
+}
+
+.reader-shell .reader-notice,
+.storage-usage-warning,
+.reader-sync-conflict-hint {
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--callout-tone);
+  border-radius: var(--radius-sm);
+  background: var(--callout-surface);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .queue-inline-progress-bar.indeterminate span,
+  .library-queue-progress-bar.indeterminate span,
+  .storage-usage-progress-track.is-indeterminate span {
+    animation: none;
+  }
 }

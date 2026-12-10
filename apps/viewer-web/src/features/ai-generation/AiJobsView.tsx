@@ -33,6 +33,12 @@ export function AiJobsView({
   controllingJobId,
   onControlJob
 }: AiJobsViewProps) {
+  const filters = [
+    { value: "active", label: "進行中", count: aiGenerationActiveJobsCount },
+    { value: "failed", label: "失敗", count: aiGenerationFailedJobsCount },
+    { value: "completed", label: "完了", count: aiGenerationCompletedJobsCount }
+  ] as const;
+
   return <div className="ai-workspace-body">
           {aiGenerationJobsError ? <p className="message error">{aiGenerationJobsError}</p> : null}
           {isAiGenerationJobsLoading && !hasAiGenerationJobs ? <p className="message">AI処理の履歴を読み込み中...</p> : null}
@@ -41,22 +47,23 @@ export function AiJobsView({
               <h3>AI処理の履歴</h3>
               <p>人物・用語の抽出、地図、挿絵などの処理状況と失敗を確認します。挿絵は画像生成の最近の実行結果のみ表示します。</p>
             </div>
-            <div className="mode-toggle ai-job-filter-tabs">
-              <button className={aiGenerationJobFilter === "active" ? "active" : ""} onClick={() => onSetAiGenerationJobFilter("active")} type="button">
-                進行中 {aiGenerationActiveJobsCount}
-              </button>
-              <button className={aiGenerationJobFilter === "failed" ? "active" : ""} onClick={() => onSetAiGenerationJobFilter("failed")} type="button">
-                失敗 {aiGenerationFailedJobsCount}
-              </button>
-              <button
-                className={aiGenerationJobFilter === "completed" ? "active" : ""}
-                onClick={() => onSetAiGenerationJobFilter("completed")}
-                type="button"
-              >
-                完了 {aiGenerationCompletedJobsCount}
-              </button>
-            </div>
           </div>
+          <fieldset className="ai-job-filters">
+            <legend>状態で絞り込み</legend>
+            <div className="ai-job-filter-options">
+              {filters.map(({ value, label, count }) => (
+                <button
+                  aria-pressed={aiGenerationJobFilter === value}
+                  className="ai-job-filter"
+                  key={value}
+                  onClick={() => onSetAiGenerationJobFilter(value)}
+                  type="button"
+                >
+                  {label} <span className="ai-job-filter-count">{count}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
           {visibleAiGenerationJobs.length > 0 ? (
             <div className="ai-job-list ai-job-list-limited">
               {visibleAiGenerationJobs.map((job) => (
@@ -90,21 +97,21 @@ export function AiJobsView({
                   {isExtractionJob(job) ? <ExtractionJobTiming job={job} /> : null}
                   {job.errorMessage ? <p className="message error">{job.errorMessage}</p> : null}
                   <div className="panel-header-actions">
-                    <button onClick={() => onOpenNovelFromJob(job.novelId)} type="button">
+                    <button className="btn btn--tonal" onClick={() => onOpenNovelFromJob(job.novelId)} type="button">
                       作品を開く
                     </button>
                     {isExtractionJob(job) && (job.status === "queued" || job.status === "running") ? (
-                      <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "pause")} type="button">
+                      <button className="btn" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "pause")} type="button">
                         一時停止
                       </button>
                     ) : null}
                     {isExtractionJob(job) && (job.status === "paused" || job.status === "interrupted") ? (
-                      <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "resume")} type="button">
+                      <button className="btn" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "resume")} type="button">
                         再開
                       </button>
                     ) : null}
                     {isExtractionJob(job) && ["queued", "running", "pausing", "paused", "interrupted"].includes(job.status) ? (
-                      <button className="danger-button" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "cancel")} type="button">
+                      <button className="btn btn--danger" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "cancel")} type="button">
                         取消
                       </button>
                     ) : null}

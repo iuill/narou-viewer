@@ -75,6 +75,7 @@ Dev Container 内では、現在の worktree が `/workspaces/${localWorkspaceFo
 
 ## 開発運用ルール
 
+- UI の新設・変更では [UI デザインガイドライン](ui-design-guidelines.md) を参照し、画面固有スタイルを追加する前に既存の共通部品とトークンを確認してください。機能検証とは別に、ガイドラインに沿って画面を確認してください。
 - Dev Container では post-create 時に機微情報検査用の Git hooks が自動で有効になります。Dev Container 外では Betterleaks を導入後、`bash scripts/install-git-hooks.sh` を一度実行してください。
 - コミットメッセージは日本語で記述してください。
 - Pull Request のタイトルと本文は日本語で記述してください。

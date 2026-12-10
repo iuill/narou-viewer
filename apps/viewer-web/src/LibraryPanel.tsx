@@ -632,7 +632,7 @@ export function LibraryPanel({
               />
             </label>
             {libraryFilterQuery.trim().length > 0 ? (
-              <button className="filter-clear-button" onClick={onClearLibraryFilter} type="button">
+              <button className="btn filter-clear-button" onClick={onClearLibraryFilter} type="button">
                 クリア
               </button>
             ) : null}

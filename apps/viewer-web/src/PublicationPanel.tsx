@@ -262,12 +262,12 @@ export function PublicationPanel({
                         </button>
                       ) : null}
                       {isDisabled ? (
-                        <div className="publication-form publication-form--actions">
-                          <button disabled={isSaving} onClick={() => void onRedisplay(entry)} type="button">
+                        <div className="publication-form">
+                          <button className="btn btn--tonal" disabled={isSaving} onClick={() => void onRedisplay(entry)} type="button">
                             再表示
                           </button>
                           {entry.isbn13 ? (
-                            <button disabled={isSaving} onClick={() => void onClear(entry)} type="button">
+                            <button className="btn" disabled={isSaving} onClick={() => void onClear(entry)} type="button">
                               解除
                             </button>
                           ) : null}
@@ -285,13 +285,13 @@ export function PublicationPanel({
                               type="text"
                               value={draft}
                             />
-                            <button disabled={isSaving || draft.trim().length === 0 || isInvalidDraft} type="submit">
+                            <button aria-busy={isSaving} className="btn btn--primary" disabled={isSaving || draft.trim().length === 0 || isInvalidDraft} type="submit">
                               {isSaving ? "保存中..." : entry.status === "unknown" ? "登録" : "更新"}
                             </button>
-                            <button disabled={isSaving} onClick={() => void onClear(entry)} type="button">
+                            <button className="btn" disabled={isSaving} onClick={() => void onClear(entry)} type="button">
                               解除
                             </button>
-                            <button disabled={isSaving} onClick={() => void onDisable(entry)} type="button">
+                            <button className="btn" disabled={isSaving} onClick={() => void onDisable(entry)} type="button">
                               非表示
                             </button>
                           </form>
@@ -313,7 +313,7 @@ export function PublicationPanel({
                   type="text"
                   value={createDraft}
                 />
-                <button disabled={savingEntryId === createKey || createDraft.trim().length === 0 || isCreateInvalid} type="submit">
+                <button aria-busy={savingEntryId === createKey} className="btn btn--primary" disabled={savingEntryId === createKey || createDraft.trim().length === 0 || isCreateInvalid} type="submit">
                   {savingEntryId === createKey ? "追加中..." : addLabel}
                 </button>
               </form>

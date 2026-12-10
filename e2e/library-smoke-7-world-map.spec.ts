@@ -89,7 +89,7 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   });
   expect(alignment).toBe(true);
   const reader = page.locator(".reader-shell");
-  await expect(reader).toHaveClass(/reader-theme-midnight/);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "midnight");
   const readerSurface = await reader.evaluate((element) => getComputedStyle(element).getPropertyValue("--reader-surface"));
   await expect(panel.locator(".reader-panel-card").first()).toHaveCSS("--reader-surface", readerSurface);
 

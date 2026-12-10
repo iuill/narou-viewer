@@ -43,7 +43,7 @@
 }
 
 .library-management-menu[open] > summary {
-  border-color: rgba(157, 75, 47, 0.32);
+  border-color: var(--border-accent);
   color: var(--accent-strong);
 }
 
@@ -57,10 +57,10 @@
   gap: 8px;
   min-width: 150px;
   padding: 10px;
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  border-radius: 14px;
-  background: #fffaf2;
-  box-shadow: 0 16px 36px rgba(73, 43, 18, 0.18);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-lg);
 }
 
 .library-management-popover .library-export-button {
@@ -84,14 +84,14 @@
   gap: 6px;
   min-height: 38px;
   padding: 0 14px;
-  border: 1px solid rgba(157, 75, 47, 0.22);
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 250, 242, 0.98), rgba(246, 234, 218, 0.94));
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-full);
+  background: var(--surface-panel);
   color: var(--accent-strong);
   font-size: 0.88rem;
   font-weight: 700;
   line-height: 1;
-  box-shadow: 0 10px 20px rgba(73, 43, 18, 0.08);
+  box-shadow: var(--shadow-md);
 }
 
 .library-add-button span {
@@ -107,23 +107,23 @@
 }
 
 .library-add-button:hover {
-  border-color: rgba(157, 75, 47, 0.36);
+  border-color: var(--border-accent);
   background: var(--accent-soft);
 }
 
 .library-export-button {
   min-height: 38px;
   padding: 0 12px;
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  border-radius: 999px;
-  background: rgba(255, 250, 242, 0.9);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
   color: var(--text);
   font-size: 0.88rem;
   font-weight: 700;
 }
 
 .library-export-button:hover:not(:disabled) {
-  border-color: rgba(157, 75, 47, 0.32);
+  border-color: var(--border-accent);
   color: var(--accent-strong);
 }
 
@@ -152,7 +152,7 @@
   align-items: flex-start;
   justify-content: center;
   padding: clamp(18px, 8vh, 72px) 18px 18px;
-  background: rgba(43, 31, 20, 0.16);
+  background: var(--surface-sunken);
 }
 
 .storage-usage-popover {
@@ -165,8 +165,8 @@
   --storage-usage-other-highlight: #d0ad72;
   --storage-usage-other-color: #b28649;
   --storage-usage-other-shade: #8d6a38;
-  --storage-usage-track-color: rgba(111, 90, 72, 0.14);
-  --storage-usage-ring-glint: rgba(255, 250, 242, 0.42);
+  --storage-usage-track-color: var(--surface-sunken);
+  --storage-usage-ring-glint: var(--surface-raised);
 
   display: grid;
   align-content: start;
@@ -176,17 +176,17 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 16px;
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  border-radius: 20px;
-  background: #fffaf2;
-  box-shadow: 0 28px 56px rgba(73, 43, 18, 0.16);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-lg);
 }
 
 .storage-usage-popover > .message {
   margin: 0;
   padding: 20px 12px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(248, 241, 230, 0.9), rgba(244, 233, 216, 0.74));
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
   color: var(--text-soft);
 }
 
@@ -230,8 +230,8 @@
   align-items: center;
   gap: 14px;
   padding: 12px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(248, 241, 230, 0.9), rgba(244, 233, 216, 0.74));
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
 }
 
 .storage-usage-donut {
@@ -290,9 +290,9 @@
 .storage-usage-actions button {
   min-height: 32px;
   padding: 0 10px;
-  border: 1px solid rgba(84, 58, 22, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 250, 242, 0.92);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
   color: var(--text);
   font-weight: 700;
 }
@@ -311,12 +311,12 @@
   gap: 8px;
   min-width: 0;
   padding: 12px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(248, 241, 230, 0.9), rgba(244, 233, 216, 0.74));
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
 }
 
 .storage-usage-progress {
-  border: 1px solid rgba(84, 58, 22, 0.08);
+  border: 1px solid var(--border-subtle);
 }
 
 .storage-usage-progress div:first-child {
@@ -339,8 +339,8 @@
   overflow: hidden;
   position: relative;
   height: 8px;
-  border-radius: 999px;
-  background: rgba(111, 90, 72, 0.14);
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
 }
 
 .storage-usage-progress-track span {
@@ -348,7 +348,7 @@
   width: 18%;
   min-width: 24px;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: linear-gradient(135deg, color-mix(in srgb, var(--storage-usage-cache-color) 70%, white), var(--storage-usage-cache-color));
 }
 
@@ -370,8 +370,8 @@
   gap: 2px;
   width: 100%;
   height: 8px;
-  border-radius: 999px;
-  background: rgba(111, 90, 72, 0.14);
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
 }
 
 .storage-usage-bar span,
@@ -379,7 +379,7 @@
   display: block;
   min-width: 0;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 
 .storage-usage-swatch {
@@ -388,7 +388,7 @@
   width: 8px;
   height: 8px;
   margin-right: 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   vertical-align: 1px;
 }
 
@@ -460,10 +460,10 @@
   gap: 10px;
   margin-bottom: 14px;
   padding: 14px;
-  border: 1px dashed rgba(157, 75, 47, 0.24);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(255, 250, 242, 0.98), rgba(248, 239, 226, 0.94));
-  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+  border: 1px dashed var(--border-accent);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel);
+  transition: border-color var(--duration) ease, background-color var(--duration) ease, transform var(--duration) ease;
 }
 
 .library-download-composer--popover {
@@ -475,12 +475,12 @@
   max-width: min(calc(100vw - 48px), 100cqw);
   margin-bottom: 0;
   border-style: solid;
-  box-shadow: 0 16px 36px rgba(73, 43, 18, 0.18);
+  box-shadow: var(--shadow-lg);
 }
 
 .library-download-composer.drag-active {
-  border-color: rgba(157, 75, 47, 0.48);
-  background: rgba(157, 75, 47, 0.1);
+  border-color: var(--border-accent);
+  background: var(--accent-soft);
 }
 
 .download-form.inline {
@@ -499,13 +499,13 @@
 }
 
 .download-cancel-button {
-  background: rgba(120, 98, 70, 0.1) !important;
+  background: var(--surface-sunken) !important;
   color: var(--text) !important;
-  border-color: rgba(84, 58, 22, 0.12) !important;
+  border-color: var(--border-subtle) !important;
 }
 
 .download-cancel-button:hover {
-  background: rgba(120, 98, 70, 0.18) !important;
+  background: var(--surface-sunken) !important;
 }
 
 @media (min-width: 1001px) and (max-width: 1280px) {

@@ -22,7 +22,7 @@
 
 .summary-action-button.danger {
   color: var(--danger);
-  border-color: rgba(171, 47, 41, 0.2);
+  border-color: var(--danger-soft);
 }
 
 .summary-action-button:disabled {
@@ -35,9 +35,9 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin-top: 18px;
-  padding: 4px;
+  padding: var(--space-1);
   border: 1px solid var(--reader-surface-border, var(--panel-border));
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--reader-panel-surface, var(--panel)) 88%, var(--reader-surface-border, var(--panel-border)));
 }
 
@@ -57,11 +57,15 @@
   white-space: nowrap;
 }
 
+.toc-section-tabs button:hover:not([aria-selected="true"]) {
+  background: var(--state-hover);
+}
+
 .toc-section-tabs button[aria-selected="true"] {
-  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
-  background: var(--reader-panel-surface, var(--panel));
-  color: var(--accent-strong);
-  box-shadow: var(--reader-surface-shadow, var(--shadow));
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+  color: var(--accent-text);
+  font-weight: 700;
 }
 
 .toc-section-tabs span {
@@ -152,7 +156,7 @@
   margin-bottom: 16px;
   padding: 16px;
   border-radius: 20px;
-  background: rgba(247, 238, 224, 0.9);
+  background: var(--surface-raised);
 }
 
 .novel-summary p {

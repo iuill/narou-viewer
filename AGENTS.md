@@ -25,6 +25,7 @@
 
 - 機能仕様の基準: `docs/README.md` から辿れる機能別ドキュメント
 - アーキテクチャと責務分離の基準: `docs/architecture.md`
+- UI デザインの基準: `docs/ui-design-guidelines.md`
 - ローカル起動方法とポートの基準: `README.md`
 - 高速テストの詳細方針: `docs/testing/testing-strategy.md`
 - 実装とドキュメントが食い違う場合の扱い:
@@ -97,6 +98,7 @@
 
 ### フロントエンド (`apps/viewer-web`)
 
+- UI の新設・変更前に [UI デザインガイドライン](docs/ui-design-guidelines.md) を読み、既存の共通部品と役割別トークンを優先する。画面固有の例外が必要な場合は理由を PR に記載する。
 - 現在の単一アプリ構成は、必要性が明確でない限り維持する。
 - React + Vite + TypeScript の既存スタイルに合わせる。強い理由なしに状態管理ライブラリやルーティングライブラリを追加しない。
 - UI 変更は、デスクトップとモバイルの両方で破綻しない範囲で段階的に行う。
@@ -104,7 +106,7 @@
 - UI を変更した場合は、機能検証用の E2E とは別に、`playwright-cli` コマンドによる画面確認フェーズを入れる。対象画面は `pc-xga`、`ipad-mini`、`iphone-16e` の 3 パターンを確認し、レイアウト崩れや視認性を見たうえで必要なら再修正する。
 - オフライン読書まわりは `public/reader-sw.js` と `src/registerServiceWorker.ts` の流れを前提に互換性を保つ。
 - 本文表示画面下部アイコンから開く reader panel を追加・変更する場合は、まず既存の共通要素を再利用できないか確認する。少なくとも `ReaderFloatingPanel`、`reader-overlay-panel--*` 幅指定、`reader-panel-card`、`reader-panel-card--compact`、`reader-panel-card--hero`、`reader-panel-chip`、`reader-panel-link` の利用可否を先に検討し、panel 固有スタイルの新設は共通化で表現できない差分に限定する。
-- reader panel 内の見た目を調整する際は、特定 panel だけで完結する装飾を先に足すのではなく、「他の下部アイコン panel でも再利用したい見た目の要素（面・chip・リンク・操作行など）かどうか」を確認してから CSS を追加する。再利用可能なら `styles.css` の reader panel 共通セクションへ寄せる。
+- reader panel 内の見た目を調整する際は、特定 panel だけで完結する装飾を先に足すのではなく、「他の下部アイコン panel でも再利用したい見た目の要素（面・chip・リンク・操作行など）かどうか」を確認してから CSS を追加する。再利用可能なら `styles/reader-stage-controls-panels.css` の reader panel 共通セクションへ寄せる。
 
 ### ビルド成果物
 

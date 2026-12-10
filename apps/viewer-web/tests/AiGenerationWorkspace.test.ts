@@ -284,9 +284,26 @@ describe("AiGenerationWorkspace", () => {
     expect(container.textContent).toContain("`LLM連携` は viewer-api 内の Go internal AI module から OpenRouter のモデルを使います。");
     expect(container.textContent).toContain("並列処理数");
 
-    await click(getButtonByText(container, "生成テスト（開発者向け）"), dom);
+    const settingsTab = getButtonByText(container, "設定");
+    const playgroundTab = getButtonByText(container, "生成テスト（開発者向け）");
+    expect(settingsTab.getAttribute("role")).toBe("tab");
+    expect(settingsTab.getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      settingsTab.focus();
+      settingsTab.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    expect(dom.window.document.activeElement).toBe(playgroundTab);
+    expect(playgroundTab.tabIndex).toBe(0);
+    expect(settingsTab.getAttribute("aria-selected")).toBe("true");
+    expect(props.onOpenView).not.toHaveBeenCalled();
+    const settingsPanel = dom.window.document.getElementById(settingsTab.getAttribute("aria-controls") ?? "");
+    expect(settingsPanel?.hidden).toBe(false);
+    await click(playgroundTab, dom);
     await click(getButtonByText(container, "閉じる"), dom);
-    await click(getButtonByText(container, "ヒューリスティック"), dom);
+    const heuristicMode = getButtonByText(container, "ヒューリスティック");
+    expect(getButtonByText(container, "LLM連携").getAttribute("aria-pressed")).toBe("true");
+    expect(heuristicMode.getAttribute("aria-pressed")).toBe("false");
+    await click(heuristicMode, dom);
     await click(getButtonByAriaLabel(container, "連携モードの説明を表示"), dom);
     await click(getButtonByText(container, "プロファイル追加"), dom);
     await click(getButtonByAriaLabel(container, "並列処理数の説明を表示"), dom);
@@ -529,6 +546,9 @@ describe("AiGenerationWorkspace", () => {
     expect(container.textContent).toContain("小説A");
     expect(container.textContent).toContain("rate limited");
 
+    expect(getButtonByText(container, "AI処理の履歴").getAttribute("aria-selected")).toBe("true");
+    expect(getButtonByText(container, "失敗 1").getAttribute("aria-pressed")).toBe("true");
+    expect(getButtonByText(container, "進行中 2").getAttribute("aria-pressed")).toBe("false");
     await click(getButtonByText(container, "進行中 2"), dom);
     await click(getButtonByText(container, "失敗 1"), dom);
     await click(getButtonByText(container, "完了 3"), dom);

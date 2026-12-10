@@ -1,16 +1,64 @@
 :root {
   color-scheme: light;
-  --bg: #f4efe6;
-  --bg-strong: #e8ddc9;
-  --panel: rgba(255, 250, 242, 0.92);
-  --panel-border: rgba(84, 58, 22, 0.16);
-  --text: #2b2118;
-  --text-soft: #6f5a48;
-  --accent: #9d4b2f;
-  --accent-strong: #6e2811;
-  --accent-soft: rgba(157, 75, 47, 0.12);
+  --bg: var(--reader-shell-bg-top);
+  --bg-strong: var(--reader-shell-bg-bottom);
+  --panel: var(--reader-panel-surface);
+  --panel-border: var(--border-subtle);
+  --reader-surface-border: var(--border-subtle);
+  --shadow: var(--shadow-lg);
+
+  --surface-raised: color-mix(in srgb, var(--surface-panel) 96%, var(--text) 4%);
+  --surface-field: color-mix(in srgb, var(--surface-panel) 90%, var(--bg) 10%);
+  --surface-sunken: color-mix(in srgb, var(--surface-panel) 94%, var(--text) 6%);
+  --border-control: color-mix(in srgb, var(--text-soft) 78%, var(--surface-panel));
+  --accent-text: var(--accent-strong);
+  --border-accent: color-mix(in srgb, var(--accent) 34%, var(--surface-panel));
+  --primary-bg: var(--accent);
+  --primary-bg-hover: color-mix(in srgb, var(--primary-bg) 92%, black);
+  --primary-bg-pressed: color-mix(in srgb, var(--primary-bg) 85%, black);
+  --on-primary: var(--reader-on-accent);
+  --tonal-bg: color-mix(in srgb, var(--accent) 8%, var(--surface-panel));
+  --selected-bg: color-mix(in srgb, var(--accent) 15%, var(--surface-panel));
+  --selected-border: var(--accent);
+  --state-hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --state-pressed: color-mix(in srgb, var(--text) 12%, transparent);
+  --focus-color: var(--accent);
+  --disabled-opacity: 0.55;
+
+  --success: #2c5c3d;
+  --warning: #80520e;
   --danger: #ab2f29;
-  --shadow: 0 24px 64px rgba(73, 43, 18, 0.12);
+  --info: #24539f;
+  --progress: #176660;
+  --queued: #5a3495;
+  --success-soft: color-mix(in srgb, var(--success) 14%, var(--surface-panel));
+  --warning-soft: color-mix(in srgb, var(--warning) 14%, var(--surface-panel));
+  --danger-soft: color-mix(in srgb, var(--danger) 12%, var(--surface-panel));
+  --info-soft: color-mix(in srgb, var(--info) 12%, var(--surface-panel));
+  --progress-soft: color-mix(in srgb, var(--progress) 12%, var(--surface-panel));
+  --queued-soft: color-mix(in srgb, var(--queued) 12%, var(--surface-panel));
+
+  --shadow-sm: 0 2px 6px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  --shadow-md: 0 8px 24px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+  --shadow-lg: 0 24px 64px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-full: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --font-xs: 0.75rem;
+  --font-sm: 0.875rem;
+  --font-md: 1rem;
+  --control-height: 40px;
+  --fab-size: 44px;
+  --duration: 160ms;
   --font-sans-ja:
     "BIZ UDPGothic", "Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic", "IPAPGothic", "IPAGothic",
     "Hiragino Sans", sans-serif;
@@ -21,8 +69,8 @@
   font-family: var(--font-sans-ja);
   color: var(--text);
   background:
-    radial-gradient(circle at top left, rgba(157, 75, 47, 0.18), transparent 28%),
-    linear-gradient(180deg, #f8f3eb 0%, #efe5d6 100%);
+    radial-gradient(circle at top left, var(--reader-shell-overlay), transparent 28%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-strong) 100%);
 }
 
 @supports (height: 100svh) {
@@ -33,4 +81,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
 }

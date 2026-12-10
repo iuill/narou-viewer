@@ -25,11 +25,6 @@
 .download-form-field select {
   width: 100%;
   min-height: 48px;
-  padding: 0 14px;
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  border-radius: 16px;
-  background: #fffaf2;
-  color: var(--text);
 }
 
 .download-form-options {
@@ -53,21 +48,6 @@
 
 .download-form-actions button {
   min-height: 48px;
-  padding: 0 18px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fffaf2;
-  transition: background-color 160ms ease, transform 160ms ease, opacity 160ms ease;
-}
-
-.download-form-actions button:hover {
-  background: var(--accent-strong);
-}
-
-.download-form-actions button:disabled {
-  cursor: not-allowed;
-  opacity: 0.56;
 }
 
 .empty-state h2 {

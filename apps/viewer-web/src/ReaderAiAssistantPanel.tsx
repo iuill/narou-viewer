@@ -495,7 +495,8 @@ export function ReaderAiAssistantPanel({
             value={draft}
           />
           <button
-            className="reader-ai-submit-button"
+            aria-busy={isSubmitting}
+            className="btn btn--primary reader-ai-submit-button"
             disabled={isInputDisabled || draft.trim().length === 0}
             type="submit"
           >

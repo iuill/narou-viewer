@@ -15,10 +15,10 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 24px;
-  border-radius: 28px;
+  gap: var(--space-5);
+  border-radius: var(--radius-lg);
   padding: 28px;
-  margin-bottom: 24px;
+  margin-bottom: var(--space-5);
 }
 
 .hero-brand {
@@ -38,11 +38,11 @@
   height: auto;
   display: block;
   flex: 0 0 auto;
-  border-radius: 24px;
-  background: linear-gradient(180deg, rgba(255, 250, 242, 0.96), rgba(245, 234, 218, 0.92));
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--surface-panel), var(--surface-raised));
   box-shadow:
-    0 16px 32px rgba(73, 43, 18, 0.12),
-    inset 0 0 0 1px rgba(84, 58, 22, 0.08);
+    0 16px 32px color-mix(in srgb, var(--shadow-color) 12%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--border-subtle) 50%, transparent);
 }
 
 .hero-title {
@@ -58,7 +58,7 @@
   white-space: nowrap;
   word-break: keep-all;
   overflow-wrap: normal;
-  text-shadow: 0 4px 14px rgba(110, 40, 17, 0.12);
+  text-shadow: 0 4px 14px color-mix(in srgb, var(--shadow-color) 12%, transparent);
   transform: translateY(-0.08em);
 }
 
@@ -92,18 +92,18 @@
   justify-self: end;
   max-width: min(36rem, 100%);
   padding: 10px 14px;
-  border: 1px solid rgba(157, 75, 47, 0.2);
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(255, 245, 231, 0.98), rgba(248, 231, 208, 0.94));
-  box-shadow: 0 10px 24px rgba(111, 57, 27, 0.08);
-  color: var(--text-main);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-md);
+  color: var(--text);
   font-size: 0.92rem;
   line-height: 1.6;
 }
 
 .hero-config-notice {
-  border-color: rgba(157, 75, 47, 0.28);
-  color: #8f3b25;
+  border-color: var(--border-accent);
+  color: var(--danger);
   font-weight: 700;
 }
 

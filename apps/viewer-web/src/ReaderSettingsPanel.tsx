@@ -243,11 +243,11 @@ export function ReaderSettingsPanel({
           <div className="reader-settings-field">
             <span>組み方向</span>
             <div className="mode-toggle">
-              <button className={readingMode === "vertical" ? "active" : ""} onClick={() => onReadingModeChange("vertical")} type="button">
+              <button aria-pressed={readingMode === "vertical"} onClick={() => onReadingModeChange("vertical")} type="button">
                 縦書き
               </button>
               <button
-                className={readingMode === "horizontal" ? "active" : ""}
+                aria-pressed={readingMode === "horizontal"}
                 onClick={() => onReadingModeChange("horizontal")}
                 type="button"
               >
@@ -433,7 +433,7 @@ export function ReaderSettingsPanel({
                     </label>
                     <button
                       aria-label={`置換ルール ${index + 1} を削除`}
-                      className="reader-settings-replacement-remove"
+                      className="btn btn--danger reader-settings-replacement-remove"
                       disabled={isReaderCorrectionSaving}
                       onClick={() =>
                         setCustomReplacementDraft((current) =>
@@ -457,8 +457,9 @@ export function ReaderSettingsPanel({
             ) : hasIncompleteCustomReplacement ? (
               <p className="reader-settings-replacement-empty">置換前を入力すると保存できます。</p>
             ) : null}
-            <div className="reader-settings-replacement-actions">
+            <div className="reader-actions reader-settings-replacement-actions">
               <button
+                className="btn btn--tonal"
                 disabled={isReaderCorrectionSaving || customReplacementDraft.length >= CUSTOM_REPLACEMENT_MAX_RULES}
                 onClick={() =>
                   setCustomReplacementDraft((current) => [
@@ -471,6 +472,8 @@ export function ReaderSettingsPanel({
                 置換ルールを追加
               </button>
               <button
+                aria-busy={isReaderCorrectionSaving}
+                className="btn btn--primary"
                 disabled={isReaderCorrectionSaving || !isCustomReplacementDirty || hasInvalidCustomReplacement}
                 onClick={() => onCustomReplacementsChange(draftReplacementRules)}
                 type="button"
@@ -498,9 +501,11 @@ export function ReaderSettingsPanel({
                     <option value="proofread">AI校正版</option>
                   </select>
                 </label>
-                <div className="reader-settings-ai-proofread-actions">
+                <div className="reader-actions reader-settings-ai-proofread-actions">
                   <button
                     disabled={readerAIProofreadState === "generating" || readerAIProofreadState === "deleting"}
+                    aria-busy={readerAIProofreadState === "generating"}
+                    className="btn btn--tonal"
                     onClick={onGenerateAIProofread}
                     type="button"
                   >
@@ -508,6 +513,8 @@ export function ReaderSettingsPanel({
                   </button>
                   <button
                     disabled={readerAIProofreadState === "generating" || readerAIProofreadState === "deleting"}
+                    aria-busy={readerAIProofreadState === "deleting"}
+                    className="btn btn--danger"
                     onClick={onDeleteAIProofread}
                     type="button"
                   >
