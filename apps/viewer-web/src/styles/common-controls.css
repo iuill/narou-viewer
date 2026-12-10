@@ -19,6 +19,7 @@
 }
 
 .btn,
+.file-input::file-selector-button,
 .mode-toggle button:not(.field-help),
 .reader-actions button,
 .bookmark-item button,
@@ -32,7 +33,8 @@
   transition: background-color var(--duration) ease, border-color var(--duration) ease;
 }
 
-.btn.btn--tonal {
+.btn.btn--tonal,
+.file-input::file-selector-button {
   border-color: transparent;
   background-color: var(--tonal-bg);
   color: var(--accent-text);
@@ -52,11 +54,13 @@
   font-weight: 700;
 }
 
-:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled) {
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled),
+.file-input:hover:not(:disabled)::file-selector-button {
   background-image: linear-gradient(var(--state-hover), var(--state-hover));
 }
 
-:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled) {
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled),
+.file-input:active:not(:disabled)::file-selector-button {
   background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
 }
 
@@ -87,6 +91,7 @@
 }
 
 .btn:disabled,
+.file-input:disabled,
 :is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
 .reader-fab:disabled {
   cursor: not-allowed;
@@ -96,6 +101,22 @@
 .btn[aria-busy="true"]:disabled,
 .reader-actions button[aria-busy="true"]:disabled {
   cursor: progress;
+}
+
+.file-input {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+}
+
+.file-input::file-selector-button {
+  margin-inline-end: var(--space-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-input:disabled::file-selector-button {
+  cursor: not-allowed;
 }
 
 .download-form-field :is(input, select),

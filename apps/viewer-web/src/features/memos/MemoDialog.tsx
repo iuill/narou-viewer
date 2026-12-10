@@ -424,7 +424,7 @@ export function MemoDialog({
             <div className="reader-actions">
               <button aria-pressed={!preview} disabled={busy === "upload"} onClick={() => setPreview(false)} type="button">編集</button>
               <button aria-pressed={preview} disabled={busy === "upload"} onClick={() => setPreview(true)} type="button">プレビュー</button>
-              <button disabled={!!busy || !!conflict || deletedElsewhere || (!dirty && !!memo)} onClick={() => void save(memo, draft)} type="button">保存</button>
+              <button aria-busy={busy === "save"} className="btn btn--primary" disabled={!!busy || !!conflict || deletedElsewhere || (!dirty && !!memo)} onClick={() => void save(memo, draft)} type="button">保存</button>
             </div>
             {!preview ? (
               <>
@@ -451,6 +451,7 @@ export function MemoDialog({
                 </label>
                 <label>画像を追加<input
                   accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="file-input"
                   disabled={!!busy}
                   multiple
                   onChange={(event) => { void addImages(Array.from(event.target.files ?? [])); event.target.value = ""; }}
