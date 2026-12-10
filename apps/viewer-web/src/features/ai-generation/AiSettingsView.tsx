@@ -91,7 +91,7 @@ export function AiSettingsView({
                 <p>LLM 連携を使うか、ローカルのヒューリスティック生成に切り替えるかを選びます。</p>
               </div>
             </div>
-            <div className="mode-toggle ai-job-filter-tabs">
+            <div className="mode-toggle ai-generation-mode-toggle">
               <button
                 className={aiGenerationPreferredMode === "llm" ? "active" : ""}
                 disabled={isAiGenerationModeSaving}

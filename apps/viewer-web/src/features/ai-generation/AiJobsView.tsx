@@ -33,6 +33,12 @@ export function AiJobsView({
   controllingJobId,
   onControlJob
 }: AiJobsViewProps) {
+  const filters = [
+    { value: "active", label: "進行中", count: aiGenerationActiveJobsCount },
+    { value: "failed", label: "失敗", count: aiGenerationFailedJobsCount },
+    { value: "completed", label: "完了", count: aiGenerationCompletedJobsCount }
+  ] as const;
+
   return <div className="ai-workspace-body">
           {aiGenerationJobsError ? <p className="message error">{aiGenerationJobsError}</p> : null}
           {isAiGenerationJobsLoading && !hasAiGenerationJobs ? <p className="message">AI処理の履歴を読み込み中...</p> : null}
@@ -41,22 +47,23 @@ export function AiJobsView({
               <h3>AI処理の履歴</h3>
               <p>人物・用語の抽出、地図、挿絵などの処理状況と失敗を確認します。挿絵は画像生成の最近の実行結果のみ表示します。</p>
             </div>
-            <div className="mode-toggle ai-job-filter-tabs">
-              <button className={aiGenerationJobFilter === "active" ? "active" : ""} onClick={() => onSetAiGenerationJobFilter("active")} type="button">
-                進行中 {aiGenerationActiveJobsCount}
-              </button>
-              <button className={aiGenerationJobFilter === "failed" ? "active" : ""} onClick={() => onSetAiGenerationJobFilter("failed")} type="button">
-                失敗 {aiGenerationFailedJobsCount}
-              </button>
-              <button
-                className={aiGenerationJobFilter === "completed" ? "active" : ""}
-                onClick={() => onSetAiGenerationJobFilter("completed")}
-                type="button"
-              >
-                完了 {aiGenerationCompletedJobsCount}
-              </button>
-            </div>
           </div>
+          <fieldset className="ai-job-filters">
+            <legend>状態で絞り込み</legend>
+            <div className="ai-job-filter-options">
+              {filters.map(({ value, label, count }) => (
+                <button
+                  aria-pressed={aiGenerationJobFilter === value}
+                  className="ai-job-filter"
+                  key={value}
+                  onClick={() => onSetAiGenerationJobFilter(value)}
+                  type="button"
+                >
+                  {label} <span className="ai-job-filter-count">{count}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
           {visibleAiGenerationJobs.length > 0 ? (
             <div className="ai-job-list ai-job-list-limited">
               {visibleAiGenerationJobs.map((job) => (

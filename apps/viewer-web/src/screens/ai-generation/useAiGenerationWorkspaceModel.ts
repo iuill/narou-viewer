@@ -124,7 +124,7 @@ export function useAiGenerationWorkspaceModel({
         visibleAiGenerationJobs: aiGeneration.visibleJobs
       },
       onClose: () => aiGeneration.setActiveView(null),
-      onOpenView: handleOpenView,
+      onOpenView: aiGeneration.openView,
       playgroundViewProps: {
         aiGenerationPlaygroundBatchTimings: aiGeneration.playgroundBatchTimings,
         aiGenerationPlaygroundError: aiGeneration.playgroundError,
