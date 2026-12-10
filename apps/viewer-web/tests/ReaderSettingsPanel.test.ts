@@ -194,15 +194,14 @@ describe("ReaderSettingsPanel", () => {
     });
   });
 
-  it("選択状態に応じて active クラスを切り替える", async () => {
+  it("組み方向の選択状態を読み上げに伝える", async () => {
     const props = createProps({
       readingMode: "horizontal"
     });
     const { container, root } = await renderPanel(props);
 
-    const buttons = Array.from(container.querySelectorAll(".mode-toggle button"));
-    expect(buttons[0]?.className ?? "").not.toContain("active");
-    expect(buttons[1]?.className ?? "").toContain("active");
+    expect(getButtonByText(container, "縦書き").getAttribute("aria-pressed")).toBe("false");
+    expect(getButtonByText(container, "横書き").getAttribute("aria-pressed")).toBe("true");
 
     await act(async () => {
       root.unmount();

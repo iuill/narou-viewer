@@ -51,16 +51,16 @@
   font-weight: 700;
 }
 
-:is(.mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .reader-fab):hover:not(:disabled) {
+:is(.mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled) {
   background-image: linear-gradient(var(--state-hover), var(--state-hover));
 }
 
-:is(.mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .reader-fab):active:not(:disabled) {
+:is(.mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled) {
   background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
 }
 
 .reader-actions .btn--primary,
-.download-form-actions button {
+.download-form-actions button[type="submit"] {
   border-color: transparent;
   background-color: var(--primary-bg);
   color: var(--on-primary);
@@ -68,13 +68,13 @@
 }
 
 .reader-actions .btn--primary:hover:not(:disabled),
-.download-form-actions button:hover:not(:disabled) {
+.download-form-actions button[type="submit"]:hover:not(:disabled) {
   background-color: var(--primary-bg-hover);
   background-image: none;
 }
 
 .reader-actions .btn--primary:active:not(:disabled),
-.download-form-actions button:active:not(:disabled) {
+.download-form-actions button[type="submit"]:active:not(:disabled) {
   background-color: var(--primary-bg-pressed);
   background-image: none;
 }
