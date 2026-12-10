@@ -42,12 +42,12 @@
   }
 }
 
-.ai-generation-mode-toggle button:not(.active) {
+.ai-generation-mode-toggle button:not(.field-help, [aria-pressed="true"]) {
   border-color: var(--border-subtle);
   background: var(--surface-panel);
 }
 
-.ai-generation-mode-toggle button:not(.active):hover {
+.ai-generation-mode-toggle button:not(.field-help, [aria-pressed="true"]):hover:not(:disabled) {
   border-color: var(--border-accent);
   background: var(--surface-raised);
 }
@@ -571,7 +571,7 @@
   border-radius: var(--radius-full);
   background: var(--warning-soft);
   color: var(--warning);
-  font-family: var(--font-ui);
+  font-family: var(--font-sans-ja);
   font-size: 0.68rem;
   font-weight: 800;
   line-height: 1;

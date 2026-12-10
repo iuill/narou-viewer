@@ -284,7 +284,7 @@
   padding: 0 2px;
   background: transparent;
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: var(--font-xs);
 }
 
 .reader-center-menu-summary .reader-center-menu-source:hover {
@@ -938,7 +938,7 @@
 .reader-search-snippet {
   display: block;
   margin: 4px 0 0;
-  color: var(--muted);
+  color: var(--text-soft);
   line-height: 1.65;
   white-space: pre-wrap;
 }
@@ -956,7 +956,7 @@
 }
 
 .reader-search-preview-note {
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: 0.9rem;
 }
 
@@ -1169,7 +1169,7 @@
 .reader-settings-switch-state {
   min-width: 4.25rem;
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: var(--font-xs);
   text-align: right;
 }
 
@@ -1420,7 +1420,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  color: var(--text-muted);
+  color: var(--text-soft);
   font-size: 0.76rem;
   white-space: nowrap;
 }
@@ -1453,7 +1453,7 @@
 
 .reader-ai-message time,
 .reader-ai-progress time {
-  color: var(--text-muted);
+  color: var(--text-soft);
   font-size: 0.76rem;
   white-space: nowrap;
 }
@@ -1888,7 +1888,7 @@
   grid-column: 2 / -1;
   min-width: 0;
   color: var(--text-soft);
-  font-size: 0.75rem;
+  font-size: var(--font-xs);
   overflow-wrap: anywhere;
 }
 

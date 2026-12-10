@@ -262,7 +262,7 @@ export function PublicationPanel({
                         </button>
                       ) : null}
                       {isDisabled ? (
-                        <div className="publication-form publication-form--actions">
+                        <div className="publication-form">
                           <button className="btn btn--tonal" disabled={isSaving} onClick={() => void onRedisplay(entry)} type="button">
                             再表示
                           </button>

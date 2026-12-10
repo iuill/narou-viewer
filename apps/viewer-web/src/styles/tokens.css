@@ -4,6 +4,7 @@
   --bg-strong: var(--reader-shell-bg-bottom);
   --panel: var(--reader-panel-surface);
   --panel-border: var(--border-subtle);
+  --reader-surface-border: var(--border-subtle);
   --shadow: var(--shadow-lg);
 
   --surface-raised: color-mix(in srgb, var(--surface-panel) 96%, var(--text) 4%);
@@ -55,11 +56,8 @@
   --font-xs: 0.75rem;
   --font-sm: 0.875rem;
   --font-md: 1rem;
-  --font-lg: 1.125rem;
-  --font-xl: 1.375rem;
   --control-height: 40px;
   --fab-size: 44px;
-  --duration-fast: 120ms;
   --duration: 160ms;
   --font-sans-ja:
     "BIZ UDPGothic", "Noto Sans CJK JP", "Noto Sans JP", "IPAexGothic", "IPAPGothic", "IPAGothic",
@@ -87,7 +85,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --duration-fast: 0ms;
     --duration: 0ms;
   }
 }

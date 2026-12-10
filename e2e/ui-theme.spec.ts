@@ -26,7 +26,8 @@ test("初期表示のテーマをキャッシュから復元し、サーバー�
     await expect(root).toHaveAttribute("data-theme", "midnight");
     await expect(root).toHaveCSS("color-scheme", "dark");
     await expect(page.locator(".library-panel")).toBeVisible();
-    await expect(page.locator(".hero")).toHaveCSS("background-color", "rgba(24, 37, 52, 0.96)");
+    const surface = await root.evaluate((element) => getComputedStyle(element).getPropertyValue("--reader-panel-surface").trim());
+    await expect(page.locator(".hero")).toHaveCSS("background-color", surface);
     await expect(themeColor).toHaveAttribute("content", "#0f1824");
   } finally {
     releasePreferences();

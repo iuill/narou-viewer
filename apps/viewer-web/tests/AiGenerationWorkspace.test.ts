@@ -300,7 +300,10 @@ describe("AiGenerationWorkspace", () => {
     expect(settingsPanel?.hidden).toBe(false);
     await click(playgroundTab, dom);
     await click(getButtonByText(container, "閉じる"), dom);
-    await click(getButtonByText(container, "ヒューリスティック"), dom);
+    const heuristicMode = getButtonByText(container, "ヒューリスティック");
+    expect(getButtonByText(container, "LLM連携").getAttribute("aria-pressed")).toBe("true");
+    expect(heuristicMode.getAttribute("aria-pressed")).toBe("false");
+    await click(heuristicMode, dom);
     await click(getButtonByAriaLabel(container, "連携モードの説明を表示"), dom);
     await click(getButtonByText(container, "プロファイル追加"), dom);
     await click(getButtonByAriaLabel(container, "並列処理数の説明を表示"), dom);

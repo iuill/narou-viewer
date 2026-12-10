@@ -39,7 +39,7 @@ body.reader-active #root,
 .app-shell {
   width: min(1680px, calc(100vw - 32px));
   margin: 0 auto;
-  padding: 32px 0 40px;
+  padding: var(--space-6) 0 40px;
 }
 
 /* An outline remains visible in forced colors and does not change layout. */

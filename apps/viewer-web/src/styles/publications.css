@@ -157,23 +157,20 @@
 }
 
 .publication-form {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1fr) auto auto auto;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   align-items: center;
 }
 
 .publication-form--add {
+  display: grid;
   grid-template-columns: minmax(8rem, 1fr) auto;
   padding-left: 102px;
 }
 
-.publication-form--actions {
-  display: flex;
-  flex-wrap: wrap;
-}
-
 .publication-form input {
+  flex: 1 1 8rem;
   min-width: 0;
 }
 
@@ -190,6 +187,10 @@
 
   .publication-cover {
     width: 72px;
+  }
+
+  .publication-form {
+    display: grid;
   }
 
   .publication-meta,

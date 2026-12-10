@@ -304,8 +304,7 @@
 }
 
 .ai-settings-alert {
-  border: 1px solid var(--danger-soft);
-  box-shadow: 0 8px 22px var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
   font-weight: 600;
 }
 
