@@ -16,16 +16,25 @@ export function readInitialAppTheme(): ReaderTheme {
   }
 }
 
-export function applyAppTheme(theme: ReaderTheme): void {
+export function applyAppTheme(theme: ReaderTheme): (() => void) | undefined {
   const root = document.documentElement;
   root.dataset.theme = theme;
-  const pageColor = document.defaultView?.getComputedStyle(root).getPropertyValue("--reader-shell-bg-top").trim();
-  if (pageColor) {
-    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", pageColor);
-  }
   try {
     localStorage.setItem(STORAGE_KEY, theme);
   } catch {
     // A blocked store must not prevent changing the current theme.
+  }
+
+  const syncThemeColor = () => {
+    const pageColor = document.defaultView?.getComputedStyle(root).getPropertyValue("--reader-shell-bg-top").trim();
+    if (pageColor) {
+      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", pageColor);
+    }
+    return Boolean(pageColor);
+  };
+  // The production module can mount before its stylesheet is ready.
+  if (!syncThemeColor() && document.readyState !== "complete") {
+    window.addEventListener("load", syncThemeColor, { once: true });
+    return () => window.removeEventListener("load", syncThemeColor);
   }
 }

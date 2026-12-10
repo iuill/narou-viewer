@@ -134,9 +134,7 @@ export function useReaderPreferences({
     };
   }, []);
 
-  useLayoutEffect(() => {
-    applyAppTheme(readerTheme);
-  }, [readerTheme]);
+  useLayoutEffect(() => applyAppTheme(readerTheme), [readerTheme]);
 
   useEffect(() => {
     const currentPreferences = loadReaderLocalPreferences();

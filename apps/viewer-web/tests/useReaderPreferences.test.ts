@@ -78,7 +78,12 @@ describe("useReaderPreferences", () => {
   });
 
   it("loads server preferences, persists local preferences, and reports save failures", async () => {
-    installDom();
+    const dom = installDom();
+    vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+    const themeColor = document.createElement("meta");
+    themeColor.name = "theme-color";
+    themeColor.content = "#f8f3eb";
+    document.head.append(themeColor);
     vi.mocked(fetchReaderPreferences).mockResolvedValue({
       readingMode: "horizontal",
       fontFamily: "gothic",
@@ -101,6 +106,13 @@ describe("useReaderPreferences", () => {
     expect(latest?.readingMode).toBe("horizontal");
     expect(latest?.readerFontFamily).toBe("gothic");
     expect(latest?.readerTheme).toBe("forest");
+    expect(themeColor.content).toBe("#f8f3eb");
+
+    const themeStyles = document.createElement("style");
+    themeStyles.textContent = ':root[data-theme="forest"] { --reader-shell-bg-top: #edf4ed; }';
+    document.head.append(themeStyles);
+    dom.window.dispatchEvent(new dom.window.Event("load"));
+    expect(themeColor.content).toBe("#edf4ed");
 
     await act(async () => {
       latest?.setReaderTheme("ocean");

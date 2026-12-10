@@ -26,7 +26,17 @@ test("初期表示のテーマをキャッシュから復元し、サーバー�
     await expect(root).toHaveAttribute("data-theme", "midnight");
     await expect(root).toHaveCSS("color-scheme", "dark");
     await expect(page.locator(".library-panel")).toBeVisible();
-    const surface = await root.evaluate((element) => getComputedStyle(element).getPropertyValue("--reader-panel-surface").trim());
+    const surface = await page.evaluate(() => {
+      // Resolve the token as a color, just like the hero background. The production
+      // CSS minifier may serialize the token as hex rather than rgba().
+      const probe = document.createElement("div");
+      probe.hidden = true;
+      probe.style.backgroundColor = "var(--reader-panel-surface)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
     await expect(page.locator(".hero")).toHaveCSS("background-color", surface);
     await expect(themeColor).toHaveAttribute("content", "#0f1824");
   } finally {
