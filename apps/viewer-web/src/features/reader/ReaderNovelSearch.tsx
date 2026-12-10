@@ -51,7 +51,7 @@ export function ReaderNovelSearch({ novelId, children, formatEpisodeLabel, onRea
             type="search"
             value={query}
           />
-          <button disabled={!query.trim() || isLoading} type="submit">
+          <button aria-busy={isLoading} className="btn btn--tonal" disabled={!query.trim() || isLoading} type="submit">
             {isLoading ? "検索中…" : "検索"}
           </button>
         </div>
@@ -64,10 +64,10 @@ export function ReaderNovelSearch({ novelId, children, formatEpisodeLabel, onRea
           <p className="reader-search-snippet">{preview.snippet}</p>
           <p className="reader-search-preview-note">プレビューでは最終既読位置を変更しません。</p>
           <div className="reader-search-actions">
-            <button className="secondary" onClick={() => setPreview(null)} type="button">
+            <button className="btn" onClick={() => setPreview(null)} type="button">
               検索結果に戻る
             </button>
-            <button onClick={() => onRead(preview)} type="button">
+            <button className="btn btn--primary" onClick={() => onRead(preview)} type="button">
               この位置から読む
             </button>
           </div>

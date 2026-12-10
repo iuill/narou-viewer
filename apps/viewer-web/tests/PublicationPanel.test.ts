@@ -161,19 +161,25 @@ describe("PublicationPanel", () => {
     });
   });
 
-  it("同じ種別の書籍情報を追加できる", async () => {
+  it.each([
+    ["小説版を追加", "novel"],
+    ["コミック版を追加", "comic"]
+  ])("%s を使って書籍情報を追加できる", async (label, kind) => {
     const props = createProps();
     const { container, root, dom } = await renderPanel(props);
 
-    const addInput = getInputByLabel(container, "小説版を追加 ISBN13");
+    const addInput = getInputByLabel(container, `${label} ISBN13`);
+    const addButton = getButtonByText(container, label);
+    expect(addButton.disabled).toBe(true);
     await changeInput(addInput, "9784040000015", dom);
+    expect(addButton.disabled).toBe(false);
     const addForm = addInput.closest("form");
     if (!(addForm instanceof HTMLFormElement)) {
       throw new Error("add form not found");
     }
     await submit(addForm, dom);
 
-    expect(props.onCreateISBN).toHaveBeenCalledWith("novel", "9784040000015");
+    expect(props.onCreateISBN).toHaveBeenCalledWith(kind, "9784040000015");
     expect(addInput.value).toBe("");
 
     await act(async () => {

@@ -317,6 +317,10 @@ describe("ReaderSettingsPanel", () => {
     expect(getSwitchByLabel(container, "半角チルダを波ダッシュへ置換").disabled).toBe(true);
     expect(getSwitchByLabel(container, "連続ピリオドを……へ置換").disabled).toBe(true);
     expect(getButtonByText(container, "読書設定を初期化").disabled).toBe(true);
+    expect(getButtonByText(container, "置換ルールを追加").disabled).toBe(true);
+    const saveButton = getButtonByText(container, "保存中...");
+    expect(saveButton.disabled).toBe(true);
+    expect(saveButton.getAttribute("aria-busy")).toBe("true");
 
     await act(async () => {
       root.unmount();

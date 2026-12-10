@@ -474,7 +474,7 @@ export function MemoDialog({
             {deletedElsewhere ? (
               <div className="reader-panel-card">
                 <p role="alert">別の端末でメモが削除されました。</p>
-                <button type="button" onClick={() => {
+                <button className="btn btn--primary" type="button" onClick={() => {
                   setMemos((current) => (current ?? []).filter((item) => item.id !== memo?.id));
                   void save(null, draft);
                 }}>新規メモとして保存</button>

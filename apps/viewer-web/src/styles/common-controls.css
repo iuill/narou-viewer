@@ -18,6 +18,7 @@
   background: var(--accent-soft);
 }
 
+.btn,
 .mode-toggle button:not(.field-help),
 .reader-actions button,
 .bookmark-item button,
@@ -31,9 +32,9 @@
   transition: background-color var(--duration) ease, border-color var(--duration) ease;
 }
 
-.reader-actions .btn--tonal {
+.btn.btn--tonal {
   border-color: transparent;
-  background-color: var(--selected-bg);
+  background-color: var(--tonal-bg);
   color: var(--accent-text);
 }
 
@@ -51,15 +52,15 @@
   font-weight: 700;
 }
 
-:is(.mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled) {
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled) {
   background-image: linear-gradient(var(--state-hover), var(--state-hover));
 }
 
-:is(.mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled) {
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled) {
   background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
 }
 
-.reader-actions .btn--primary,
+.btn.btn--primary,
 .download-form-actions button[type="submit"] {
   border-color: transparent;
   background-color: var(--primary-bg);
@@ -67,24 +68,32 @@
   font-weight: 700;
 }
 
-.reader-actions .btn--primary:hover:not(:disabled),
+.btn.btn--primary:hover:not(:disabled),
 .download-form-actions button[type="submit"]:hover:not(:disabled) {
   background-color: var(--primary-bg-hover);
   background-image: none;
 }
 
-.reader-actions .btn--primary:active:not(:disabled),
+.btn.btn--primary:active:not(:disabled),
 .download-form-actions button[type="submit"]:active:not(:disabled) {
   background-color: var(--primary-bg-pressed);
   background-image: none;
 }
 
+.btn.btn--danger {
+  border-color: var(--danger);
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+.btn:disabled,
 :is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
 .reader-fab:disabled {
   cursor: not-allowed;
   opacity: var(--disabled-opacity);
 }
 
+.btn[aria-busy="true"]:disabled,
 .reader-actions button[aria-busy="true"]:disabled {
   cursor: progress;
 }

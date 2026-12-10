@@ -460,15 +460,22 @@
 .reader-error-alert button {
   width: 32px;
   height: 32px;
-  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--reader-surface-border) 76%);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-full);
-  padding: 0;
   background: var(--surface-raised);
+  padding: 0;
   color: var(--danger);
 }
 
-.reader-error-alert button:hover {
-  background: var(--surface-raised);
+.reader-error-alert button:hover,
+.reader-panel-link:hover,
+.reader-next-episode-confirm-close:hover,
+.reader-overlay-panel-close:hover,
+.reader-panel-close:hover,
+.reader-overlay-panel .list-pagination-controls button:hover:not(:disabled),
+.reader-panel-list-item:hover:not(:disabled),
+.reader-settings-step-button:hover:not(:disabled) {
+  background-image: linear-gradient(var(--state-hover), var(--state-hover));
 }
 
 .reader-error-alert button:focus-visible {
@@ -571,7 +578,6 @@
 }
 
 .reader-next-episode-confirm-close:hover {
-  background: var(--surface-raised);
   border-color: color-mix(in srgb, var(--reader-surface-border) 65%, var(--text) 35%);
 }
 
@@ -677,7 +683,6 @@
 
 .reader-overlay-panel-close:hover,
 .reader-panel-close:hover {
-  background: var(--surface-raised);
   border-color: color-mix(in srgb, var(--reader-surface-border) 65%, var(--text) 35%);
 }
 
@@ -698,7 +703,6 @@
 }
 
 .reader-overlay-panel .list-pagination-controls button:hover:not(:disabled) {
-  background: var(--surface-raised);
   border-color: color-mix(in srgb, var(--reader-surface-border) 65%, var(--text) 35%);
 }
 
@@ -767,19 +771,13 @@
   transition: background-color var(--duration) ease, border-color var(--duration) ease, transform var(--duration) ease;
 }
 
-.reader-panel-list-item:hover {
+.reader-panel-list-item:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--reader-surface-border) 65%, var(--text) 35%);
-  background: var(--surface-raised);
 }
 
 .reader-panel-list-item:disabled {
   cursor: not-allowed;
   opacity: 0.62;
-}
-
-.reader-panel-list-item:disabled:hover {
-  border-color: var(--reader-surface-border);
-  background: var(--surface-raised);
 }
 
 .reader-panel-list-item:focus-visible {
@@ -880,10 +878,6 @@
   text-decoration-thickness: 0.08em;
   text-underline-offset: 0.16em;
   overflow-wrap: anywhere;
-}
-
-.reader-panel-link:hover {
-  background: var(--surface-raised);
 }
 
 .reader-panel-link:focus-visible {
@@ -1089,8 +1083,7 @@
 }
 
 .reader-settings-replacement-remove {
-  min-height: 2.25rem;
-  padding-inline: 10px;
+  padding-inline: var(--space-2);
 }
 
 .reader-settings-replacement-empty,
@@ -1108,20 +1101,8 @@
   color: var(--danger);
 }
 
-.reader-settings-replacement-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .reader-settings-replacement-actions button {
-  flex: 1 1 9rem;
-}
-
-.reader-settings-ai-proofread-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex: 1 1 10rem;
 }
 
 .reader-settings-ai-proofread-actions button {
@@ -1277,7 +1258,6 @@
 }
 
 .reader-settings-step-button:hover:not(:disabled) {
-  background: var(--surface-raised);
   border-color: color-mix(in srgb, var(--reader-surface-border) 65%, var(--text) 35%);
 }
 
@@ -1615,31 +1595,11 @@
   white-space: nowrap;
 }
 
-.reader-shell .reader-ai-submit-button {
+.reader-ai-submit-button {
   display: inline-grid;
   gap: 4px;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  border-radius: var(--radius-full);
   min-height: 3rem;
-  padding: 7px 16px;
-  background: var(--accent);
-  box-shadow: var(--reader-surface-shadow);
-  color: var(--reader-on-accent);
-  font: inherit;
-  cursor: pointer;
-}
-
-.reader-shell .reader-ai-submit-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text) 12%);
-}
-
-.reader-shell .reader-ai-submit-button:disabled {
-  cursor: not-allowed;
-  color: var(--text-soft);
-  background: color-mix(in srgb, var(--reader-panel-surface) 96%, transparent);
-  border-color: color-mix(in srgb, var(--reader-surface-border) 78%, transparent);
-  box-shadow: none;
 }
 
 .reader-character-form {
@@ -2254,6 +2214,14 @@ label.memo-editor {
 
 .memo-markdown pre {
   overflow-x: auto;
+}
+
+.memo-image-button {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .memo-image-button img {

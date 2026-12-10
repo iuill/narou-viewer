@@ -16,6 +16,7 @@
   --primary-bg-hover: color-mix(in srgb, var(--primary-bg) 92%, black);
   --primary-bg-pressed: color-mix(in srgb, var(--primary-bg) 85%, black);
   --on-primary: var(--reader-on-accent);
+  --tonal-bg: color-mix(in srgb, var(--accent) 8%, var(--surface-panel));
   --selected-bg: color-mix(in srgb, var(--accent) 15%, var(--surface-panel));
   --selected-border: var(--accent);
   --state-hover: color-mix(in srgb, var(--text) 6%, transparent);

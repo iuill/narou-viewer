@@ -79,7 +79,7 @@ export function ReaderSelectionPanel({ boundary, canAskAi, novelId, onAskAi, onC
       title="選択したテキスト"
     >
       <p className="reader-panel-card reader-panel-card--compact">{text}</p>
-      <button disabled={!canAskAi} onClick={onAskAi} type="button">読書AIに聞く</button>
+      <button className="btn btn--tonal" disabled={!canAskAi} onClick={onAskAi} type="button">読書AIに聞く</button>
       <div aria-live="polite">
         {isSelectionTooLong ? <p className="message">人物・用語を探すには、100文字以内を選択してください。</p> : null}
         {!isSelectionTooLong && boundary === null ? <p className="message">人物・用語情報を参照できる話がありません。</p> : null}

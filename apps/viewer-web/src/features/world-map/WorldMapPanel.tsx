@@ -424,7 +424,7 @@ export function WorldMapPanel({
         </label>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
-      {running && error ? <button type="button" onClick={() => { setError(""); if (session) setSession({ ...session }); }}>生成状況を再取得</button> : null}
+      {running && error ? <button className="btn" type="button" onClick={() => { setError(""); if (session) setSession({ ...session }); }}>生成状況を再取得</button> : null}
       {session ? (
         <section className="reader-panel-card memo-editor">
           <p role="status">第{session.boundaryEpisodeNumber}話まで・{statusLabels[session.status]}</p>
@@ -443,7 +443,7 @@ export function WorldMapPanel({
                           <button type="button" className="memo-image-button" onClick={() => onOpenImage({ src, alt: title, title, originalUrl: null, naturalWidth: null, naturalHeight: null })}>
                             <img loading="lazy" src={src} alt={title} />
                           </button>
-                          <button type="button" disabled={busy} onClick={() => { setAdoption(item.candidateId); setAdoptionNotice(""); }}>メモに追加</button>
+                          <button className="btn btn--tonal" type="button" disabled={busy} onClick={() => { setAdoption(item.candidateId); setAdoptionNotice(""); }}>メモに追加</button>
                         </>
                       ) : <span>{title}・{({ pending: "待機中", failed: "失敗", canceled: "停止", interrupted: "中断" })[item.status]}</span>}
                     </div>

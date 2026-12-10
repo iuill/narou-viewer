@@ -90,21 +90,21 @@ export function AiJobsView({
                   {isExtractionJob(job) ? <ExtractionJobTiming job={job} /> : null}
                   {job.errorMessage ? <p className="message error">{job.errorMessage}</p> : null}
                   <div className="panel-header-actions">
-                    <button onClick={() => onOpenNovelFromJob(job.novelId)} type="button">
+                    <button className="btn btn--tonal" onClick={() => onOpenNovelFromJob(job.novelId)} type="button">
                       作品を開く
                     </button>
                     {isExtractionJob(job) && (job.status === "queued" || job.status === "running") ? (
-                      <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "pause")} type="button">
+                      <button className="btn" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "pause")} type="button">
                         一時停止
                       </button>
                     ) : null}
                     {isExtractionJob(job) && (job.status === "paused" || job.status === "interrupted") ? (
-                      <button disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "resume")} type="button">
+                      <button className="btn" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "resume")} type="button">
                         再開
                       </button>
                     ) : null}
                     {isExtractionJob(job) && ["queued", "running", "pausing", "paused", "interrupted"].includes(job.status) ? (
-                      <button className="danger-button" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "cancel")} type="button">
+                      <button className="btn btn--danger" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "cancel")} type="button">
                         取消
                       </button>
                     ) : null}
