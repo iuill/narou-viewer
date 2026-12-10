@@ -243,11 +243,11 @@ export function ReaderSettingsPanel({
           <div className="reader-settings-field">
             <span>組み方向</span>
             <div className="mode-toggle">
-              <button className={readingMode === "vertical" ? "active" : ""} onClick={() => onReadingModeChange("vertical")} type="button">
+              <button aria-pressed={readingMode === "vertical"} onClick={() => onReadingModeChange("vertical")} type="button">
                 縦書き
               </button>
               <button
-                className={readingMode === "horizontal" ? "active" : ""}
+                aria-pressed={readingMode === "horizontal"}
                 onClick={() => onReadingModeChange("horizontal")}
                 type="button"
               >
