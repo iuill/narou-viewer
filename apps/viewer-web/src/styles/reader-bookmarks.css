@@ -95,7 +95,7 @@
   padding: 6px 10px;
   border: 1px solid transparent;
   border-radius: 16px;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  transition: background-color var(--duration) ease, border-color var(--duration) ease;
 }
 
 .bookmark-item:hover,
@@ -138,8 +138,7 @@
   }
 
   .reader-fab {
-    width: 52px;
-    height: 52px;
+    --fab-size: 52px;
   }
 
   .reader-home-icon,

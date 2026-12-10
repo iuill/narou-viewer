@@ -1,7 +1,7 @@
 .publication-block {
   margin-top: 20px;
   padding-top: 18px;
-  border-top: 1px solid rgba(84, 58, 22, 0.12);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .publication-list {
@@ -23,7 +23,7 @@
   gap: 12px;
   min-width: 0;
   padding-bottom: 6px;
-  border-bottom: 1px solid rgba(84, 58, 22, 0.1);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .publication-kind-heading strong,
@@ -43,9 +43,9 @@
   gap: 14px;
   min-width: 0;
   padding: 12px;
-  border: 1px solid rgba(84, 58, 22, 0.12);
-  border-radius: 8px;
-  background: rgba(255, 250, 242, 0.76);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
 }
 
 .publication-cover {
@@ -54,8 +54,8 @@
   width: 88px;
   aspect-ratio: 2 / 3;
   overflow: hidden;
-  border-radius: 6px;
-  background: rgba(120, 98, 70, 0.12);
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
   color: var(--text-soft);
   font-size: 0.82rem;
   font-weight: 700;
@@ -149,7 +149,7 @@
 }
 
 .publication-warning {
-  color: #9f341f;
+  color: var(--danger);
 }
 
 .publication-display-cover-button {
@@ -189,7 +189,7 @@
 }
 
 .publication-form-error {
-  color: #9f341f;
+  color: var(--danger);
   font-size: 0.82rem;
   margin: -4px 0 0;
 }

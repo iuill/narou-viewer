@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { fetchReaderPreferences, putReaderPreferences } from "../features/reader/api";
 import {
   DEFAULT_READER_EXPERIMENTAL_FONT_ID,
@@ -20,6 +20,7 @@ import {
   type ReaderTheme,
   type ReadingMode
 } from "../readerPreferences";
+import { applyAppTheme, readInitialAppTheme } from "../appTheme";
 
 type ReaderExperimentalFontLoadStatus = "idle" | "loading" | "ready" | "error";
 
@@ -83,10 +84,12 @@ export function useReaderPreferences({
   const [readerExperimentalFontLayoutVersion, setReaderExperimentalFontLayoutVersion] = useState(0);
   const [readerExperimentalFontRetryNonce, setReaderExperimentalFontRetryNonce] = useState(0);
   const [readerFontFamily, setReaderFontFamily] = useState<ReaderFontFamily>(DEFAULT_READER_SERVER_PREFERENCES.fontFamily);
-  const [readerTheme, setReaderTheme] = useState<ReaderTheme>(DEFAULT_READER_SERVER_PREFERENCES.theme);
+  const [readerTheme, setReaderTheme] = useState(readInitialAppTheme);
   const [isReaderPreferencesLoaded, setIsReaderPreferencesLoaded] = useState(false);
   const readerExperimentalFontLinkRef = useRef<HTMLLinkElement | null>(null);
-  const savedReaderPreferencesKeyRef = useRef<string | null>(getReaderServerPreferencesKey(DEFAULT_READER_SERVER_PREFERENCES));
+  const savedReaderPreferencesKeyRef = useRef(
+    getReaderServerPreferencesKey({ ...DEFAULT_READER_SERVER_PREFERENCES, theme: readerTheme })
+  );
   const readerPreferencesRequestSeqRef = useRef(0);
   const readerExperimentalFontOption = useMemo(
     () => getReaderExperimentalFontOption(readerExperimentalFontId),
@@ -117,9 +120,6 @@ export function useReaderPreferences({
         savedReaderPreferencesKeyRef.current = getReaderServerPreferencesKey(nextPreferences);
       } catch (loadError) {
         console.error("Failed to load reader preferences", loadError);
-        if (!cancelled) {
-          savedReaderPreferencesKeyRef.current = getReaderServerPreferencesKey(DEFAULT_READER_SERVER_PREFERENCES);
-        }
       } finally {
         if (!cancelled) {
           setIsReaderPreferencesLoaded(true);
@@ -133,6 +133,10 @@ export function useReaderPreferences({
       cancelled = true;
     };
   }, []);
+
+  useLayoutEffect(() => {
+    applyAppTheme(readerTheme);
+  }, [readerTheme]);
 
   useEffect(() => {
     const currentPreferences = loadReaderLocalPreferences();

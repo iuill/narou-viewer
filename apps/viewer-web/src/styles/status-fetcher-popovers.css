@@ -9,21 +9,21 @@
 }
 
 .queue-trigger:hover {
-  border-color: rgba(157, 75, 47, 0.28);
+  border-color: var(--border-accent);
 }
 
 .queue-trigger.active {
-  border-color: rgba(63, 128, 85, 0.24);
+  border-color: var(--success-soft);
 }
 
 .queue-trigger-icon {
-  background: #c4b6a7;
-  box-shadow: 0 0 0 6px rgba(196, 182, 167, 0.18);
+  background: var(--text-soft);
+  box-shadow: 0 0 0 6px var(--surface-sunken);
 }
 
 .queue-trigger.active .queue-trigger-icon {
-  background: #3f8055;
-  box-shadow: 0 0 0 6px rgba(63, 128, 85, 0.16);
+  background: var(--success);
+  box-shadow: 0 0 0 6px var(--success-soft);
 }
 
 .queue-trigger-copy {
@@ -54,8 +54,8 @@
 }
 
 .ai-generation-trigger-icon {
-  background: #2d6cdf;
-  box-shadow: 0 0 0 6px rgba(45, 108, 223, 0.14);
+  background: var(--info);
+  box-shadow: 0 0 0 6px var(--info-soft);
 }
 
 .ai-generation-popover {
@@ -72,15 +72,15 @@
   display: grid;
   gap: 4px;
   padding: 14px;
-  border: 1px solid rgba(84, 58, 22, 0.12);
-  border-radius: 16px;
-  background: rgba(255, 250, 242, 0.82);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
   color: var(--text);
   text-align: left;
 }
 
 .ai-generation-nav-button:hover {
-  border-color: rgba(157, 75, 47, 0.28);
+  border-color: var(--border-accent);
   background: var(--accent-soft);
 }
 
@@ -106,10 +106,10 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 14px 16px;
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  border-radius: 20px;
-  background: rgba(255, 250, 242, 0.98);
-  box-shadow: 0 28px 56px rgba(73, 43, 18, 0.16);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-lg);
 }
 
 .queue-card-header,
@@ -144,14 +144,14 @@
   align-items: center;
   min-height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(120, 98, 70, 0.08);
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
   color: var(--text);
 }
 
 .queue-chip.active {
-  background: rgba(63, 128, 85, 0.14);
-  color: #2c5c3d;
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .queue-card-body {
@@ -169,8 +169,8 @@
   overflow: hidden;
   width: 100%;
   height: 8px;
-  border-radius: 999px;
-  background: rgba(111, 90, 72, 0.14);
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
 }
 
 .queue-inline-progress-bar span,
@@ -178,7 +178,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #9d4b2f, #d28a37);
+  background: linear-gradient(90deg, var(--accent), var(--warning));
 }
 
 .queue-inline-progress-bar.indeterminate span,
@@ -219,8 +219,8 @@
   display: grid;
   gap: 6px;
   padding: 10px 12px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(248, 241, 230, 0.9), rgba(244, 233, 216, 0.74));
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
 }
 
 .queue-card-block.compact {
@@ -240,15 +240,15 @@
 .queue-detail-button {
   min-height: 40px;
   padding: 0 14px;
-  border: 1px solid rgba(157, 75, 47, 0.18);
-  border-radius: 999px;
-  background: rgba(157, 75, 47, 0.08);
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
   color: var(--accent-strong);
   justify-self: start;
 }
 
 .queue-detail-button:hover {
-  background: rgba(157, 75, 47, 0.14);
+  background: var(--accent-soft);
 }
 
 .status-trigger {
@@ -259,41 +259,41 @@
   max-width: 100%;
   min-height: 56px;
   padding: 12px 14px;
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  border-radius: 18px;
-  background: rgba(255, 250, 242, 0.92);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
   color: var(--text);
   text-align: left;
-  box-shadow: 0 10px 24px rgba(73, 43, 18, 0.08);
+  box-shadow: var(--shadow-md);
 }
 
 .status-trigger:hover {
   transform: translateY(-1px);
-  border-color: rgba(157, 75, 47, 0.28);
+  border-color: var(--border-accent);
 }
 
 .status-trigger-icon {
   width: 12px;
   height: 12px;
   flex: 0 0 auto;
-  border-radius: 999px;
-  background: #c4b6a7;
-  box-shadow: 0 0 0 6px rgba(196, 182, 167, 0.18);
+  border-radius: var(--radius-full);
+  background: var(--text-soft);
+  box-shadow: 0 0 0 6px var(--surface-sunken);
 }
 
 .status-trigger.ok .status-trigger-icon {
-  background: #3f8055;
-  box-shadow: 0 0 0 6px rgba(63, 128, 85, 0.16);
+  background: var(--success);
+  box-shadow: 0 0 0 6px var(--success-soft);
 }
 
 .status-trigger.warn .status-trigger-icon {
-  background: #c1801e;
-  box-shadow: 0 0 0 6px rgba(193, 128, 30, 0.16);
+  background: var(--warning);
+  box-shadow: 0 0 0 6px var(--warning-soft);
 }
 
 .status-trigger.error .status-trigger-icon {
   background: var(--danger);
-  box-shadow: 0 0 0 6px rgba(171, 47, 41, 0.16);
+  box-shadow: 0 0 0 6px var(--danger-soft);
 }
 
 .status-trigger-copy {
@@ -321,10 +321,10 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: 16px;
-  border: 1px solid rgba(84, 58, 22, 0.14);
-  border-radius: 20px;
-  background: rgba(255, 250, 242, 0.98);
-  box-shadow: 0 28px 56px rgba(73, 43, 18, 0.16);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-lg);
 }
 
 .status-popover header,
@@ -351,8 +351,8 @@
 
 .status-item {
   padding: 12px 14px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(248, 241, 230, 0.9), rgba(244, 233, 216, 0.74));
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
 }
 
 .status-item p {
@@ -368,22 +368,22 @@
   align-items: center;
   min-height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: 0.82rem;
   font-weight: 700;
 }
 
 .status-badge.ok {
-  background: rgba(63, 128, 85, 0.14);
-  color: #2c5c3d;
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .status-badge.warn {
-  background: rgba(193, 128, 30, 0.14);
-  color: #8d5e18;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .status-badge.error {
-  background: rgba(171, 47, 41, 0.14);
-  color: #8f2823;
+  background: var(--danger-soft);
+  color: var(--danger);
 }

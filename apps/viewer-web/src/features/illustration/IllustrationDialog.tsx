@@ -237,8 +237,8 @@ export function IllustrationDialog({
               note="容姿を空欄にすると指定しません。"
             />
             <div className="reader-actions">
-              <button disabled={!!busy || !plan.prompt.trim()} onClick={() => void run("image")} type="button">画像を生成して保存</button>
-              {preview ? <button disabled={!!busy} onClick={() => { setPlan(null); setError(""); }} type="button">保存した場面へ戻る</button> : null}
+              <button aria-busy={busy === "image"} className="btn--primary" disabled={!!busy || !plan.prompt.trim()} onClick={() => void run("image")} type="button">画像を生成して保存</button>
+              {preview ? <button className="btn--tonal" disabled={!!busy} onClick={() => { setPlan(null); setError(""); }} type="button">保存した場面へ戻る</button> : null}
             </div>
           </>
         ) : (
@@ -253,7 +253,9 @@ export function IllustrationDialog({
             )}
             <div className="reader-actions">
               <button
+                aria-busy={busy === "plan"}
                 aria-describedby={recap && !previousEpisodeFetched ? "illustration-recap-body-unavailable" : undefined}
+                className="btn--primary"
                 disabled={!!busy || (recap && !previousEpisodeFetched)}
                 onClick={() => void run("plan")}
                 type="button"

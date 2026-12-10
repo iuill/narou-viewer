@@ -541,7 +541,6 @@ export function ReaderScreen(props: ReaderScreenProps) {
       isPseudoFullscreen={isReaderPseudoFullscreen}
       isWebKitEngine={isWebKitEngine}
       ref={readerShellRef}
-      theme={readerTheme}
     >
       <section className="reader-stage reader-stage-minimal reader-panel-workspace">
         <ReaderBottomControls

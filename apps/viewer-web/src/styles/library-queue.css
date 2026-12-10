@@ -4,9 +4,9 @@
   min-width: 0;
   margin-bottom: 14px;
   padding: 14px;
-  border: 1px solid rgba(157, 75, 47, 0.16);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(255, 248, 239, 0.98), rgba(245, 236, 221, 0.92));
+  border: 1px solid var(--border-accent);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, var(--surface-panel), var(--surface-raised));
 }
 
 .library-queue-header {
@@ -35,9 +35,9 @@
   gap: 12px;
   min-width: 0;
   padding: 12px 14px;
-  border-radius: 16px;
-  background: rgba(255, 250, 242, 0.82);
-  border: 1px solid rgba(84, 58, 22, 0.1);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
 }
 
 .library-queue-card-heading {
@@ -78,89 +78,89 @@
   align-items: center;
   min-height: 28px;
   padding: 0 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-size: 0.84rem;
   font-weight: 700;
 }
 
 .queue-task-badge.type-download {
-  background: rgba(45, 108, 223, 0.12);
-  color: #1f4f9c;
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .queue-task-badge.type-update {
-  background: rgba(28, 128, 122, 0.12);
-  color: #176660;
+  background: var(--progress-soft);
+  color: var(--progress);
 }
 
 .queue-task-badge.type-convert {
-  background: rgba(125, 78, 190, 0.12);
-  color: #5a3495;
+  background: var(--queued-soft);
+  color: var(--queued);
 }
 
 .queue-task-badge.type-remove {
-  background: rgba(171, 47, 41, 0.1);
-  color: #8a251f;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .queue-task-badge.status-running,
 .queue-task-badge.status-completed,
 .queue-task-badge.status-succeeded {
-  background: rgba(63, 128, 85, 0.14);
-  color: #2c5c3d;
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .queue-task-badge.status-queued {
-  background: rgba(120, 98, 70, 0.12);
-  color: #6f5a48;
+  background: var(--surface-sunken);
+  color: var(--text-soft);
 }
 
 .queue-task-badge.status-failed,
 .queue-task-badge.status-incompatible,
 .queue-task-badge.status-canceled,
 .queue-task-badge.status-interrupted {
-  background: rgba(171, 47, 41, 0.12);
-  color: #8a251f;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .queue-task-badge.status-paused {
-  background: rgba(191, 117, 35, 0.14);
-  color: #875117;
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 .queue-task-action-button,
 .queue-task-cancel-button {
   min-height: 28px;
   padding: 0 10px;
-  border: 1px solid rgba(171, 47, 41, 0.26);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.86);
-  color: #8a251f;
+  border: 1px solid var(--danger-soft);
+  border-radius: var(--radius-full);
+  background: var(--surface-raised);
+  color: var(--danger);
   font-size: 0.84rem;
   font-weight: 700;
   cursor: pointer;
 }
 
 .queue-task-action-button.pause {
-  border-color: rgba(191, 117, 35, 0.3);
-  color: #875117;
+  border-color: var(--warning-soft);
+  color: var(--warning);
 }
 
 .queue-task-action-button.resume {
-  border-color: rgba(63, 128, 85, 0.3);
-  color: #2c5c3d;
+  border-color: var(--success-soft);
+  color: var(--success);
 }
 
 .queue-task-action-button:hover:not(:disabled) {
-  background: rgba(191, 117, 35, 0.1);
+  background: var(--warning-soft);
 }
 
 .queue-task-action-button.resume:hover:not(:disabled) {
-  background: rgba(63, 128, 85, 0.1);
+  background: var(--success-soft);
 }
 
 .queue-task-cancel-button:hover:not(:disabled) {
-  background: rgba(171, 47, 41, 0.1);
+  background: var(--danger-soft);
 }
 
 .queue-task-action-button:disabled,

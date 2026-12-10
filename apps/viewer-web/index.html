@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="classic">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,7 +7,18 @@
       name="description"
       content="Web小説の一覧、目次、本文をまとめて読み進められる個人利用向けビューアです。"
     />
-    <meta name="theme-color" content="#9d4b2f" />
+    <meta name="theme-color" content="#f8f3eb" />
+    <script>
+      // Apply the last theme before the first paint, even if the API is offline.
+      try {
+        const theme = localStorage.getItem("narou-viewer.theme.v1");
+        if (/^(classic|paper|forest|ocean|midnight)$/.test(theme)) {
+          document.documentElement.dataset.theme = theme;
+        }
+      } catch {
+        // Storage is optional.
+      }
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="小説ビューア" />
     <link rel="icon" href="__PWA_FAVICON_ICO_URL__" sizes="any" />

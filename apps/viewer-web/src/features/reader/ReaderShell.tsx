@@ -5,18 +5,16 @@ type ReaderShellProps = {
   isFullscreen: boolean;
   isPseudoFullscreen: boolean;
   isWebKitEngine: boolean;
-  theme: string;
 };
 
 export const ReaderShell = forwardRef<HTMLElement, ReaderShellProps>(function ReaderShell(
-  { children, isFullscreen, isPseudoFullscreen, isWebKitEngine, theme },
+  { children, isFullscreen, isPseudoFullscreen, isWebKitEngine },
   ref
 ) {
   return (
     <main
       className={[
         "reader-shell",
-        `reader-theme-${theme}`,
         isWebKitEngine ? "reader-shell-webkit" : "",
         isFullscreen ? "reader-shell-fullscreen" : "",
         isPseudoFullscreen ? "reader-shell-fallback-fullscreen" : ""
