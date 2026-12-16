@@ -81,7 +81,7 @@ export function ReaderCenterMenu({
         {renderActions(navigationIds)}
       </section>
       <section aria-label="読書ツール" className="reader-center-menu-action-groups">
-        <section aria-label="読書操作" className="reader-center-menu-actions reader-center-menu-actions--reading">
+        <section aria-label="読書操作" className="reader-center-menu-actions">
           <h3 className="reader-panel-section-label reader-center-menu-group-heading">読書操作</h3>
           {renderActions(READER_MENU_READING_BUTTONS)}
         </section>

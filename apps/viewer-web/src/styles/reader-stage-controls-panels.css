@@ -300,20 +300,8 @@
 .reader-center-menu-actions,
 .reader-center-menu-navigation {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
-}
-
-.reader-center-menu-tools,
-.reader-center-menu-navigation {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.reader-center-menu-actions {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.reader-center-menu-actions--reading {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .reader-center-menu-group-heading {
@@ -327,7 +315,7 @@
 }
 
 .reader-overlay-panel--center-menu .reader-overflow-item {
-  min-height: 40px;
+  min-height: 48px;
   justify-content: center;
   gap: 4px;
   padding: 3px 4px;
@@ -358,7 +346,7 @@
 
 @media (max-width: 539px) {
   .reader-center-menu-actions .reader-overflow-item {
-    min-height: 50px;
+    min-height: 56px;
     flex-direction: column;
     gap: 0;
   }

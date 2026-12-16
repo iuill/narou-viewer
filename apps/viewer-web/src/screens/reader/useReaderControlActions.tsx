@@ -188,7 +188,7 @@ export function useReaderControlActions({
       ariaExpanded: isReaderJumpHistoryOpen,
       onClick: () => toggleReaderPanel("jump-history"),
       icon: (
-        <svg aria-hidden="true" viewBox="0 0 24 24">
+        <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24">
           <path d="M12 4a8 8 0 1 1-7.5 11h2.2A6 6 0 1 0 7.5 8H11v2H4V3h2v3.4A8 8 0 0 1 12 4Zm1 4v4l3 1.8-1 1.7-4-2.4V8Z" />
         </svg>
       )
