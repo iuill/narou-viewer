@@ -4,9 +4,9 @@ FROM mcr.microsoft.com/devcontainers/typescript-node:5-24-trixie
 ENV TZ=Asia/Tokyo
 
 # Go のバージョン更新時は、両アーキテクチャの公式 SHA-256 も更新する。
-ARG GO_VERSION=1.27.4
-ARG GO_LINUX_AMD64_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
-ARG GO_LINUX_ARM64_SHA256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+ARG GO_VERSION=1.27.5
+ARG GO_LINUX_AMD64_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+ARG GO_LINUX_ARM64_SHA256=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \

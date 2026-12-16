@@ -69,7 +69,7 @@ TTY なしのローカル実行環境では、`e2e:test:container` が `script` 
 
 `e2e:services:up` は `viewer-api-e2e` と `novel-fetcher-e2e` を起動する。AI 生成は `viewer-api` の internal AI module が扱う。
 
-`novel-fetcher-e2e` と `viewer-api-e2e` は既定では `golang:1.27.4-trixie` 上で dev 起動する。各 service の E2E binary path と image を指定すると、事前 build した binary を軽量 runtime image 上で起動できる。GitHub Actions の Playwright E2E job では、同じ workflow run で build した両 service の binary artifact と `busybox:1.37` を使い、Go toolchain image の pull を避ける。`Service API contract` job は web と Playwright を起動せず、既定の Go dev container で `viewer-api` と `novel-fetcher` だけを起動する。
+`novel-fetcher-e2e` と `viewer-api-e2e` は既定では `golang:1.27.5-trixie` 上で dev 起動する。各 service の E2E binary path と image を指定すると、事前 build した binary を軽量 runtime image 上で起動できる。GitHub Actions の Playwright E2E job では、同じ workflow run で build した両 service の binary artifact と `busybox:1.37` を使い、Go toolchain image の pull を避ける。`Service API contract` job は web と Playwright を起動せず、既定の Go dev container で `viewer-api` と `novel-fetcher` だけを起動する。
 
 `playwright-e2e` は [別リポジトリ](https://github.com/iuill/narou-viewer-playwright-images)で作成・公開された `ghcr.io/iuill/narou-viewer-playwright` をそのまま使う。Debian 13、固定版の Bun、Chromium headless shell / WebKit、curl、Noto CJK と IPAex ゴシック・明朝を含む。Node.js、npm、full Chromium、Firefox、`fonts-noto-cjk-extra` は含めない。CI は matrix job ごとに完成イメージを直接 pull し、Buildx での再ビルド、フォントの後付け、Actions build cache への書き出しは行わない。
 
