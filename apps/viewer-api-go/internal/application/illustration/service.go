@@ -252,6 +252,12 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 	var excerpts []excerpt
 	for _, item := range scope[recentStart:] {
 		current := item.EpisodeIndex == target
+		if item.Kind != "" && item.Kind != "body" {
+			if current {
+				return Plan{}, noText
+			}
+			continue
+		}
 		body, err := s.library.GetEpisode(ctx, novel, item.EpisodeIndex)
 		if err != nil || body == nil {
 			if current {

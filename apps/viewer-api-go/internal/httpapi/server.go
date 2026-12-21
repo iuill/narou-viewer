@@ -59,6 +59,7 @@ type apiErrorResponse struct {
 }
 
 type Server struct {
+	epubMu             sync.RWMutex
 	mux                *http.ServeMux
 	ctx                context.Context
 	cancel             context.CancelFunc

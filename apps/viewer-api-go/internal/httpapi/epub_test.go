@@ -1,0 +1,65 @@
+package httpapi
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"narou-viewer/apps/viewer-api-go/internal/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
+	"narou-viewer/apps/viewer-api-go/internal/fetcher"
+	"narou-viewer/apps/viewer-api-go/internal/library"
+)
+
+func TestEPUBInsertionGuard(t *testing.T) {
+	const id = "abcdefghijklmnopqrstuvwxyz"
+	const base = "/api/library/epub-imports"
+	const path = base + "/" + id + "/commit"
+	const work = `{"site":"epub","site_work_id":"test","id":1}`
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/works":
+			fmt.Fprintf(w, `{"works":[%s]}`, work)
+		case "/api/v1/works/1/toc":
+			fmt.Fprint(w, `{"episodes":[{"volume_id":2,"episode_id":"20001","display_index":"20001","chapter":"一巻","kind":"body"}]}`)
+		case "/api/v2/epub-imports":
+			fmt.Fprint(w, `{"importId":"test"}`)
+		case "/api/v2/epub-imports/" + id + "/commit":
+			fmt.Fprint(w, `{"siteWorkId":"test"}`)
+		default:
+			w.WriteHeader(422)
+			fmt.Fprint(w, `{"error":{"message":"invalid"}}`)
+		}
+	}))
+	defer backend.Close()
+	dir := t.TempDir()
+	client := fetcher.NewClient(backend.URL)
+	h := NewServerWithDependencies(ServerDependencies{DataDir: dir, FetcherClient: client, Library: library.NewServiceWithFetcher(dir, client)})
+	state := filepath.Join(dir, "state")
+	novel := library.NovelID(library.Work{Site: "epub", SiteWorkID: "test"})
+	requestJSON(t, h, "POST", base, nil, 200)
+	requestJSON(t, h, "DELETE", base+"/bad", nil, 400)
+	requestJSON(t, h, "DELETE", base+"/"+id, nil, 422)
+	requestJSON(t, h, "POST", path, epubCommit{}, 400)
+	selection := epubCommit{SiteWorkID: "test", Order: []int{1}, Position: 1}
+	requestJSON(t, h, "POST", path, selection, 409)
+	selection.Order = []int{2}
+	requestJSON(t, h, "POST", path, selection, 200)
+	if err := extractiontest.SaveGeneratedSummary(state, novel, "20001", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := requestJSON(t, h, "POST", path, selection, 409); got["code"] != "EPUB_CONFIRM" {
+		t.Fatal(got)
+	}
+	selection.Confirm = true
+	requestJSON(t, h, "POST", path, selection, 200)
+	if err := extraction.SaveJob(state, novel, extraction.Job{JobID: "test", RequestedUpToEpisodeIndex: "20001", Status: "queued", CreatedAt: "2026-01-01T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	requestJSON(t, h, "POST", path, selection, 409)
+	selection.Position = 2
+	requestJSON(t, h, "POST", path, selection, 200)
+}

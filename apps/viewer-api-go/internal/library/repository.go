@@ -275,7 +275,7 @@ func (s *Service) listEpisodes(ctx context.Context, workID int) ([]Episode, erro
 	}
 	rows, err := db.Query(`
 		SELECT work_id, episode_id, site_episode_id, source_url, sort_order, display_index, title, chapter, subchapter,
-			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error
+			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, `+volumeColumns(db)+`
 		FROM episodes
 		WHERE work_id = ?
 		ORDER BY sort_order ASC
@@ -322,7 +322,7 @@ func (s *Service) findEpisode(ctx context.Context, workID int, episodeIndex stri
 	}
 	row := db.QueryRow(`
 		SELECT work_id, episode_id, site_episode_id, source_url, sort_order, display_index, title, chapter, subchapter,
-			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error
+			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, `+volumeColumns(db)+`
 		FROM episodes
 		WHERE work_id = ? AND (episode_id = ? OR display_index = ? OR site_episode_id = ?)
 	`, workID, episodeIndex, episodeIndex, episodeIndex)
@@ -366,7 +366,7 @@ func scanEpisode(row scanner) (Episode, error) {
 		&episode.SortOrder, &episode.DisplayIndex, &episode.Title, &episode.Chapter,
 		&episode.Subchapter, &episode.PublishedAt, &episode.UpdatedAt, &episode.BodyPath,
 		&episode.RawPath, &episode.ContentHash, &episode.FetchedAt, &episode.BodyStatus,
-		&episode.LastFetchError,
+		&episode.LastFetchError, &episode.VolumeID, &episode.Kind,
 	)
 	return episode, err
 }
@@ -410,10 +410,21 @@ func episodeFromFetcher(workID int, episode fetcher.LibraryEpisode) Episode {
 		FetchedAt:      episode.FetchedAt,
 		BodyStatus:     episode.BodyStatus,
 		LastFetchError: episode.LastFetchError,
+		VolumeID:       episode.VolumeID,
+		Kind:           episode.Kind,
 	}
 }
 
 func isFetcherNotFound(err error) bool {
 	var httpError *fetcher.HTTPError
 	return errors.As(err, &httpError) && httpError.StatusCode == 404
+}
+
+// Local read-only libraries can still have a pre-volume schema.
+func volumeColumns(db *sql.DB) string {
+	var present bool
+	if db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('episodes') WHERE name='volume_id')").Scan(&present) == nil && present {
+		return "COALESCE(volume_id,0), CASE WHEN volume_id IS NULL THEN '' ELSE kind END"
+	}
+	return "0,''"
 }

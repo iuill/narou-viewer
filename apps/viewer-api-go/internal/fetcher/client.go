@@ -179,6 +179,8 @@ type LibraryWork struct {
 }
 
 type LibraryEpisode struct {
+	VolumeID       int    `json:"volume_id"`
+	Kind           string `json:"kind"`
 	EpisodeID      string `json:"episode_id"`
 	SiteEpisodeID  string `json:"site_episode_id"`
 	SourceURL      string `json:"source_url"`
@@ -786,4 +788,18 @@ func normalizeTaskPayload(payload TaskPayload) TaskPayload {
 		}
 	}
 	return normalized
+}
+
+// EPUB streams a bounded upload without buffering the book in viewer-api.
+func (c *Client) EPUB(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	if c == nil || c.baseURL == "" {
+		return nil, ErrUnavailable
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+"/api/v2/epub-imports"+path, body)
+	if err != nil {
+		return nil, err
+	}
+	client := *c.httpClient
+	client.Timeout = 180 * time.Second
+	return client.Do(req)
 }

@@ -168,6 +168,30 @@ func TestReorderedExtractionWorkflow(t *testing.T) {
 				t.Fatalf("changed TOC exposed an old frontier: %+v %v", summary, err)
 			}
 			run(first, "追加", "導入")
+
+			// An appended afterword advances the frontier without sending text.
+			fixture.toc = append(fixture.toc, library.TocEpisodeSummary{EpisodeIndex: "30001", Title: "あとがき", Kind: "afterword", ContentEtag: "end"})
+			run("30001")
+			assertPrefix("30001", "30001", "記録：導入")
+			fixture.toc = append(fixture.toc, library.TocEpisodeSummary{EpisodeIndex: "40001", Title: "続巻", Kind: "body", ContentEtag: "next"})
+			run("40001", "続巻")
+			assertPrefix("40001", "40001", "記録：続巻")
 		})
+	}
+}
+
+func TestEPUBSkipsNonBodyButKeepsHash(t *testing.T) {
+	fixture := &orderedFixtureLibrary{termCandidateTOCLibrary{toc: []library.TocEpisodeSummary{
+		{EpisodeIndex: "10001", Kind: "frontmatter", ContentEtag: "front"},
+		{EpisodeIndex: "30001", Kind: "body", ContentEtag: "chapter"},
+		{EpisodeIndex: "20001", Kind: "afterword", ContentEtag: "end"},
+	}}}
+	runtime := NewRuntime(RuntimeDependencies{Library: fixture})
+	inputs, err := runtime.LoadInputs(context.Background(), "test", "20001", 1000, 1000, "", nil)
+	if err != nil || len(inputs.Episodes) != 3 || inputs.Episodes[0].ContentEtag != "front" || inputs.Episodes[2].Text != "" {
+		t.Fatal("lost TOC or leaked text", err)
+	}
+	if len(inputs.Batches) != 1 || len(inputs.Batches[0].Chunks) != 1 || inputs.Batches[0].Chunks[0].EpisodeIndex != "30001" {
+		t.Fatal("non-body sent")
 	}
 }

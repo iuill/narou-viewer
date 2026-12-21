@@ -52,6 +52,8 @@ type Work struct {
 }
 
 type Episode struct {
+	VolumeID       int
+	Kind           string
 	WorkID         int
 	EpisodeID      string
 	SiteEpisodeID  string
@@ -229,6 +231,9 @@ func (s *Service) GetToc(ctx context.Context, novelID string) (*TocResponse, err
 		Episodes:     make([]TocEpisodeSummary, 0, len(episodes)),
 	}
 	for _, episode := range episodes {
+		if episode.VolumeID != 0 && (len(response.Volumes) == 0 || response.Volumes[len(response.Volumes)-1].ID != episode.VolumeID) {
+			response.Volumes = append(response.Volumes, Volume{ID: episode.VolumeID, Heading: episode.Chapter})
+		}
 		response.Episodes = append(response.Episodes, episode.toSummary())
 	}
 	if response.TotalEpisodes == 0 {
@@ -332,6 +337,8 @@ func (s *Service) GetEpisode(ctx context.Context, novelID string, episodeIndex s
 	bodyHTML := buildEpisodeHTML(chapter, subchapter, title, htmlSections)
 
 	return &EpisodeResponse{
+		VolumeID:        episode.VolumeID,
+		Kind:            episode.Kind,
 		NovelID:         novelID,
 		EpisodeIndex:    episode.DisplayIndex,
 		Title:           title,
@@ -401,6 +408,8 @@ func (s *Service) getFetcherEpisodeBody(ctx context.Context, novelID, episodeInd
 	bodyHTML := buildEpisodeHTML(chapter, subchapter, title, htmlSections)
 
 	return &EpisodeResponse{
+		VolumeID:        episode.VolumeID,
+		Kind:            episode.Kind,
 		NovelID:         novelID,
 		EpisodeIndex:    episode.DisplayIndex,
 		Title:           title,
@@ -614,6 +623,8 @@ func (w Work) toSummary() NovelSummary {
 func (e Episode) toSummary() TocEpisodeSummary {
 	updatedAt := firstNonEmpty(e.UpdatedAt, e.PublishedAt, e.FetchedAt)
 	return TocEpisodeSummary{
+		VolumeID:       e.VolumeID,
+		Kind:           e.Kind,
 		episodeID:      e.EpisodeID,
 		EpisodeIndex:   e.DisplayIndex,
 		Title:          firstNonEmpty(e.Title, "Episode "+e.DisplayIndex),
