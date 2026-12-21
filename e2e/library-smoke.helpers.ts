@@ -465,7 +465,7 @@ async function getReaderViewportBox(page: Page) {
 
 export async function activateReaderViewportEdge(page: Page, edge: "left" | "right", useTouch: boolean) {
   const { viewport, box } = await getReaderViewportBox(page);
-  const edgeZoneWidth = Math.min(box.width * 0.16, 120);
+  const edgeZoneWidth = box.width * 0.25;
   const edgeOffset = Math.max(12, Math.floor(edgeZoneWidth / 2));
   const relativeX = edge === "left" ? edgeOffset : Math.max(edgeOffset, Math.floor(box.width - edgeOffset));
   const relativeY = Math.max(1, Math.floor(box.height / 2));
@@ -490,7 +490,7 @@ export async function activateReaderViewportEdge(page: Page, edge: "left" | "rig
 
 export async function selectReaderViewportTextThenEndAtEdge(page: Page, edge: "left" | "right") {
   const { viewport, box } = await getReaderViewportBox(page);
-  const edgeZoneWidth = Math.min(box.width * 0.16, 120);
+  const edgeZoneWidth = box.width * 0.25;
   const edgeOffset = Math.max(12, Math.floor(edgeZoneWidth / 2));
   const relativeX = edge === "left" ? edgeOffset : Math.max(edgeOffset, Math.floor(box.width - edgeOffset));
   const relativeY = Math.max(1, Math.floor(box.height / 2));
@@ -657,7 +657,7 @@ export async function inspectReaderImageBlankArea(page: Page) {
       const blankHeight = clickableRect.bottom - imageRect.bottom;
       const clickX = imageRect.left + Math.min(imageRect.width / 2, 40);
       const clickY = imageRect.bottom + Math.min(blankHeight / 2, 24);
-      const edgeZoneWidth = Math.min(viewportRect.width * 0.16, 120);
+      const edgeZoneWidth = viewportRect.width * 0.25;
       const isInsideEdgeZone =
         clickX - viewportRect.left <= edgeZoneWidth || viewportRect.right - clickX <= edgeZoneWidth;
 
