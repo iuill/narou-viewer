@@ -29,6 +29,14 @@
   },
   "overrides": [
     {
+      "includes": ["apps/viewer-web/tests/**/*.test.{ts,tsx}"],
+      "linter": {
+        "rules": {
+          "correctness": { "noComponentHookFactories": "off" }
+        }
+      }
+    },
+    {
       "includes": ["apps/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.ts", "tests/**/*.{ts,tsx}", "*.{ts,tsx}"],
       "formatter": {
         "enabled": false
