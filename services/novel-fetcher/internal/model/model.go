@@ -107,6 +107,8 @@ type StoredWork struct {
 }
 
 type StoredEpisode struct {
+	VolumeID       int
+	Kind           string
 	WorkID         int
 	EpisodeID      string
 	SiteEpisodeID  string

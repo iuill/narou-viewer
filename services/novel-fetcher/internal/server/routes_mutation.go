@@ -95,8 +95,11 @@ func (a *App) handleUpdateNovels(writer http.ResponseWriter, request *http.Reque
 	skipUnchanged := body.SkipUnchanged != nil && *body.SkipUnchanged
 	tasks := make([]*taskqueue.Task, 0, len(body.IDs))
 	for _, id := range body.IDs {
-		if _, ok, err := a.store.FindWorkByID(id); err != nil {
+		if work, ok, err := a.store.FindWorkByID(id); err != nil {
 			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		} else if work.Site == "epub" {
+			writeError(writer, 400, "EPUB は更新・再開できません")
 			return
 		} else if !ok {
 			writeError(writer, http.StatusNotFound, fmt.Sprintf("novel id %d was not found", id))
@@ -139,8 +142,11 @@ func (a *App) handleResumeNovels(writer http.ResponseWriter, request *http.Reque
 
 	tasks := make([]*taskqueue.Task, 0, len(body.IDs))
 	for _, id := range body.IDs {
-		if _, ok, err := a.store.FindWorkByID(id); err != nil {
+		if work, ok, err := a.store.FindWorkByID(id); err != nil {
 			writeError(writer, http.StatusInternalServerError, err.Error())
+			return
+		} else if work.Site == "epub" {
+			writeError(writer, 400, "EPUB は更新・再開できません")
 			return
 		} else if !ok {
 			writeError(writer, http.StatusNotFound, fmt.Sprintf("novel id %d was not found", id))

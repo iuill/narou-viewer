@@ -357,7 +357,7 @@ func (s *Store) findWorkBySiteKey(site string, siteWorkID string) (model.StoredW
 func (s *Store) ListEpisodes(workID int) ([]model.StoredEpisode, error) {
 	rows, err := s.db.Query(`
 		SELECT work_id, episode_id, site_episode_id, source_url, sort_order, display_index, title, chapter, subchapter,
-			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error
+			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, COALESCE(volume_id,0),kind
 		FROM episodes
 		WHERE work_id = ?
 		ORDER BY sort_order ASC
@@ -381,7 +381,7 @@ func (s *Store) ListEpisodes(workID int) ([]model.StoredEpisode, error) {
 func (s *Store) FindEpisode(workID int, episodeID string) (model.StoredEpisode, bool, error) {
 	row := s.db.QueryRow(`
 		SELECT work_id, episode_id, site_episode_id, source_url, sort_order, display_index, title, chapter, subchapter,
-			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error
+			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, COALESCE(volume_id,0),kind
 		FROM episodes
 		WHERE work_id = ? AND episode_id = ?
 	`, workID, episodeID)
@@ -1307,7 +1307,7 @@ func scanStoredEpisode(scanner rowScanner) (model.StoredEpisode, error) {
 		&episode.ContentHash,
 		&fetchedAt,
 		&episode.BodyStatus,
-		&episode.LastFetchError,
+		&episode.LastFetchError, &episode.VolumeID, &episode.Kind,
 	); err != nil {
 		return model.StoredEpisode{}, err
 	}
