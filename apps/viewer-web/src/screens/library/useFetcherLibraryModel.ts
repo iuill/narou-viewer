@@ -624,7 +624,7 @@ export function useFetcherLibraryModel({
     () => novels.filter((novel) => canResumeLibraryNovel(novel) && !taskOwnedResumeWorkIds.has(novel.fetcherWorkId ?? "")),
     [novels, taskOwnedResumeWorkIds]
   );
-  const updatableNovels = useMemo(() => novels.filter((novel) => Boolean(novel.fetcherWorkId)), [novels]);
+  const updatableNovels = useMemo(() => novels.filter((novel) => novel.siteName !== "EPUB" && Boolean(novel.fetcherWorkId)), [novels]);
   const fetcherUpdateNotice =
     fetcherRuntimeService?.versionInfo?.updateAvailable &&
     fetcherRuntimeService.versionInfo.current &&

@@ -1,6 +1,8 @@
 export type EpisodeIndex = string;
 
 export type TocEpisode = {
+  volumeId?: number;
+  kind?: string;
   episodeIndex: EpisodeIndex;
   title: string;
   chapter: string | null;
