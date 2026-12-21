@@ -54,7 +54,7 @@ RUN set -eux; \
 
 ENV PATH=/usr/local/go/bin:${PATH}
 
-COPY --from=node:24.22.1-trixie-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24.22.3-trixie-slim /usr/local/bin/node /usr/local/bin/node
 
 # コンテナ再作成のたびに install-bun-and-deps.sh がツール群を再ダウンロードしないよう
 # イメージに焼き込む。BUN_VERSIONはrootの.bun-version、その他は同スクリプトの
