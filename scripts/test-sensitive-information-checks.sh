@@ -11,43 +11,15 @@ cat >"$fake_bin/betterleaks" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ "${1:-}" == "version" ]]; then
-  echo "1.6.1"
+  echo "2.0.3"
   exit 0
 fi
-[[ "${1:-}" == "--ignore-gitleaks-allow" ]] || {
-  echo "all Betterleaks scans must disable allow markers" >&2
-  exit 1
-}
-shift
-if [[ "${1:-}" == "stdin" ]]; then
-  if grep -q 'SECRET_TEST_TOKEN'; then
-    echo "secret detected (redacted)" >&2
-    exit 1
-  fi
-  exit 0
-fi
-if [[ "${1:-}" != "git" ]]; then
-  exit 0
-fi
-if [[ " $* " == *" --staged "* ]]; then
-  content="$(git diff --cached)"
-else
-  [[ " $* " == *" --git-workers=1 "* ]] || {
-    echo "history scans must use one Betterleaks git worker" >&2
-    exit 1
-  }
-  log_opts=""
-  for argument in "$@"; do
-    if [[ "$argument" == --log-opts=* ]]; then
-      log_opts="${argument#--log-opts=}"
-    fi
-  done
-  [[ "$log_opts" == *"--diff-merges=remerge"* ]] || {
-    echo "history scans must include remerge diffs" >&2
-    exit 1
-  }
-  read -r -a log_args <<<"$log_opts"
-  content="$(git log "${log_args[@]}" -p)"
+[[ "$*" == "stdin --no-allow-signatures --redact --silent" ||
+   "$*" == "stdin --no-allow-signatures --redact --silent --git-diff" ]] || exit 2
+[[ -z "${BETTERLEAKS_VALIDATE:-}" && -z "${BETTERLEAKS_ANALYZE:-}" ]] || exit 2
+content="$(cat)"
+if [[ "$content" == *"diff --git "* ]]; then
+  [[ "$*" == *" --git-diff" ]] || exit 2
 fi
 if grep -q 'SECRET_TEST_TOKEN' <<<"$content"; then
   echo "secret detected (redacted)" >&2
@@ -135,6 +107,19 @@ git -C "$repo" add example.txt
 scan_fails "$repo" staged
 commit_all "$repo" allow-marker
 scan_fails "$repo" range "$clean_sha" HEAD
+
+# 両親には含まれず、マージ時だけ追加された内容も検査する。
+repo="$tmpdir/merge"
+new_repo "$repo"
+commit_all "$repo" baseline
+git -C "$repo" switch -qc side
+printf 'safe\n' >"$repo/side.txt"
+commit_all "$repo" side
+git -C "$repo" switch -q main
+git -C "$repo" merge -q --no-ff --no-commit side
+printf 'SECRET_TEST_TOKEN\n' >"$repo/merged.txt"
+commit_all "$repo" merge
+scan_fails "$repo" range HEAD^ HEAD
 
 repo="$tmpdir/pre-push"
 remote="$tmpdir/pre-push.git"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly version="1.6.1"
+readonly version="2.0.3"
 install_dir="${BETTERLEAKS_INSTALL_DIR:-${HOME}/.local/bin}"
 binary="$install_dir/betterleaks"
 
@@ -22,8 +22,8 @@ esac
 
 archive="betterleaks_${version}_${os}_${arch}.tar.gz"
 case "${os}_${arch}" in
-  linux_x64) checksum="fbefc700a0bd4522cc952dd2a8f259cdb80526d7e60114aca19bb2d6fdc80f81" ;;
-  linux_arm64) checksum="bab9688ba968264ace67b608fc7a7d8f5e61218cde70029d32cbc894e3808fdf" ;;
+  linux_x64) checksum="08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac" ;;
+  linux_arm64) checksum="8790663ed57553f56aa8b750773c745fc900a5bf88055a224317fea37f096927" ;;
 esac
 
 tmpdir="$(mktemp -d)"

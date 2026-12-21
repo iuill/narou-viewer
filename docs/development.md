@@ -26,7 +26,9 @@
 bun run dev
 ```
 
-Dev Container image には固定版の Betterleaks が含まれ、`postCreateCommand` は他の開発ツールと同じく版を確認して、不足または不一致なら checksum 検証付きで再導入します。同時に、この clone の `core.hooksPath` を `.githooks` に設定します。既存の `core.hooksPath` が別の値なら上書きせず、hook 有効化を見送って警告します。`pre-commit` は staged diff、`commit-msg` は commit message、`pre-push` は push 対象 commit の diff と message を検査します。手動確認では commit 前に `bun run security:scan:staged`、PR / push 前に `bun run security:scan:branch` を使います。fork や通常と異なるbaseへPRを出す場合は `bun run security:scan:branch -- upstream/main` のように実際のbase refを明示してください。baseを省略して走査対象commitが0件になった場合、コマンドは未検査の正常終了を避けるため失敗します。全 commit を走査する `bun run security:scan:history` は定期 CI、scanner 変更時、または明示的な全履歴 audit に限定します。Betterleaks の allow marker と外部 validation は有効にせず、検査中に候補 credential を外部 API へ送信しません。
+Dev Container image には Betterleaks 2.0.3 が含まれ、`postCreateCommand` は他の開発ツールと同じく版を確認して、不足または不一致なら checksum 検証付きで再導入します。同時に、この clone の `core.hooksPath` を `.githooks` に設定します。既存の `core.hooksPath` が別の値なら上書きせず、hook 有効化を見送って警告します。`pre-commit` は staged diff、`commit-msg` は commit message、`pre-push` は push 対象 commit の diff と message を検査します。手動確認では commit 前に `bun run security:scan:staged`、PR / push 前に `bun run security:scan:branch` を使います。fork や通常と異なるbaseへPRを出す場合は `bun run security:scan:branch -- upstream/main` のように実際のbase refを明示してください。baseを省略して走査対象commitが0件になった場合、コマンドは未検査の正常終了を避けるため失敗します。全 commit を走査する `bun run security:scan:history` は定期 CI、scanner 変更時、または明示的な全履歴 audit に限定します。
+
+Betterleaks 2.0.3 では Git が選んだ差分を `stdin --git-diff` に渡し、コミットメッセージは別に `stdin` で検査します。`--redact --silent` で検出内容の表示を抑えます。外部検証を有効にする `-v` は指定せず、`BETTERLEAKS_VALIDATE` と `BETTERLEAKS_ANALYZE` も検査時に解除します。Betterleaks の allow marker と外部 validation は有効にせず、検査中に候補 credential を外部 API へ送信しません。
 
 Pull Request では、権限を `contents: read` に限定した独立 workflow が base から head までの commit path、追加行、message、author / committer identity を検査します。repository ruleset では `Sensitive Information / Scan commits` を required check に設定します。scanner または workflow を変更する Pull Request では `bun run test:security` の結果と権限差分を maintainer が確認し、自動 merge や review bypass は使いません。この review を信頼境界とし、自動検査は通常の開発での誤混入を検知する仕組みとして扱います。
 
