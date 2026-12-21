@@ -1,0 +1,235 @@
+package epub
+
+import (
+	"errors"
+	"io"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+type Book struct {
+	Title, Author, Identifier, Series, Label, Date string
+	Episodes                                       []Episode
+	Warnings                                       []string
+	Images                                         map[string][]byte `json:"-"`
+}
+
+type Episode struct {
+	Title, Kind string
+	Characters  int
+	HTML        string `json:"-"`
+}
+
+func (b *Book) warn(s string) {
+	if !slices.Contains(b.Warnings, s) {
+		b.Warnings = append(b.Warnings, s)
+	}
+}
+
+func (a *archive) checkEncryption() error {
+	if a.files["META-INF/encryption.xml"] == nil {
+		return nil
+	}
+	doc, err := a.document("META-INF/encryption.xml")
+	if err != nil {
+		return err
+	}
+	found := false
+	doc.walk(func(n *node) {
+		if n.tag != "EncryptedData" {
+			return
+		}
+		found = true
+		algo := n.child("EncryptionMethod").attr("Algorithm")
+		ref, _ := resolve("", n.child("CipherData").child("CipherReference").attr("URI"))
+		font := slices.Contains([]string{".ttf", ".otf", ".woff", ".woff2"}, strings.ToLower(path.Ext(ref)))
+		if !font || (algo != "http://www.idpf.org/2008/embedding" && algo != "http://ns.adobe.com/pdf/enc#RC") {
+			err = errors.New("暗号化された EPUB は取り込めません")
+		}
+	})
+	if !found {
+		return errors.New("暗号化情報を確認できません")
+	}
+	return err
+}
+
+// A suffix is only a preview suggestion. It never controls release order.
+var volumeSuffix = regexp.MustCompile(`^(.+?)[　 ]*(?:[（(]([0-9０-９.．]+)[）)]|第?([0-9０-９一二三四五六七八九十百.．]+)巻|([0-9０-９]+|上|中|下))$`)
+
+func metadata(pkg *node) (*Book, error) {
+	m := pkg.child("metadata")
+	b := &Book{Title: m.child("title").text(), Author: m.child("creator").text(), Date: m.child("date").text(), Identifier: m.child("identifier").text(), Images: map[string][]byte{}}
+	if b.Author == "" {
+		b.Author = "著者不明"
+	}
+	if b.Title == "" {
+		return nil, errors.New("書名がありません")
+	}
+	collection := ""
+	for _, n := range m.children {
+		if n.tag == "identifier" && n.attr("id") == pkg.attr("unique-identifier") {
+			b.Identifier = n.text()
+		}
+		if n.tag != "meta" {
+			continue
+		}
+		switch n.attr("name") {
+		case "calibre:series":
+			b.Series = n.attr("content")
+		case "calibre:series_index":
+			b.Label = n.attr("content")
+		case "fixed-layout":
+			if n.attr("content") == "true" {
+				return nil, errFixed
+			}
+		}
+		switch n.attr("property") {
+		case "rendition:layout":
+			if n.text() == "pre-paginated" {
+				return nil, errFixed
+			}
+		case "belongs-to-collection":
+			b.Series = n.text()
+			collection = n.attr("id")
+		}
+	}
+	for _, n := range m.children {
+		if collection != "" && n.attr("property") == "group-position" && n.attr("refines") == "#"+collection {
+			b.Label = n.text()
+		}
+	}
+	if match := volumeSuffix.FindStringSubmatch(b.Title); match != nil {
+		if b.Series == "" {
+			b.Series = strings.TrimSpace(match[1])
+		}
+		if b.Label == "" {
+			b.Label = match[2] + match[3] + match[4]
+		}
+	}
+	return b, nil
+}
+
+var errFixed = errors.New("固定レイアウトの EPUB は取り込めません")
+
+type target struct{ file, id string }
+
+func (a *archive) toc(name string) (map[target]string, error) {
+	titles := map[target]string{}
+	if name == "" {
+		return titles, nil
+	}
+	doc, err := a.document(name)
+	if err != nil {
+		return nil, err
+	}
+	add := func(ref, title string) {
+		file, id := resolve(name, ref)
+		key := target{file, id}
+		if ref != "" && file != "" && titles[key] == "" {
+			titles[key] = title
+		}
+	}
+	doc.walk(func(n *node) {
+		if n.tag == "navPoint" {
+			add(n.child("content").attr("src"), n.child("navLabel").text())
+		}
+		if n.tag == "nav" && slices.Contains(strings.Fields(n.attr("type")), "toc") {
+			n.walk(func(link *node) {
+				if link.tag == "a" {
+					add(link.attr("href"), link.text())
+				}
+			})
+		}
+	})
+	return titles, nil
+}
+
+// Parse returns a preview and normalized content. It never fetches remote resources.
+func Parse(r io.ReaderAt, size int64) (*Book, error) {
+	a, err := open(r, size)
+	if err != nil {
+		return nil, err
+	}
+	if err = a.checkEncryption(); err != nil {
+		return nil, err
+	}
+	container, err := a.document("META-INF/container.xml")
+	if err != nil {
+		return nil, err
+	}
+	opf := container.child("rootfiles").child("rootfile").attr("full-path")
+	pkg, err := a.document(opf)
+	if err != nil {
+		return nil, err
+	}
+	b, err := metadata(pkg)
+	if err != nil {
+		return nil, err
+	}
+	spine := pkg.child("spine")
+	files := map[string]string{}
+	nav := ""
+	for _, item := range pkg.child("manifest").children {
+		if item.tag != "item" {
+			continue
+		}
+		name, _ := resolve(opf, item.attr("href"))
+		files[item.attr("id")] = name
+		if slices.Contains(strings.Fields(item.attr("properties")), "nav") {
+			nav = name
+		}
+	}
+	tocFile := nav
+	if tocFile == "" {
+		tocFile = files[spine.attr("toc")]
+	}
+	titles, err := a.toc(tocFile)
+	if err != nil {
+		return nil, err
+	}
+	s := splitter{book: b, archive: a, titles: titles}
+	seen := map[string]bool{}
+	for _, item := range spine.children {
+		if item.tag != "itemref" {
+			continue
+		}
+		if slices.Contains(strings.Fields(item.attr("properties")), "rendition:layout-pre-paginated") {
+			return nil, errFixed
+		}
+		name := files[item.attr("idref")]
+		if name == "" || seen[name] {
+			return nil, errors.New("spine の参照が不正です")
+		}
+		seen[name] = true
+
+		doc, err := a.document(name)
+		if err != nil {
+			return nil, err
+		}
+		body := doc.child("body")
+		if body.tag == "" {
+			return nil, errors.New("XHTML の本文がありません")
+		}
+		s.file = name
+		s.start(titles[target{name, ""}])
+		s.visit(body)
+		if s.err != nil {
+			return nil, s.err
+		}
+	}
+	s.finish()
+	for _, episode := range b.Episodes {
+		if len(episode.Title) > 4096 {
+			return nil, errors.New("章題が長すぎます")
+		}
+	}
+	if len(b.Episodes) > 9999 {
+		return nil, errors.New("章数が 9999 を超えています")
+	}
+	if s.total < 20 {
+		return nil, errors.New("本文の文字が少なすぎます")
+	}
+	return b, nil
+}
