@@ -26,6 +26,7 @@ function installDom(): JSDOM {
 
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("document", dom.window.document);
+  vi.stubGlobal("HTMLImageElement", dom.window.HTMLImageElement);
   vi.stubGlobal("HTMLElement", dom.window.HTMLElement);
   vi.stubGlobal("MouseEvent", dom.window.MouseEvent);
   vi.stubGlobal("TouchEvent", dom.window.TouchEvent);
@@ -103,6 +104,47 @@ afterEach(() => {
 });
 
 describe("ReaderPager", () => {
+  it("ウィンドウ復帰の押下だけを本文と挿絵の処理より先に止める", async () => {
+    const onViewportClick = vi.fn();
+    const { container, dom, root } = await renderPager({
+      episode: episodeWithLink, onViewportClick, renderedEpisodeHtml: "<p><img alt='test'></p>"
+    });
+    const image = container.querySelector("img");
+    if (!image) throw new Error("image not found");
+    const onImage = vi.fn();
+    image.addEventListener("click", onImage);
+    const press = () => image.dispatchEvent(new dom.window.PointerEvent("pointerdown", {
+      bubbles: true, pointerType: "mouse", button: 0
+    }));
+    const click = () => image.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, detail: 1 }));
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      dom.window.dispatchEvent(new dom.window.Event("blur"));
+      press();
+      dom.window.dispatchEvent(new dom.window.Event("focus"));
+      click();
+      dom.window.dispatchEvent(new dom.window.Event("blur"));
+      dom.window.dispatchEvent(new dom.window.Event("focus"));
+      press();
+      click();
+      expect(onImage).not.toHaveBeenCalled();
+      expect(onViewportClick).not.toHaveBeenCalled();
+      press();
+      click();
+      dom.window.dispatchEvent(new dom.window.Event("blur"));
+      dom.window.dispatchEvent(new dom.window.Event("focus"));
+      now.mockReturnValue(1200);
+      press();
+      click();
+      expect(onImage).toHaveBeenCalledTimes(2);
+      expect(onViewportClick).toHaveBeenCalledTimes(2);
+    } finally {
+      now.mockRestore();
+      await act(async () => root.unmount());
+      dom.window.close();
+    }
+  });
+
   it("ロード表示に作品名と話タイトルを表示する", async () => {
     const { container, root } = await renderPager();
 
