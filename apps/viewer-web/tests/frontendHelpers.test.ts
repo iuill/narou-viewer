@@ -167,30 +167,19 @@ describe("frontend helper modules", () => {
       })
     ).toBeNull();
 
-    expect(
-      resolveReaderEdgeNavigationDirection({
-        viewportLeft: 10,
-        viewportWidth: 300,
-        clientX: 20,
-        pageMoveDirections: { previous: -1, next: 1 }
-      })
-    ).toBe(-1);
-    expect(
-      resolveReaderEdgeNavigationDirection({
-        viewportLeft: 10,
-        viewportWidth: 300,
-        clientX: 295,
-        pageMoveDirections: { previous: -1, next: 1 }
-      })
-    ).toBe(1);
-    expect(
-      resolveReaderEdgeNavigationDirection({
-        viewportLeft: 10,
-        viewportWidth: 300,
-        clientX: 160,
-        pageMoveDirections: { previous: -1, next: 1 }
-      })
-    ).toBeNull();
+    for (const viewportWidth of [300, 1024]) {
+      const directionAt = (offsetX: number) =>
+        resolveReaderEdgeNavigationDirection({
+          viewportLeft: 10,
+          viewportWidth,
+          clientX: 10 + offsetX,
+          pageMoveDirections: { previous: -1, next: 1 }
+        });
+      expect(directionAt(viewportWidth / 4)).toBe(-1);
+      expect(directionAt(viewportWidth / 4 + 1)).toBeNull();
+      expect(directionAt((viewportWidth * 3) / 4 - 1)).toBeNull();
+      expect(directionAt((viewportWidth * 3) / 4)).toBe(1);
+    }
 
     expect(
       resolveReaderTouchNavigationDirection({
