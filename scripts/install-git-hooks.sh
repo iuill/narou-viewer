@@ -16,8 +16,8 @@ if ! command -v betterleaks >/dev/null 2>&1; then
   echo "Betterleaks が PATH にありません。先に scripts/install-betterleaks.sh を実行してください。" >&2
   exit 1
 fi
-if [[ "$(betterleaks version 2>/dev/null | grep -Eo '[0-9]+(\.[0-9]+)+' | head -n1)" != "1.6.1" ]]; then
-  echo "Betterleaks v1.6.1 が必要です。" >&2
+if [[ "$(betterleaks version 2>/dev/null | grep -Eo '[0-9]+(\.[0-9]+)+' | head -n1)" != "2.0.3" ]]; then
+  echo "Betterleaks v2.0.3 が必要です。" >&2
   exit 1
 fi
 git config --local core.hooksPath .githooks

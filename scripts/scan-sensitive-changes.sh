@@ -4,7 +4,7 @@ set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
-readonly expected_betterleaks_version="1.6.1"
+readonly expected_betterleaks_version="2.0.3"
 detected_betterleaks_version="$(betterleaks version 2>/dev/null | grep -Eo '[0-9]+(\.[0-9]+)+' | head -n1 || true)"
 if [[ "$detected_betterleaks_version" != "$expected_betterleaks_version" ]]; then
   bash ./scripts/install-betterleaks.sh
@@ -19,10 +19,17 @@ actual_betterleaks_version="$($betterleaks version 2>/dev/null | grep -Eo '[0-9]
 mode="${1:-}"
 
 run_betterleaks() {
-  GIT_CONFIG_COUNT=1 \
-    GIT_CONFIG_KEY_0=safe.directory \
-    GIT_CONFIG_VALUE_0="$repo_root" \
-    "$betterleaks" --ignore-gitleaks-allow "$@"
+  if ! env -u BETTERLEAKS_VALIDATE -u BETTERLEAKS_ANALYZE \
+    "$betterleaks" stdin --no-allow-signatures --redact --silent "$@"; then
+    echo "Betterleaks が機微情報を検出したか、検査に失敗しました。" >&2
+    return 1
+  fi
+}
+
+scan_git_patches() {
+  git log -p --diff-merges=remerge --format=medium --no-abbrev-commit \
+    --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ "$@" |
+    run_betterleaks --git-diff
 }
 
 scan_message_file() {
@@ -32,7 +39,7 @@ scan_message_file() {
     return 1
   }
   bash ./scripts/check-sensitive-content.sh <"$message_file"
-  run_betterleaks stdin --redact=100 --no-banner <"$message_file"
+  run_betterleaks <"$message_file"
 }
 
 scan_commit_messages() (
@@ -55,12 +62,11 @@ check_added_content() {
 
 scan_range() {
   local range="$1"
-  local log_opts="--diff-merges=remerge $range"
   git log --diff-merges=remerge --no-renames --format= --name-only --diff-filter=ACMR -z "$range" |
     bash ./scripts/check-sensitive-paths.sh --stdin0
   git log --diff-merges=remerge --format= -p --unified=0 --no-color "$range" | check_added_content
   scan_commit_messages "$range"
-  run_betterleaks git --git-workers=1 --redact=100 --no-banner --log-opts="$log_opts" .
+  scan_git_patches "$range"
 }
 
 resolve_branch_base() {
@@ -96,7 +102,8 @@ case "$mode" in
     git diff --cached --no-renames --name-only --diff-filter=ACMR -z |
       bash ./scripts/check-sensitive-paths.sh --stdin0
     git diff --cached --unified=0 --no-ext-diff --no-color | check_added_content
-    run_betterleaks git --staged --redact=100 --no-banner .
+    git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
+      run_betterleaks --git-diff
     ;;
   message)
     [[ $# -eq 2 ]] || { echo "usage: $0 message <message-file>" >&2; exit 2; }
@@ -124,7 +131,6 @@ case "$mode" in
     remote_name="${2:-origin}"
     while read -r _local_ref local_sha _remote_ref _remote_sha; do
       [[ "$local_sha" =~ ^0+$ ]] && continue
-      log_opts="--diff-merges=remerge $local_sha --not --remotes=$remote_name"
       git log --diff-merges=remerge --no-renames --format= --name-only --diff-filter=ACMR -z \
         "$local_sha" --not --remotes="$remote_name" |
         bash ./scripts/check-sensitive-paths.sh --stdin0
@@ -132,15 +138,14 @@ case "$mode" in
         "$local_sha" --not --remotes="$remote_name" |
         check_added_content
       scan_commit_messages "$local_sha" --not --remotes="$remote_name"
-      run_betterleaks git --git-workers=1 --redact=100 --no-banner --log-opts="$log_opts" .
+      scan_git_patches "$local_sha" --not --remotes="$remote_name"
     done
     ;;
   history)
     git log --all --diff-merges=remerge --format= --name-only -z |
       bash ./scripts/check-sensitive-paths.sh --stdin0
     scan_commit_messages --all
-    run_betterleaks git --git-workers=1 --redact=100 --no-banner \
-      --log-opts="--diff-merges=remerge --all" .
+    scan_git_patches --all
     ;;
   *)
     echo "usage: $0 {staged|message <message-file>|branch [base-ref]|pre-push <remote>|range <base> <head>|history}" >&2
