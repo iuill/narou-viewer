@@ -167,6 +167,7 @@ export function useLibraryShellModel({
         mobileHomeTab: isMobileLibraryViewport ? (mobileHomeTab === "download" ? "download" : "library") : undefined,
         novelsCount,
         onClearLibraryFilter,
+        onEpubImported: fetcher.handleEpubImported,
         onCloseDownloadComposer: () => {
           fetcher.setIsDownloadComposerOpen(false);
           fetcher.setIsDownloadDropActive(false);

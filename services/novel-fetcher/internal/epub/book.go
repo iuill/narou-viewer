@@ -10,16 +10,22 @@ import (
 )
 
 type Book struct {
-	Title, Author, Identifier, Series, Label, Date string
-	Episodes                                       []Episode
-	Warnings                                       []string
-	Images                                         map[string][]byte `json:"-"`
+	Title      string            `json:"title"`
+	Author     string            `json:"author"`
+	Identifier string            `json:"identifier"`
+	Series     string            `json:"series"`
+	Label      string            `json:"label"`
+	Date       string            `json:"date"`
+	Episodes   []Episode         `json:"episodes"`
+	Warnings   []string          `json:"warnings"`
+	Images     map[string][]byte `json:"-"`
 }
 
 type Episode struct {
-	Title, Kind string
-	Characters  int
-	HTML        string `json:"-"`
+	Title      string `json:"title"`
+	Kind       string `json:"kind"`
+	Characters int    `json:"characters"`
+	HTML       string `json:"-"`
 }
 
 func (b *Book) warn(s string) {
@@ -56,7 +62,7 @@ func (a *archive) checkEncryption() error {
 }
 
 // A suffix is only a preview suggestion. It never controls release order.
-var volumeSuffix = regexp.MustCompile(`^(.+?)[　 ]*(?:[（(]([0-9０-９.．]+)[）)]|第?([0-9０-９一二三四五六七八九十百.．]+)巻|([0-9０-９]+|上|中|下))$`)
+var volumeSuffix = regexp.MustCompile(`^(.+?)(?:[　 ]*[（(]([0-9０-９.．]+|上|中|下)[）)]|[　 ]*第?([0-9０-９一二三四五六七八九十百.．]+)巻|[　 ]+([0-9０-９]+|上|中|下))$`)
 
 func metadata(pkg *node) (*Book, error) {
 	m := pkg.child("metadata")
@@ -148,6 +154,15 @@ func (a *archive) toc(name string) (map[target]string, error) {
 
 // Parse returns a preview and normalized content. It never fetches remote resources.
 func Parse(r io.ReaderAt, size int64) (*Book, error) {
+	return parse(r, size, false)
+}
+
+// Preview reads only the image signatures and discards normalized bodies.
+func Preview(r io.ReaderAt, size int64) (*Book, error) {
+	return parse(r, size, true)
+}
+
+func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 	a, err := open(r, size)
 	if err != nil {
 		return nil, err
@@ -189,7 +204,7 @@ func Parse(r io.ReaderAt, size int64) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := splitter{book: b, archive: a, titles: titles}
+	s := splitter{preview: preview, book: b, archive: a, titles: titles}
 	seen := map[string]bool{}
 	for _, item := range spine.children {
 		if item.tag != "itemref" {

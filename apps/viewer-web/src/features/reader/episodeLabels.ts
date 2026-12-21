@@ -21,11 +21,16 @@ export function buildEpisodeDisplayLookup<TEpisode extends EpisodeLike>(
   return new Map(episodes.map((episode, index) => [episode.episodeIndex, { ...episode, order: index + 1 }]));
 }
 
-export function shouldUseFriendlyEpisodeLabels(siteName: string | null | undefined, tocUrl: string | null | undefined): boolean {
+export function shouldUseFriendlyEpisodeLabels(siteName: string | null | undefined, tocUrl: string | null | undefined, site?: string): boolean {
   return (
-    (typeof siteName === "string" && (siteName === "EPUB" || siteName.includes("カクヨム"))) ||
+    site === "epub" ||
+    (typeof siteName === "string" && siteName.includes("カクヨム")) ||
     (typeof tocUrl === "string" && tocUrl.includes("kakuyomu.jp"))
   );
+}
+
+export function formatBoundaryLabel(episode: EpisodeLike | undefined, order: string): string {
+  return episode?.volumeId ? buildEpisodeLabel(episode) : `第${order}話`;
 }
 
 export function formatEpisodeIndexLabel<TEpisode extends EpisodeLike>(

@@ -275,7 +275,7 @@ func (s *Service) listEpisodes(ctx context.Context, workID int) ([]Episode, erro
 	}
 	rows, err := db.Query(`
 		SELECT work_id, episode_id, site_episode_id, source_url, sort_order, display_index, title, chapter, subchapter,
-			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, `+volumeColumns(db)+`
+			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, `+s.volumeColumns(db)+`
 		FROM episodes
 		WHERE work_id = ?
 		ORDER BY sort_order ASC
@@ -322,7 +322,7 @@ func (s *Service) findEpisode(ctx context.Context, workID int, episodeIndex stri
 	}
 	row := db.QueryRow(`
 		SELECT work_id, episode_id, site_episode_id, source_url, sort_order, display_index, title, chapter, subchapter,
-			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, `+volumeColumns(db)+`
+			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status, last_fetch_error, `+s.volumeColumns(db)+`
 		FROM episodes
 		WHERE work_id = ? AND (episode_id = ? OR display_index = ? OR site_episode_id = ?)
 	`, workID, episodeIndex, episodeIndex, episodeIndex)
@@ -421,10 +421,20 @@ func isFetcherNotFound(err error) bool {
 }
 
 // Local read-only libraries can still have a pre-volume schema.
-func volumeColumns(db *sql.DB) string {
-	var present bool
-	if db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('episodes') WHERE name='volume_id')").Scan(&present) == nil && present {
-		return "COALESCE(volume_id,0), CASE WHEN volume_id IS NULL THEN '' ELSE kind END"
+func (s *Service) volumeColumns(db *sql.DB) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.volumeProjection != "" {
+		return s.volumeProjection
 	}
-	return "0,''"
+	var present bool
+	if err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('episodes') WHERE name='volume_id')").Scan(&present); err != nil {
+		// On schema read errors, fail the main query rather than lose exclusion flags.
+		return "COALESCE(volume_id,0),kind"
+	}
+	s.volumeProjection = "0,''"
+	if present {
+		s.volumeProjection = "COALESCE(volume_id,0), CASE WHEN volume_id IS NULL THEN '' ELSE kind END"
+	}
+	return s.volumeProjection
 }

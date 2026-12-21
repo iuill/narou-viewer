@@ -22,14 +22,22 @@ import (
 )
 
 type Volume struct {
-	ID                                     int
-	SiteWorkID, Series, Label, Title, Date string
+	ID         int    `json:"id"`
+	SiteWorkID string `json:"siteWorkId"`
+	Series     string `json:"series"`
+	Label      string `json:"label"`
+	Title      string `json:"title"`
+	Date       string `json:"date"`
 }
 type EPUBSelection struct {
-	SiteWorkID, Series, Label, Title, Date string
-	Position                               int
-	Order                                  []int
-	Kinds                                  []string
+	SiteWorkID string   `json:"siteWorkId"`
+	Series     string   `json:"series"`
+	Label      string   `json:"label"`
+	Title      string   `json:"title"`
+	Date       string   `json:"date"`
+	Position   int      `json:"position"`
+	Order      []int    `json:"order"`
+	Kinds      []string `json:"kinds"`
 }
 
 var (
@@ -75,6 +83,12 @@ func (c EPUBSelection) valid(b *epub.Book) bool {
 		}
 	}
 	return count >= 20
+}
+
+func (s *Store) HasEPUB(hash string) (bool, error) {
+	var found bool
+	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM volumes WHERE source_sha256=?)", hash).Scan(&found)
+	return found, err
 }
 
 func ensureOrder(tx *sql.Tx, work int, expected []int) error {

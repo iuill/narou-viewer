@@ -3,6 +3,7 @@ package library
 import "encoding/json"
 
 type NovelSummary struct {
+	Site                       string  `json:"site,omitempty"`
 	NovelID                    string  `json:"novelId"`
 	FetcherWorkID              string  `json:"fetcherWorkId"`
 	Title                      string  `json:"title"`

@@ -7,50 +7,66 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
 type epubCommit struct {
-	SiteWorkID, Series, Title, Label, Date string
-	Order                                  []int
-	Position                               int
-	Kinds                                  []string
-	Confirm                                bool
+	SiteWorkID string   `json:"siteWorkId"`
+	Series     string   `json:"series"`
+	Title      string   `json:"title"`
+	Label      string   `json:"label"`
+	Date       string   `json:"date"`
+	Order      []int    `json:"order"`
+	Position   int      `json:"position"`
+	Kinds      []string `json:"kinds"`
+	Confirm    bool     `json:"confirm"`
 }
 
 var epubID = regexp.MustCompile("^[A-Za-z0-9]{26}$")
 
-func (s *Server) handleEPUB(w http.ResponseWriter, r *http.Request) {
-	path := ""
-	var body io.Reader = r.Body
-	if id := r.PathValue("id"); id != "" {
-		if !epubID.MatchString(id) {
-			writeError(w, 400, "取り込み ID が不正です")
+func (s *Server) previewEPUB(w http.ResponseWriter, r *http.Request) {
+	// Receiving a large EPUB can take longer than the default 30 s.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(180 * time.Second))
+	s.proxyEPUB(w, r, "", io.LimitReader(r.Body, (200<<20)+1))
+}
+
+func (s *Server) cancelEPUB(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !epubID.MatchString(id) {
+		writeError(w, 400, "取り込み ID が不正です")
+		return
+	}
+	s.proxyEPUB(w, r, "/"+id, nil)
+}
+
+func (s *Server) commitEPUB(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !epubID.MatchString(id) {
+		writeError(w, 400, "取り込み ID が不正です")
+		return
+	}
+	var c epubCommit
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || c.Position < 1 || c.Position > len(c.Order)+1 {
+		writeError(w, 400, "入力を確認してください")
+		return
+	}
+	if c.Position <= len(c.Order) {
+		s.epubMu.Lock()
+		defer s.epubMu.Unlock()
+		if !s.allowInsertion(w, r, c) {
 			return
 		}
-		path = "/" + id
-		if r.Method == http.MethodPost {
-			var c epubCommit
-			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || c.Position < 1 || c.Position > len(c.Order)+1 {
-				writeError(w, 400, "入力を確認してください")
-				return
-			}
-			if c.Position <= len(c.Order) {
-				s.epubMu.Lock()
-				defer s.epubMu.Unlock()
-				if !s.allowInsertion(w, r, c) {
-					return
-				}
-			}
-			payload, _ := json.Marshal(c)
-			body = bytes.NewReader(payload)
-			path += "/commit"
-		}
-	} else {
-		body = io.LimitReader(r.Body, (200<<20)+1)
 	}
+	payload, _ := json.Marshal(c)
+	s.proxyEPUB(w, r, "/"+id+"/commit", bytes.NewReader(payload))
+}
+
+func (s *Server) proxyEPUB(w http.ResponseWriter, r *http.Request, path string, body io.Reader) {
+	// Allow time to relay even a sidecar timeout response.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(190 * time.Second))
 	resp, err := s.fetcherClient.EPUB(r.Context(), r.Method, path, body)
 	if err != nil {
 		writeError(w, 502, "取得サービスに接続できません")

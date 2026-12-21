@@ -19,6 +19,7 @@ export type TocResponse = {
   fetcherWorkId: string;
   title: string;
   author: string;
+  site?: string;
   siteName: string;
   tocUrl: string | null;
   updatedAt: string;

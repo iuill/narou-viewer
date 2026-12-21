@@ -220,7 +220,7 @@ export function TocPanel({
               </div>
             </dl>
             <div className="novel-summary-actions">
-              {toc.siteName !== "EPUB" && <>
+              {toc.site !== "epub" && <>
                 <button
                   className="summary-action-button"
                   disabled={isResumeSubmitting || !canResumeCurrentNovel}

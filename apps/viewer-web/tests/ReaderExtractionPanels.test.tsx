@@ -95,6 +95,13 @@ describe("作品ガイドの抽出パネル", () => {
       expect(container.textContent).not.toMatch(/時点までの情報を確認します。|時点の用語です。/);
       expect(container.textContent).not.toContain(firstEpisodeId);
       expect(button("生成データをクリア").disabled).toBe(true);
+
+      await render(panel({
+        ...props,
+        defaultUpToEpisodeOrder: "1",
+        boundaryEpisode: { volumeId: 1, episodeIndex: "10001", chapter: "上巻", subchapter: null, title: "序章" },
+      }));
+      expect(container.textContent).toContain("上巻 - 序章までを参照します。");
     },
   );
 

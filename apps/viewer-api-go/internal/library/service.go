@@ -25,10 +25,11 @@ import (
 )
 
 type Service struct {
-	rootDir       string
-	fetcherReader fetcherLibraryReader
-	mu            sync.Mutex
-	db            *sql.DB
+	rootDir          string
+	fetcherReader    fetcherLibraryReader
+	mu               sync.Mutex
+	db               *sql.DB
+	volumeProjection string
 }
 
 type Work struct {
@@ -172,6 +173,7 @@ func (s *Service) Close() error {
 	}
 	db := s.db
 	s.db = nil
+	s.volumeProjection = ""
 	return db.Close()
 }
 
@@ -606,6 +608,7 @@ func (w Work) toSummary() NovelSummary {
 		FetcherWorkID:   strconv.Itoa(w.ID),
 		Title:           firstNonEmpty(w.Title, "Work "+strconv.Itoa(w.ID)),
 		Author:          w.Author,
+		Site:            w.Site,
 		SiteName:        firstNonEmpty(w.SiteName, "novel-fetcher"),
 		TocURL:          stringPtr(normalizeTocURL(w.SourceURL)),
 		Story:           w.Story,

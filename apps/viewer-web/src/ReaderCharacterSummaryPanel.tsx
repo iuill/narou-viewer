@@ -13,6 +13,8 @@ type CharacterSummaryResponsePageLike = Pick<
 >;
 
 type Props = {
+  boundaryEpisode?: import("./features/reader/episodeLabels").EpisodeLike;
+  formatBoundaryLabel?: (episodeIndex: string) => string;
   defaultUpToEpisodeOrder: string | null;
   error: string | null;
   notice: string | null;
@@ -45,6 +47,8 @@ const CHARACTER_CATEGORY_LABELS: Record<CharacterImportanceCategory, string> = {
 };
 const CHARACTER_CATEGORY_ORDER: CharacterImportanceCategory[] = ["main", "regular", "semi-regular"];
 export function ReaderCharacterSummaryPanel({
+  boundaryEpisode,
+  formatBoundaryLabel,
   defaultUpToEpisodeOrder,
   error,
   notice,
@@ -70,6 +74,7 @@ export function ReaderCharacterSummaryPanel({
   onSubmit
 }: Props) {
   const { category: selectedCategory, pending, changeCategory, changePage } = listControls;
+  const boundaryLabel = formatBoundaryLabel ?? ((index: string) => `第${formatEpisodeOrderLabel(index)}話`);
   const displayedBoundary =
     data?.status === "partial"
       ? (data.processedUpToEpisodeIndex ?? data.upToEpisodeIndex)
@@ -82,6 +87,7 @@ export function ReaderCharacterSummaryPanel({
       <ReaderExtractionControls
         canClear={canClear}
         canGenerate={canGenerate}
+        boundaryEpisode={boundaryEpisode}
         defaultUpToEpisodeOrder={defaultUpToEpisodeOrder}
         isClearing={isClearing}
         isSubmitting={isSubmitting}
@@ -112,7 +118,7 @@ export function ReaderCharacterSummaryPanel({
               <div>
                 <h3>一覧</h3>
                 <p className="reader-extraction-list-summary">
-                  <span>第{formatEpisodeOrderLabel(displayedBoundary ?? data.upToEpisodeIndex)}話時点</span>
+                  <span>{boundaryLabel(displayedBoundary ?? data.upToEpisodeIndex)}時点</span>
                   {!pending ? <span>人物 {data.page.filteredCount} of {data.page.totalCount}</span> : null}
                   {!pending && data.page.filteredCount > data.page.limit ? <span>{data.page.offset + 1}〜{data.page.offset + data.characters.length}件を表示</span> : null}
                 </p>
@@ -156,7 +162,7 @@ export function ReaderCharacterSummaryPanel({
                     <dl>
                       <div>
                         <dt>初登場</dt>
-                        <dd>第{formatEpisodeOrderLabel(character.firstAppearanceEpisodeIndex)}話</dd>
+                        <dd>{boundaryLabel(character.firstAppearanceEpisodeIndex)}</dd>
                       </div>
                       <div>
                         <dt>別名</dt>

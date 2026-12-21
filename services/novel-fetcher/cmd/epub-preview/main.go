@@ -29,7 +29,7 @@ func preview(name string) error {
 	if err != nil {
 		return err
 	}
-	book, err := epub.Parse(file, info.Size())
+	book, err := epub.Preview(file, info.Size())
 	if err != nil {
 		return err
 	}

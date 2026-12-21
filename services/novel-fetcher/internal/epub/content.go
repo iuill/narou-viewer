@@ -6,15 +6,20 @@ import (
 	"html"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
 
 type splitter struct {
+	preview             bool
 	book                *Book
 	archive             *archive
 	titles              map[target]string
 	file, title         string
+	part                int
+	inlineDepth         int
+	pendingTitle        string
 	paragraph, content  strings.Builder
 	chars, count, total int
 	err                 error
@@ -55,8 +60,17 @@ func (s *splitter) emit() {
 	if title == "" {
 		title = s.book.Title
 	}
-	s.book.Episodes = append(s.book.Episodes, Episode{Title: title, Kind: kind(title), Characters: s.count, HTML: s.content.String()})
-	if kind(title) == "body" {
+	episodeKind := kind(title)
+	s.part++
+	if s.part > 1 {
+		title += "（" + strconv.Itoa(s.part) + "）"
+	}
+	episode := Episode{Title: title, Kind: episodeKind, Characters: s.count}
+	if !s.preview {
+		episode.HTML = s.content.String()
+	}
+	s.book.Episodes = append(s.book.Episodes, episode)
+	if episodeKind == "body" {
 		s.total += s.count
 	}
 	s.content.Reset()
@@ -68,6 +82,7 @@ func (s *splitter) start(title string) {
 	if title != "" {
 		s.finish()
 		s.title = title
+		s.part = 0
 	}
 }
 
@@ -82,7 +97,7 @@ func (s *splitter) image(n *node) {
 	}
 	src, ok := s.images[name]
 	if !ok && s.archive.files[name] != nil {
-		data, err := s.archive.read(name)
+		data, err := s.archive.imageData(name, s.preview)
 		if err != nil {
 			s.err = err
 			return
@@ -90,7 +105,9 @@ func (s *splitter) image(n *node) {
 		ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}[http.DetectContentType(data)]
 		if ext != "" {
 			src = fmt.Sprintf("%x.%s", sha256.Sum256(data), ext)
-			s.book.Images[src] = data
+			if !s.preview {
+				s.book.Images[src] = data
+			}
 		}
 		s.images[name] = src
 	}
@@ -116,7 +133,14 @@ func (s *splitter) visit(n *node) {
 		return
 	}
 	if id := n.attr("id"); id != "" {
-		s.start(s.titles[target{s.file, id}])
+		if title := s.titles[target{s.file, id}]; title != "" {
+			if s.inlineDepth == 0 {
+				s.start(title)
+			} else {
+				// Keep ruby and vertical text intact when a TOC anchor is nested inside.
+				s.pendingTitle = title
+			}
+		}
 	}
 	open, close := "", ""
 	switch n.tag {
@@ -154,9 +178,19 @@ func (s *splitter) visit(n *node) {
 		s.flush()
 		defer s.flush()
 	}
+	if open != "" {
+		s.inlineDepth++
+	}
 	s.paragraph.WriteString(open)
 	for _, child := range n.children {
 		s.visit(child)
 	}
 	s.paragraph.WriteString(close)
+	if close != "" {
+		s.inlineDepth--
+		if s.inlineDepth == 0 && s.pendingTitle != "" {
+			s.start(s.pendingTitle)
+			s.pendingTitle = ""
+		}
+	}
 }

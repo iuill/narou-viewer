@@ -153,8 +153,8 @@ export function useReaderDerivedState({
     [episodeDisplayLookup]
   );
   const preferFriendlyEpisodeLabels = useMemo(
-    () => shouldUseFriendlyEpisodeLabels(toc?.siteName ?? currentNovel?.siteName, toc?.tocUrl ?? currentNovel?.tocUrl),
-    [currentNovel?.siteName, currentNovel?.tocUrl, toc?.siteName, toc?.tocUrl]
+    () => shouldUseFriendlyEpisodeLabels(toc?.siteName ?? currentNovel?.siteName, toc?.tocUrl ?? currentNovel?.tocUrl, toc?.site ?? currentNovel?.site),
+    [currentNovel?.site, currentNovel?.siteName, currentNovel?.tocUrl, toc?.site, toc?.siteName, toc?.tocUrl]
   );
   const savedReadingStateKey = createReadingStateKey(
     readerState?.novelId ?? null,

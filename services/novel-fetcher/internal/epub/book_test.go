@@ -38,7 +38,19 @@ func parseFixture(t *testing.T, files map[string]string) (*Book, error) {
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return Parse(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	book, err := Parse(bytes.NewReader(b.Bytes()), int64(b.Len()))
+	if err == nil {
+		preview, err := Preview(bytes.NewReader(b.Bytes()), int64(b.Len()))
+		if err != nil || len(preview.Images) != 0 || preview.Episodes[0].HTML != "" {
+			t.Fatal("preview retained data", err)
+		}
+		actual, _ := json.Marshal(preview)
+		expected, _ := json.Marshal(book)
+		if !bytes.Equal(actual, expected) {
+			t.Fatal("preview differs from commit")
+		}
+	}
+	return book, err
 }
 
 func TestPreview(t *testing.T) {
@@ -80,7 +92,7 @@ func TestNCXAndFallback(t *testing.T) {
 	f["O/book.opf"] = strings.ReplaceAll(f["O/book.opf"], `toc="nav"`, "")
 	f["O/b.xhtml"] = "<html><body><h1>冒頭</h1><p>" + strings.Repeat("文", 15000) + "</p><p>" + prose + "</p></body></html>"
 	b, err = parseFixture(t, f)
-	if err != nil || len(b.Episodes) != 2 || b.Episodes[0].Characters != 15000 || b.Episodes[0].Title != "冒頭" {
+	if err != nil || len(b.Episodes) != 2 || b.Episodes[1].Title != "冒頭（2）" || b.Episodes[0].Characters != 15000 || b.Episodes[0].Title != "冒頭" {
 		t.Fatal("fallback", err)
 	}
 }
@@ -135,7 +147,7 @@ func TestNoTOC(t *testing.T) {
 }
 
 func TestVolumeSuggestions(t *testing.T) {
-	for title, want := range map[string]string{"試験 3": "3", "試験（３）": "３", "試験 第三巻": "三", "試験 上": "上"} {
+	for title, want := range map[string]string{"試験 3": "3", "試験（３）": "３", "試験 第三巻": "三", "試験 上": "上", "試験（上）": "上"} {
 		f := fixture()
 		f["O/book.opf"] = strings.Replace(f["O/book.opf"], `<title>試験</title><meta property="belongs-to-collection" id="s">全集</meta>`, "<title>"+title+"</title>", 1)
 		b, err := parseFixture(t, f)
@@ -174,5 +186,25 @@ func TestHintsAndIgnoredMarkup(t *testing.T) {
 	b, err := parseFixture(t, f)
 	if err != nil || !strings.Contains(b.Episodes[1].HTML, "続き<br>注</p><p>代替</p>") {
 		t.Fatal("normalization", err)
+	}
+}
+
+func TestXHTMLEntitiesAndInlineAnchor(t *testing.T) {
+	f := fixture()
+	f["O/b.xhtml"] = `<html><body><p id="first">` + prose + `&hellip;&mdash;<ruby>空<span id="last"/><rt>そら</rt></ruby>終わり</p></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil || len(b.Episodes) != 2 {
+		t.Fatal("inline anchor", err)
+	}
+	if b.Episodes[0].HTML != "<p>"+prose+"…—<ruby>空<rt>そら</rt></ruby></p>" || b.Episodes[1].HTML != "<p>終わり</p><p>続き</p>" {
+		t.Fatal("unbalanced chapter boundary")
+	}
+}
+
+func TestAmbiguousVolumeSuffix(t *testing.T) {
+	for _, title := range []string{"城下", "1984", "天上天下"} {
+		if volumeSuffix.MatchString(title) {
+			t.Errorf("unexpected volume for %s", title)
+		}
 	}
 }

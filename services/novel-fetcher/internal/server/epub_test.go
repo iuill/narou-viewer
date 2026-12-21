@@ -64,14 +64,16 @@ func TestEPUBImport(t *testing.T) {
 	send("DELETE", "/bad", "", 400)
 	cancel := preview()
 	send("DELETE", cancel, "", 204)
-	commit := `{"Title":"一巻","Series":"試験","Kinds":["body"],"Position":1}`
+	commit := `{"title":"一巻","series":"試験","kinds":["body"],"position":1}`
 	send("POST", cancel+"/commit", commit, 404)
+	stale := preview() + "/commit"
 	path := preview() + "/commit"
 	send("POST", path, "bad", 400)
 	send("POST", path, "{}", 400)
 	send("POST", path, commit, 200)
 	send("POST", path, commit, 404)
-	send("POST", preview()+"/commit", commit, 409)
+	send("POST", stale, commit, 409)
+	send("POST", "", buf.String(), 409)
 	app.importMu.Lock()
 	send("POST", "", "", 409)
 	app.importMu.Unlock()

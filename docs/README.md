@@ -5,7 +5,6 @@
 ## 正本
 
 - [`architecture.md`](architecture.md): アーキテクチャ、責務分離、データ境界
-- [EPUB の解析と取り込み設計](epub.md)
 - [`quality-goals.md`](quality-goals.md): 利用形態、互換性、データ保護、CI、テスト、デプロイの品質目標
 - [`ui-design-guidelines.md`](ui-design-guidelines.md): テーマ、共通部品、操作状態、アクセシビリティと UI レビューの基準
 
@@ -34,6 +33,7 @@
 
 ## 機能別設計
 
+- [EPUB の解析と取り込み設計](epub.md)
 - [`extraction.md`](extraction.md): 人物・用語抽出機能の仕様
 - [`novel-memos.md`](novel-memos.md): 作品メモと添付画像の仕様
 - [`world-map.md`](world-map.md): 地図用プロンプト・地図画像の生成と採用

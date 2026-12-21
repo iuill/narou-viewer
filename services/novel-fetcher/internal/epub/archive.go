@@ -133,7 +133,7 @@ func (a *archive) document(name string) (*node, error) {
 		return nil, err
 	}
 	d := xml.NewDecoder(bytes.NewReader(b))
-	d.Entity = map[string]string{"nbsp": "\u00a0"}
+	d.Entity = xml.HTMLEntity
 	root := &node{}
 	stack := []*node{root}
 	invalid := errors.New("EPUB 内の XML が不正です")
@@ -178,4 +178,21 @@ func (a *archive) document(name string) (*node, error) {
 		return nil, invalid
 	}
 	return root.children[0], nil
+}
+
+func (a *archive) imageData(name string, preview bool) ([]byte, error) {
+	if !preview {
+		return a.read(name)
+	}
+	r, err := a.files[name].Open()
+	if err != nil {
+		return nil, errors.New("画像を開けません")
+	}
+	defer r.Close()
+	// DetectContentType uses at most 512 bytes.
+	data, err := io.ReadAll(io.LimitReader(r, 512))
+	if err != nil {
+		return nil, errors.New("画像を読み取れません")
+	}
+	return data, nil
 }

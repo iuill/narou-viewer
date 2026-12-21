@@ -99,9 +99,9 @@ func (a *App) Handler() http.Handler {
 		})
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/v2/epub-imports", a.handleEPUB)
-	mux.HandleFunc("POST /api/v2/epub-imports/{id}/commit", a.handleEPUB)
-	mux.HandleFunc("DELETE /api/v2/epub-imports/{id}", a.handleEPUB)
+	mux.HandleFunc("POST /api/v2/epub-imports", a.withImportLock(a.previewEPUB))
+	mux.HandleFunc("POST /api/v2/epub-imports/{id}/commit", a.withImportLock(a.commitEPUB))
+	mux.HandleFunc("DELETE /api/v2/epub-imports/{id}", a.withImportLock(a.cancelEPUB))
 	mux.HandleFunc("GET /health", a.handleHealth)
 	mux.HandleFunc("GET /api/v2/system/version", a.handleVersion)
 	mux.HandleFunc("GET /api/v2/system/queue", a.handleQueue)

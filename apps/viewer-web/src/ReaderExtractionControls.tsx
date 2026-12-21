@@ -1,9 +1,11 @@
+import { buildEpisodeLabel, type EpisodeLike } from "./features/reader/episodeLabels";
 import { resolveSpoilerBoundary, SpoilerBoundaryControl } from "./features/reader/SpoilerBoundaryControl";
 import type { ExtractionGenerationStrategy } from "./features/extraction/types";
 
 type Props = {
   canClear: boolean;
   canGenerate: boolean;
+  boundaryEpisode?: EpisodeLike;
   defaultUpToEpisodeOrder: string | null;
   isClearing: boolean;
   isSubmitting: boolean;
@@ -26,6 +28,7 @@ export const EXTRACTION_GENERATION_STRATEGY_LABELS: Record<ExtractionGenerationS
 export function ReaderExtractionControls({
   canClear,
   canGenerate,
+  boundaryEpisode,
   defaultUpToEpisodeOrder,
   isClearing,
   isSubmitting,
@@ -38,7 +41,9 @@ export function ReaderExtractionControls({
   requestedGenerationStrategy,
   requestedUpToEpisodeIndex
 }: Props) {
-  const boundary = resolveSpoilerBoundary(defaultUpToEpisodeOrder, !includeCurrentEpisode && defaultUpToEpisodeOrder === null);
+  const boundary = boundaryEpisode?.volumeId
+    ? { canSubmit: true, message: `${buildEpisodeLabel(boundaryEpisode)}までを参照します。` }
+    : resolveSpoilerBoundary(defaultUpToEpisodeOrder, !includeCurrentEpisode && defaultUpToEpisodeOrder === null);
   return (
     <form
       className="reader-panel-card reader-panel-card--compact reader-character-form"

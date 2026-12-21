@@ -643,3 +643,7 @@
   display: flex;
   gap: 8px;
 }
+
+.epub-actions .btn {
+  padding-inline: 6px;
+}

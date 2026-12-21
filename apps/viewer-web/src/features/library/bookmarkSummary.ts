@@ -1,6 +1,7 @@
 import { shouldUseFriendlyEpisodeLabels, type EpisodeDisplayReference, type EpisodeLike, formatEpisodeReferenceLabel } from "../reader/episodeLabels";
 
 export function formatNovelLastReadLabel(novel: {
+  site?: string;
   siteName: string;
   tocUrl: string | null;
   lastReadEpisodeIndex: string | null;
@@ -10,7 +11,7 @@ export function formatNovelLastReadLabel(novel: {
     return "未読";
   }
 
-  if (shouldUseFriendlyEpisodeLabels(novel.siteName, novel.tocUrl) && novel.lastReadEpisodeTitle) {
+  if (shouldUseFriendlyEpisodeLabels(novel.siteName, novel.tocUrl, novel.site) && novel.lastReadEpisodeTitle) {
     return novel.lastReadEpisodeTitle;
   }
 

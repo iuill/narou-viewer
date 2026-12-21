@@ -624,7 +624,7 @@ export function useFetcherLibraryModel({
     () => novels.filter((novel) => canResumeLibraryNovel(novel) && !taskOwnedResumeWorkIds.has(novel.fetcherWorkId ?? "")),
     [novels, taskOwnedResumeWorkIds]
   );
-  const updatableNovels = useMemo(() => novels.filter((novel) => novel.siteName !== "EPUB" && Boolean(novel.fetcherWorkId)), [novels]);
+  const updatableNovels = useMemo(() => novels.filter((novel) => novel.site !== "epub" && Boolean(novel.fetcherWorkId)), [novels]);
   const fetcherUpdateNotice =
     fetcherRuntimeService?.versionInfo?.updateAvailable &&
     fetcherRuntimeService.versionInfo.current &&
@@ -689,6 +689,11 @@ export function useFetcherLibraryModel({
     handleResumeFetcherTask,
     handleDownloadDrop,
     handleDownloadSubmit,
+    handleEpubImported: (count: number) => {
+      setIsDownloadComposerOpen(false);
+      setLibraryNotice(`EPUB を ${count} 冊取り込みました。`);
+      requestLibraryReload();
+    },
     handleExportLibrary,
     handleImportLibrary,
     handleRemoveCurrentNovel,

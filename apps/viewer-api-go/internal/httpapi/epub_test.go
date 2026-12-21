@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
@@ -62,4 +63,22 @@ func TestEPUBInsertionGuard(t *testing.T) {
 	requestJSON(t, h, "POST", path, selection, 409)
 	selection.Position = 2
 	requestJSON(t, h, "POST", path, selection, 200)
+}
+
+type epubDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (w *epubDeadlineRecorder) SetReadDeadline(d time.Time) error  { w.read = d; return nil }
+func (w *epubDeadlineRecorder) SetWriteDeadline(d time.Time) error { w.write = d; return nil }
+
+func TestEPUBUploadDeadlines(t *testing.T) {
+	start := time.Now()
+	w := &epubDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	s := &Server{}
+	s.previewEPUB(w, httptest.NewRequest(http.MethodPost, "/api/library/epub-imports", nil))
+	if w.read.Before(start.Add(3*time.Minute)) || !w.write.After(w.read) {
+		t.Fatal("upload did not extend read and write deadlines")
+	}
 }
