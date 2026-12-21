@@ -12,7 +12,7 @@ export const READER_EDGE_TAP_MAX_DURATION_MS = 500;
 const READER_TOUCH_TAP_MAX_DISTANCE_PX = 12;
 
 export function getReaderEdgeZoneWidth(viewportWidth: number): number {
-  return Math.min(viewportWidth * 0.16, 120);
+  return viewportWidth * 0.25;
 }
 
 export function isReaderEdgeClick(
