@@ -210,7 +210,7 @@ bun run e2e:repair
 bun run e2e:services:down
 ```
 
-ローカルの Dev Container で Docker 公開ポートを直接使う場合の既定ポート:
+開発用と E2E 用の Docker 公開ポートはホストの `127.0.0.1` に限定する。コンテナ間では引き続きサービス名で接続する。既定ポートは以下のとおり。
 
 - `viewer-web`: `5173` (`VIEWER_WEB_HOST_PORT`)
 - `viewer-api`: `8080` (`VIEWER_API_HOST_PORT`)

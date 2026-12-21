@@ -26,6 +26,7 @@ services:
     command: sleep infinity
     environment:
       VIEWER_API_DATA_DIR: /workspace/data
+      VIEWER_DEV_HOST: 0.0.0.0
       NOVEL_FETCHER_API_BASE_URL: http://novel-fetcher:33006
       GOCACHE: /go/.cache/go-build-shared
       GOMODCACHE: /go/pkg/mod-shared
@@ -44,8 +45,8 @@ services:
       - go-cache:/go
       - bun-install-cache:/home/node/.bun/install/cache
     ports:
-      - "${VIEWER_WEB_HOST_PORT:-5173}:5173"
-      - "${VIEWER_API_HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${VIEWER_WEB_HOST_PORT:-5173}:5173"
+      - "127.0.0.1:${VIEWER_API_HOST_PORT:-8080}:8080"
 
   novel-fetcher:
     image: golang:1.27.5-trixie
@@ -123,7 +124,7 @@ services:
       - ${HOST_WORKSPACE_DIR:-..}:/workspace:cached
       - go-cache:/go
     ports:
-      - "${VIEWER_API_E2E_HOST_PORT:-18080}:18080"
+      - "127.0.0.1:${VIEWER_API_E2E_HOST_PORT:-18080}:18080"
 
   viewer-web-e2e:
     image: oven/bun:1.4.4
@@ -134,17 +135,19 @@ services:
       bash -lc 'if [[ "$${E2E_PRODUCTION_SERVICES:-0}" == "1" ]]; then
       bash ./scripts/wait-for-path-and-run.sh /workspace/apps/viewer-web/dist/index.html bun run --filter @narou-viewer/viewer-web preview:e2e;
       else
-      bash ./scripts/wait-for-path-and-run.sh /workspace/node_modules/.bin/vite bun run --filter @narou-viewer/viewer-web dev -- --host 0.0.0.0 --port 15173;
+      bash ./scripts/wait-for-path-and-run.sh /workspace/node_modules/.bin/vite bun run --filter @narou-viewer/viewer-web dev -- --port 15173;
       fi'
     environment:
       E2E_PRODUCTION_SERVICES: ${E2E_PRODUCTION_SERVICES:-0}
+      VIEWER_DEV_HOST: 0.0.0.0
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: viewer-web-e2e
       VITE_API_PROXY_TARGET: http://viewer-api-e2e:18080
     depends_on:
       - viewer-api-e2e
     volumes:
       - ${HOST_WORKSPACE_DIR:-..}:/workspace:cached
     ports:
-      - "${VIEWER_WEB_E2E_HOST_PORT:-15173}:15173"
+      - "127.0.0.1:${VIEWER_WEB_E2E_HOST_PORT:-15173}:15173"
 
   playwright-e2e:
     profiles:

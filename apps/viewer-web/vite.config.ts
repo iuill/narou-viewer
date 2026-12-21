@@ -123,7 +123,7 @@ export default defineConfig({
   },
   plugins: [react(), createPwaAssetPlugin()],
   server: {
-    allowedHosts: true,
+    host: process.env.VIEWER_DEV_HOST || "127.0.0.1",
     watch: {
       // Dev Container + Windows host volume でも変更検知できるようにする
       usePolling: true,
@@ -137,7 +137,6 @@ export default defineConfig({
     }
   },
   preview: {
-    allowedHosts: true,
     proxy: {
       "/api": {
         target: resolveApiProxyTarget(),

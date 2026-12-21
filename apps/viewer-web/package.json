@@ -5,12 +5,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "bun ../../scripts/run-with-root-env.mjs vite --host 0.0.0.0 --port 5173",
+    "dev": "bun ../../scripts/run-with-root-env.mjs vite --port 5173",
     "typecheck": "bun ../../scripts/run-with-root-env.mjs tsc --noEmit -p tsconfig.json && bun ../../scripts/run-with-root-env.mjs tsc --noEmit -p tsconfig.node.json",
     "build": "bun run typecheck && bun ../../scripts/run-with-root-env.mjs vite build",
     "test:unit": "vitest run --project viewer-web",
-    "preview": "bun ../../scripts/run-with-root-env.mjs vite preview --host 0.0.0.0 --port 4173",
-    "preview:e2e": "bun ../../scripts/run-with-root-env.mjs vite preview --host 0.0.0.0 --port 15173"
+    "preview": "bun ../../scripts/run-with-root-env.mjs vite preview --port 4173",
+    "preview:e2e": "bun ../../scripts/run-with-root-env.mjs vite preview --port 15173"
   },
   "dependencies": {
     "react": "^19.3.1",
