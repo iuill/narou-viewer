@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,8 @@ func TestEPUBInsertionGuard(t *testing.T) {
 			fmt.Fprintf(w, `{"works":[%s]}`, work)
 		case "/api/v1/works/1/toc":
 			fmt.Fprint(w, `{"episodes":[{"volume_id":2,"episode_id":"20001","display_index":"20001","chapter":"一巻","kind":"body"}]}`)
+		case "/api/v2/epub-imports/volumes":
+			fmt.Fprint(w, `{"volumes":[{"id":2,"workId":1,"cover":"assets/volumes/2/cover.png"},{"id":3,"workId":1,"cover":"assets/volumes/3/cover.png"}]}`)
 		case "/api/v2/epub-imports":
 			fmt.Fprint(w, `{"importId":"test"}`)
 		case "/api/v2/epub-imports/" + id + "/commit":
@@ -54,6 +57,24 @@ func TestEPUBInsertionGuard(t *testing.T) {
 	}
 	if got := requestJSON(t, h, "POST", path, selection, 409); got["code"] != "EPUB_CONFIRM" {
 		t.Fatal(got)
+	}
+	requestJSON(t, h, "GET", base+"/volumes", nil, 200)
+	requestJSON(t, h, "POST", base+"/volumes", epubCommit{}, 400)
+	change := selection
+	change.VolumeID = 2
+	requestJSON(t, h, "POST", base+"/volumes", change, 200)
+	requestJSON(t, h, "POST", path, change, 409)
+	change.Confirm = true
+	requestJSON(t, h, "POST", path, change, 200)
+	change.Delete = true
+	requestJSON(t, h, "POST", path, change, 400)
+	requestJSON(t, h, "POST", base+"/volumes", change, 400)
+	last := "30001"
+	novels := []library.NovelSummary{{Site: "epub", FetcherWorkID: "1"}, {Site: "epub", FetcherWorkID: "1", LastReadEpisodeIndex: &last}, {Site: "epub", FetcherWorkID: "1", PublicationCoverImageURL: "chosen"}}
+	server := Server{fetcherClient: client}
+	server.addEPUBCovers(t.Context(), novels)
+	if !strings.Contains(novels[0].PublicationCoverImageURL, "2/cover") || !strings.Contains(novels[1].PublicationCoverImageURL, "3/cover") || novels[2].PublicationCoverImageURL != "chosen" {
+		t.Fatal("cover choice")
 	}
 	selection.Confirm = true
 	requestJSON(t, h, "POST", path, selection, 200)

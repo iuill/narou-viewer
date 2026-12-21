@@ -2,11 +2,12 @@ import { useRef, useState } from "react";
 import { apiFetch, mutateJson, requestJson } from "../../api/http";
 import { ApiResponseError } from "../../api/errors";
 
-type Volume = { id: number; siteWorkId: string; series: string; label: string; title: string; date: string };
+export type Volume = { workId: number; revision: number; identifier: string; id: number; siteWorkId: string; series: string; label: string; title: string; date: string };
 type Preview = {
   importId: string;
   volumes: Volume[];
   book: {
+    identifier: string;
     series: string;
     title: string;
     author: string;
@@ -30,6 +31,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
   const [preview, setPreview] = useState<Preview>();
   const [remaining, setRemaining] = useState<File[]>([]);
   const [key, setKey] = useState("");
+  const [replaceId, setReplaceId] = useState(0);
   const [position, setPosition] = useState(1);
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState("");
@@ -37,6 +39,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
   const [saved, setSaved] = useState(0);
   const [confirmation, setConfirmation] = useState("");
   const volumes = preview?.volumes.filter((v) => v.siteWorkId === key) ?? [];
+  const replacement = volumes.find((v) => v.id === replaceId);
   const series = new Map(preview?.volumes.map((v) => [v.siteWorkId, v.series]));
   const book = preview?.book;
 
@@ -52,7 +55,10 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
       if (file.size > 200 * 1024 * 1024) throw new Error("200 MiB 以下の EPUB を選択してください。");
       const result = await requestJson<Preview>(endpoint, { method: "POST", body: file }, "EPUB を解析できません。");
       const day = result.book.date.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
-      const selected = result.volumes.find((v) => v.series === result.book.series)?.siteWorkId ?? previous;
+      const matches = result.volumes.filter((v) => result.book.identifier && v.identifier === result.book.identifier);
+      const match = matches.length === 1 ? matches[0] : undefined;
+      const selected = match?.siteWorkId ?? result.volumes.find((v) => v.series === result.book.series)?.siteWorkId ?? previous;
+      setReplaceId(match?.id ?? 0);
       setKey(selected);
       setDate(day);
       setPosition(
@@ -92,7 +98,9 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
           label: fields.get("label"),
           title: fields.get("title"),
           date,
-          position,
+          volumeId: replacement?.id,
+          revision: replacement?.revision,
+          position: replacement ? volumes.indexOf(replacement) + 1 : position,
           order: volumes.map((v) => v.id),
           kinds: fields.getAll("kind"),
           confirm
@@ -182,6 +190,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                 <select
                   value={key}
                   onChange={(e) => {
+                    setReplaceId(0);
                     setKey(e.target.value);
                     setPosition(
                       suggestedPosition(
@@ -199,6 +208,15 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   ))}
                 </select>
               </label>
+              {key && (
+                <label>保存方法
+                  <select value={replaceId} onChange={(e) => setReplaceId(Number(e.target.value))}>
+                    <option value={0}>新しい巻を追加</option>
+                    {volumes.map((v) => <option key={v.id} value={v.id}>{v.label} {v.title} を差し替え</option>)}
+                  </select>
+                </label>
+              )}
+              {replacement && <p>「{replacement.label} {replacement.title}」を差し替えます。元の章番号で読書位置・栞・メモを引き継ぎます。</p>}
               {!key && (
                 <label>
                   シリーズ名
@@ -224,7 +242,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   }}
                 />
               </label>
-              {key && (
+              {key && !replacement && (
                 <label>
                   発売順での位置
                   <select value={position} onChange={(e) => setPosition(Number(e.target.value))}>
@@ -237,7 +255,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   </select>
                 </label>
               )}
-              {position <= volumes.length && (
+              {!replacement && position <= volumes.length && (
                 <p>読書位置より前に挿入した巻は、未読でもネタバレ防止の判定で既読範囲に入ります。</p>
               )}
               <details open>
@@ -277,7 +295,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   次のファイルへ
                 </button>
               )}
-              {confirmation && (
+              {confirmation && !replacement && (
                 <button className="btn" type="button" disabled={!!busy} onClick={() => {
                   setPosition(volumes.length + 1);
                   setConfirmation("");
@@ -285,7 +303,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
               )}
               {preview && (
                 <button className="btn btn--primary" type="submit" disabled={!!busy}>
-                  {confirmation ? "挿入を確定" : "この巻を保存"}
+                  {replacement ? (confirmation ? "差し替えを確定" : "差し替えを確認") : (confirmation ? "挿入を確定" : "この巻を保存")}
                 </button>
               )}
             </div>

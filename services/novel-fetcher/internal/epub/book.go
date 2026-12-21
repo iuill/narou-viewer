@@ -10,6 +10,7 @@ import (
 )
 
 type Book struct {
+	Cover      string            `json:"-"`
 	Title      string            `json:"title"`
 	Author     string            `json:"author"`
 	Identifier string            `json:"identifier"`
@@ -185,13 +186,21 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 	}
 	spine := pkg.child("spine")
 	files := map[string]string{}
-	nav := ""
+	nav, cover, coverID := "", "", ""
+	for _, meta := range pkg.child("metadata").children {
+		if meta.tag == "meta" && meta.attr("name") == "cover" {
+			coverID = meta.attr("content")
+		}
+	}
 	for _, item := range pkg.child("manifest").children {
 		if item.tag != "item" {
 			continue
 		}
 		name, _ := resolve(opf, item.attr("href"))
 		files[item.attr("id")] = name
+		if slices.Contains(strings.Fields(item.attr("properties")), "cover-image") {
+			cover = name
+		}
 		if slices.Contains(strings.Fields(item.attr("properties")), "nav") {
 			nav = name
 		}
@@ -205,6 +214,15 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 		return nil, err
 	}
 	s := splitter{preview: preview, book: b, archive: a, titles: titles}
+	if cover == "" && coverID != "" {
+		cover = files[coverID]
+	}
+	if !preview && cover != "" {
+		b.Cover = s.imageSource(cover)
+		if s.err != nil {
+			return nil, s.err
+		}
+	}
 	seen := map[string]bool{}
 	for _, item := range spine.children {
 		if item.tag != "itemref" {

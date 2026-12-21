@@ -92,25 +92,7 @@ func (s *splitter) image(n *node) {
 		ref = n.attr("href")
 	}
 	name, _ := resolve(s.file, ref)
-	if s.images == nil {
-		s.images = map[string]string{}
-	}
-	src, ok := s.images[name]
-	if !ok && s.archive.files[name] != nil {
-		data, err := s.archive.imageData(name, s.preview)
-		if err != nil {
-			s.err = err
-			return
-		}
-		ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}[http.DetectContentType(data)]
-		if ext != "" {
-			src = fmt.Sprintf("%x.%s", sha256.Sum256(data), ext)
-			if !s.preview {
-				s.book.Images[src] = data
-			}
-		}
-		s.images[name] = src
-	}
+	src := s.imageSource(name)
 	alt := html.EscapeString(n.attr("alt"))
 	if src == "" {
 		s.book.warn("外部画像・未対応形式・参照切れの画像を省略しました")
@@ -193,4 +175,27 @@ func (s *splitter) visit(n *node) {
 			s.pendingTitle = ""
 		}
 	}
+}
+
+func (s *splitter) imageSource(name string) string {
+	if s.images == nil {
+		s.images = map[string]string{}
+	}
+	src, ok := s.images[name]
+	if !ok && s.archive.files[name] != nil {
+		data, err := s.archive.imageData(name, s.preview)
+		if err != nil {
+			s.err = err
+			return ""
+		}
+		ext := map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}[http.DetectContentType(data)]
+		if ext != "" {
+			src = fmt.Sprintf("%x.%s", sha256.Sum256(data), ext)
+			if !s.preview {
+				s.book.Images[src] = data
+			}
+		}
+		s.images[name] = src
+	}
+	return src
 }

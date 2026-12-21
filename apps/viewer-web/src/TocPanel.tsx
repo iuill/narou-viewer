@@ -1,6 +1,8 @@
 import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { VolumeEditor } from "./features/library/VolumeEditor";
+import { VolumeEpisodes } from "./features/reader/VolumeEpisodes";
+import { useEffect, useRef, useState } from "react";
 import { formatDate } from "./shared/date";
 import { ListPaginationControls } from "./ListPaginationControls";
 import { PublicationPanel } from "./PublicationPanel";
@@ -70,6 +72,7 @@ type Props = {
   onRemoveNovel: () => void | Promise<void>;
   onDeleteBookmark: (bookmarkId: string) => void | Promise<void>;
   onToggleShowingAllBookmarks: () => void;
+  onVolumesChanged?: () => void;
   onTocPageChange: (page: number) => void;
 };
 
@@ -106,6 +109,7 @@ export function TocPanel({
   onRemoveNovel,
   onDeleteBookmark,
   onToggleShowingAllBookmarks,
+  onVolumesChanged,
   onTocPageChange
 }: Props) {
   const hasVisibleUnfetchedEpisode = visibleTocEpisodes.some(
@@ -220,6 +224,7 @@ export function TocPanel({
               </div>
             </dl>
             <div className="novel-summary-actions">
+              {toc.site === "epub" && onVolumesChanged && <VolumeEditor key={toc.novelId} workId={toc.fetcherWorkId} onSaved={onVolumesChanged} />}
               {toc.site !== "epub" && <>
                 <button
                   className="summary-action-button"
@@ -319,13 +324,12 @@ export function TocPanel({
               <p className="message">話データがありません。</p>
             ) : (
               <div className="toc-list">
-                {visibleTocEpisodes.map((tocEpisode, index) => {
+                <VolumeEpisodes key={toc.novelId} episodes={toc.episodes} visible={visibleTocEpisodes} current={lastReadEpisodeIndex}>
+                {(tocEpisode) => {
                   const isFetched = isTocEpisodeFetched(tocEpisode);
                   const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
 
                   return (
-                    <Fragment key={tocEpisode.episodeIndex}>
-                      {tocEpisode.volumeId && tocEpisode.volumeId !== visibleTocEpisodes[index - 1]?.volumeId && <h3>{tocEpisode.chapter}</h3>}
                       <button
                         data-episode-index={tocEpisode.episodeIndex}
                         key={`${tocEpisode.episodeIndex}-${tocEpisode.contentEtag}`}
@@ -340,9 +344,9 @@ export function TocPanel({
                         <strong className="toc-title">{tocEpisode.volumeId ? tocEpisode.title : buildEpisodeLabel(tocEpisode)}</strong>
                         <span className="toc-status">{statusLabel}</span>
                       </button>
-                    </Fragment>
                   );
-                })}
+                }}
+                </VolumeEpisodes>
               </div>
             )}
             {tocPagination.totalPages > 1 ? (

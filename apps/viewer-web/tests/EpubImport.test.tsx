@@ -1,3 +1,6 @@
+import { VolumeEditor } from "../src/features/library/VolumeEditor";
+import { VolumeEpisodes } from "../src/features/reader/VolumeEpisodes";
+import { previousVolumeEnd } from "../src/features/reader/SpoilerBoundaryControl";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -55,6 +58,85 @@ it.each([true, false])("途中挿入の警告後に確定または末尾への�
       expect.any(String)
     );
     expect(imported).toHaveBeenCalledWith(1);
+  } finally {
+    await act(async () => root.unmount());
+    window.close();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([true, false])("巻の削除または並べ替えは確認後にだけ確定する（削除 %s）", async (remove) => {
+  const { window } = new JSDOM("<div></div>");
+  vi.stubGlobal("window", window);
+  vi.stubGlobal("document", window.document);
+  vi.stubGlobal("FormData", window.FormData);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = required(window.document.querySelector("div"));
+  const root = createRoot(container);
+  const saved = vi.fn();
+  const volumes = [3, 1, 2].map((id) => ({ workId: 4, siteWorkId: "series", id, title: "巻" + id, label: "番号" + id, revision: 2 }));
+  vi.mocked(requestJson).mockResolvedValueOnce({ volumes });
+  vi.mocked(mutateJson)
+    .mockRejectedValueOnce(new ApiResponseError("変更に注意", 409, "EPUB_CONFIRM", null, null, false))
+    .mockResolvedValueOnce({});
+  async function click(label: string) {
+    await act(async () => required(Array.from(container.querySelectorAll("button")).find((b) => b.textContent === label)).click());
+  }
+  async function select(target: string, value: string) {
+    const input = required(container.querySelector<HTMLSelectElement>(target));
+    await act(async () => {
+      input.value = value;
+      input.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+  }
+  try {
+    await act(async () => root.render(<VolumeEditor workId="4" onSaved={saved} />));
+    const dialog = required(container.querySelector("dialog"));
+    dialog.showModal = vi.fn();
+    dialog.close = vi.fn();
+    await click("巻を管理");
+    await select("select", "1");
+    if (remove) await click("この巻を削除…");
+    else await select('[name="position"]', "1");
+    await click(remove ? "削除内容を確認" : "変更を保存");
+    expect(container.textContent).toContain("変更に注意");
+    expect(saved).not.toHaveBeenCalled();
+    await click(remove ? "削除を確定" : "変更を確定");
+    expect(mutateJson).toHaveBeenLastCalledWith("/api/library/epub-imports/volumes",
+      expect.objectContaining({ volumeId: 1, revision: 2, order: [3,1,2], position: remove ? 2 : 1, delete: remove, confirm: true }),
+      expect.any(String));
+    expect(saved).toHaveBeenCalledOnce();
+  } finally {
+    await act(async () => root.unmount());
+    window.close();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("前巻の末尾を目次順で選び、未読の巻の章題は開いたときだけ表示する", async () => {
+  const { window } = new JSDOM("<div></div>");
+  vi.stubGlobal("window", window);
+  vi.stubGlobal("document", window.document);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = required(window.document.querySelector("div"));
+  const root = createRoot(container);
+  const episodes = [3, 3, 1, 1, 2].map((volumeId, i) => ({
+    volumeId, episodeIndex: String(volumeId * 10000 + i), chapter: "巻" + volumeId, subchapter: null, title: "章" + i,
+    contentEtag: "", sourceUrl: null, updatedAt: null
+  }));
+  expect(previousVolumeEnd(episodes, 1)).toBe(-1);
+  expect(previousVolumeEnd(episodes, 3)).toBe(1);
+  expect(previousVolumeEnd(episodes, 4)).toBe(3);
+  try {
+    await act(async () => root.render(
+      <VolumeEpisodes episodes={episodes} visible={episodes} current={episodes[2].episodeIndex}>
+        {(episode) => <p>{episode.title}</p>}
+      </VolumeEpisodes>
+    ));
+    expect(container.textContent).toContain("章3");
+    expect(container.textContent).not.toContain("章4");
+    await act(async () => required(container.querySelector<HTMLButtonElement>('[aria-expanded="false"]')).click());
+    expect(container.textContent).toContain("章4");
   } finally {
     await act(async () => root.unmount());
     window.close();

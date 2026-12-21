@@ -8,6 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { previousVolumeEnd } from "../features/reader/SpoilerBoundaryControl";
 import { formatBoundaryLabel } from "../features/reader/episodeLabels";
 import { ApiResponseError } from "../api/errors";
 import { fetchCharacterSummary } from "../features/characters/api";
@@ -52,6 +53,7 @@ const ACTIVE_EXTRACTION_POLL_INTERVAL_MS = 2000;
 const IDLE_EXTRACTION_POLL_INTERVAL_MS = 4000;
 
 type UseExtractionOptions = {
+  previousVolume?: boolean;
   currentTocEpisodeIndex: number;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   activeTab: ExtractionTab | null;
@@ -102,6 +104,7 @@ type ExtractionSelectionScope = {
 };
 
 export function useExtraction({
+  previousVolume,
   currentTocEpisodeIndex,
   formatEpisodeOrderLabel,
   activeTab,
@@ -144,13 +147,14 @@ export function useExtraction({
   }, [selectionScope]);
 
   const defaultUpToEpisodeOrder = useMemo(() => {
-    const episodeOrder = currentTocEpisodeIndex + (includeCurrentEpisode ? 1 : 0);
+    const end = previousVolume && !includeCurrentEpisode ? previousVolumeEnd(toc?.episodes ?? [], currentTocEpisodeIndex) : -1;
+    const episodeOrder = end >= 0 ? end + 1 : currentTocEpisodeIndex + (includeCurrentEpisode ? 1 : 0);
     if (episodeOrder <= 0) {
       return null;
     }
 
     return String(episodeOrder);
-  }, [currentTocEpisodeIndex, includeCurrentEpisode]);
+  }, [currentTocEpisodeIndex, includeCurrentEpisode, previousVolume, toc]);
   const requestedUpToEpisodeOrder = useMemo(() => {
     const requested = requestedUpToEpisodeIndex.trim();
     return requested.length > 0 && /^\d+$/.test(requested) ? requested : null;

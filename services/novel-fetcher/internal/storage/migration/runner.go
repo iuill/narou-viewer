@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const SupportedLatestVersion = 6
+const SupportedLatestVersion = 7
 
 type ErrFutureSchema struct {
 	Path      string
@@ -303,6 +303,10 @@ var migrations = []Migration{
  CREATE INDEX volumes_order ON volumes(work_id,position);
  ALTER TABLE episodes ADD COLUMN volume_id INTEGER REFERENCES volumes(id);
  ALTER TABLE episodes ADD COLUMN kind TEXT NOT NULL DEFAULT 'body';`)
+		return err
+	}},
+	{Version: 7, Name: "epub_cover_revision", Up: func(db dbtx) error {
+		_, err := db.Exec("ALTER TABLE volumes ADD COLUMN cover_path TEXT NOT NULL DEFAULT ''; ALTER TABLE volumes ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;")
 		return err
 	}},
 }

@@ -120,6 +120,24 @@ func (a *App) previewEPUB(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"importId": id, "book": book, "volumes": volumes})
 }
 
+func (a *App) listVolumes(w http.ResponseWriter, r *http.Request) {
+	volumes, err := a.store.Volumes()
+	if err != nil {
+		writeError(w, 500, "巻を読み込めません")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"volumes": volumes})
+}
+
+func (a *App) changeVolume(w http.ResponseWriter, r *http.Request) {
+	var c storage.VolumeChange
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil {
+		writeError(w, 400, "入力が不正です")
+		return
+	}
+	writeVolumeResult(w, c.SiteWorkID, a.store.ChangeVolume(r.Context(), c))
+}
+
 func (a *App) commitEPUB(w http.ResponseWriter, r *http.Request) {
 	path := filepath.Join(a.store.ImportDir(), r.PathValue("id"))
 	var selection storage.EPUBSelection
@@ -144,9 +162,15 @@ func (a *App) commitEPUB(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key, err := a.store.CommitEPUB(r.Context(), file, book, selection)
+	if err == nil {
+		os.Remove(path)
+	}
+	writeVolumeResult(w, key, err)
+}
+
+func writeVolumeResult(w http.ResponseWriter, key string, err error) {
 	switch err {
 	case nil:
-		os.Remove(path)
 		writeJSON(w, 200, map[string]string{"siteWorkId": key})
 	case storage.ErrDuplicateEPUB, storage.ErrChangedEPUB:
 		writeError(w, 409, err.Error())

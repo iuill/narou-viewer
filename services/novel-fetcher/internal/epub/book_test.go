@@ -208,3 +208,20 @@ func TestAmbiguousVolumeSuffix(t *testing.T) {
 		}
 	}
 }
+
+func TestDeclaredCovers(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		files := fixture()
+		prop := `properties="cover-image"`
+		if legacy {
+			files["O/book.opf"] = strings.Replace(files["O/book.opf"], "<metadata>", `<metadata><meta name="cover" content="cover"/>`, 1)
+			prop = ""
+		}
+		files["O/book.opf"] = strings.Replace(files["O/book.opf"], "<manifest>", `<manifest><item id="cover" href="cover.jpg" `+prop+`/>`, 1)
+		files["O/cover.jpg"] = "GIF89aSyntheticCover"
+		book, err := parseFixture(t, files)
+		if err != nil || book.Cover == "" || string(book.Images[book.Cover]) != files["O/cover.jpg"] {
+			t.Fatal("cover", err)
+		}
+	}
+}

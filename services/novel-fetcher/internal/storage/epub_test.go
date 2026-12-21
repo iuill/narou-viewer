@@ -101,6 +101,59 @@ func TestEPUBVolumes(t *testing.T) {
 			t.Fatal("orphan files", err)
 		}
 	}
+
+	if _, err = s.DB().Exec("DROP TRIGGER fail"); err != nil {
+		t.Fatal(err)
+	}
+	change := VolumeChange{SiteWorkID: c.SiteWorkID, VolumeID: 3, Revision: 1, Order: c.Order, Position: 1, Title: "改題", Label: "前編", Date: "2025-01-01"}
+	update := func(want error) {
+		t.Helper()
+		if err := s.ChangeVolume(context.Background(), change); err != want {
+			t.Fatalf("change: %v, want %v", err, want)
+		}
+	}
+	change.Date = "bad"
+	update(ErrInvalidEPUB)
+	change.Date = ""
+	change.Title = ""
+	update(ErrInvalidEPUB)
+	change.Title = "改題"
+	update(nil)
+	update(ErrChangedEPUB)
+	change.Order = []int{3, 1, 2}
+	update(ErrChangedEPUB)
+	reordered, err := s.ListEpisodes(work.ID)
+	if err != nil || reordered[0].Chapter != "前編 ・ 改題" || reordered[0].EpisodeID != "30001" || reordered[2].ContentHash != before[0].ContentHash {
+		t.Fatal("reorder", err)
+	}
+	c.Order = change.Order
+	c.Position = 1
+	c.VolumeID = 3
+	c.Revision = 1
+	save("d", ErrChangedEPUB)
+	c.Revision = 2
+	book.Episodes[1].Title = "改訂後"
+	book.Cover = "a.jpg"
+	save("d", nil)
+	replaced, err := s.ListEpisodes(work.ID)
+	if err != nil || replaced[0].BodyPath != reordered[0].BodyPath || replaced[0].ContentHash != reordered[0].ContentHash || replaced[1].ContentHash == reordered[1].ContentHash || replaced[1].EpisodeID != reordered[1].EpisodeID {
+		t.Fatal("replacement", err)
+	}
+	if _, err = os.Stat(filepath.Join(root, reordered[1].BodyPath)); !os.IsNotExist(err) {
+		t.Fatal("old body retained")
+	}
+	change.Revision = 3
+	change.Delete = true
+	update(nil)
+	if _, err = os.Stat(filepath.Dir(filepath.Join(root, replaced[0].BodyPath))); !os.IsNotExist(err) {
+		t.Fatal("deleted volume retained")
+	}
+	remaining, err := s.ListEpisodes(work.ID)
+	if err != nil || len(remaining) != 4 || remaining[0].SortOrder != 1 || remaining[0].ContentHash != before[0].ContentHash {
+		t.Fatal("delete", err)
+	}
+	change.Order = []int{3}
+	update(ErrInvalidEPUB)
 	if err = s.RemoveWork(work.ID, true); err != nil {
 		t.Fatal(err)
 	}

@@ -689,6 +689,10 @@ export function useFetcherLibraryModel({
     handleResumeFetcherTask,
     handleDownloadDrop,
     handleDownloadSubmit,
+    handleVolumesChanged: () => {
+      setLibraryNotice("巻の変更を保存しました。");
+      requestLibraryReload();
+    },
     handleEpubImported: (count: number) => {
       setIsDownloadComposerOpen(false);
       setLibraryNotice(`EPUB を ${count} 冊取り込みました。`);

@@ -1,3 +1,5 @@
+import { VolumeBoundaryContext, previousVolumeEnd } from "./SpoilerBoundaryControl";
+import { VolumeEpisodes } from "./VolumeEpisodes";
 import { isTocEpisodeFetched } from "./tocEpisodeAvailability";
 import { useEffect, useRef, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
@@ -82,6 +84,8 @@ export type ReaderScreenState = {
   characterSummaryError: string | null;
   characterSummaryNotice: string | null;
   characterSummaryGenerationStrategy: ExtractionGenerationStrategy;
+  previousVolume?: boolean;
+  setPreviousVolume?: (previous: boolean) => void;
   spoilerIncludeCurrentEpisode: boolean;
   characterSummaryUpToEpisodeIndex: string;
   clientUpdateRequired: ApiClientUpdateRequiredEventDetail | null;
@@ -301,6 +305,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
     characterSummaryDefaultUpToEpisodeOrder,
     characterSummaryError,
     characterSummaryGenerationStrategy,
+    previousVolume,
+    setPreviousVolume,
     spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,
@@ -508,7 +514,10 @@ export function ReaderScreen(props: ReaderScreenProps) {
   const previousEpisodeIndex = previousTocEpisode?.episodeIndex ?? null;
   const selectionIsCurrent = selection !== null && selection.episode === episode &&
     selection.page === displayedPageNumber && hasStableReaderEpisode;
-  const selectionBoundary = spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
+  const end = previousVolumeEnd(selectedToc?.episodes ?? [], selectedTocEpisodePosition);
+  const volumeSelected = !!previousVolume && !spoilerIncludeCurrentEpisode && end >= 0;
+  const priorBoundary = volumeSelected ? selectedToc?.episodes[end]?.episodeIndex ?? null : previousEpisodeIndex;
+  const selectionBoundary = spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : priorBoundary;
 
   useEffect(() => {
     if (isReaderSelectionOpen && !selectionIsCurrent) {
@@ -634,7 +643,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
                   <>
                     <ListPaginationControls {...tocPagerProps} navRef={readerTocPagerTopRef} />
                     <div className="toc-list">
-                      {visibleTocEpisodes.map((tocEpisode: (typeof visibleTocEpisodes)[number]) => {
+                      <VolumeEpisodes key={toc.novelId} episodes={toc.episodes} visible={visibleTocEpisodes} current={selectedEpisodeIndex}>
+                      {(tocEpisode) => {
                         const isFetched = isTocEpisodeFetched(tocEpisode);
                         const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
 
@@ -656,11 +666,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
                             <span className="reader-panel-list-item-meta reader-toc-index">
                               {formatEpisodeIndexLabel(tocEpisode.episodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
                             </span>
-                            <strong className="reader-panel-list-item-title">{buildEpisodeLabel(tocEpisode)}</strong>
+                            <strong className="reader-panel-list-item-title">{tocEpisode.volumeId ? tocEpisode.title : buildEpisodeLabel(tocEpisode)}</strong>
                             <span className="reader-panel-list-item-meta reader-toc-status">{statusLabel}</span>
                           </button>
                         );
-                      })}
+                      }}
+                      </VolumeEpisodes>
                     </div>
                     {tocPagination.totalPages > 1 ? (
                       <ListPaginationControls
@@ -977,7 +988,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             <ReaderAiAssistantPanel
               assistantState={readerAiAssistantState}
               currentEpisodeIndex={selectedEpisodeIndex}
-              previousEpisodeIndex={previousEpisodeIndex}
+              previousEpisodeIndex={priorBoundary}
               disabledReason={readerAiAssistantUnavailableMessage}
               formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
               getCurrentPosition={() => getCurrentReaderViewportPosition() ?? selectedPositionRef.current ?? 0}
@@ -1140,7 +1151,11 @@ export function ReaderScreen(props: ReaderScreenProps) {
 
   return (
     <ReaderPanelWorkspaceContext.Provider value={{ isHome: isReaderCenterMenuOpen, showMenu: showReaderMenu }}>
-      {reader}
+      <VolumeBoundaryContext.Provider value={selectedToc?.site === "epub" && setPreviousVolume ? {
+        selected: volumeSelected, available: end >= 0, select: setPreviousVolume, label: numberedEpisodeLabel, boundary: selectionBoundary
+      } : null}>
+        {reader}
+      </VolumeBoundaryContext.Provider>
     </ReaderPanelWorkspaceContext.Provider>
   );
 }

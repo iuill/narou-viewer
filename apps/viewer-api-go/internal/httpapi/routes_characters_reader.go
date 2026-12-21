@@ -307,6 +307,9 @@ func (s *Server) handleNovels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := s.libraryView.ListNovels(r.Context())
+	if err == nil {
+		s.addEPUBCovers(r.Context(), result.Novels)
+	}
 	writeResult(w, result, err)
 }
 

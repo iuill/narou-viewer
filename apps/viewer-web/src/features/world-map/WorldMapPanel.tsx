@@ -1,6 +1,6 @@
 import { AiSendConfirmation } from "../ai-generation/AiSendConfirmation";
-import { resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
-import { useEffect, useRef, useState } from "react";
+import { VolumeBoundaryContext, resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
 import { listMemos, type Memo } from "../memos/api";
@@ -106,18 +106,20 @@ export function WorldMapPanel({
     };
   }, [dirty, onDirtyChange]);
 
+  const volume = useContext(VolumeBoundaryContext);
+  const volumeEnd = volume?.selected ? volume.boundary ?? undefined : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the attempt counter explicitly requests the same preview again.
   useEffect(() => {
     const controller = new AbortController();
     setPreview(null);
     setPreviewError("");
     if (isFirstEpisode && !includeCurrentEpisode) return;
-    void previewWorldMap(novelId, episodeIndex, includeCurrentEpisode, controller.signal).then(
+    void previewWorldMap(novelId, episodeIndex, includeCurrentEpisode, controller.signal, volumeEnd).then(
       (next) => { if (!controller.signal.aborted) setPreview(next); },
       (failure: unknown) => { if (!controller.signal.aborted) setPreviewError(message(failure)); }
     );
     return () => controller.abort();
-  }, [novelId, episodeIndex, includeCurrentEpisode, isFirstEpisode, previewAttempt]);
+  }, [novelId, episodeIndex, includeCurrentEpisode, isFirstEpisode, previewAttempt, volumeEnd]);
 
   const imageModel = preview?.imageModel;
   useEffect(() => {

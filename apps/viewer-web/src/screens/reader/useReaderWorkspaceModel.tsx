@@ -111,10 +111,11 @@ export function useReaderWorkspaceModel({
   const [readerAiAssistantState, setReaderAiAssistantState] = useState<ReaderAiAssistantState>(() =>
     createEmptyReaderAiAssistantState()
   );
+  const [previousVolume, setPreviousVolume] = useState(false);
   const [spoilerIncludeCurrentEpisode, setSharedIncludeCurrentEpisode] = useState(false);
 
   useEffect(() => {
-    if (screenMode !== "reader") setSharedIncludeCurrentEpisode(false);
+    if (screenMode !== "reader") { setSharedIncludeCurrentEpisode(false); setPreviousVolume(false); }
   }, [screenMode]);
 
   const [readerNotice, setReaderNotice] = useAutoClearedNotice(2400);
@@ -446,6 +447,7 @@ export function useReaderWorkspaceModel({
   useEffect(() => {
     setReaderAiAssistantState(createEmptyReaderAiAssistantState());
     setSharedIncludeCurrentEpisode(false);
+    setPreviousVolume(false);
   }, [selectedNovelId]);
 
   useEffect(() => {
@@ -527,6 +529,7 @@ export function useReaderWorkspaceModel({
     setIncludeCurrentEpisode: setSpoilerIncludeCurrentEpisode,
     setRequestedUpToEpisodeIndex: setCharacterSummaryUpToEpisodeIndex
   } = useExtraction({
+    previousVolume,
     currentTocEpisodeIndex,
     formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
     includeCurrentEpisode: spoilerIncludeCurrentEpisode,
@@ -746,6 +749,8 @@ export function useReaderWorkspaceModel({
     characterSummaryDefaultUpToEpisodeOrder,
     characterSummaryError,
     characterSummaryGenerationStrategy,
+    previousVolume,
+    setPreviousVolume,
     spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,

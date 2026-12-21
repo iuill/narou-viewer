@@ -532,3 +532,12 @@ func TestKnowledgeToolDefinitionsSeparateListAndLookup(t *testing.T) {
 		}
 	}
 }
+
+func TestVolumeRangesRespectBoundary(t *testing.T) {
+	first, second, future := "上巻", "中巻", "先の巻"
+	episodes := []library.TocEpisodeSummary{{VolumeID: 4, Chapter: &first}, {VolumeID: 1, Chapter: &second}, {VolumeID: 1, Chapter: &second}, {VolumeID: 2, Chapter: &future}}
+	input := buildReaderAssistantInput(readerAssistantContext{TocEpisodes: episodes, SpoilerBoundaryEpisodeNumber: 2})
+	if !strings.Contains(input, "上巻") || !strings.Contains(input, "中巻") || !strings.Contains(input, "第2話〜第2話") || strings.Contains(input, "先の巻") {
+		t.Fatal(input)
+	}
+}
