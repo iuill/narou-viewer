@@ -1,6 +1,6 @@
 import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { formatDate } from "./shared/date";
 import { ListPaginationControls } from "./ListPaginationControls";
 import { PublicationPanel } from "./PublicationPanel";
@@ -220,34 +220,36 @@ export function TocPanel({
               </div>
             </dl>
             <div className="novel-summary-actions">
-              <button
-                className="summary-action-button"
-                disabled={isResumeSubmitting || !canResumeCurrentNovel}
-                onClick={() => {
-                  if (!currentNovel || !canResumeCurrentNovel) {
-                    return;
+              {toc.site !== "epub" && <>
+                <button
+                  className="summary-action-button"
+                  disabled={isResumeSubmitting || !canResumeCurrentNovel}
+                  onClick={() => {
+                    if (!currentNovel || !canResumeCurrentNovel) {
+                      return;
+                    }
+                    void onResumeNovel(currentNovel.novelId);
+                  }}
+                  title={
+                    canResumeCurrentNovel
+                      ? "保存済みの話は再取得せず、未取得または失敗した話から取得します。既存話も取り直す場合は更新を使います。"
+                      : "未取得または失敗した話がある場合に、保存済みの話をスキップして取得を再開します。"
                   }
-                  void onResumeNovel(currentNovel.novelId);
-                }}
-                title={
-                  canResumeCurrentNovel
-                    ? "保存済みの話は再取得せず、未取得または失敗した話から取得します。既存話も取り直す場合は更新を使います。"
-                    : "未取得または失敗した話がある場合に、保存済みの話をスキップして取得を再開します。"
-                }
-                type="button"
-              >
-                {isResumeSubmitting ? "再開中..." : "再開"}
-              </button>
-              <button
-                className="summary-action-button"
-                disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
-                onClick={() => {
-                  void onUpdateNovel();
-                }}
-                type="button"
-              >
-                {isNovelActionSubmitting ? "処理中..." : "更新"}
-              </button>
+                  type="button"
+                >
+                  {isResumeSubmitting ? "再開中..." : "再開"}
+                </button>
+                <button
+                  className="summary-action-button"
+                  disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
+                  onClick={() => {
+                    void onUpdateNovel();
+                  }}
+                  type="button"
+                >
+                  {isNovelActionSubmitting ? "処理中..." : "更新"}
+                </button>
+              </>}
               <button
                 className="summary-action-button danger"
                 disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
@@ -317,25 +319,28 @@ export function TocPanel({
               <p className="message">話データがありません。</p>
             ) : (
               <div className="toc-list">
-                {visibleTocEpisodes.map((tocEpisode) => {
+                {visibleTocEpisodes.map((tocEpisode, index) => {
                   const isFetched = isTocEpisodeFetched(tocEpisode);
                   const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
 
                   return (
-                    <button
-                      data-episode-index={tocEpisode.episodeIndex}
-                      key={`${tocEpisode.episodeIndex}-${tocEpisode.contentEtag}`}
-                      className={`toc-item ${selectedEpisodeIndex === tocEpisode.episodeIndex ? "selected" : ""} ${isFetched ? "" : "unfetched"}`}
-                      disabled={!isFetched}
-                      onClick={() => onOpenEpisode(tocEpisode.episodeIndex)}
-                      type="button"
-                    >
-                      <span className="toc-index">
-                        {formatEpisodeIndexLabel(tocEpisode.episodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
-                      </span>
-                      <strong className="toc-title">{buildEpisodeLabel(tocEpisode)}</strong>
-                      <span className="toc-status">{statusLabel}</span>
-                    </button>
+                    <Fragment key={tocEpisode.episodeIndex}>
+                      {tocEpisode.volumeId && tocEpisode.volumeId !== visibleTocEpisodes[index - 1]?.volumeId && <h3>{tocEpisode.chapter}</h3>}
+                      <button
+                        data-episode-index={tocEpisode.episodeIndex}
+                        key={`${tocEpisode.episodeIndex}-${tocEpisode.contentEtag}`}
+                        className={`toc-item ${selectedEpisodeIndex === tocEpisode.episodeIndex ? "selected" : ""} ${isFetched ? "" : "unfetched"}`}
+                        disabled={!isFetched}
+                        onClick={() => onOpenEpisode(tocEpisode.episodeIndex)}
+                        type="button"
+                      >
+                        <span className="toc-index">
+                          {formatEpisodeIndexLabel(tocEpisode.episodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
+                        </span>
+                        <strong className="toc-title">{tocEpisode.volumeId ? tocEpisode.title : buildEpisodeLabel(tocEpisode)}</strong>
+                        <span className="toc-status">{statusLabel}</span>
+                      </button>
+                    </Fragment>
                   );
                 })}
               </div>

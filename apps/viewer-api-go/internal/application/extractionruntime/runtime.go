@@ -287,13 +287,16 @@ func (r *Runtime) LoadInputs(ctx context.Context, novelID string, upToEpisodeInd
 			HTML:           episode.HTML,
 			ReaderDocument: episode.ReaderDocument,
 		}
-		text := extractExtractionEpisodeText(input)
+		text := ""
+		if episodeSummary.Kind == "" || episodeSummary.Kind == "body" {
+			text = extractExtractionEpisodeText(input)
+			chunks = append(chunks, createExtractionChunksFromText(input, text, maxChunkChars)...)
+		}
 		episodes = append(episodes, characters.HeuristicEpisode{
 			EpisodeIndex: episode.EpisodeIndex,
 			Text:         text,
 			ContentEtag:  episode.ContentEtag,
 		})
-		chunks = append(chunks, createExtractionChunksFromText(input, text, maxChunkChars)...)
 		if report != nil {
 			report(len(episodes))
 		}

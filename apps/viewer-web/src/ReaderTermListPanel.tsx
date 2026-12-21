@@ -13,6 +13,8 @@ type Props = {
   completedJobs: ExtractionJobSummary[];
   controllingJobId: string | null;
   data: TermsResponsePage | null;
+  boundaryEpisode?: import("./features/reader/episodeLabels").EpisodeLike;
+  formatBoundaryLabel?: (episodeIndex: string) => string;
   defaultUpToEpisodeOrder: string | null;
   error: string | null;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
@@ -50,6 +52,8 @@ export function ReaderTermListPanel({
   completedJobs,
   controllingJobId,
   data,
+  boundaryEpisode,
+  formatBoundaryLabel,
   defaultUpToEpisodeOrder,
   error,
   formatEpisodeOrderLabel,
@@ -68,6 +72,7 @@ export function ReaderTermListPanel({
   requestedUpToEpisodeIndex,
 }: Props) {
   const { category: selectedCategory, pending, changeCategory, changePage } = listControls;
+  const boundaryLabel = formatBoundaryLabel ?? ((index: string) => `第${formatEpisodeOrderLabel(index)}話`);
   const displayedBoundary =
     data?.status === "partial"
       ? (data.processedUpToEpisodeIndex ?? data.upToEpisodeIndex)
@@ -79,6 +84,7 @@ export function ReaderTermListPanel({
       <ReaderExtractionControls
         canClear={canClear}
         canGenerate={canGenerate}
+        boundaryEpisode={boundaryEpisode}
         defaultUpToEpisodeOrder={defaultUpToEpisodeOrder}
         isClearing={isClearing}
         isSubmitting={isSubmitting}
@@ -108,7 +114,7 @@ export function ReaderTermListPanel({
               <div>
                 <h3>一覧</h3>
                 <p className="reader-extraction-list-summary">
-                  <span>第{formatEpisodeOrderLabel(displayedBoundary ?? data.upToEpisodeIndex)}話時点</span>
+                  <span>{boundaryLabel(displayedBoundary ?? data.upToEpisodeIndex)}時点</span>
                   {!pending ? <span>用語 {data.page.filteredCount} of {data.page.totalCount}</span> : null}
                   {!pending && data.page.filteredCount > data.page.limit ? <span>{data.page.offset + 1}〜{data.page.offset + data.terms.length}件を表示</span> : null}
                 </p>

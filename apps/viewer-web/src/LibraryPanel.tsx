@@ -1,3 +1,4 @@
+import { EpubImport } from "./features/library/EpubImport";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import {
   formatFetcherTaskProgress,
@@ -112,6 +113,7 @@ type Props = {
   onToggleDownloadComposer: () => void;
   onDownloadTargetChange: (value: string) => void;
   onDownloadForceChange: (checked: boolean) => void;
+  onEpubImported?: (count: number) => void;
   onCloseDownloadComposer: () => void;
   onDownloadSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
   onExportLibrary?: () => void | Promise<void>;
@@ -166,6 +168,7 @@ export function LibraryPanel({
   onDownloadTargetChange,
   onDownloadForceChange,
   onCloseDownloadComposer,
+  onEpubImported,
   onDownloadSubmit,
   onExportLibrary = () => {},
   onImportLibrary = () => {},
@@ -259,7 +262,7 @@ export function LibraryPanel({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (!event.isComposing && event.keyCode !== 229 && event.key === "Escape") {
+      if (!downloadComposerRef.current?.querySelector("dialog[open]") && !event.isComposing && event.keyCode !== 229 && event.key === "Escape") {
         closeDownloadComposer({ restoreFocus: true });
       }
     }
@@ -363,6 +366,7 @@ export function LibraryPanel({
             </button>
           </div>
         </form>
+        <EpubImport onImported={onEpubImported} />
         <p className="download-drop-hint">URL のドラッグ＆ドロップにも対応します。</p>
       </div>
     );

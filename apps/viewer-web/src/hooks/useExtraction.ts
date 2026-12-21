@@ -8,6 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
+import { formatBoundaryLabel } from "../features/reader/episodeLabels";
 import { ApiResponseError } from "../api/errors";
 import { fetchCharacterSummary } from "../features/characters/api";
 import type { CharacterSummaryResponsePage } from "../features/characters/types";
@@ -236,8 +237,9 @@ export function useExtraction({
     notice = legacyMessage ?? "旧形式の人物・用語データがあります。「生成データをクリア」してから再生成してください。";
   } else if (!isLoading && visibleResponse?.status === "partial" && visibleResponse.processedUpToEpisodeIndex !== null && currentBoundary !== null) {
     const name = activeTab === "characters" ? "人物" : "用語";
-    notice = `第${formatEpisodeOrderLabel(visibleResponse.processedUpToEpisodeIndex)}話時点までの生成済み${name}一覧を表示しています。`
-      + `第${formatEpisodeOrderLabel(currentBoundary)}話時点まではまだ生成されていません。`;
+    const label = (index: string) => formatBoundaryLabel(toc?.episodes.find((item) => item.episodeIndex === index), formatEpisodeOrderLabel(index));
+    notice = `${label(visibleResponse.processedUpToEpisodeIndex)}時点までの生成済み${name}一覧を表示しています。`
+      + `${label(currentBoundary)}時点まではまだ生成されていません。`;
   }
 
   const canClear = selectedNovelId !== null && activeJobs.length === 0 &&

@@ -1,6 +1,8 @@
+import { book } from "../../../e2e/epub.fixture";
 import { describe, expect, it } from "vitest";
 import {
   MUTATING_CONTRACT_TESTS_ENABLED,
+  contractUrl,
   expectErrorShape,
   expectJsonResponse,
   expectNonEmptyFixtureArray,
@@ -21,6 +23,35 @@ type ReaderStateContract = {
 };
 
 describe("library and episode read contract", () => {
+  it.runIf(MUTATING_CONTRACT_TESTS_ENABLED)("previews and cancels an EPUB upload", async () => {
+    const path = "/api/library/epub-imports";
+    const file = book("合成シリーズ", 1);
+    const response = await fetch(contractUrl(path), {
+      method: "POST",
+      headers: {
+        "x-narou-viewer-api-contract-version": "1",
+        "content-type": file.mimeType,
+      },
+      body: new Uint8Array(file.buffer),
+    });
+    expect(response.status).toBe(200);
+    const preview = await response.json();
+    expect(preview.importId).toEqual(expect.any(String));
+    try {
+      expect(preview.volumes).toEqual(expect.any(Array));
+      expect(preview.book).toMatchObject({
+        series: "合成シリーズ",
+        title: "合成第1巻",
+        episodes: [{ title: "第1章", kind: "body", characters: expect.any(Number) }],
+      });
+      expect(preview.book).not.toHaveProperty("images");
+      expect(preview.book.episodes[0]).not.toHaveProperty("html");
+    } finally {
+      const cancelled = await requestRaw(`${path}/${preview.importId}`, { method: "DELETE" });
+      expect(cancelled.status).toBe(204);
+    }
+  });
+
   it("returns a stable novel list shape", async () => {
     const response = await requestJson<{ novels: unknown[] }>(
       "/api/library/novels",

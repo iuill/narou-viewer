@@ -13,6 +13,10 @@
 - 生成済みで用語が0件の場合も `terms: []` の document を保存し、API は `ready` を返す。
 - 要求境界より committed frontier が手前の場合、人物・用語 API は `partial` と生成済み範囲の一覧を返す。`not_generated` は生成済み frontier 自体がない場合に限る。
 
+### EPUB
+
+巻順と巻内の章順を合わせて目次順とします。口絵・紹介とあとがきは話 ID とハッシュを保持し、人物・用語の抽出には本文チャンクを作りません。読み飛ばした巻でも、目次で境界より前なら既読範囲に入ります。取り込みだけで抽出は始まりません。AI 機能を実行すると EPUB の本文や抜粋が外部サービスに送信されることがあります。
+
 ## pipeline と保存
 
 - serial、parallel identity、discovery + parallel correction の3戦略が、detail extraction 1 response から人物と用語を同時生成する。抽出方式は人物・用語を含む抽出ジョブ全体へ適用する。

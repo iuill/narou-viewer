@@ -138,7 +138,7 @@ func (s *Service) rejectDuplicateTitleAcrossSites(taskID string, work model.Work
 		if match.Site == work.Site && match.SiteWorkID == work.SiteWorkID {
 			continue
 		}
-		if match.Site == work.Site {
+		if match.Site == work.Site || match.Site == "epub" {
 			continue
 		}
 		warnings = append(warnings, fmt.Sprintf(

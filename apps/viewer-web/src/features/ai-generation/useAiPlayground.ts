@@ -1,3 +1,5 @@
+import { requestJson } from "../../api/http";
+import type { TocResponse } from "../reader/types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { postAiGenerationPlaygroundStream, readAiGenerationPlaygroundStream } from "./api";
 import type {
@@ -56,10 +58,15 @@ export function useAiPlayground({
     setPlaygroundError(null);
 
     try {
+      const toc = await requestJson<TocResponse>(
+        `/api/library/novels/${encodeURIComponent(playgroundNovelId)}/toc`, undefined, "目次を取得できません。"
+      );
+      const boundary = toc.episodes[Number(playgroundUpToEpisodeIndex) - 1];
+      if (!boundary) throw new Error("目次の範囲内で対象話数を指定してください。");
       const requestPayload = {
         novelId: playgroundNovelId,
         profileId: playgroundProfileId || undefined,
-        upToEpisodeIndex: playgroundUpToEpisodeIndex
+        upToEpisodeIndex: boundary.episodeIndex
       } satisfies AiGenerationPlaygroundRequest;
 
       setPlaygroundPromptPreview(null);

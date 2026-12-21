@@ -29,7 +29,7 @@ func workPayload(work model.StoredWork) map[string]any {
 }
 
 func episodeSummaryPayload(episode model.StoredEpisode) map[string]any {
-	return map[string]any{
+	payload := map[string]any{
 		"episode_id":       episode.EpisodeID,
 		"site_episode_id":  episode.SiteEpisodeID,
 		"source_url":       episode.SourceURL,
@@ -45,4 +45,9 @@ func episodeSummaryPayload(episode model.StoredEpisode) map[string]any {
 		"body_status":      episode.BodyStatus,
 		"last_fetch_error": episode.LastFetchError,
 	}
+	if episode.VolumeID != 0 {
+		payload["volume_id"] = episode.VolumeID
+		payload["kind"] = episode.Kind
+	}
+	return payload
 }

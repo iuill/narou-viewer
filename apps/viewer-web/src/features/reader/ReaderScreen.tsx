@@ -45,6 +45,7 @@ import type { ReaderSyncConflict, ReaderSyncConflictResolutionState } from "../.
 import type { ReaderAIProofreadState } from "../../hooks/useReaderAIProofread";
 import {
   buildEpisodeLabel,
+  formatBoundaryLabel,
   formatEpisodeIndexLabel,
   type EpisodeDisplayReference
 } from "./episodeLabels";
@@ -496,7 +497,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
     : null;
   const selectedToc = toc?.novelId === selectedNovelId ? toc : null;
   function numberedEpisodeLabel(index: EpisodeIndex) {
-    return `第${episodeDisplayLookup.get(index)?.order ?? index}話`;
+    const item = episodeDisplayLookup.get(index);
+    return formatBoundaryLabel(item, String(item?.order ?? index));
   }
   const selectedTocEpisodePosition = selectedToc?.episodes.findIndex(
     (tocEpisode) => tocEpisode.episodeIndex === selectedEpisodeIndex
@@ -878,6 +880,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 controllingJobId={characterSummaryControllingJobId}
                 data={characterSummaryData}
                 listControls={extractionListControls.characters}
+                formatBoundaryLabel={numberedEpisodeLabel}
+                boundaryEpisode={selectedToc?.episodes[Number(characterSummaryDefaultUpToEpisodeOrder) - 1]}
                 defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
@@ -904,6 +908,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 completedJobs={characterSummaryCompletedJobs}
                 controllingJobId={characterSummaryControllingJobId}
                 data={termsData}
+                formatBoundaryLabel={numberedEpisodeLabel}
+                boundaryEpisode={selectedToc?.episodes[Number(characterSummaryDefaultUpToEpisodeOrder) - 1]}
                 defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}

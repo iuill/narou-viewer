@@ -230,3 +230,28 @@ func assertTableExists(t *testing.T, db *sql.DB, table string) {
 		t.Fatalf("table %s was not found: %v", table, err)
 	}
 }
+
+func TestUpgradeFromFivePreservesWebEpisode(t *testing.T) {
+	db := openTestDB(t)
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations[:5] {
+		if err := runMigration(db, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO works(site,site_name,site_work_id,source_url,title,author,story,directory,fetched_at) VALUES('syosetu','','a','','','','','','');
+ INSERT INTO episodes(work_id,episode_id,site_episode_id,sort_order,display_index,title,chapter,subchapter,published_at,updated_at,body_path,raw_path,content_hash,fetched_at)
+ VALUES(1,'7','7',1,'7','','','','','','','','original','')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(db, ":memory:"); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM episodes WHERE episode_id='7' AND volume_id IS NULL AND kind='body' AND content_hash='original'").Scan(&count); err != nil || count != 1 {
+		t.Fatal("migration", err)
+	}
+}

@@ -211,7 +211,7 @@ func (s *Service) readerAssistantResponse(ctx context.Context, novelID string, c
 			novelTitle = toc.Title
 			tocEpisodes = toc.Episodes
 		}
-		if episode, err := s.library.GetEpisode(ctx, novelID, currentEpisodeIndex); err == nil && episode != nil {
+		if episode, err := s.readerAssistantEpisode(ctx, novelID, currentEpisodeIndex); err == nil && episode != nil {
 			episodeTitle = episode.Title
 			currentEpisodeRef = map[string]any{
 				"episodeIndex": episode.EpisodeIndex,
@@ -1521,7 +1521,11 @@ func (s *Service) readerAssistantEpisode(ctx context.Context, novelID string, ep
 	if s == nil || s.library == nil {
 		return nil, nil
 	}
-	return s.library.GetEpisode(ctx, novelID, episodeIndex)
+	ep, err := s.library.GetEpisode(ctx, novelID, episodeIndex)
+	if ep != nil && ep.Kind != "" && ep.Kind != "body" {
+		return nil, err
+	}
+	return ep, err
 }
 
 func episodeReference(episode *library.EpisodeResponse) map[string]any {
@@ -1591,6 +1595,9 @@ func (s *Service) readerAssistantFullTextCacheEntries(ctx context.Context, conte
 }
 
 func (s *Service) readerAssistantEpisodeTextForSearch(ctx context.Context, novelID string, summary library.TocEpisodeSummary, registry *readerAssistantHitRegistry, cachedTexts map[readertextcache.Key]readertextcache.Entry, cacheUsable bool, stats *readerAssistantFullTextSearchStats) *readerAssistantEpisodeText {
+	if summary.Kind != "" && summary.Kind != "body" {
+		return nil
+	}
 	if registry != nil {
 		if cached, ok := registry.Texts[summary.EpisodeIndex]; ok && readerAssistantTextMatchesETag(cached, summary.ContentEtag) {
 			if stats != nil {

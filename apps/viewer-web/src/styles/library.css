@@ -591,3 +591,59 @@
     text-align: left;
   }
 }
+
+.epub-dialog {
+  width: min(32rem, calc(100vw - 32px));
+  max-height: 88dvh;
+  padding: 16px;
+  background: var(--surface-panel);
+  color: var(--text);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.epub-form,
+.epub-form label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.epub-form {
+  gap: 16px;
+}
+
+.epub-form :is(h2, p) {
+  margin: 0;
+}
+
+.epub-form :is(input, select, button, summary) {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+}
+
+.epub-form label.epub-episode {
+  grid-template-columns: minmax(0, 1fr) 9rem;
+  align-items: center;
+  margin-block: 8px;
+}
+
+.epub-footer {
+  position: sticky;
+  bottom: -16px;
+  padding-block: 12px;
+  background: var(--surface-panel);
+}
+
+.epub-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.epub-actions .btn {
+  padding-inline: 6px;
+}

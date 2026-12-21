@@ -3,6 +3,7 @@ package library
 import "encoding/json"
 
 type NovelSummary struct {
+	Site                       string  `json:"site,omitempty"`
 	NovelID                    string  `json:"novelId"`
 	FetcherWorkID              string  `json:"fetcherWorkId"`
 	Title                      string  `json:"title"`
@@ -33,6 +34,8 @@ type NovelListResult struct {
 }
 
 type TocEpisodeSummary struct {
+	VolumeID       int    `json:"volumeId,omitempty"`
+	Kind           string `json:"kind,omitempty"`
 	episodeID      string
 	EpisodeIndex   string  `json:"episodeIndex"`
 	Title          string  `json:"title"`
@@ -45,13 +48,20 @@ type TocEpisodeSummary struct {
 	LastFetchError *string `json:"lastFetchError,omitempty"`
 }
 
+type Volume struct {
+	ID      int    `json:"id"`
+	Heading string `json:"heading"`
+}
 type TocResponse struct {
+	Volumes []Volume `json:"volumes,omitempty"`
 	NovelSummary
 	Story    string              `json:"story"`
 	Episodes []TocEpisodeSummary `json:"episodes"`
 }
 
 type EpisodeResponse struct {
+	VolumeID        int            `json:"volumeId,omitempty"`
+	Kind            string         `json:"kind,omitempty"`
 	NovelID         string         `json:"novelId"`
 	EpisodeIndex    string         `json:"episodeIndex"`
 	Title           string         `json:"title"`

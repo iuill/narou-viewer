@@ -1,4 +1,5 @@
 export type EpisodeLike = {
+  volumeId?: number;
   episodeIndex: string;
   title: string;
   chapter: string | null;
@@ -20,11 +21,16 @@ export function buildEpisodeDisplayLookup<TEpisode extends EpisodeLike>(
   return new Map(episodes.map((episode, index) => [episode.episodeIndex, { ...episode, order: index + 1 }]));
 }
 
-export function shouldUseFriendlyEpisodeLabels(siteName: string | null | undefined, tocUrl: string | null | undefined): boolean {
+export function shouldUseFriendlyEpisodeLabels(siteName: string | null | undefined, tocUrl: string | null | undefined, site?: string): boolean {
   return (
+    site === "epub" ||
     (typeof siteName === "string" && siteName.includes("カクヨム")) ||
     (typeof tocUrl === "string" && tocUrl.includes("kakuyomu.jp"))
   );
+}
+
+export function formatBoundaryLabel(episode: EpisodeLike | undefined, order: string): string {
+  return episode?.volumeId ? buildEpisodeLabel(episode) : `第${order}話`;
 }
 
 export function formatEpisodeIndexLabel<TEpisode extends EpisodeLike>(
@@ -55,7 +61,7 @@ export function formatEpisodeReferenceLabel<TEpisode extends EpisodeLike>(
 ): string {
   const episode = episodeLookup.get(episodeIndex);
   if (preferFriendlyEpisodeLabels && episode) {
-    return episode.title;
+    return episode.volumeId ? buildEpisodeLabel(episode) : episode.title;
   }
 
   return `#${episodeIndex}`;

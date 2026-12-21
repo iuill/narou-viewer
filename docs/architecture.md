@@ -6,6 +6,10 @@
 - `novel-fetcher` を取得 backend とする。
 - 開発構成と self-host 構成を分けて説明する。
 
+### EPUB の取り込み
+
+[EPUB](epub.md) は viewer-api がアップロードをストリーム中継し、novel-fetcher が外部通信なしで解析します。確定前は `data/novel-fetcher/epub-imports/`、保存後は `works/epub/<siteWorkId>/volumes/` に原本と本文 JSON、同じ作品の `assets/volumes/` に画像を置きます。viewer-api は抽出ジョブと挿入の影響を確認し、novel-fetcher が巻順を再検査してから SQLite のトランザクションで公開します。Web 取得キューは使いません。
+
 ## 2. 全体構成
 
 ### 2.1 開発構成
