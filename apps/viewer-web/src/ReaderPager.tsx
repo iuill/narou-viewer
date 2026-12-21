@@ -3,6 +3,7 @@ import type { EpisodeResponse } from "./features/reader/types";
 import type { ReadingMode } from "./readerPreferences";
 
 const READER_VERTICAL_INLINE_PADDING_PX = 24;
+const WINDOW_ACTIVATION_MS = 100;
 const SELECTION_SETTLE_MS = 250;
 
 function getSelectedRange(viewport: HTMLDivElement | null): Range | null {
@@ -83,6 +84,38 @@ export function ReaderPager({
 }: ReaderPagerProps) {
   const selectionWasActive = useRef(false);
   const showSelection = useEffectEvent(onUseSelection);
+
+  const activationClick = useRef(false);
+  useEffect(() => {
+    let inactive = !document.hasFocus();
+    let focusTime = -Infinity;
+
+    function blur() {
+      inactive = true;
+    }
+
+    function focus() {
+      // Some browsers focus the window just before delivering pointerdown.
+      if (inactive) focusTime = performance.now();
+      inactive = false;
+    }
+
+    function pointerDown(event: PointerEvent) {
+      activationClick.current = event.pointerType === "mouse" && event.button === 0 &&
+        (inactive || performance.now() - focusTime <= WINDOW_ACTIVATION_MS);
+      inactive = false;
+      focusTime = -Infinity;
+    }
+
+    window.addEventListener("blur", blur);
+    window.addEventListener("focus", focus);
+    window.addEventListener("pointerdown", pointerDown, true);
+    return () => {
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("pointerdown", pointerDown, true);
+    };
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: pending selection belongs to the current page.
   useEffect(() => {
@@ -167,6 +200,13 @@ export function ReaderPager({
             className={`reader-page-viewport ${readingMode}`}
             onPointerDownCapture={(event) => {
               selectionWasActive.current = getSelectedRange(event.currentTarget) !== null;
+            }}
+            onClickCapture={(event) => {
+              if (!activationClick.current || event.detail === 0) return;
+              activationClick.current = false;
+              // Stop before the article's native image handler and the viewport's page actions.
+              event.stopPropagation();
+              if (event.target instanceof HTMLImageElement) event.preventDefault();
             }}
             onClick={(event) => {
               if (!isTouchDevice && !(event.detail > 0 && selectionWasActive.current)) {
