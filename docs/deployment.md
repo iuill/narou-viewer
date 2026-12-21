@@ -9,6 +9,10 @@
 - `data/` や named volume に入る本文、raw HTML、画像、state、AI model output は runtime data として扱い、repository へ保存しない。
 - API key や LLM provider の認証情報は `.env.local`、shell environment、hosting platform secrets などで渡し、Git 管理しない。
 
+## EPUB のアップロード
+
+同梱 Nginx は `/api/library/epub-imports` のみ 200 MiB まで受け付けます。前段のプロキシにも必要な容量とタイムアウトを設定してください。原本と展開した画像・本文の両方が残ります。一時領域と作品領域は同じファイルシステムに置き、ハードリンクを利用できるようにします。更新前は `data/` をまとめてバックアップしてください。旧 fetcher は migration 6 の DB を開けません。
+
 ## 配布イメージ
 
 公開リポジトリの CI は `main` の必須ビルド・テストが通過した後、`viewer-web`、`viewer-api`、`novel-fetcher` の Linux amd64 イメージを `ghcr.io/iuill/narou-viewer/<service>:<full-commit-sha>` に公開する。公開には当該ジョブの GitHub トークンを使い、ビルドコンテキストには対象コミットから取り出した app source と build 定義だけを含める。

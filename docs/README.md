@@ -5,6 +5,7 @@
 ## 正本
 
 - [`architecture.md`](architecture.md): アーキテクチャ、責務分離、データ境界
+- [EPUB の解析と取り込み設計](epub.md)
 - [`quality-goals.md`](quality-goals.md): 利用形態、互換性、データ保護、CI、テスト、デプロイの品質目標
 - [`ui-design-guidelines.md`](ui-design-guidelines.md): テーマ、共通部品、操作状態、アクセシビリティと UI レビューの基準
 
