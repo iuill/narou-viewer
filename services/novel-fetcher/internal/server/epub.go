@@ -102,7 +102,7 @@ func (a *App) previewEPUB(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 422, err.Error())
 		return
 	}
-	replacement, err := a.store.EPUBReplacement(hex.EncodeToString(digest.Sum(nil)), book)
+	replacement, mappingChanged, err := a.store.EPUBReplacement(hex.EncodeToString(digest.Sum(nil)), book)
 	if err != nil {
 		writeError(w, 500, "取り込み履歴を確認できません")
 		return
@@ -113,7 +113,7 @@ func (a *App) previewEPUB(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keep = true
-	writeJSON(w, 200, map[string]any{"importId": id, "replacementVolumeId": replacement, "book": book, "volumes": volumes})
+	writeJSON(w, 200, map[string]any{"importId": id, "replacementVolumeId": replacement, "chapterMappingChanged": mappingChanged, "book": book, "volumes": volumes})
 }
 
 func (a *App) listVolumes(w http.ResponseWriter, r *http.Request) {

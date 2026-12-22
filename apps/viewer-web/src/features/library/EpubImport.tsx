@@ -6,6 +6,7 @@ export type Volume = { sourceName?: string; workId: number; revision: number; id
 type Preview = {
   importId: string;
   replacementVolumeId?: number;
+  chapterMappingChanged?: boolean;
   volumes: Volume[];
   book: {
     identifier: string;
@@ -278,6 +279,12 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   <h3>取り込み済みの EPUB です</h3>
                   <p>「{replacement.series}」の「{[replacement.label, replacement.title].filter(Boolean).join(" ")}」を再解析できます。別の巻には登録できません。</p>
                 </div>
+              )}
+              {preview.chapterMappingChanged && (
+                <section className="epub-warnings" role="alert">
+                  <h3>章の対応が変わっています</h3>
+                  <p>差し替えると、栞・読書位置・メモが別の章を指す場合があります。前回の章の種別は引き継いでいません。「章の分割と種別」を確認してください。</p>
+                </section>
               )}
               {book.warnings && book.warnings.length > 0 && (
                 <section className="epub-warnings" aria-label="取り込み時の注意" role="status">

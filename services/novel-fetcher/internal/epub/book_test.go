@@ -396,3 +396,28 @@ func TestLocalCSSImports(t *testing.T) {
 		t.Fatal(b, err)
 	}
 }
+
+func TestDividerDoesNotShiftChapterNumbers(t *testing.T) {
+	for _, tc := range []struct{ name, heading, expected string }{
+		{"line break", "第一部<br/>旅", "第一部　旅|第一章|第二章|奥付"},
+		{"ruby", "第一部　<ruby>旅<rt>たび</rt></ruby>", "第一部　旅|第一章|第二章|奥付"},
+		{"blank only", "第一部　旅", "第一章|第二章|奥付"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fixture()
+			f["O/nav.xhtml"] = `<html><nav type="toc"><a href="b.xhtml#part">第一部　旅</a><a href="b.xhtml#one">第一章</a><a href="b.xhtml#two">第二章</a><a href="b.xhtml#end">奥付</a></nav></html>`
+			f["O/b.xhtml"] = `<html><body><h1 id="part">` + tc.heading + `</h1><p>　</p><h2 id="one">第一章</h2><p>` + prose + `</p><h2 id="two">第二章</h2><p>` + prose + `</p><p id="end">発行</p></body></html>`
+			b, err := parseFixture(t, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var titles []string
+			for _, ep := range b.Episodes {
+				titles = append(titles, ep.Title)
+			}
+			if strings.Join(titles, "|") != tc.expected {
+				t.Fatal(titles)
+			}
+		})
+	}
+}

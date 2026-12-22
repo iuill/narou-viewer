@@ -116,13 +116,23 @@ var errFixed = errors.New("固定レイアウトの EPUB は取り込めませ�
 
 type target struct{ file, id string }
 
-func chapterTitle(n *node) string {
-	// Keep the base text of ruby and use spaces for line breaks in headings.
-	return strings.ReplaceAll(noteText(n), "\n", " ")
+type heading struct {
+	label string
+	// The pre-normalization title determines whether older imports kept a divider as a chapter.
+	original string
 }
 
-func (a *archive) toc(name string) (map[target]string, error) {
-	titles := map[target]string{}
+func SameChapterTitle(a, b string) bool {
+	return strings.Join(strings.Fields(a), "") == strings.Join(strings.Fields(b), "")
+}
+
+func chapterTitle(n *node) heading {
+	// Keep the base text of ruby and use spaces for line breaks in headings.
+	return heading{label: strings.ReplaceAll(noteText(n), "\n", " "), original: n.text()}
+}
+
+func (a *archive) toc(name string) (map[target]heading, error) {
+	titles := map[target]heading{}
 	if name == "" {
 		return titles, nil
 	}
@@ -130,10 +140,10 @@ func (a *archive) toc(name string) (map[target]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	add := func(ref, title string) {
+	add := func(ref string, title heading) {
 		file, id := resolve(name, ref)
 		key := target{file, id}
-		if ref != "" && file != "" && titles[key] == "" {
+		if ref != "" && file != "" && titles[key].label == "" {
 			titles[key] = title
 		}
 	}

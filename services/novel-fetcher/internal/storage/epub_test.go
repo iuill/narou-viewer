@@ -51,10 +51,20 @@ func TestEPUBVolumes(t *testing.T) {
 	if err := s.DB().QueryRow("SELECT source_sha256 FROM volumes").Scan(&hash); err != nil {
 		t.Fatal(err)
 	}
-	preview := &epub.Book{Episodes: make([]epub.Episode, 3)}
-	id, err := s.EPUBReplacement(hash, preview)
-	if err != nil || id != 1 || preview.Episodes[0].Kind != "body" || preview.Episodes[1].Kind != "afterword" || preview.Episodes[2].Kind != "skip" {
+	preview := &epub.Book{Episodes: []epub.Episode{{Title: "章"}, {Title: "あと　がき"}, {Title: "奥付"}}}
+	id, changed, err := s.EPUBReplacement(hash, preview)
+	if err != nil || changed || id != 1 || preview.Episodes[0].Kind != "body" || preview.Episodes[1].Kind != "afterword" || preview.Episodes[2].Kind != "skip" {
 		t.Fatal("same-file preview", id, preview, err)
+	}
+	for _, episodes := range [][]epub.Episode{
+		{{Title: "部扉", Kind: "frontmatter"}, {Title: "章", Kind: "body"}, {Title: "第二章", Kind: "body"}, {Title: "奥付", Kind: "skip"}},
+		{{Title: "章", Kind: "frontmatter"}},
+	} {
+		preview.Episodes = append([]epub.Episode(nil), episodes...)
+		id, changed, err = s.EPUBReplacement(hash, preview)
+		if err != nil || id != 1 || !changed || !reflect.DeepEqual(preview.Episodes, episodes) {
+			t.Fatal("shifted chapters must keep parser defaults", id, preview, err)
+		}
 	}
 	save("b", ErrChangedEPUB)
 	c.Order = []int{1}

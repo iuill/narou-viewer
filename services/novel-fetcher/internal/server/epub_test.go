@@ -74,8 +74,9 @@ func TestEPUBImport(t *testing.T) {
 	send("POST", path, commit, 404)
 	send("POST", stale, commit, 409)
 	var duplicate struct {
-		ImportID            string
-		ReplacementVolumeID int
+		ImportID              string
+		ReplacementVolumeID   int
+		ChapterMappingChanged bool
 	}
 	if json.Unmarshal([]byte(send("POST", "", buf.String(), 200)), &duplicate) != nil || duplicate.ImportID == "" {
 		t.Fatal("duplicate preview")
@@ -85,10 +86,16 @@ func TestEPUBImport(t *testing.T) {
 		t.Fatal("volume list")
 	}
 	v := listing.Volumes[0]
-	if duplicate.ReplacementVolumeID != v.ID {
+	if duplicate.ReplacementVolumeID != v.ID || duplicate.ChapterMappingChanged {
 		t.Fatal("wrong replacement target")
 	}
 	send("POST", "/"+duplicate.ImportID+"/commit", commit, 409)
+	if _, err = store.DB().Exec("UPDATE episodes SET title='旧章題' WHERE volume_id=?", v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if json.Unmarshal([]byte(send("POST", "", buf.String(), 200)), &duplicate) != nil || !duplicate.ChapterMappingChanged || duplicate.ReplacementVolumeID != v.ID {
+		t.Fatal("missing chapter warning")
+	}
 	change, _ := json.Marshal(storage.VolumeChange{SiteWorkID: v.SiteWorkID, Series: v.Series, OriginalSeries: v.Series, Order: []int{v.ID}, Volumes: []storage.VolumeEdit{{ID: v.ID, Revision: v.Revision, Title: "改題"}}})
 	send("POST", "/volumes", "bad", 400)
 	send("POST", "/volumes", string(change), 200)

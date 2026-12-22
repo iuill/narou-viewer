@@ -36,7 +36,13 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect(dialog.getByLabel("巻番号・表示名")).toHaveValue("前編");
     await dialog.getByText("差し替えを確認").click();
     await expect(dialog.getByRole("alert")).toContainText("再抽出");
+    // Simulate a previous parser assigning different chapter numbers on the next preview.
+    await page.route("**/api/library/epub-imports", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), chapterMappingChanged: true } });
+    }, { times: 1 });
     await dialog.getByText("差し替えを確定").click();
+    await expect(dialog.getByRole("alert")).toContainText("栞・読書位置・メモが別の章を指す場合があります");
     await expect(dialog.getByLabel("巻番号・表示名")).toHaveValue("前編");
     await dialog.getByText("次のファイルへ").click();
     await expect(dialog.getByLabel("巻の題名")).toHaveValue("合成第2巻");
