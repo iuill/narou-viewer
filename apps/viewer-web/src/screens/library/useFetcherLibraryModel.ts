@@ -386,7 +386,8 @@ export function useFetcherLibraryModel({
       const title = currentNovel.displayTitle && currentNovel.displayTitle !== currentNovel.title
         ? `「${currentNovel.displayTitle}」（原題「${currentNovel.title}」）`
         : `「${currentNovel.title}」`;
-      if (!window.confirm(`${title}を削除します。既存データも削除されます。${memoNotice}`)) {
+      const extractionNotice = "待機中・実行中の人物・用語抽出は取り消されます。作品の削除に失敗しても、取り消した抽出は自動で再開しません。";
+      if (!window.confirm(`${title}を削除します。既存データも削除されます。\n${memoNotice}\n\n${extractionNotice}`)) {
         return;
       }
       const result = await removeFetcherWorks({
