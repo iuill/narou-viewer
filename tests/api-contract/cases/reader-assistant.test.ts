@@ -10,6 +10,17 @@ import {
 import { findFixtureEpisode } from "../harness/fixtures";
 
 describe("reader assistant contract", () => {
+  it("rejects missing boundaries before chat or streaming starts", async () => {
+    for (const suffix of ["chat", "chat/stream"]) {
+      const response = await requestJson(`/api/library/novels/__api_contract_missing__/reader-assistant/${suffix}`, {
+        method: "POST",
+        body: { message: "契約テスト", currentEpisodeIndex: "1" },
+      });
+      expectJsonResponse(response, 400);
+      expect(response.json).toMatchObject({ message: expect.stringContaining("spoilerBoundaryEpisodeIndex") });
+    }
+  });
+
   it("keeps chat validation and not-found errors stable", async () => {
     const missingMessage = await requestJson(
       "/api/library/novels/__api_contract_missing__/reader-assistant/chat",
@@ -17,6 +28,7 @@ describe("reader assistant contract", () => {
         method: "POST",
         body: {
           currentEpisodeIndex: "1",
+          spoilerBoundaryEpisodeIndex: "1",
           position: 0,
         },
       },
@@ -35,6 +47,7 @@ describe("reader assistant contract", () => {
         body: {
           message: "契約テスト",
           currentEpisodeIndex: "not-a-number",
+          spoilerBoundaryEpisodeIndex: "not-a-number",
           position: 0,
         },
       },
@@ -53,6 +66,7 @@ describe("reader assistant contract", () => {
         body: {
           message: "契約テスト",
           currentEpisodeIndex: "1",
+          spoilerBoundaryEpisodeIndex: "1",
           position: -1,
         },
       },
@@ -71,6 +85,7 @@ describe("reader assistant contract", () => {
         body: {
           message: "契約テスト",
           currentEpisodeIndex: "1",
+          spoilerBoundaryEpisodeIndex: "1",
           position: 0,
         },
       },
@@ -90,6 +105,7 @@ describe("reader assistant contract", () => {
         method: "POST",
         body: {
           currentEpisodeIndex: "1",
+          spoilerBoundaryEpisodeIndex: "1",
           position: 0,
         },
       },
@@ -108,6 +124,7 @@ describe("reader assistant contract", () => {
         body: {
           message: "契約テスト",
           currentEpisodeIndex: "1",
+          spoilerBoundaryEpisodeIndex: "1",
           position: 0,
         },
       },
@@ -131,6 +148,7 @@ describe("reader assistant contract", () => {
         body: {
           message: "契約テスト",
           currentEpisodeIndex: fixtureEpisode.episodeIndex,
+          spoilerBoundaryEpisodeIndex: fixtureEpisode.episodeIndex,
           position: 0,
         },
       },
@@ -222,6 +240,7 @@ describe("reader assistant contract", () => {
         body: {
           message: "契約テスト",
           currentEpisodeIndex: "999999999",
+          spoilerBoundaryEpisodeIndex: "999999999",
           position: 0,
         },
       },

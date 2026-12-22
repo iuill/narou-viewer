@@ -90,7 +90,7 @@ func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
 	}})
 	s := NewService(lib, assistant, dir, "")
-	input := Request{Current: "2"}
+	input := Request{Current: "2", Boundary: "3"}
 	preview, err := s.Preview(t.Context(), "fixture", input)
 	if err != nil || !preview.TermsReady || preview.TermsProcessedThrough != 2 || preview.ImageModel != "fixture/images" {
 		t.Fatalf("preview read an extraction payload or pricing: %+v, %v", preview, err)
@@ -253,7 +253,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	s := NewService(lib, assistant, dir, usageDB)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	input := Request{Current: "2", Style: "parchment", Mode: "prompt_only"}
+	input := Request{Current: "2", Boundary: "3", Style: "parchment", Mode: "prompt_only"}
 	preview, err := s.Preview(ctx, "fixture", input)
 	if err != nil || preview.Boundary != "3" || preview.BoundaryNumber != 2 || preview.TermsReady {
 		t.Fatalf("preview %+v %v", preview, err)
@@ -379,7 +379,7 @@ func TestFullSessionTransitionsDirectlyFromPromptToImages(t *testing.T) {
 		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
 	}})
 	service := NewService(lib, assistant, dir, filepath.Join(dir, "usage.sqlite"))
-	request := Request{Current: "3", Mode: "full", Style: "atlas", SearchOnly: true, CandidateCount: 1}
+	request := Request{Current: "3", Boundary: "1", Mode: "full", Style: "atlas", SearchOnly: true, CandidateCount: 1}
 	pricing := service.ImagePricing(t.Context())
 	if pricing.ImageModel != "fixture/images" || pricing.ImageCostMinUSD == nil || *pricing.ImageCostMinUSD != 0.05 {
 		t.Fatalf("image pricing: %+v", pricing)
@@ -413,7 +413,7 @@ func TestBoundaryAndSessionRecovery(t *testing.T) {
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
 	s := NewService(lib, readertools.NewService(readertools.Dependencies{Library: lib, StateDir: dir}), dir, filepath.Join(dir, "usage.sqlite"))
-	for _, input := range []Request{{Current: "1"}, {Current: "1", Boundary: "2"}, {Current: "unknown"}} {
+	for _, input := range []Request{{Current: "1"}, {Current: "1", Boundary: "2"}, {Current: "unknown", Boundary: "1"}, {Current: "2"}, {Current: "2", Boundary: "unknown"}} {
 		if _, err := s.Preview(t.Context(), "fixture", input); !errors.Is(err, ErrBoundary) {
 			t.Fatalf("boundary %+v: %v", input, err)
 		}
@@ -424,7 +424,7 @@ func TestBoundaryAndSessionRecovery(t *testing.T) {
 	if _, err := s.Start(t.Context(), t.Context(), "fixture", Request{Style: "unknown"}); !errors.Is(err, ErrStyle) {
 		t.Fatalf("unknown style: %v", err)
 	}
-	if _, err := s.Start(t.Context(), t.Context(), "fixture", Request{Current: "2", Style: "atlas", SearchOnly: true}); !errors.Is(err, ErrUnavailable) {
+	if _, err := s.Start(t.Context(), t.Context(), "fixture", Request{Current: "2", Boundary: "3", Style: "atlas", SearchOnly: true}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("unconfigured AI: %v", err)
 	}
 	id := "map_" + strings.Repeat("A", 26)
@@ -605,7 +605,7 @@ func TestPreviewRejectsUnsupportedSQLiteVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := NewService(&fixtureLibrary{}, readertools.NewService(readertools.Dependencies{}), dir, "")
-	input := Request{Current: "2"}
+	input := Request{Current: "2", Boundary: "3"}
 	preview, err := service.Preview(t.Context(), id, input)
 	if err != nil || preview.TermsReady || !preview.TermsStatusUnknown {
 		t.Fatalf("future version should remain unknown: %+v %v", preview, err)

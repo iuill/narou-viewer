@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REQUIRE_CONTRACT_FIXTURE, expectJsonResponse, requestJson } from "../harness/apiClient";
 
 describe("world map contract", () => {
-  it("defaults to the previous episode and accepts the explicitly included current episode", async () => {
+  it("requires an explicit boundary for preview and generation", async () => {
     const library = await requestJson<{ novels: { novelId: string; title: string }[] }>("/api/library/novels");
     expectJsonResponse(library);
     const fixture = library.json.novels.find((novel) => novel.title === "E2E ケースD 本文操作");
@@ -10,7 +10,18 @@ describe("world map contract", () => {
     if (!fixture) return;
 
     const path = `/api/library/novels/${encodeURIComponent(fixture.novelId)}/world-maps`;
-    const previous = await requestJson(`${path}/preview?currentEpisodeIndex=2`);
+    const legacyPreview = await requestJson(`${path}/preview?currentEpisodeIndex=2`);
+    expectJsonResponse(legacyPreview, 400);
+    expect(legacyPreview.json).toMatchObject({
+      error: expect.stringContaining("ページを再読み込み"),
+      message: expect.stringContaining("ページを再読み込み"),
+    });
+    expectJsonResponse(await requestJson(`${path}/preview?currentEpisodeIndex=2&spoilerBoundaryEpisodeIndex=`), 400);
+    expectJsonResponse(await requestJson(`${path}/sessions`, {
+      method: "POST",
+      body: { currentEpisodeIndex: "2", mode: "prompt_only", stylePreset: "atlas" },
+    }), 400);
+    const previous = await requestJson(`${path}/preview?currentEpisodeIndex=2&spoilerBoundaryEpisodeIndex=1`);
     expectJsonResponse(previous);
     expect(previous.json).toMatchObject({ boundaryEpisodeIndex: "1", boundaryEpisodeNumber: 1, toolLimit: 20 });
     const current = await requestJson(`${path}/preview?currentEpisodeIndex=2&spoilerBoundaryEpisodeIndex=2`);

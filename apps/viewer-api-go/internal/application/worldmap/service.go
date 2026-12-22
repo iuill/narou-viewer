@@ -92,17 +92,11 @@ func (s *Service) resolveBoundary(ctx context.Context, novelID string, input Req
 	if toc == nil || toc.NovelID != novelID {
 		return scope{}, nil, os.ErrNotExist
 	}
-	current := episodeNumber(toc.Episodes, input.Current)
-	boundary := current - 1
-	if input.Boundary != "" {
-		boundary = episodeNumber(toc.Episodes, input.Boundary)
-	}
-	if current < 1 || boundary < 1 || boundary > current {
+	reading, err := toc.ReadingScope(input.Current, input.Boundary)
+	if err != nil {
 		return scope{}, nil, ErrBoundary
 	}
-	episodes := toc.Episodes[:boundary]
-	index := episodes[len(episodes)-1].EpisodeIndex
-	return scope{Preview: Preview{Boundary: index, BoundaryNumber: boundary, ToolLimit: worldMapToolLimit}, episodes: episodes}, toc.Episodes, nil
+	return scope{Preview: Preview{Boundary: reading.BoundaryIndex(), BoundaryNumber: reading.BoundaryNumber, ToolLimit: worldMapToolLimit}, episodes: reading.AllowedEpisodes()}, toc.Episodes, nil
 }
 
 func (s *Service) prepare(ctx context.Context, novelID string, input Request) (scope, error) {

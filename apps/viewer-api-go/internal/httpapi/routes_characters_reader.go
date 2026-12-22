@@ -713,19 +713,10 @@ func (s *Server) handleReaderAssistantChat(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "message must be at most 1000 characters.")
 		return
 	}
-	if _, ok := isNonNegativeIntegerString(body["currentEpisodeIndex"]); !ok {
-		writeError(w, http.StatusBadRequest, "currentEpisodeIndex must be a non-negative integer string.")
-		return
-	}
 	currentEpisodeIndex, _ := isNonNegativeIntegerString(body["currentEpisodeIndex"])
-	spoilerBoundaryEpisodeIndex := currentEpisodeIndex
-	if boundary, exists := body["spoilerBoundaryEpisodeIndex"]; exists {
-		parsedBoundary, valid := isNonNegativeIntegerString(boundary)
-		if !valid {
-			writeError(w, http.StatusBadRequest, "spoilerBoundaryEpisodeIndex must be a non-negative integer string.")
-			return
-		}
-		spoilerBoundaryEpisodeIndex = parsedBoundary
+	spoilerBoundaryEpisodeIndex, _ := isNonNegativeIntegerString(body["spoilerBoundaryEpisodeIndex"])
+	if !validReadingIndexes(w, currentEpisodeIndex, spoilerBoundaryEpisodeIndex) {
+		return
 	}
 	readerPosition := 0
 	if position, exists := body["position"]; exists && position != nil {
@@ -736,51 +727,17 @@ func (s *Server) handleReaderAssistantChat(w http.ResponseWriter, r *http.Reques
 		}
 		readerPosition = int(number)
 	}
-	novelFound, episodeFound, err := s.validateNovelEpisode(r.Context(), novelID, currentEpisodeIndex)
-	if err != nil {
-		writeLibraryLookupError(w, r, novelID, currentEpisodeIndex, err)
+	scope, ok := s.readingScope(w, r, novelID, currentEpisodeIndex, spoilerBoundaryEpisodeIndex)
+	if !ok {
 		return
 	}
-	if !novelFound {
-		writeError(w, http.StatusNotFound, "Novel not found.")
-		return
+	request := readerassistant.Request{
+		NovelID: novelID, Scope: scope, ReaderPosition: readerPosition, Message: message, History: readerassistant.NormalizeHistory(body["history"]),
 	}
-	if !episodeFound {
-		writeError(w, http.StatusBadRequest, "currentEpisodeIndex is out of range.")
-		return
-	}
-	_, boundaryFound, err := s.validateNovelEpisode(r.Context(), novelID, spoilerBoundaryEpisodeIndex)
-	if err != nil {
-		writeLibraryLookupError(w, r, novelID, spoilerBoundaryEpisodeIndex, err)
-		return
-	}
-	if !boundaryFound {
-		writeError(w, http.StatusBadRequest, "spoilerBoundaryEpisodeIndex is out of range.")
-		return
-	}
-	episodeIndexes := s.episodeIndexes(r.Context(), novelID)
-	currentNumber := indexOfString(episodeIndexes, currentEpisodeIndex)
-	boundaryNumber := indexOfString(episodeIndexes, spoilerBoundaryEpisodeIndex)
-	if currentNumber < 0 || boundaryNumber < 0 {
-		writeError(w, http.StatusBadRequest, "reader assistant episode context is out of range.")
-		return
-	}
-	if boundaryNumber > currentNumber {
-		writeError(w, http.StatusBadRequest, "spoilerBoundaryEpisodeIndex must not be after currentEpisodeIndex.")
-		return
-	}
-	history := readerassistant.NormalizeHistory(body["history"])
 	if !stream {
 		ctx, cancel := nonStreamingLLMContext(r.Context())
 		defer cancel()
-		response, err := s.readerAssistant.Respond(ctx, readerassistant.Request{
-			NovelID:                     novelID,
-			CurrentEpisodeIndex:         currentEpisodeIndex,
-			SpoilerBoundaryEpisodeIndex: spoilerBoundaryEpisodeIndex,
-			ReaderPosition:              readerPosition,
-			Message:                     message,
-			History:                     history,
-		}, nil)
+		response, err := s.readerAssistant.Respond(ctx, request, nil)
 		if err != nil {
 			writeError(w, readerAssistantErrorStatus(err), readerAssistantErrorMessage(err))
 			return
@@ -816,14 +773,7 @@ func (s *Server) handleReaderAssistantChat(w http.ResponseWriter, r *http.Reques
 	if !writeStreamEvent(map[string]any{"type": "status", "message": "必要な確認項目を判断しています。"}) {
 		return
 	}
-	response, err := s.readerAssistant.Respond(r.Context(), readerassistant.Request{
-		NovelID:                     novelID,
-		CurrentEpisodeIndex:         currentEpisodeIndex,
-		SpoilerBoundaryEpisodeIndex: spoilerBoundaryEpisodeIndex,
-		ReaderPosition:              readerPosition,
-		Message:                     message,
-		History:                     history,
-	}, readertools.StreamSink(writeStreamEvent))
+	response, err := s.readerAssistant.Respond(r.Context(), request, readertools.StreamSink(writeStreamEvent))
 	if err != nil {
 		if r.Context().Err() != nil {
 			return
@@ -867,32 +817,52 @@ func writeLibraryLookupError(w http.ResponseWriter, r *http.Request, novelID str
 	writeError(w, http.StatusBadGateway, "Library data could not be read.")
 }
 
-func (s *Server) episodeIndexes(ctx context.Context, novelID string) []string {
+func validReadingIndexes(w http.ResponseWriter, current, boundary string) bool {
+	if !isDigits(current) {
+		writeError(w, http.StatusBadRequest, "currentEpisodeIndex must be a non-negative integer string.")
+		return false
+	}
+	if !isDigits(boundary) {
+		writeError(w, http.StatusBadRequest, "spoilerBoundaryEpisodeIndex is required and must be a non-negative integer string.")
+		return false
+	}
+	return true
+}
+
+func (s *Server) readingTOC(w http.ResponseWriter, r *http.Request, novelID, boundary string) *library.TocResponse {
 	if s.library == nil {
+		writeError(w, http.StatusNotFound, "Novel not found.")
 		return nil
 	}
-	toc, err := s.library.GetToc(ctx, novelID)
-	if err != nil || toc == nil {
+	toc, err := s.library.GetToc(r.Context(), novelID)
+	if err != nil {
+		writeLibraryLookupError(w, r, novelID, boundary, err)
 		return nil
 	}
-	return episodeIndexesFromToc(toc.Episodes)
+	if toc == nil {
+		writeError(w, http.StatusNotFound, "Novel not found.")
+		return nil
+	}
+	return toc
 }
 
-func indexOfString(values []string, target string) int {
-	for index, value := range values {
-		if value == target {
-			return index
-		}
+func (s *Server) readingScope(w http.ResponseWriter, r *http.Request, novelID, current, boundary string) (library.ReadingScope, bool) {
+	toc := s.readingTOC(w, r, novelID, boundary)
+	if toc == nil {
+		return library.ReadingScope{}, false
 	}
-	return -1
-}
-
-func episodeIndexesFromToc(episodes []library.TocEpisodeSummary) []string {
-	indexes := make([]string, 0, len(episodes))
-	for _, episode := range episodes {
-		indexes = append(indexes, episode.EpisodeIndex)
+	scope, err := toc.ReadingScope(current, boundary)
+	switch {
+	case err == nil:
+		return scope, true
+	case errors.Is(err, library.ErrCurrentEpisode):
+		writeError(w, http.StatusBadRequest, "currentEpisodeIndex is out of range.")
+	case errors.Is(err, library.ErrFutureBoundary):
+		writeError(w, http.StatusBadRequest, "spoilerBoundaryEpisodeIndex must not be after currentEpisodeIndex.")
+	default:
+		writeError(w, http.StatusBadRequest, "spoilerBoundaryEpisodeIndex is out of range.")
 	}
-	return indexes
+	return library.ReadingScope{}, false
 }
 
 func (s *Server) stateDir() string {

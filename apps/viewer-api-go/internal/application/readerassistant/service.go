@@ -24,59 +24,40 @@ func NewService(tools *readertools.Service, usageDBPath string) *Service {
 }
 
 type Request struct {
-	NovelID                     string
-	CurrentEpisodeIndex         string
-	SpoilerBoundaryEpisodeIndex string
-	ReaderPosition              int
-	Message                     string
-	History                     []map[string]string
+	NovelID        string
+	Scope          library.ReadingScope
+	ReaderPosition int
+	Message        string
+	History        []map[string]string
 }
 
 func (s *Service) Respond(ctx context.Context, request Request, streamSink readertools.StreamSink) (map[string]any, error) {
-	if s == nil {
+	if s == nil || request.Scope.TOC == nil {
 		return nil, ErrUnavailable
 	}
-	spoilerBoundaryEpisodeIndex := request.SpoilerBoundaryEpisodeIndex
-	if spoilerBoundaryEpisodeIndex == "" {
-		spoilerBoundaryEpisodeIndex = request.CurrentEpisodeIndex
-	}
-	return s.readerAssistantResponse(ctx, request.NovelID, request.CurrentEpisodeIndex, spoilerBoundaryEpisodeIndex, request.ReaderPosition, request.Message, request.History, streamSink)
+	return s.readerAssistantResponse(ctx, request.NovelID, request.Scope, request.ReaderPosition, request.Message, request.History, streamSink)
 }
 
 var ErrUnavailable = errReaderAssistantUnavailable
 
 var errReaderAssistantUnavailable = errors.New("読書AIはLLM連携が未設定のため利用できません。AI機能の設定でOpenRouter APIキーとモデルを設定してください。")
 
-func (s *Service) readerAssistantResponse(ctx context.Context, novelID string, currentEpisodeIndex string, spoilerBoundaryEpisodeIndex string, readerPosition int, message string, history []map[string]string, streamSink readertools.StreamSink) (map[string]any, error) {
+func (s *Service) readerAssistantResponse(ctx context.Context, novelID string, scope library.ReadingScope, readerPosition int, message string, history []map[string]string, streamSink readertools.StreamSink) (map[string]any, error) {
 	runID := "go-reader-" + strconv.FormatInt(time.Now().UnixNano(), 10)
 	startedAt := ai.NowISO()
-	novelTitle := ""
-	episodeTitle := currentEpisodeIndex
-	var currentEpisodeRef map[string]any
-	excerpt := ""
-	var tocEpisodes []library.TocEpisodeSummary
-	if s.Tools.Library != nil {
-		if toc, err := s.Tools.Library.GetToc(ctx, novelID); err == nil && toc != nil {
-			novelTitle = toc.Title
-			tocEpisodes = toc.Episodes
-		}
-		if episode, err := s.Tools.Episode(ctx, novelID, currentEpisodeIndex); err == nil && episode != nil {
-			episodeTitle = episode.Title
-			currentEpisodeRef = map[string]any{
-				"episodeIndex": episode.EpisodeIndex,
-				"title":        episode.Title,
-				"chapter":      episode.Chapter,
-				"subchapter":   episode.Subchapter,
-			}
-			excerpt = readertools.SnippetAround(readertools.BodyText(episode.ReaderDocument), readerPosition, 0, 800)
-		}
+	novelTitle := scope.TOC.Title
+	currentEpisodeIndex, spoilerBoundaryEpisodeIndex := scope.CurrentIndex(), scope.BoundaryIndex()
+	current := scope.TOC.Episodes[scope.CurrentNumber-1]
+	currentEpisodeRef := map[string]any{
+		"episodeIndex": current.EpisodeIndex,
+		"title":        current.Title,
+		"chapter":      current.Chapter,
+		"subchapter":   current.Subchapter,
 	}
-	if currentEpisodeRef == nil {
-		currentEpisodeRef = map[string]any{
-			"episodeIndex": currentEpisodeIndex,
-			"title":        episodeTitle,
-			"chapter":      nil,
-			"subchapter":   nil,
+	excerpt := ""
+	if scope.CurrentNumber == scope.BoundaryNumber && s.Tools.Library != nil {
+		if episode, err := s.Tools.Episode(ctx, novelID, currentEpisodeIndex); err == nil && episode != nil {
+			excerpt = readertools.SnippetAround(readertools.BodyText(episode.ReaderDocument), readerPosition, 0, 800)
 		}
 	}
 	config, err := s.Tools.ResolveConfig()
@@ -93,15 +74,15 @@ func (s *Service) readerAssistantResponse(ctx context.Context, novelID string, c
 		NovelID:                      novelID,
 		NovelTitle:                   novelTitle,
 		CurrentEpisodeIndex:          currentEpisodeIndex,
-		CurrentEpisodeNumber:         readertools.EpisodeNumberByIndex(tocEpisodes, currentEpisodeIndex),
+		CurrentEpisodeNumber:         scope.CurrentNumber,
 		SpoilerBoundaryEpisodeIndex:  spoilerBoundaryEpisodeIndex,
-		SpoilerBoundaryEpisodeNumber: readertools.EpisodeNumberByIndex(tocEpisodes, spoilerBoundaryEpisodeIndex),
+		SpoilerBoundaryEpisodeNumber: scope.BoundaryNumber,
 		CurrentEpisodeRef:            currentEpisodeRef,
 		CurrentExcerpt:               excerpt,
 		CurrentPosition:              readerPosition,
 		Message:                      strings.TrimSpace(message),
 		History:                      history,
-		TocEpisodes:                  tocEpisodes,
+		TocEpisodes:                  scope.TOC.Episodes,
 		RecentPreviousEpisodeCount:   readertools.RecentPreviousEpisodeCount(message),
 		HitRegistry:                  readertools.NewHitRegistry(),
 	}

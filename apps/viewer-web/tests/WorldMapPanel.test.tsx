@@ -50,7 +50,7 @@ async function render(extra: Partial<React.ComponentProps<typeof WorldMapPanel>>
   listMemos.mockResolvedValue({ memos: [] });
   function Harness() {
     const [includeCurrentEpisode, onIncludeCurrentEpisodeChange] = useState(false);
-    return <WorldMapPanel novelId="fixture" episodeIndex="3" isFirstEpisode={false} includeCurrentEpisode={includeCurrentEpisode} onIncludeCurrentEpisodeChange={onIncludeCurrentEpisodeChange} onOpenImage={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} {...extra} />;
+    return <WorldMapPanel novelId="fixture" episodeIndex="3" boundaryEpisodeIndex={includeCurrentEpisode ? "3" : "2"} isFirstEpisode={false} includeCurrentEpisode={includeCurrentEpisode} onIncludeCurrentEpisodeChange={onIncludeCurrentEpisodeChange} onOpenImage={vi.fn()} onOpenTerms={onOpenTerms} onDirtyChange={onDirtyChange} {...extra} />;
   }
   await act(async () => root?.render(<Harness />));
   return { container, onOpenTerms, onDirtyChange };
@@ -81,6 +81,12 @@ afterEach(async () => {
 });
 
 describe("地図用プロンプト", () => {
+  it("前話がない場合は境界を省略したプレビューを送らない", async () => {
+    api.listWorldMaps.mockResolvedValue({ sessions: [] });
+    await render({ boundaryEpisodeIndex: null, isFirstEpisode: true });
+    expect(api.previewWorldMap).not.toHaveBeenCalled();
+  });
+
   it("明示的なチェックで現在話を含む境界を再取得する", async () => {
     api.previewWorldMap.mockRejectedValueOnce(new Error("対象の話がありません。"));
     api.previewWorldMap.mockResolvedValue({ ...preview, boundaryEpisodeIndex: "3", boundaryEpisodeNumber: 3, termsProcessedThrough: 0 });
@@ -98,7 +104,7 @@ describe("地図用プロンプト", () => {
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ネタバレ境界を確認できていません"));
     expect(container.querySelector("textarea")).toBeNull();
     await act(async () => container.querySelector("input")?.click());
-    expect(api.previewWorldMap).toHaveBeenLastCalledWith("fixture", "3", true, expect.any(AbortSignal), undefined);
+    expect(api.previewWorldMap).toHaveBeenLastCalledWith("fixture", "3", "3", expect.any(AbortSignal));
     expect(container.textContent).toContain("第3話まで");
     expect(container.textContent).toContain("用語抽出はまだありません");
     expect(container.textContent).not.toContain("境界未確認");
@@ -109,7 +115,7 @@ describe("地図用プロンプト", () => {
     api.startWorldMap.mockResolvedValue(running);
     api.getWorldMap.mockResolvedValue(ready);
     const { container, onOpenTerms } = await render();
-    expect(api.previewWorldMap).toHaveBeenCalledWith("fixture", "3", false, expect.any(AbortSignal), undefined);
+    expect(api.previewWorldMap).toHaveBeenCalledWith("fixture", "3", "2", expect.any(AbortSignal));
     expect(container.textContent).toContain("第1話までの抽出済み用語と、第2話までの本文検索で生成できます。");
     expect(button(container, "地理情報とプロンプトを生成").disabled).toBe(false);
     await click(container, "用語タブを開く");

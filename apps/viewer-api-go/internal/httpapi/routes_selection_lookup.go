@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"slices"
 	"unicode/utf8"
 
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
@@ -32,25 +31,11 @@ func (s *Server) handleSelectionLookup(w http.ResponseWriter, r *http.Request, n
 		writeError(w, http.StatusBadRequest, "Text must contain 1–100 characters and upToEpisodeIndex must be an episode ID.")
 		return
 	}
-	if s.library == nil {
-		writeError(w, http.StatusNotFound, "Novel not found.")
+	scope, ok := s.guideScope(w, r, novelID, request.Boundary)
+	if !ok {
 		return
 	}
-	toc, err := s.library.GetToc(r.Context(), novelID)
-	if err != nil {
-		writeLibraryLookupError(w, r, novelID, request.Boundary, err)
-		return
-	}
-	if toc == nil {
-		writeError(w, http.StatusNotFound, "Novel not found.")
-		return
-	}
-	ids := episodeIndexesFromToc(toc.Episodes)
-	if !slices.Contains(ids, request.Boundary) {
-		writeError(w, http.StatusBadRequest, "upToEpisodeIndex is out of range.")
-		return
-	}
-	people, words, err := storyknowledge.LookupAt(s.stateDir(), novelID, toc.Episodes, request.Boundary, request.Text)
+	people, words, err := storyknowledge.LookupAt(s.stateDir(), novelID, scope.TOC.Episodes, scope.BoundaryIndex(), request.Text)
 	if writeLegacyExtractionError(w, err) {
 		return
 	}
