@@ -82,7 +82,7 @@ type TaskEpisodeCheckpoint struct {
 }
 
 func NewStore(rootDir string) (*Store, error) {
-	if err := os.MkdirAll(rootDir, 0o755); err != nil {
+	if err := mkdirSynced(rootDir, 0o755); err != nil {
 		return nil, err
 	}
 
@@ -513,7 +513,7 @@ func (s *Store) UpsertWorkToc(ctx context.Context, work model.Work, status strin
 	if err := s.PreflightWorkMutation(existing, work); err != nil {
 		return model.StoredWork{}, err
 	}
-	if err := os.MkdirAll(s.rootDir, 0o755); err != nil {
+	if err := mkdirSynced(s.rootDir, 0o755); err != nil {
 		return model.StoredWork{}, err
 	}
 
@@ -574,7 +574,7 @@ func (s *Store) UpsertWorkToc(ctx context.Context, work model.Work, status strin
 
 	workDir := filepath.Join(s.rootDir, directory)
 	for _, relative := range []string{"episodes", filepath.Join("raw", "episodes"), filepath.Join("assets", "episodes")} {
-		if mkdirErr := os.MkdirAll(filepath.Join(workDir, relative), 0o755); mkdirErr != nil {
+		if mkdirErr := mkdirSynced(filepath.Join(workDir, relative), 0o755); mkdirErr != nil {
 			err = mkdirErr
 			return model.StoredWork{}, err
 		}
@@ -634,7 +634,7 @@ func (s *Store) UpsertWorkToc(ctx context.Context, work model.Work, status strin
 }
 
 func (s *Store) SaveEpisodeBody(ctx context.Context, work model.Work, storedWork model.StoredWork, episode model.Episode, sortOrder int) (stored model.StoredEpisode, err error) {
-	return s.saveEpisodeBody(ctx, work, storedWork, episode, sortOrder, nil)
+	return s.saveEpisodeBody(ctx, work, storedWork, episode, sortOrder, nil, writeFileAtomic)
 }
 
 func (s *Store) SaveEpisodeBodyForTask(ctx context.Context, ref taskstate.TaskRef, work model.Work, storedWork model.StoredWork, episode model.Episode, sortOrder int, nextEpisodeID string) (model.StoredEpisode, error) {
@@ -645,10 +645,10 @@ func (s *Store) SaveEpisodeBodyForTask(ctx context.Context, ref taskstate.TaskRe
 		SortOrder:     sortOrder,
 		NextEpisodeID: nextEpisodeID,
 	}
-	return s.saveEpisodeBody(ctx, work, storedWork, episode, sortOrder, &checkpoint)
+	return s.saveEpisodeBody(ctx, work, storedWork, episode, sortOrder, &checkpoint, writeFileAtomic)
 }
 
-func (s *Store) saveEpisodeBody(ctx context.Context, work model.Work, storedWork model.StoredWork, episode model.Episode, sortOrder int, checkpoint *TaskEpisodeCheckpoint) (stored model.StoredEpisode, err error) {
+func (s *Store) saveEpisodeBody(ctx context.Context, work model.Work, storedWork model.StoredWork, episode model.Episode, sortOrder int, checkpoint *TaskEpisodeCheckpoint, publish func(string, []byte) error) (stored model.StoredEpisode, err error) {
 	episodeID := canonicalEpisodeID(episode, sortOrder)
 	bodyRelPath := filepath.ToSlash(filepath.Join(storedWork.Directory, "episodes", sanitizePathSegment(episodeID)+".json"))
 	if err := s.guardCanonicalEpisodeBeforeSave(storedWork.ID, episodeID, bodyRelPath); err != nil {
@@ -716,7 +716,7 @@ func (s *Store) saveEpisodeBody(ctx context.Context, work model.Work, storedWork
 			return err
 		}
 		fileRollbacks = append(fileRollbacks, rollback)
-		return writeFileAtomic(path, content)
+		return publish(path, content)
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339Nano)
@@ -1427,16 +1427,4 @@ func parseTime(value string) time.Time {
 		return time.Time{}
 	}
 	return parsed
-}
-
-func writeFileAtomic(path string, bytes []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-
-	tempPath := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+"."+strconv.FormatInt(time.Now().UnixNano(), 10)+".tmp")
-	if err := os.WriteFile(tempPath, bytes, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tempPath, path)
 }

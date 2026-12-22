@@ -249,6 +249,9 @@ func (s *Store) CommitEPUB(ctx context.Context, f *os.File, b *epub.Book, c EPUB
 	}
 	version := rand.Text()
 	source := files + "/" + version + ".epub"
+	if err = f.Sync(); err != nil {
+		return "", err
+	}
 	if err = changes.link(f.Name(), source); err != nil {
 		return "", err
 	}
@@ -260,7 +263,7 @@ func (s *Store) CommitEPUB(ctx context.Context, f *os.File, b *epub.Book, c EPUB
 		return "", err
 	}
 	for name, data := range b.Images {
-		if err = changes.write(assets+"/"+name, data, true); err != nil {
+		if err = changes.write(assets+"/"+name, data); err != nil {
 			return "", err
 		}
 	}
@@ -291,7 +294,7 @@ func (s *Store) CommitEPUB(ctx context.Context, f *os.File, b *epub.Book, c EPUB
 			if err != nil {
 				return "", err
 			}
-			if err = changes.write(path, data, false); err != nil {
+			if err = changes.write(path, data); err != nil {
 				return "", err
 			}
 		}

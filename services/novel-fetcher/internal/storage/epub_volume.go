@@ -210,7 +210,7 @@ func newVolumeFiles(root, files, assets string) *volumeFiles {
 func (v *volumeFiles) prepare(fresh bool) error {
 	v.fresh = fresh
 	for _, path := range []string{v.files, v.assets} {
-		if err := os.MkdirAll(filepath.Join(v.root, path), 0700); err != nil {
+		if err := mkdirSynced(filepath.Join(v.root, path), 0700); err != nil {
 			return err
 		}
 	}
@@ -223,21 +223,21 @@ func (v *volumeFiles) link(src, path string) error {
 	}
 	v.keep[path] = true
 	v.created = append(v.created, path)
-	return nil
+	return syncDir(filepath.Dir(filepath.Join(v.root, path)))
 }
 
-func (v *volumeFiles) write(path string, data []byte, reuse bool) error {
+func (v *volumeFiles) write(path string, data []byte) error {
 	v.keep[path] = true
-	f, err := os.OpenFile(filepath.Join(v.root, path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if reuse && errors.Is(err, os.ErrExist) {
+	target := filepath.Join(v.root, path)
+	existing, err := os.ReadFile(target)
+	if errors.Is(err, os.ErrNotExist) {
+		v.created = append(v.created, path)
+	} else if err != nil {
+		return err
+	} else if bytes.Equal(existing, data) {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	v.created = append(v.created, path)
-	_, err = f.Write(data)
-	return errors.Join(err, f.Close())
+	return writeFileAtomicMode(target, data, 0600)
 }
 
 func (v *volumeFiles) unchangedBody(old oldEpisode, dir string, doc model.CanonicalEpisode) []byte {
