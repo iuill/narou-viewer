@@ -42,10 +42,14 @@ func mkdirSynced(path string, mode os.FileMode) error {
 }
 
 func writeFileAtomic(path string, data []byte) error {
-	return writeAtomic(path, 0644, os.Rename, func(f *os.File) error { _, err := f.Write(data); return err })
+	return writeFileAtomicMode(path, data, 0644)
 }
 
-func writeAtomic(path string, mode os.FileMode, publish func(string, string) error, write func(*os.File) error) error {
+func writeFileAtomicMode(path string, data []byte, mode os.FileMode) error {
+	return writeAtomic(path, mode, func(f *os.File) error { _, err := f.Write(data); return err })
+}
+
+func writeAtomic(path string, mode os.FileMode, write func(*os.File) error) error {
 	dir := filepath.Dir(path)
 	if err := mkdirSynced(dir, 0755); err != nil {
 		return err
@@ -68,7 +72,7 @@ func writeAtomic(path string, mode os.FileMode, publish func(string, string) err
 	if err = f.Close(); err != nil {
 		return err
 	}
-	if err = publish(f.Name(), path); err != nil {
+	if err = os.Rename(f.Name(), path); err != nil {
 		return err
 	}
 	return syncDir(dir)

@@ -1814,7 +1814,7 @@ func TestEpisodePublicationFailure(t *testing.T) {
 			next.Element.Body = "<p>更新後</p>"
 			failure := errors.New("write failed")
 			publish := func(target string, data []byte) error {
-				return writeAtomic(target, 0644, os.Rename, func(f *os.File) error {
+				return writeAtomic(target, 0644, func(f *os.File) error {
 					if _, err := f.Write(data); err != nil {
 						return err
 					}
@@ -1858,24 +1858,24 @@ func TestVolumeFilesOnlyReuseCompleteAssets(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, path), bad, 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := files.write(path, data, true); err == nil {
-			t.Fatal("accepted incomplete or different asset")
+		if err := files.write(path, data); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil || !bytes.Equal(got, data) {
+			t.Fatalf("replacement=%q err=%v", got, err)
 		}
 	}
-	if err := os.Remove(filepath.Join(root, path)); err != nil {
+	files.rollback()
+	before, err := os.Stat(filepath.Join(root, path))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := files.write(path, data, true); err != nil {
+	if err := files.write(path, data); err != nil {
 		t.Fatal(err)
 	}
-	if err := files.write(path, data, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := files.write(path, data, false); !errors.Is(err, os.ErrExist) {
-		t.Fatalf("exclusive write: %v", err)
-	}
-	entries, err := os.ReadDir(filepath.Join(root, "assets"))
-	if err != nil || len(entries) != 1 || len(files.created) != 1 {
-		t.Fatalf("files=%v created=%v err=%v", entries, files.created, err)
+	after, err := os.Stat(filepath.Join(root, path))
+	if err != nil || !os.SameFile(before, after) || after.Mode().Perm() != 0600 {
+		t.Fatalf("unexpected rewrite or mode: %v %v", after, err)
 	}
 }
