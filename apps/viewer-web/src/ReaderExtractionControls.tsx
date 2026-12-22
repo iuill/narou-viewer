@@ -62,7 +62,7 @@ export function ReaderExtractionControls({
         onChange={onIncludeCurrentEpisodeChange}
       />
       <label className="reader-character-field">
-        <span>生成対象話数</span>
+        <span>生成対象話数{volume && "（通算）"}</span>
         <input
           disabled={defaultUpToEpisodeOrder === null}
           inputMode="numeric"

@@ -240,8 +240,10 @@ export function useExtraction({
   } else if (!isLoading && visibleResponse?.status === "partial" && visibleResponse.processedUpToEpisodeIndex !== null && currentBoundary !== null) {
     const name = activeTab === "characters" ? "人物" : "用語";
     const label = (index: string) => formatBoundaryLabel(toc?.episodes.find((item) => item.episodeIndex === index), formatEpisodeOrderLabel(index));
-    notice = `${label(visibleResponse.processedUpToEpisodeIndex)}時点までの生成済み${name}一覧を表示しています。`
-      + `${label(currentBoundary)}時点まではまだ生成されていません。`;
+    notice = toc?.site === "epub"
+      ? `${name}一覧は${label(visibleResponse.processedUpToEpisodeIndex)}まで生成済みです。指定した範囲の途中までを表示しています。`
+      : `${label(visibleResponse.processedUpToEpisodeIndex)}時点までの生成済み${name}一覧を表示しています。`
+        + `${label(currentBoundary)}時点まではまだ生成されていません。`;
   }
 
   const canClear = selectedNovelId !== null && activeJobs.length === 0 &&

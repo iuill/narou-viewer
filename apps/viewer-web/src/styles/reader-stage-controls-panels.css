@@ -1323,6 +1323,8 @@
 }
 
 .reader-story-guide-body {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 12px;
 }
 
@@ -1756,8 +1758,13 @@
 }
 
 .reader-extraction-list-header {
+  flex-wrap: wrap;
   align-items: end;
   margin-bottom: 0;
+}
+
+.reader-extraction-list-header > div {
+  flex: 1 1 14rem;
 }
 
 .reader-extraction-list-summary {
@@ -1777,6 +1784,12 @@
   white-space: nowrap;
 }
 
+.reader-extraction-list-summary span:first-child {
+  white-space: normal;
+  border-radius: var(--radius-md);
+  line-height: 1.5;
+}
+
 .reader-extraction-list-summary span:last-child {
   border-color: color-mix(in srgb, var(--accent) 20%, var(--reader-surface-border) 80%);
   background: color-mix(in srgb, var(--accent-soft) 42%, var(--reader-panel-surface) 58%);
@@ -1786,7 +1799,9 @@
 .reader-extraction-filter {
   display: grid;
   gap: 4px;
-  min-width: 180px;
+  flex: 0 1 12rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .reader-extraction-filter span {

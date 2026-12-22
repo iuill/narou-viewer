@@ -47,7 +47,8 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await editor.getByRole("button", { name: "合成第1巻を上へ" }).click();
     await expect(first).toHaveText(/^1\./);
     await first.click();
-    await editor.getByLabel("巻の題名").fill("合成の上巻");
+    const longTitle = "合成の上巻 風の谷を越える長い旅の記録（SyntheticLongVolumeTitleForTesting）";
+    await editor.getByLabel("巻の題名").fill(longTitle);
     await editor.getByRole("button", { name: "変更を保存", exact: true }).click();
     await expect(editor).not.toBeVisible();
     await expect(page.getByRole("button", { name: /合成の上巻/ })).toHaveAttribute("aria-expanded", "true");
@@ -56,10 +57,28 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[1１]です/);
     await page.getByRole("button", { name: "次の話へ進む" }).click();
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[2２]です/);
+    await page.route("**/characters?*", (route) => {
+      const index = new URL(route.request().url()).searchParams.get("upToEpisodeIndex");
+      return route.fulfill({ json: {
+        status: "ready", upToEpisodeIndex: index, processedUpToEpisodeIndex: index,
+        page: { totalCount: 1, filteredCount: 1, offset: 0, limit: 50 },
+        characters: [{
+          characterId: "synthetic", canonicalName: "合成の案内人", fullName: null, gender: null,
+          firstAppearanceEpisodeIndex: index, aliases: [], appearance: null, personality: null, summary: null,
+          importance: { category: "main", score: 0.8 }
+        }]
+      } });
+    });
     await clickReaderActionButton(page, "作品ガイド");
     const guide = page.getByRole("dialog", { name: "作品ガイド", exact: true });
-    await guide.getByRole("combobox", { name: "参照範囲" }).selectOption("volume");
-    await expect(guide).toContainText("合成の上巻 - 第1章までを参照します。");
+    const scope = guide.getByRole("combobox", { name: "参照範囲" });
+    await expect(scope.locator("option:checked")).toHaveText("前話まで（前の巻を含む）");
+    await expect(guide.getByLabel("生成対象話数（通算）")).toHaveValue("1");
+    await expect(guide.locator(".reader-extraction-list-summary")).toContainText(longTitle);
+    const body = guide.locator(".reader-story-guide-body");
+    await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await scope.selectOption("volume");
+    await expect(guide).toContainText(`シリーズの先頭から1 ・ ${longTitle} - 第1章までを参照します。`);
   } finally {
     const novel = (await loadLibrary(request)).novels.find((item) => item.title === series);
     if (novel) {

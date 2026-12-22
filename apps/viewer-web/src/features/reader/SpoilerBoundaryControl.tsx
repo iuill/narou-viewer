@@ -62,7 +62,7 @@ export function SpoilerBoundaryControl({
               onChange(mode === "current");
               volume.select(mode === "volume");
             }}>
-            <option value="previous">前話まで</option>
+            <option value="previous">{volume.available ? "前話まで（前の巻を含む）" : "前話まで"}</option>
             <option value="volume" disabled={!volume.available}>前巻まで</option>
             <option value="current">現在話を含む</option>
           </select>
@@ -73,7 +73,7 @@ export function SpoilerBoundaryControl({
         <span>現在話を含む</span>
       </label>
       )}
-      <p aria-live={boundary.error ? undefined : "polite"} role={boundary.error ? "alert" : undefined}>{volume?.boundary && boundary.canSubmit ? `${volume.label(volume.boundary)}までを参照します。` : boundary.message}</p>
+      <p aria-live={boundary.error ? undefined : "polite"} role={boundary.error ? "alert" : undefined}>{volume?.boundary && boundary.canSubmit ? `シリーズの先頭から${volume.label(volume.boundary)}までを参照します。` : boundary.message}</p>
     </div>
   );
 }
