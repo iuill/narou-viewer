@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"bytes"
-	"database/sql"
 	"errors"
 	"image"
 	"image/png"
@@ -25,22 +24,12 @@ import (
 func TestWorldMapBoundaryAndRoutes(t *testing.T) {
 	dir := viewerfixture.New(t)
 	const secondEpisodeID = "987654321012345"
-	db, err := sql.Open("sqlite", filepath.Join(dir, "novel-fetcher", "library.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`INSERT INTO episodes
-		SELECT work_id, ?, ?, source_url, 1, ?, 'Episode 2', chapter, subchapter,
-		       published_at, updated_at, body_path, raw_path, 'hash-2', fetched_at, body_status, last_fetch_error
-		FROM episodes WHERE work_id = 1 AND episode_id = '1'`, secondEpisodeID, secondEpisodeID, secondEpisodeID)
-	if closeErr := db.Close(); err != nil || closeErr != nil {
-		t.Fatalf("add second TOC episode: %v, %v", err, closeErr)
-	}
+	reader := viewerfixture.Reader("1", secondEpisodeID)
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	handler := newTestServerWithLibraryAndStore(dir, library.NewServiceWithFetcher(filepath.Join(dir, "novel-fetcher"), reader), state)
 	id := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	path := "/api/library/novels/" + id + "/world-maps"
 	preview := requestJSON(t, handler, http.MethodGet, path+"/preview?currentEpisodeIndex=1&spoilerBoundaryEpisodeIndex=1", nil, 200)

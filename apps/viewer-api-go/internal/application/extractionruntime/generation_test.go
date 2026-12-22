@@ -2,13 +2,8 @@ package extractionruntime
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
-	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,13 +14,15 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
-
-	_ "modernc.org/sqlite"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 )
 
 func TestRuntimeErrors(t *testing.T) {
@@ -52,7 +49,7 @@ func TestRuntimeErrors(t *testing.T) {
 	}
 
 	dataDir := viewerfixture.New(t)
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
+	libraryService := viewerfixture.Library(dataDir)
 	withLibrary := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), Library: libraryService})
 	novels, err := libraryService.ListNovels(context.Background())
 	if err != nil || len(novels.Novels) != 1 {
@@ -83,7 +80,7 @@ func TestGenerateAndSaveExtractionDirectBranches(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	server := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), UsageDBPath: filepath.Join(dataDir, "state", "ai_usage.sqlite"), Library: library.NewService(filepath.Join(dataDir, "novel-fetcher")), Settings: stateStore})
+	server := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), UsageDBPath: filepath.Join(dataDir, "state", "ai_usage.sqlite"), Library: viewerfixture.Library(dataDir), Settings: stateStore})
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 
 	preview, err := server.PreparePreview(context.Background(), novelID, "1", nil)
@@ -163,7 +160,7 @@ func TestGenerateAndSaveExtractionPreservesOpenRouterTokenUsage(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	server := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), UsageDBPath: filepath.Join(dataDir, "state", "ai_usage.sqlite"), Library: library.NewService(filepath.Join(dataDir, "novel-fetcher")), Settings: stateStore})
+	server := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), UsageDBPath: filepath.Join(dataDir, "state", "ai_usage.sqlite"), Library: viewerfixture.Library(dataDir), Settings: stateStore})
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	_ = os.Remove(extractiondb.Path(filepath.Join(dataDir, "state"), novelID))
 
@@ -668,18 +665,7 @@ func TestExtractionPreviewReusesCoveredGeneratedSummaryWithoutOpenRouter(t *test
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dataDir := viewerfixture.New(t)
-	db, err := sql.Open("sqlite", filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`INSERT INTO episodes
-		SELECT work_id, '2', '2', source_url, 1, '2', 'Episode 2', chapter, subchapter,
-		       published_at, updated_at, body_path, raw_path, 'hash-2', fetched_at, body_status, last_fetch_error
-		FROM episodes WHERE work_id = 1 AND episode_id = '1'`)
-	closeErr := db.Close()
-	if err != nil || closeErr != nil {
-		t.Fatalf("add second TOC episode: %v, %v", err, closeErr)
-	}
+	reader := viewerfixture.Reader("1", "2")
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
@@ -702,7 +688,7 @@ func TestExtractionPreviewReusesCoveredGeneratedSummaryWithoutOpenRouter(t *test
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	server := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), UsageDBPath: filepath.Join(dataDir, "state", "ai_usage.sqlite"), Library: library.NewService(filepath.Join(dataDir, "novel-fetcher")), Settings: stateStore})
+	server := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), UsageDBPath: filepath.Join(dataDir, "state", "ai_usage.sqlite"), Library: library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), reader), Settings: stateStore})
 	toc, err := server.library.GetToc(t.Context(), novelID)
 	if err != nil || toc == nil || len(toc.Episodes) != 2 {
 		t.Fatalf("load fixture TOC: %+v, %v", toc, err)
@@ -933,7 +919,7 @@ func TestOpenRouterExtractionLibraryCheckpointRejectsBatchInputMismatch(t *testi
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
 	dataDir := viewerfixture.New(t)
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
+	libraryService := viewerfixture.Library(dataDir)
 	server := NewRuntime(RuntimeDependencies{StateDir: filepath.Join(dataDir, "state"), Library: libraryService})
 	novels, err := libraryService.ListNovels(context.Background())
 	if err != nil || len(novels.Novels) != 1 {

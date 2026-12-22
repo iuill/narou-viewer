@@ -91,11 +91,6 @@ type workUsageIndex struct {
 	customPrefixIndexes []int
 }
 
-type workListResult struct {
-	works       []library.Work
-	injectedErr error
-}
-
 type usageAccumulator struct {
 	categories map[CategoryID]*CategoryUsage
 	novels     map[string]*NovelUsage
@@ -159,7 +154,7 @@ func (s *Service) CollectWithProgress(ctx context.Context, report ProgressReport
 		return StorageUsage{}, err
 	}
 	dataDir = filepath.Clean(resolvedDataDir)
-	targets, err := s.loadNovelFetcherTargets(ctx, dataDir, acc)
+	targets, err := s.loadNovelFetcherTargets(ctx, acc)
 	if err != nil {
 		return StorageUsage{}, err
 	}
@@ -263,26 +258,23 @@ func (p *progressTracker) complete() {
 	})
 }
 
-func (s *Service) loadNovelFetcherTargets(ctx context.Context, dataDir string, acc *usageAccumulator) (workUsageIndex, error) {
+func (s *Service) loadNovelFetcherTargets(ctx context.Context, acc *usageAccumulator) (workUsageIndex, error) {
 	if err := ctx.Err(); err != nil {
 		return workUsageIndex{}, err
 	}
-	result, err := s.listWorks(ctx, dataDir)
+	if s.workLister == nil {
+		return workUsageIndex{}, nil
+	}
+	works, err := s.workLister.ListWorksContext(ctx)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return workUsageIndex{}, err
 		}
-		if result.injectedErr != nil {
-			acc.addWarning("injected library metadata could not be read: " + result.injectedErr.Error())
-		}
-		acc.addWarning("novel-fetcher library metadata could not be read: " + err.Error())
+		acc.addWarning("作品一覧を取得できなかったため、ディレクトリ名で容量を集計しました。")
 		return workUsageIndex{}, nil
 	}
-	if result.injectedErr != nil && len(result.works) == 0 {
-		acc.addWarning("injected library metadata could not be read: " + result.injectedErr.Error())
-	}
-	targets := make([]workUsageTarget, 0, len(result.works))
-	for _, work := range result.works {
+	targets := make([]workUsageTarget, 0, len(works))
+	for _, work := range works {
 		if err := ctx.Err(); err != nil {
 			return workUsageIndex{}, err
 		}
@@ -300,29 +292,6 @@ func (s *Service) loadNovelFetcherTargets(ctx context.Context, dataDir string, a
 		})
 	}
 	return newWorkUsageIndex(targets), nil
-}
-
-func (s *Service) listWorks(ctx context.Context, dataDir string) (workListResult, error) {
-	result := workListResult{}
-	if s.workLister != nil {
-		works, err := s.workLister.ListWorksContext(ctx)
-		if err == nil {
-			result.works = works
-			return result, nil
-		}
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return workListResult{}, err
-		}
-		result.injectedErr = err
-	}
-	service := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
-	defer service.Close()
-	works, err := service.ListWorksContext(ctx)
-	if err != nil {
-		return result, err
-	}
-	result.works = works
-	return result, nil
 }
 
 type fileClassification struct {

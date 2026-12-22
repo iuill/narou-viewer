@@ -2,25 +2,22 @@ package library
 
 import (
 	"context"
-	"database/sql"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"narou-viewer/apps/viewer-api-go/internal/fetcher"
+	"narou-viewer/apps/viewer-api-go/internal/fetchertest"
 )
 
 func TestServiceReadsNovelFetcherLibrary(t *testing.T) {
-	rootDir := setupLibraryFixture(t)
-	service, err := Open(rootDir)
-	if err != nil {
-		t.Fatalf("Open() error = %v", err)
-	}
-	defer service.Close()
-
+	rootDir, reader := setupLibraryFixture(t)
+	service := NewServiceWithFetcher(rootDir, reader)
 	ctx := context.Background()
 	novelID := NovelID(Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab"})
 
@@ -155,7 +152,7 @@ func TestServiceReadsNovelFetcherLibrary(t *testing.T) {
 		t.Fatalf("unexpected postscript image block: %+v", blocks[9])
 	}
 	if episode.ContentEtag != "sha256:episode-1" {
-		t.Fatalf("ContentEtag = %q, want DB content hash", episode.ContentEtag)
+		t.Fatalf("ContentEtag = %q, want fetcher content hash", episode.ContentEtag)
 	}
 
 	missingEpisode, err := service.GetEpisode(ctx, novelID, "2")
@@ -214,7 +211,7 @@ func TestServiceReadsNovelFetcherLibrary(t *testing.T) {
 }
 
 func TestServiceRejectsSymlinkEscapedWorkDirectoryAssets(t *testing.T) {
-	rootDir := setupLibraryFixture(t)
+	rootDir, reader := setupLibraryFixture(t)
 	outsideWorkRoot := filepath.Join(t.TempDir(), "outside-work")
 	outsideWorkAssetDir := filepath.Join(outsideWorkRoot, "assets/episodes/1")
 	if err := os.MkdirAll(outsideWorkAssetDir, 0o755); err != nil {
@@ -227,21 +224,8 @@ func TestServiceRejectsSymlinkEscapedWorkDirectoryAssets(t *testing.T) {
 	if err := os.Symlink(outsideWorkRoot, workDirSymlink); err != nil {
 		t.Skipf("symlink is not available: %v", err)
 	}
-	db, err := sql.Open("sqlite", filepath.Join(rootDir, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("sql.Open() error = %v", err)
-	}
-	execSQL(t, db, `UPDATE works SET directory = 'works/escaped-work' WHERE id = 1`)
-	if err := db.Close(); err != nil {
-		t.Fatalf("db.Close() error = %v", err)
-	}
-
-	service, err := Open(rootDir)
-	if err != nil {
-		t.Fatalf("Open() error = %v", err)
-	}
-	defer service.Close()
-
+	reader.Works[0].Directory = "works/escaped-work"
+	service := NewServiceWithFetcher(rootDir, reader)
 	novelID := NovelID(Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab"})
 	escapedWorkAsset, err := service.GetAsset(context.Background(), novelID, "assets/episodes/1/pic.jpg")
 	if err != nil {
@@ -252,90 +236,10 @@ func TestServiceRejectsSymlinkEscapedWorkDirectoryAssets(t *testing.T) {
 	}
 }
 
-func setupLibraryFixture(t *testing.T) string {
+func setupLibraryFixture(t *testing.T) (string, fetchertest.Library) {
 	t.Helper()
 
 	rootDir := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(rootDir, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("sql.Open() error = %v", err)
-	}
-	defer db.Close()
-
-	execSQL(t, db, `
-		CREATE TABLE works (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			site TEXT NOT NULL,
-			site_name TEXT NOT NULL,
-			site_work_id TEXT NOT NULL,
-			source_url TEXT NOT NULL,
-			title TEXT NOT NULL,
-			author TEXT NOT NULL,
-			story TEXT NOT NULL,
-			directory TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			fetch_status TEXT NOT NULL DEFAULT 'complete',
-			last_fetch_error TEXT NOT NULL DEFAULT '',
-			last_failed_episode_id TEXT NOT NULL DEFAULT '',
-			resume_episode_id TEXT NOT NULL DEFAULT '',
-			expected_episode_count INTEGER NOT NULL DEFAULT 0,
-			UNIQUE(site, site_work_id)
-		)
-	`)
-	execSQL(t, db, `
-		CREATE TABLE episodes (
-			work_id INTEGER NOT NULL REFERENCES works(id) ON DELETE CASCADE,
-			episode_id TEXT NOT NULL,
-			site_episode_id TEXT NOT NULL,
-			source_url TEXT NOT NULL DEFAULT '',
-			sort_order INTEGER NOT NULL,
-			display_index TEXT NOT NULL,
-			title TEXT NOT NULL,
-			chapter TEXT NOT NULL,
-			subchapter TEXT NOT NULL,
-			published_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL,
-			body_path TEXT NOT NULL,
-			raw_path TEXT NOT NULL,
-			content_hash TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			body_status TEXT NOT NULL DEFAULT 'complete',
-			last_fetch_error TEXT NOT NULL DEFAULT '',
-			last_attempted_at TEXT NOT NULL DEFAULT '',
-			PRIMARY KEY(work_id, episode_id)
-		)
-	`)
-	execSQL(t, db, `CREATE INDEX episodes_work_sort_idx ON episodes(work_id, sort_order)`)
-
-	execSQL(t, db, `
-		INSERT INTO works (
-			id, site, site_name, site_work_id, source_url, title, author, story, directory, fetched_at,
-			fetch_status, expected_episode_count
-		) VALUES (
-			1, 'syosetu', '小説家になろう', 'n1234ab', 'https://ncode.syosetu.com/n1234ab/',
-			'API テスト作品', 'テスト作者', 'あらすじ', 'works/syosetu/n1234ab', '2026-06-01T12:00:00Z',
-			'complete', 2
-		)
-	`)
-	execSQL(t, db, `
-		INSERT INTO episodes (
-			work_id, episode_id, site_episode_id, source_url, sort_order, display_index, title, chapter, subchapter,
-			published_at, updated_at, body_path, raw_path, content_hash, fetched_at, body_status
-		) VALUES
-			(1, '1', '1', 'https://ncode.syosetu.com/n1234ab/1/', 1, '1', 'DBタイトル', 'DB章', '',
-			 '2026-06-01T00:00:00Z', '', 'works/syosetu/n1234ab/episodes/1.json',
-			 'works/syosetu/n1234ab/raw/episodes/1.html', 'sha256:episode-1', '2026-06-02T01:00:00Z', 'complete'),
-			(1, '2', '2', 'https://ncode.syosetu.com/n1234ab/2/', 2, '2', '未保存話', '', '',
-			 '2026-06-03T00:00:00Z', '2026-06-03T00:00:00Z', '',
-			 '', '', '2026-06-03T01:00:00Z', 'pending')
-	`)
-
-	episodeDir := filepath.Join(rootDir, "works/syosetu/n1234ab/episodes")
-	if err := os.MkdirAll(episodeDir, 0o755); err != nil {
-		t.Fatalf("MkdirAll(episodeDir) error = %v", err)
-	}
 	assetDir := filepath.Join(rootDir, "works/syosetu/n1234ab/assets/episodes/1")
 	if err := os.MkdirAll(assetDir, 0o755); err != nil {
 		t.Fatalf("MkdirAll(assetDir) error = %v", err)
@@ -371,16 +275,29 @@ func setupLibraryFixture(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("json.Marshal(canonical) error = %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(episodeDir, "1.json"), bytes, 0o644); err != nil {
-		t.Fatalf("WriteFile(episode) error = %v", err)
+	work := fetcher.LibraryWork{
+		ID: 1, Site: "syosetu", SiteName: "小説家になろう", SiteWorkID: "n1234ab", SourceURL: "https://ncode.syosetu.com/n1234ab/",
+		Title: "API テスト作品", Author: "テスト作者", Story: "あらすじ", Directory: "works/syosetu/n1234ab", FetchedAt: "2026-06-01T12:00:00Z",
+		EpisodeLen: 2, SavedEpisodeLen: 1, ExpectedEpisodeLen: 2, FetchStatus: "complete",
 	}
-
-	return rootDir
+	first := fetcher.LibraryEpisode{EpisodeID: "1", SiteEpisodeID: "1", DisplayIndex: "1", SourceURL: canonical.SourceURL,
+		Title: "目次タイトル", Chapter: "目次章", PublishedAt: canonical.PublishedAt, ContentHash: "sha256:episode-1", FetchedAt: "2026-06-02T01:00:00Z", BodyStatus: "complete"}
+	second := fetcher.LibraryEpisode{EpisodeID: "2", SiteEpisodeID: "2", DisplayIndex: "2", Title: "未保存話", BodyStatus: "pending", PublishedAt: "2026-06-03T00:00:00Z"}
+	return rootDir, fetchertest.Library{Works: []fetcher.LibraryWork{work}, Episodes: map[int][]fetcher.LibraryEpisode{1: {first, second}},
+		Payloads: map[string]fetcher.LibraryEpisodeResponse{"1:1": {Work: work, Episode: first, Canonical: bytes}}}
 }
 
-func execSQL(t *testing.T, db *sql.DB, statement string) {
-	t.Helper()
-	if _, err := db.Exec(statement); err != nil {
-		t.Fatalf("db.Exec(%q) error = %v", statement, err)
+func TestGetEpisodeUsesCanonicalBytesWhenContentHashIsMissing(t *testing.T) {
+	root, reader := setupLibraryFixture(t)
+	reader.Episodes[1][0].ContentHash = ""
+	service := NewServiceWithFetcher(root, reader)
+	id := NovelID(Work{ID: 1})
+	episode, err := service.GetEpisode(t.Context(), id, "1")
+	if err != nil || episode == nil {
+		t.Fatalf("GetEpisode: %+v, %v", episode, err)
+	}
+	want := fmt.Sprintf("%x", sha256.Sum256(reader.Payloads["1:1"].Canonical))
+	if episode.ContentEtag != want {
+		t.Fatalf("ContentEtag = %q, want %q", episode.ContentEtag, want)
 	}
 }

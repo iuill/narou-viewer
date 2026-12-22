@@ -10,9 +10,6 @@ import (
 	"io"
 	"log"
 	"maps"
-	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
-	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
-	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -31,12 +28,16 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction/checkpointstore"
+	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
+	"narou-viewer/apps/viewer-api-go/internal/fetchertest"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/storageusage"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 
 	_ "modernc.org/sqlite"
 )
@@ -272,7 +273,7 @@ func TestLibraryImportDryRunApplyAndStrictValidation(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("Initialize returned error: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	document := map[string]any{
 		"formatVersion":  1,
@@ -429,7 +430,7 @@ func TestLibraryImportHTTPRequests(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("Initialize returned error: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 
 	requestJSON(t, handler, http.MethodGet, "/api/library/import", nil, http.StatusMethodNotAllowed)
 
@@ -488,7 +489,7 @@ func TestServerConstructorDoesNotStartCharacterJobLifecycle(t *testing.T) {
 
 	handler := newTestHTTPServer(ServerDependencies{
 		DataDir:       dataDir,
-		Library:       library.NewService(filepath.Join(dataDir, "novel-fetcher")),
+		Library:       library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), fetchertest.Library{}),
 		StateStore:    stateStore,
 		FetcherClient: fetcher.NewClient("http://127.0.0.1:1"),
 	})
@@ -519,7 +520,7 @@ func TestServerConstructorDoesNotStartCharacterJobLifecycle(t *testing.T) {
 
 func TestExtractionProcessedEpisodesChangedDetectsContentEtagDiff(t *testing.T) {
 	dataDir := viewerfixture.New(t)
-	server := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), store.New(dataDir)).(*Server)
+	server := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), store.New(dataDir)).(*Server)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	toc, err := server.library.GetToc(context.Background(), novelID)
 	if err != nil || toc == nil || len(toc.Episodes) != 1 {
@@ -606,26 +607,8 @@ func TestAIGenerationPreviewHelperBranches(t *testing.T) {
 
 func TestLibraryNovelsSortByLastActivityAt(t *testing.T) {
 	dataDir := viewerfixture.New(t)
-	db, err := sql.Open("sqlite", filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
-	if err != nil {
-		t.Fatalf("open library sqlite: %v", err)
-	}
-	if _, err := db.Exec(`
-		INSERT INTO works (
-			id, site, site_name, site_work_id, source_url, title, author, story, directory, fetched_at,
-			fetch_status, last_fetch_error, last_failed_episode_id, resume_episode_id, expected_episode_count
-		) VALUES (
-			2, 'syosetu', '小説家になろう', 'n5678', 'https://ncode.syosetu.com/n5678/',
-			'New Download', 'Author', 'Story', 'works/syosetu/n5678', '2026-06-01T00:00:00Z',
-			'complete', '', '', '', 0
-		)
-	`); err != nil {
-		t.Fatalf("insert second work: %v", err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("close library sqlite: %v", err)
-	}
-
+	reader := viewerfixture.Reader()
+	reader.Works = append(reader.Works, fetcher.LibraryWork{ID: 2, Site: "syosetu", SiteName: "小説家になろう", SiteWorkID: "n5678", Title: "New Download", FetchedAt: "2026-06-01T00:00:00Z", FetchStatus: "complete"})
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -642,7 +625,7 @@ novels:
     state_version: 1
 `)
 
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), reader), stateStore)
 	response := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novels := response["novels"].([]any)
 	if len(novels) != 2 {
@@ -693,7 +676,7 @@ func TestLibraryNovelsExposePublicationCover(t *testing.T) {
 		t.Fatalf("write novel publication fixture: %v", err)
 	}
 
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	response := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novels := response["novels"].([]any)
 	if len(novels) != 1 {
@@ -729,7 +712,7 @@ func TestProcessCharacterJobMarksFailedOnGenerationError(t *testing.T) {
 	if err := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state")); err != nil {
 		t.Fatalf("initialize character state dirs: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
@@ -770,7 +753,7 @@ func TestCharacterJobSubmitStoresGenerationStrategy(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	server.cancel()
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
@@ -802,7 +785,7 @@ func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	server.cancel()
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
@@ -841,7 +824,7 @@ func TestCharacterJobControlEndpoint(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	server.cancel()
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
@@ -1154,7 +1137,7 @@ func TestServerRoutesCoverContractLikePaths(t *testing.T) {
 	if err := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state")); err != nil {
 		t.Fatalf("initialize character state dirs: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 
 	health := requestJSON(t, handler, http.MethodGet, "/api/health", nil, http.StatusOK)
 	if health["service"] != "viewer-api" {
@@ -1476,7 +1459,7 @@ func TestServerFetcherRemoveDefaultsWithFilesToTrue(t *testing.T) {
 	if err := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state")); err != nil {
 		t.Fatalf("initialize character state dirs: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	remove := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/remove", map[string]any{"novelIds": []string{novelID}}, http.StatusAccepted)
@@ -1545,7 +1528,7 @@ func TestServerFetcherRemovePrunesViewerState(t *testing.T) {
 	if err := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state")); err != nil {
 		t.Fatalf("initialize character state dirs: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
@@ -1706,7 +1689,7 @@ func TestServerFetcherRemoveKeepsAcceptedAndDoesNotPartiallyPruneWhenViewerState
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
@@ -1751,7 +1734,7 @@ func TestServerFetcherDownloadNormalizesTargets(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	target := "https://example.test/novel"
 	response := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/download", map[string]any{"targets": []string{target, " " + target + " "}, "obsoleteOption": false}, http.StatusAccepted)
 	if len(capturedTargets) != 1 || capturedTargets[0] != target || len(response["targets"].([]any)) != 1 {
@@ -1782,7 +1765,7 @@ func TestServerFetcherPreservesFetcherHTTPStatuses(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	update := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/update", map[string]any{"novelIds": []string{novelID}}, http.StatusNotImplemented)
@@ -1824,7 +1807,7 @@ func TestServerFetcherTaskControlsPauseResumeAndCancel(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	paused := requestJSON(t, handler, http.MethodPost, "/api/fetcher/tasks/task-1/pause", nil, http.StatusOK)
 	if paused["status"] != "paused" || paused["changed"] != true || paused["message"] != "Task paused" {
 		t.Fatalf("unexpected pause response: %+v", paused)
@@ -1845,7 +1828,7 @@ func TestMethodAllowHeadersForMultiMethodRoutes(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	cases := []struct {
@@ -1879,7 +1862,7 @@ func TestServerValidationAndErrorPaths(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 
@@ -2152,24 +2135,8 @@ func TestServerValidationAndErrorPaths(t *testing.T) {
 	}
 }
 
-type failingFetcherLibraryReader struct {
-	err error
-}
-
-func (f failingFetcherLibraryReader) ListLibraryWorks(context.Context) ([]fetcher.LibraryWork, error) {
-	return nil, f.err
-}
-
-func (f failingFetcherLibraryReader) GetLibraryToc(context.Context, int) (fetcher.LibraryWork, []fetcher.LibraryEpisode, error) {
-	return fetcher.LibraryWork{}, nil, f.err
-}
-
-func (f failingFetcherLibraryReader) GetLibraryEpisode(context.Context, int, string) (fetcher.LibraryEpisodeResponse, error) {
-	return fetcher.LibraryEpisodeResponse{}, f.err
-}
-
 func TestExtractionLookupErrorReturnsBadGateway(t *testing.T) {
-	service := library.NewServiceWithFetcher(t.TempDir(), failingFetcherLibraryReader{err: errors.New("sidecar unavailable")})
+	service := library.NewServiceWithFetcher(t.TempDir(), fetchertest.Library{ListWorksErr: errors.New("sidecar unavailable")})
 	handler := newTestHTTPServer(ServerDependencies{
 		DataDir: t.TempDir(),
 		Library: service,
@@ -2188,7 +2155,7 @@ func TestTermsEndpointUsesCharacterCommitFrontierAndDistinguishesEmptyState(t *t
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
@@ -2229,7 +2196,7 @@ func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
@@ -2310,7 +2277,7 @@ func TestExtractionClearEndpointRejectsActiveJob(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
@@ -2370,7 +2337,7 @@ func TestServerFallbackStateBranches(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 
@@ -2464,7 +2431,7 @@ func TestReaderAssistantUsesConfiguredOpenRouterProvider(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
@@ -2586,7 +2553,7 @@ func TestReaderAssistantRunsOpenRouterToolLoop(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
@@ -2651,7 +2618,7 @@ func TestAIGenerationEnabledRoutesUseSettingsEndpointAndFakeOpenRouter(t *testin
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	requestJSON(t, handler, http.MethodPut, "/api/ai-generation/settings", map[string]any{
 		"preferredMode":     "llm",
 		"selectedProfileId": "default",
@@ -2755,7 +2722,7 @@ func TestReaderAssistantReportsConfiguredOpenRouterFailure(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
@@ -2832,8 +2799,10 @@ func TestReaderAssistantUsesRequestedPositionForCurrentExcerpt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal long episode: %v", err)
 	}
-	writeHTTPFixtureFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), string(rawEpisode))
-
+	reader := viewerfixture.Reader()
+	payload := reader.Payloads["1:1"]
+	payload.Canonical = rawEpisode
+	reader.Payloads["1:1"] = payload
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2855,7 +2824,7 @@ func TestReaderAssistantUsesRequestedPositionForCurrentExcerpt(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), reader), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
@@ -2916,7 +2885,7 @@ func TestPlaygroundExtractionUsesConfiguredOpenRouterProvider(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	server := handler.(*Server)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
@@ -2994,7 +2963,7 @@ func TestPlaygroundExtractionReportsOpenRouterSchemaMismatch(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/ai-generation/playground/extraction", map[string]any{
@@ -3079,7 +3048,7 @@ func TestPlaygroundExtractionUsesTransientOverrides(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/ai-generation/playground/extraction", map[string]any{
@@ -3149,7 +3118,7 @@ func TestPlaygroundExtractionStreamUsesTransientPromptPreviewAndBatchProgress(t 
 	}); err != nil {
 		t.Fatalf("put AI settings: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	stream := requestRaw(t, handler, http.MethodPost, "/api/ai-generation/playground/extraction/stream", map[string]any{
@@ -3207,7 +3176,7 @@ func TestPlaygroundExtractionRejectsInvalidTransientOverrides(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	for _, body := range []map[string]any{
@@ -3366,7 +3335,7 @@ func TestServerAIUsageStoreErrors(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage", nil, http.StatusInternalServerError)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/usage/run-http", nil, http.StatusInternalServerError)
 	jobs := requestJSON(t, handler, http.MethodGet, "/api/ai-generation/jobs", nil, http.StatusOK)
@@ -3383,7 +3352,7 @@ func TestServerAIGenerationSettingsStoreErrors(t *testing.T) {
 		t.Fatalf("overwrite AI settings: %v", err)
 	}
 	stateStore := store.New(dataDir)
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	requestJSON(t, handler, http.MethodGet, "/api/ai-generation/settings", nil, http.StatusConflict)
 	requestJSON(t, handler, http.MethodPut, "/api/ai-generation/settings/preferred-mode", map[string]any{
 		"preferredMode": "heuristic",
@@ -3394,7 +3363,7 @@ func TestServerAIGenerationSettingsStoreErrors(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler = newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler = newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	requestJSON(t, handler, http.MethodPut, "/api/ai-generation/settings", map[string]any{
 		"sharedProviders": map[string]any{
 			"openrouter": map[string]any{"apiKey": "sk-test-secret-value"},
@@ -3417,7 +3386,7 @@ func TestServerAIGenerationRuntimeStatusServiceBranches(t *testing.T) {
 		if err := stateStore.Initialize(); err != nil {
 			t.Fatalf("initialize store: %v", err)
 		}
-		return newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore).(*Server)
+		return newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore).(*Server)
 	}
 
 	heuristicServer := newServer(t)
@@ -3510,7 +3479,7 @@ func TestServerGoogleBooksRuntimeStatusService(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	server := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore).(*Server)
+	server := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore).(*Server)
 	if service := server.googleBooksRuntimeStatusService(); service.Status != library.RuntimeStatusWarn || service.Summary != "API key未設定" {
 		t.Fatalf("missing Google Books API key should warn: %+v", service)
 	}
@@ -3551,7 +3520,7 @@ func TestLegacyExtractionRequiresExplicitClear(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	// Exercise the HTTP state transitions without starting the async worker.
 	handler.(*Server).cancel()
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
@@ -3589,7 +3558,7 @@ func TestServerFetcherStatusFallbacksWhenFetcherUnavailable(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 
 	assertFetcherUnavailableFallback(t, handler)
 }
@@ -3601,7 +3570,7 @@ func TestServerFetcherErrors(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 
@@ -3681,7 +3650,7 @@ func TestServerAIGenerationSettingsCryptoErrorsAreServiceUnavailable(t *testing.
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	response := requestJSON(t, handler, http.MethodPut, "/api/ai-generation/settings", map[string]any{
 		"sharedProviders": map[string]any{
 			"openrouter": map[string]any{"apiKey": "sk-test-secret-value"},
@@ -3717,7 +3686,7 @@ func TestReaderAssistantSettingsCryptoErrorReturnsServiceUnavailable(t *testing.
 		t.Fatalf("put AI settings: %v", err)
 	}
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "wrong-passphrase")
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 
@@ -3737,7 +3706,7 @@ func TestServerAIGenerationSettingsPersistenceAndMasking(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 
 	secret := "sk-test-secret-value"
 	response := requestJSON(t, handler, http.MethodPut, "/api/ai-generation/settings", map[string]any{
@@ -3958,7 +3927,7 @@ func TestServerAIGenerationSettingsIncludesOpenRouterModelInfo(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 
 	response := requestJSON(t, handler, http.MethodPut, "/api/ai-generation/settings", map[string]any{
 		"preferredMode":     "llm",

@@ -2,12 +2,15 @@ package viewerfixture
 
 import (
 	"database/sql"
-	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/characters"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
+	"narou-viewer/apps/viewer-api-go/internal/fetcher"
+	"narou-viewer/apps/viewer-api-go/internal/fetchertest"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 
 	_ "modernc.org/sqlite"
@@ -30,68 +33,7 @@ func New(t *testing.T) string {
 	if err := os.MkdirAll(filepath.Join(stateDir, "extraction_jobs"), 0o755); err != nil {
 		t.Fatalf("mkdir character job fixture: %v", err)
 	}
-	db, err := sql.Open("sqlite", filepath.Join(libraryRoot, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("open library sqlite: %v", err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`
-		CREATE TABLE works (
-			id INTEGER PRIMARY KEY,
-			site TEXT NOT NULL,
-			site_name TEXT NOT NULL,
-			site_work_id TEXT NOT NULL,
-			source_url TEXT NOT NULL,
-			title TEXT NOT NULL,
-			author TEXT NOT NULL,
-			story TEXT NOT NULL,
-			directory TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			fetch_status TEXT NOT NULL,
-			last_fetch_error TEXT NOT NULL,
-			last_failed_episode_id TEXT NOT NULL,
-			resume_episode_id TEXT NOT NULL,
-			expected_episode_count INTEGER NOT NULL
-		);
-		CREATE TABLE episodes (
-			work_id INTEGER NOT NULL,
-			episode_id TEXT NOT NULL,
-			site_episode_id TEXT NOT NULL,
-			source_url TEXT NOT NULL,
-			sort_order INTEGER NOT NULL,
-			display_index TEXT NOT NULL,
-			title TEXT NOT NULL,
-			chapter TEXT NOT NULL,
-			subchapter TEXT NOT NULL,
-			published_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL,
-			body_path TEXT NOT NULL,
-			raw_path TEXT NOT NULL,
-			content_hash TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			body_status TEXT NOT NULL,
-			last_fetch_error TEXT NOT NULL
-		);
-		INSERT INTO works VALUES (1, 'syosetu', '小説家になろう', 'n1234', 'https://ncode.syosetu.com/n1234/', 'Fixture Novel', 'Author', 'Story', 'works/syosetu/n1234', '2026-01-01T00:00:00Z', 'complete', '', '', '', 1);
-		INSERT INTO episodes VALUES (1, '1', '1', 'https://ncode.syosetu.com/n1234/1/', 0, '1', 'Episode 1', 'Chapter', '', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'works/syosetu/n1234/episodes/1.json', '', 'hash-1', '2026-01-02T00:00:00Z', 'complete', '');
-	`); err != nil {
-		t.Fatalf("seed library sqlite: %v", err)
-	}
-	writeHTTPFixtureFile(t, filepath.Join(libraryRoot, "works", "syosetu", "n1234", "episodes", "1.json"), `{
-		"schema_version": 1,
-		"episode_id": "1",
-		"site_episode_id": "1",
-		"source_url": "https://ncode.syosetu.com/n1234/1/",
-		"sort_order": 0,
-		"display_index": "1",
-		"title": "Episode 1",
-		"chapter": "Chapter",
-		"subchapter": "",
-		"published_at": "2026-01-01T00:00:00Z",
-		"updated_at": "2026-01-02T00:00:00Z",
-		"blocks": [{"type":"paragraph","section":"body","text":"本文です。"}],
-		"fetched_at": "2026-01-02T00:00:00Z"
-	}`)
+	writeHTTPFixtureFile(t, filepath.Join(libraryRoot, "works", "syosetu", "n1234", "episodes", "1.json"), episodeBody("1", 0))
 	writeHTTPFixtureFile(t, filepath.Join(libraryRoot, "works", "syosetu", "n1234", "assets", "episodes", "1", "pic.jpg"), "jpg")
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "1", []characters.GeneratedCharacter{{
@@ -196,4 +138,54 @@ func writeHTTPFixtureFile(t *testing.T, path string, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write fixture file: %v", err)
 	}
+}
+
+func episodeBody(id string, position int) string {
+	return fmt.Sprintf(`{
+		"schema_version": 1,
+		"episode_id": %[1]q,
+		"site_episode_id": %[1]q,
+		"source_url": "https://ncode.syosetu.com/n1234/%[1]s/",
+		"sort_order": %[2]d,
+		"display_index": %[1]q,
+		"title": "Episode %[3]d",
+		"chapter": "Chapter",
+		"subchapter": "",
+		"published_at": "2026-01-01T00:00:00Z",
+		"updated_at": "2026-01-02T00:00:00Z",
+		"blocks": [{"type":"paragraph","section":"body","text":"本文です。"}],
+		"fetched_at": "2026-01-02T00:00:00Z"
+	}`, id, position, position+1)
+}
+
+func Library(dataDir string) *library.Service {
+	return library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), Reader())
+}
+
+func Reader(episodeIDs ...string) fetchertest.Library {
+	if len(episodeIDs) == 0 {
+		episodeIDs = []string{"1"}
+	}
+	count := len(episodeIDs)
+	work := fetcher.LibraryWork{
+		ID: 1, Site: "syosetu", SiteName: "小説家になろう", SiteWorkID: "n1234", SourceURL: "https://ncode.syosetu.com/n1234/",
+		Title: "Fixture Novel", Author: "Author", Story: "Story", Directory: "works/syosetu/n1234", FetchedAt: "2026-01-01T00:00:00Z",
+		FetchStatus: "complete", EpisodeLen: count, SavedEpisodeLen: count, ExpectedEpisodeLen: count,
+	}
+	reader := fetchertest.Library{
+		Works:    []fetcher.LibraryWork{work},
+		Episodes: make(map[int][]fetcher.LibraryEpisode),
+		Payloads: make(map[string]fetcher.LibraryEpisodeResponse),
+	}
+	for i, id := range episodeIDs {
+		episode := fetcher.LibraryEpisode{
+			EpisodeID: id, SiteEpisodeID: id, DisplayIndex: id, SortOrder: i,
+			SourceURL: work.SourceURL + id + "/", Title: fmt.Sprintf("Episode %d", i+1), Chapter: "Chapter",
+			PublishedAt: work.FetchedAt, UpdatedAt: "2026-01-02T00:00:00Z", FetchedAt: "2026-01-02T00:00:00Z",
+			ContentHash: fmt.Sprintf("hash-%d", i+1), BodyStatus: "complete",
+		}
+		reader.Episodes[1] = append(reader.Episodes[1], episode)
+		reader.Payloads["1:"+id] = fetcher.LibraryEpisodeResponse{Work: work, Episode: episode, Canonical: []byte(episodeBody(id, i))}
+	}
+	return reader
 }

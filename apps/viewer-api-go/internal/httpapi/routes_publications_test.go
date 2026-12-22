@@ -7,7 +7,6 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -80,7 +79,7 @@ func TestPublicationRoutes(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("store Google Books API key: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 
 	initial := requestJSON(t, handler, http.MethodGet, "/api/library/novels/"+novelID+"/publications", nil, http.StatusOK)
@@ -146,7 +145,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenProviderDisabled(t *testing
 
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "wrong-passphrase")
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "0")
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 
 	updated := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/publications/entries", map[string]any{
@@ -205,7 +204,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenUpdateDoesNotLookupISBN(t *
 	}); err != nil {
 		t.Fatalf("store Google Books API key: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 
 	created := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/publications/entries", map[string]any{
@@ -237,7 +236,7 @@ func TestPublicationRoutesRejectInvalidInput(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 
 	requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/publications/entries", map[string]any{
@@ -286,7 +285,7 @@ func TestManualCoverHTTP(t *testing.T) {
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	h := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	h := newTestServerWithLibraryAndStore(dir, viewerfixture.Library(dir), state)
 	id := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	base := "/api/library/novels/" + id + "/publications/"
 	path := base + "manual-cover"
@@ -325,7 +324,7 @@ func TestLibraryDisplayTitle(t *testing.T) {
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	h := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	h := newTestServerWithLibraryAndStore(dir, viewerfixture.Library(dir), state)
 	id := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	path := "/api/library/novels/" + id + "/publications/display-title"
 	get := func() map[string]any {

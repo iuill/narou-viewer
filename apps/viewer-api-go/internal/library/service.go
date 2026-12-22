@@ -3,33 +3,23 @@ package library
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"html"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
-
-	_ "modernc.org/sqlite"
 )
 
 type Service struct {
-	rootDir          string
-	fetcherReader    fetcherLibraryReader
-	mu               sync.Mutex
-	db               *sql.DB
-	volumeProjection string
+	rootDir       string
+	fetcherReader fetcherLibraryReader
 }
 
 type Work struct {
@@ -66,8 +56,6 @@ type Episode struct {
 	Subchapter     string
 	PublishedAt    string
 	UpdatedAt      string
-	BodyPath       string
-	RawPath        string
 	ContentHash    string
 	FetchedAt      string
 	BodyStatus     string
@@ -114,40 +102,6 @@ type BodyInline struct {
 	Children []BodyInline `json:"children,omitempty"`
 }
 
-type EpisodeDocument struct {
-	Episode       Episode
-	Document      CanonicalEpisode
-	HTML          string
-	Plain         string
-	HTMLSections  map[string]string
-	PlainSections map[string]string
-	Etag          string
-}
-
-func Open(rootDir string) (*Service, error) {
-	db, err := openDB(rootDir)
-	if err != nil {
-		return nil, err
-	}
-	return &Service{rootDir: rootDir, db: db}, nil
-}
-
-func openDB(rootDir string) (*sql.DB, error) {
-	dbPath := filepath.Join(rootDir, "library.sqlite")
-	if _, err := os.Stat(dbPath); err != nil {
-		return nil, err
-	}
-	return sql.Open("sqlite", "file:"+filepath.ToSlash(dbPath)+"?mode=ro")
-}
-
-func NewService(rootDir string) *Service {
-	service, err := Open(rootDir)
-	if err != nil {
-		return &Service{rootDir: rootDir}
-	}
-	return service
-}
-
 type fetcherLibraryReader interface {
 	ListLibraryWorks(context.Context) ([]fetcher.LibraryWork, error)
 	GetLibraryToc(context.Context, int) (fetcher.LibraryWork, []fetcher.LibraryEpisode, error)
@@ -162,43 +116,8 @@ func NewServiceWithFetcher(rootDir string, reader fetcherLibraryReader) *Service
 	return &Service{rootDir: rootDir, fetcherReader: reader}
 }
 
-func (s *Service) Close() error {
-	if s == nil {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
-		return nil
-	}
-	db := s.db
-	s.db = nil
-	s.volumeProjection = ""
-	return db.Close()
-}
-
-func (s *Service) ensureDB() (*sql.DB, error) {
-	if s == nil {
-		return nil, nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db != nil {
-		return s.db, nil
-	}
-	db, err := openDB(s.rootDir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	s.db = db
-	return db, nil
-}
-
 func (s *Service) ListNovels(ctx context.Context) (NovelListResult, error) {
-	works, err := s.listWorks(ctx)
+	works, err := s.ListWorksContext(ctx)
 	if err != nil {
 		return NovelListResult{}, err
 	}
@@ -247,24 +166,22 @@ func (s *Service) GetToc(ctx context.Context, novelID string) (*TocResponse, err
 func (s *Service) GetTocsByFetcherWorkIDs(ctx context.Context, fetcherWorkIDs []string) (map[string][]TocEpisodeSummary, error) {
 	workIDs := normalizeFetcherWorkIDs(fetcherWorkIDs)
 	result := make(map[string][]TocEpisodeSummary, len(workIDs))
-	if len(workIDs) == 0 {
+	if len(workIDs) == 0 || s == nil || s.fetcherReader == nil {
 		return result, nil
 	}
-	if s != nil && s.fetcherReader != nil {
-		if batchReader, ok := s.fetcherReader.(fetcherLibraryTocBatchReader); ok {
-			episodesByWorkID, err := batchReader.ListLibraryTocs(ctx, workIDs)
-			if err != nil {
-				return nil, err
-			}
-			for _, workID := range workIDs {
-				episodes, ok := episodesByWorkID[workID]
-				if !ok {
-					continue
-				}
-				result[strconv.Itoa(workID)] = tocSummariesFromEpisodes(episodesFromFetcher(workID, episodes))
-			}
-			return result, nil
+	if batchReader, ok := s.fetcherReader.(fetcherLibraryTocBatchReader); ok {
+		episodesByWorkID, err := batchReader.ListLibraryTocs(ctx, workIDs)
+		if err != nil {
+			return nil, err
 		}
+		for _, workID := range workIDs {
+			episodes, ok := episodesByWorkID[workID]
+			if !ok {
+				continue
+			}
+			result[strconv.Itoa(workID)] = tocSummariesFromEpisodes(episodesFromFetcher(workID, episodes))
+		}
+		return result, nil
 	}
 	for _, workID := range workIDs {
 		episodes, err := s.listEpisodes(ctx, workID)
@@ -310,52 +227,6 @@ func tocSummariesFromEpisodes(episodes []Episode) []TocEpisodeSummary {
 }
 
 func (s *Service) GetEpisode(ctx context.Context, novelID string, episodeIndex string) (*EpisodeResponse, error) {
-	if s != nil && s.fetcherReader != nil {
-		return s.getFetcherEpisode(ctx, novelID, episodeIndex)
-	}
-	work, ok, err := s.FindWork(novelID)
-	if err != nil || !ok {
-		return nil, err
-	}
-	episode, ok, err := s.FindEpisode(work.ID, episodeIndex)
-	if err != nil || !ok || episode.BodyStatus != "complete" || strings.TrimSpace(episode.BodyPath) == "" {
-		return nil, err
-	}
-	document, err := s.ReadEpisodeDocument(episode)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	canonical := document.Document
-	title := firstNonEmpty(canonical.Title, episode.Title, "Episode "+episodeIndex)
-	chapter := firstNonEmpty(canonical.Chapter, episode.Chapter)
-	subchapter := firstNonEmpty(canonical.Subchapter, episode.Subchapter)
-	updatedAt := firstNonEmpty(episode.UpdatedAt, canonical.UpdatedAt, canonical.FetchedAt.Format(time.RFC3339Nano), episode.FetchedAt, time.Unix(0, 0).UTC().Format(time.RFC3339))
-	contentEtag := firstNonEmpty(episode.ContentHash, strings.Trim(document.Etag, `"`))
-	htmlSections := rewriteSectionAssetRefs(document.HTMLSections, novelID)
-	bodyHTML := buildEpisodeHTML(chapter, subchapter, title, htmlSections)
-
-	return &EpisodeResponse{
-		VolumeID:        episode.VolumeID,
-		Kind:            episode.Kind,
-		NovelID:         novelID,
-		EpisodeIndex:    episode.DisplayIndex,
-		Title:           title,
-		Chapter:         stringPtr(chapter),
-		Subchapter:      stringPtr(subchapter),
-		SourceURL:       stringPtr(normalizeExternalURL(firstNonEmpty(episode.SourceURL, canonical.SourceURL))),
-		HTML:            bodyHTML,
-		ReaderDocument:  readerDocument(chapter, subchapter, title, htmlSections),
-		PlainTextLength: len([]rune(document.Plain)),
-		UpdatedAt:       stringPtr(updatedAt),
-		ContentEtag:     contentEtag,
-	}, nil
-}
-
-func (s *Service) getFetcherEpisode(ctx context.Context, novelID string, episodeIndex string) (*EpisodeResponse, error) {
 	work, ok, err := s.findWork(ctx, novelID)
 	if err != nil || !ok {
 		return nil, err
@@ -371,7 +242,7 @@ func (s *Service) getFetcherEpisode(ctx context.Context, novelID string, episode
 // this TOC. The body response still supplies current metadata and content hash.
 func (s *Service) GetEpisodeFromToc(ctx context.Context, novelID string, toc *TocResponse, summary TocEpisodeSummary) (*EpisodeResponse, error) {
 	workID, err := strconv.Atoi(toc.FetcherWorkID)
-	if s.fetcherReader == nil || err != nil || workID <= 0 || summary.episodeID == "" {
+	if s == nil || s.fetcherReader == nil || err != nil || workID <= 0 || summary.episodeID == "" {
 		return s.GetEpisode(ctx, novelID, summary.EpisodeIndex)
 	}
 	return s.getFetcherEpisodeBody(ctx, novelID, summary.EpisodeIndex, Episode{
@@ -400,13 +271,18 @@ func (s *Service) getFetcherEpisodeBody(ctx context.Context, novelID, episodeInd
 	if err := json.Unmarshal(payload.Canonical, &canonical); err != nil {
 		return nil, err
 	}
-	document := episodeDocumentFromCanonical(episode, canonical, payload.Canonical)
+	contentBlocks := episodeContentBlocksBySection(canonical.Blocks)
+	plain := joinSections(mapSections(contentBlocks, blocksToText))
 	title := firstNonEmpty(canonical.Title, episode.Title, "Episode "+episodeIndex)
 	chapter := firstNonEmpty(canonical.Chapter, episode.Chapter)
 	subchapter := firstNonEmpty(canonical.Subchapter, episode.Subchapter)
 	updatedAt := firstNonEmpty(episode.UpdatedAt, canonical.UpdatedAt, canonical.FetchedAt.Format(time.RFC3339Nano), episode.FetchedAt, time.Unix(0, 0).UTC().Format(time.RFC3339))
-	contentEtag := firstNonEmpty(episode.ContentHash, strings.Trim(document.Etag, `"`))
-	htmlSections := rewriteSectionAssetRefs(document.HTMLSections, novelID)
+	contentEtag := strings.TrimSpace(episode.ContentHash)
+	if contentEtag == "" {
+		sum := sha256.Sum256(payload.Canonical)
+		contentEtag = hex.EncodeToString(sum[:])
+	}
+	htmlSections := rewriteSectionAssetRefs(mapSections(contentBlocks, blocksToHTML), novelID)
 	bodyHTML := buildEpisodeHTML(chapter, subchapter, title, htmlSections)
 
 	return &EpisodeResponse{
@@ -420,26 +296,10 @@ func (s *Service) getFetcherEpisodeBody(ctx context.Context, novelID, episodeInd
 		SourceURL:       stringPtr(normalizeExternalURL(firstNonEmpty(episode.SourceURL, canonical.SourceURL))),
 		HTML:            bodyHTML,
 		ReaderDocument:  readerDocument(chapter, subchapter, title, htmlSections),
-		PlainTextLength: len([]rune(document.Plain)),
+		PlainTextLength: len([]rune(plain)),
 		UpdatedAt:       stringPtr(updatedAt),
 		ContentEtag:     contentEtag,
 	}, nil
-}
-
-func episodeDocumentFromCanonical(episode Episode, canonical CanonicalEpisode, raw []byte) EpisodeDocument {
-	contentBlocks := episodeContentBlocksBySection(canonical.Blocks)
-	htmlSections := mapSections(contentBlocks, blocksToHTML)
-	plainSections := mapSections(contentBlocks, blocksToText)
-	sum := sha256.Sum256(raw)
-	return EpisodeDocument{
-		Episode:       episode,
-		Document:      canonical,
-		HTML:          joinSections(htmlSections),
-		Plain:         joinSections(plainSections),
-		HTMLSections:  htmlSections,
-		PlainSections: plainSections,
-		Etag:          `"` + hex.EncodeToString(sum[:]) + `"`,
-	}
 }
 
 func (s *Service) RuntimeStatus(ctx context.Context) RuntimeStatusResponse {

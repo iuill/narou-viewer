@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
-	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
-	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -14,8 +11,11 @@ import (
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 
 	_ "modernc.org/sqlite"
 )
@@ -29,7 +29,7 @@ func TestReaderAssistantToolContextUsesBoundaryTools(t *testing.T) {
 	if err := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state")); err != nil {
 		t.Fatalf("initialize character state dirs: %v", err)
 	}
-	server := NewService(Dependencies{StateDir: filepath.Join(dataDir, "state"), Library: library.NewService(filepath.Join(dataDir, "novel-fetcher")), Settings: stateStore})
+	server := NewService(Dependencies{StateDir: filepath.Join(dataDir, "state"), Library: viewerfixture.Library(dataDir), Settings: stateStore})
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	toc, err := server.Library.GetToc(context.Background(), novelID)
 	if err != nil || toc == nil || len(toc.Episodes) < 1 {
@@ -161,7 +161,7 @@ func TestReaderAssistantToolExecutionBranches(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	server := NewService(Dependencies{StateDir: filepath.Join(dataDir, "state"), Library: library.NewService(filepath.Join(dataDir, "novel-fetcher")), Settings: stateStore})
+	server := NewService(Dependencies{StateDir: filepath.Join(dataDir, "state"), Library: viewerfixture.Library(dataDir), Settings: stateStore})
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	toc, err := server.Library.GetToc(context.Background(), novelID)
 	if err != nil || toc == nil || len(toc.Episodes) == 0 {
@@ -447,7 +447,7 @@ func TestReaderAssistantLoadPassagesRecoveryBranches(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
 	}
-	server := NewService(Dependencies{StateDir: filepath.Join(dataDir, "state"), Library: library.NewService(filepath.Join(dataDir, "novel-fetcher")), Settings: stateStore})
+	server := NewService(Dependencies{StateDir: filepath.Join(dataDir, "state"), Library: viewerfixture.Library(dataDir), Settings: stateStore})
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	toc, err := server.Library.GetToc(context.Background(), novelID)
 	if err != nil || toc == nil || len(toc.Episodes) == 0 {
