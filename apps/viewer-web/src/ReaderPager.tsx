@@ -255,11 +255,12 @@ export function ReaderPager({
         <div aria-live="polite" className="reader-loading-overlay" role="status">
           <div className="reader-loading-overlay-card">
             <span aria-hidden="true" className="reader-loading-logo">
-              <span className="reader-loading-book">
-                <span className="reader-loading-book-page reader-loading-book-page-left" />
-                <span className="reader-loading-book-page reader-loading-book-page-right" />
-                <span className="reader-loading-book-bookmark" />
-              </span>
+              <svg aria-hidden="true" className="reader-loading-book" viewBox="0 0 68 48" fill="currentColor">
+                <path d="M1 7Q17 4 34 10Q51 4 67 7V43Q50 41 34 46Q18 41 1 43Z" />
+                <path className="reader-loading-page" d="M4 4Q19 0 34 7Q49 0 64 4V40Q49 36 34 43Q19 36 4 40ZM34 7V43" />
+                <path className="reader-loading-lines" d="M10 14H28M10 21H28M10 28H22M40 14H48M40 21H58M40 28H54" />
+                <path d="M52 3H59V17L55.5 14L52 17Z" />
+              </svg>
               <span className="reader-loading-logo-line" />
             </span>
             <strong>本文を読み込み中</strong>
