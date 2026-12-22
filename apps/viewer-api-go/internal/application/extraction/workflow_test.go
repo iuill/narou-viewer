@@ -148,7 +148,7 @@ func (p *workflowFakePorts) LoadIDAllocator(novelID string, seed []characters.Ge
 	return characters.NewGeneratedCharacterIDAllocator(novelID, seed), nil
 }
 
-func (p *workflowFakePorts) PlanRuntimeBatch(_ context.Context, _ *store.ResolvedAIGenerationConfig, _ string, _ string, _ []characters.GeneratedCharacter, _ []terms.GeneratedTerm, template core.Batch, chunks []core.Chunk, _ []characters.GeneratedUnresolvedMention, _ []characters.GeneratedIdentityMergeEvent) (core.Batch, []core.Chunk, error) {
+func (p *workflowFakePorts) PlanRuntimeBatch(_ context.Context, _ GenerationRequest, _ GenerationSeed, template core.Batch, chunks []core.Chunk) (core.Batch, []core.Chunk, error) {
 	if p.planErr != nil {
 		return core.Batch{}, nil, p.planErr
 	}
@@ -158,7 +158,7 @@ func (p *workflowFakePorts) PlanRuntimeBatch(_ context.Context, _ *store.Resolve
 	return core.RuntimeBatch(template, chunks), nil, nil
 }
 
-func (p *workflowFakePorts) GenerateBatch(context.Context, *store.ResolvedAIGenerationConfig, string, string, []characters.GeneratedCharacter, []terms.GeneratedTerm, core.Batch, []characters.GeneratedUnresolvedMention) (BatchResult, error) {
+func (p *workflowFakePorts) GenerateBatch(_ context.Context, _ GenerationRequest, _ GenerationSeed, _ core.Batch) (BatchResult, error) {
 	if p.generateErr != nil && (p.generateErrAfter == 0 || p.generateCalls >= p.generateErrAfter) {
 		return BatchResult{Usage: ai.UsageRequest{RequestIndex: 0, Kind: "extraction_batch", InputTokens: 10, OutputTokens: 3, TotalTokens: 13}}, p.generateErr
 	}
@@ -174,7 +174,9 @@ func (p *workflowFakePorts) GenerateBatch(context.Context, *store.ResolvedAIGene
 	}, nil
 }
 
-func (p *workflowFakePorts) GenerateParallelIdentity(_ context.Context, _ *store.ResolvedAIGenerationConfig, _ string, _ string, seed []characters.GeneratedCharacter, _ []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, _ func(BatchProgress), _ []characters.GeneratedUnresolvedMention, checkpoint *ParallelCheckpointSession) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+func (p *workflowFakePorts) GenerateParallelIdentity(_ context.Context, request GenerationRequest, initial GenerationSeed, checkpoint *ParallelCheckpointSession) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+	seed, seedTerms := initial.Characters, initial.Terms
+	batches := request.Batches
 	p.parallelCalls++
 	if p.parallelIncompatible != "" && checkpoint != nil && checkpoint.OnIncompatible != nil {
 		return nil, core.GenerationState{}, nil, checkpoint.OnIncompatible(p.parallelIncompatible)
@@ -210,7 +212,8 @@ func (p *workflowFakePorts) GenerateParallelIdentity(_ context.Context, _ *store
 	return generated, core.GenerationState{Terms: seedTerms}, []ai.UsageRequest{{RequestIndex: 0, Kind: "extraction_parallel_identity", InputTokens: 12, OutputTokens: 4, TotalTokens: 16}}, nil
 }
 
-func (p *workflowFakePorts) GenerateDiscoveryParallelCorrection(_ context.Context, _ *store.ResolvedAIGenerationConfig, _ string, _ string, seed []characters.GeneratedCharacter, _ []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, _ []core.Batch, _ func(BatchProgress), _ []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+func (p *workflowFakePorts) GenerateDiscoveryParallelCorrection(_ context.Context, request GenerationRequest, initial GenerationSeed) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+	seed, seedTerms := initial.Characters, initial.Terms
 	p.parallelCalls++
 	if p.generateErr != nil {
 		return nil, core.GenerationState{}, nil, p.generateErr

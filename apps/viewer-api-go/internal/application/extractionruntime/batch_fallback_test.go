@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
@@ -49,7 +50,7 @@ func runFallbackTestBatch(t *testing.T, ctx context.Context, complete func(http.
 		config.ExtractionFallbackModel2ID = fallback2[0]
 	}
 	batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"20"}, Chunks: []extractionChunk{{EpisodeIndex: "20", Text: "合成本文"}}}
-	return runtime.GenerateBatch(ctx, config, "novel-1", "20", nil, nil, batch, nil)
+	return runtime.GenerateBatch(ctx, appextraction.GenerationRequest{Config: config, NovelID: "novel-1", UpToEpisodeIndex: "20"}, appextraction.GenerationSeed{}, batch)
 }
 
 func writeFallbackTestOutput(w http.ResponseWriter, output string) {
@@ -304,7 +305,7 @@ func TestExtractionFallbackPreservesPrimaryJSONMode(t *testing.T) {
 			runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
 			config := &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "test/main", ExtractionFallbackModelID: "test/alternate"}
 			batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"1"}, Chunks: []extractionChunk{{EpisodeIndex: "1", Text: "合成本文"}}}
-			result, err := runtime.GenerateBatch(ctx, config, "novel-a", "1", nil, nil, batch, nil)
+			result, err := runtime.GenerateBatch(ctx, appextraction.GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1"}, appextraction.GenerationSeed{}, batch)
 			wantMain, wantAlt := int32(2), int32(0)
 			if invalid {
 				wantMain, wantAlt = 3, 1
@@ -412,7 +413,7 @@ func TestExtractionDetailTemperatureUsesEachModelMetadata(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"1"}, Chunks: []extractionChunk{{EpisodeIndex: "1", Text: "合成本文"}}}
-			if _, err := runtime.GenerateBatch(ctx, config, "novel-a", "1", nil, nil, batch, nil); err != nil || successfulCalls.Load() != 1 {
+			if _, err := runtime.GenerateBatch(ctx, appextraction.GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1"}, appextraction.GenerationSeed{}, batch); err != nil || successfulCalls.Load() != 1 {
 				t.Fatalf("successful requests=%d, err=%v", successfulCalls.Load(), err)
 			}
 		})

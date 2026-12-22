@@ -417,7 +417,10 @@ func (r *Runtime) LoadIDAllocator(novelID string, seed []characters.GeneratedCha
 	return characters.LoadGeneratedCharacterIDAllocator(r.stateDir, novelID, seed)
 }
 
-func (r *Runtime) PlanRuntimeBatch(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, template extractionBatch, chunks []extractionChunk, unresolvedMentions []characters.GeneratedUnresolvedMention, identityMergeEvents []characters.GeneratedIdentityMergeEvent) (extractionBatch, []extractionChunk, error) {
+func (r *Runtime) PlanRuntimeBatch(ctx context.Context, request appextraction.GenerationRequest, initial appextraction.GenerationSeed, template extractionBatch, chunks []extractionChunk) (extractionBatch, []extractionChunk, error) {
+	config, novelID, upToEpisodeIndex := request.Config, request.NovelID, request.UpToEpisodeIndex
+	knownCharacters, knownTerms, unresolvedMentions := initial.Characters, initial.Terms, initial.Unresolved
+	identityMergeEvents := initial.IdentityMergeEvents
 	startedAt := time.Now()
 	runtimeBatch, remaining, err := r.nextRuntimeBatch(ctx, config, novelID, upToEpisodeIndex, knownCharacters, knownTerms, template, chunks, unresolvedMentions, identityMergeEvents)
 	status := "ok"
@@ -428,7 +431,9 @@ func (r *Runtime) PlanRuntimeBatch(ctx context.Context, config *store.ResolvedAI
 	return runtimeBatch, remaining, err
 }
 
-func (r *Runtime) GenerateBatch(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, batch extractionBatch, unresolvedMentions []characters.GeneratedUnresolvedMention) (appextraction.BatchResult, error) {
+func (r *Runtime) GenerateBatch(ctx context.Context, request appextraction.GenerationRequest, initial appextraction.GenerationSeed, batch extractionBatch) (appextraction.BatchResult, error) {
+	config, novelID, upToEpisodeIndex := request.Config, request.NovelID, request.UpToEpisodeIndex
+	knownCharacters, knownTerms, unresolvedMentions := initial.Characters, initial.Terms, initial.Unresolved
 	startedAt := time.Now()
 	result, err := r.generateOpenRouterBatch(ctx, config, novelID, upToEpisodeIndex, knownCharacters, knownTerms, batch, unresolvedMentions)
 	status := "ok"

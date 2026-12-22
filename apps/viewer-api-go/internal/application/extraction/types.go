@@ -146,7 +146,35 @@ type ReprocessPlan struct {
 	SavedOrder  episodeorder.Order
 }
 
+type GenerationRequest struct {
+	Config           *store.ResolvedAIGenerationConfig
+	NovelID          string
+	UpToEpisodeIndex string
+	Batches          []core.Batch
+	ProgressSink     func(BatchProgress)
+}
+
+type GenerationSeed struct {
+	Characters          []characters.GeneratedCharacter
+	IdentityMergeEvents []characters.GeneratedIdentityMergeEvent
+	Terms               []terms.GeneratedTerm
+	Unresolved          []characters.GeneratedUnresolvedMention
+}
+
+type generationPorts interface {
+	LoadIDAllocator(novelID string, seed []characters.GeneratedCharacter) (*characters.GeneratedCharacterIDAllocator, error)
+	PlanRuntimeBatch(ctx context.Context, request GenerationRequest, initial GenerationSeed, template core.Batch, chunks []core.Chunk) (core.Batch, []core.Chunk, error)
+	GenerateBatch(ctx context.Context, request GenerationRequest, initial GenerationSeed, batch core.Batch) (BatchResult, error)
+	GenerateParallelIdentity(ctx context.Context, request GenerationRequest, initial GenerationSeed, checkpoint *ParallelCheckpointSession) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error)
+	GenerateDiscoveryParallelCorrection(ctx context.Context, request GenerationRequest, initial GenerationSeed) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error)
+	LoadCheckpoint(novelID string, upToEpisodeIndex string) (checkpointstore.Checkpoint, error)
+	QuarantineCheckpoint(novelID string, upToEpisodeIndex string, reason string, cause error) error
+	SaveCheckpoint(novelID string, upToEpisodeIndex string, checkpoint checkpointstore.Checkpoint) error
+	SaveParallelCheckpointBatch(novelID, upToEpisodeIndex, fingerprint string, result checkpointstore.ParallelBatchResult) error
+}
+
 type WorkflowPorts interface {
+	generationPorts
 	LockTarget(novelID string, upToEpisodeIndex string) func()
 	GetAIGenerationSettings() (ai.SettingsResponse, error)
 	ResolveActiveAIGenerationConfig() (*store.ResolvedAIGenerationConfig, error)
@@ -162,15 +190,6 @@ type WorkflowPorts interface {
 	PlanReprocess(ctx context.Context, novelID string, processedEpisodeIndex *string, requestedUpToEpisodeIndex string, order episodeorder.Order) (ReprocessPlan, error)
 	LoadPendingUnresolved(novelID string, reprocessFromEpisodeIndex string, order episodeorder.Order) ([]characters.GeneratedUnresolvedMention, error)
 	RebatchInputs(ctx context.Context, inputs Inputs, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int, progressSink func(BatchProgress)) Inputs
-	LoadIDAllocator(novelID string, seed []characters.GeneratedCharacter) (*characters.GeneratedCharacterIDAllocator, error)
-	PlanRuntimeBatch(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, template core.Batch, chunks []core.Chunk, unresolvedMentions []characters.GeneratedUnresolvedMention, identityMergeEvents []characters.GeneratedIdentityMergeEvent) (core.Batch, []core.Chunk, error)
-	GenerateBatch(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, batch core.Batch, unresolvedMentions []characters.GeneratedUnresolvedMention) (BatchResult, error)
-	GenerateParallelIdentity(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), pendingUnresolved []characters.GeneratedUnresolvedMention, checkpoint *ParallelCheckpointSession) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error)
-	GenerateDiscoveryParallelCorrection(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), pendingUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error)
-	LoadCheckpoint(novelID string, upToEpisodeIndex string) (checkpointstore.Checkpoint, error)
-	QuarantineCheckpoint(novelID string, upToEpisodeIndex string, reason string, cause error) error
-	SaveCheckpoint(novelID string, upToEpisodeIndex string, checkpoint checkpointstore.Checkpoint) error
-	SaveParallelCheckpointBatch(novelID, upToEpisodeIndex, fingerprint string, result checkpointstore.ParallelBatchResult) error
 	DeleteCheckpoint(novelID string, upToEpisodeIndex string) error
 	CommitGenerated(novelID, boundary string, result CommitResult) error
 	CommitRemovedTail(novelID, boundary, cutoff string, order episodeorder.Order) error

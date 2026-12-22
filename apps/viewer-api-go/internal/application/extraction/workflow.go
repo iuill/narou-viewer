@@ -63,18 +63,18 @@ func (w *Workflow) PreparePreview(ctx context.Context, novelID string, upToEpiso
 	}, nil
 }
 
-func (w *Workflow) RunOpenRouterWithCheckpoint(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), pendingUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+func (w *Workflow) RunOpenRouterWithCheckpoint(ctx context.Context, request GenerationRequest, initial GenerationSeed) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
 	if w == nil || w.ports == nil {
 		return nil, core.GenerationState{}, nil, nil
 	}
-	return generationRunner{ports: w.ports}.GenerateWithCheckpoint(ctx, config, novelID, upToEpisodeIndex, seed, nil, seedTerms, batches, progressSink, pendingUnresolved)
+	return generationRunner{ports: w.ports}.GenerateWithCheckpoint(ctx, request, initial)
 }
 
-func (w *Workflow) RunOpenRouterPreview(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), pendingUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+func (w *Workflow) RunOpenRouterPreview(ctx context.Context, request GenerationRequest, initial GenerationSeed) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
 	if w == nil || w.ports == nil {
 		return nil, core.GenerationState{}, nil, nil
 	}
-	return generationRunner{ports: w.ports}.GeneratePreview(ctx, config, novelID, upToEpisodeIndex, seed, nil, seedTerms, batches, progressSink, pendingUnresolved)
+	return generationRunner{ports: w.ports}.GeneratePreview(ctx, request, initial)
 }
 
 func (w *Workflow) prepareInputs(ctx context.Context, novelID string, upToEpisodeIndex string, resolvedConfig *store.ResolvedAIGenerationConfig) (Inputs, error) {
@@ -292,15 +292,17 @@ func (w *Workflow) generateOpenRouterAndSave(ctx context.Context, recorder *usag
 	var generated []characters.GeneratedCharacter
 	var generationState core.GenerationState
 	var actualUsageRequests []ai.UsageRequest
+	request := GenerationRequest{Config: config, NovelID: novelID, UpToEpisodeIndex: upToEpisodeIndex, Batches: inputs.Batches, ProgressSink: progressSink}
+	initial := GenerationSeed{Characters: seedGenerated, Terms: seedTerms, Unresolved: pendingUnresolved, IdentityMergeEvents: seedIdentityMergeEvents}
 	switch strategy {
 	case GenerationStrategyParallelIdentity:
 		runner := generationRunner{ports: w.ports}
-		generated, generationState, actualUsageRequests, err = runner.GenerateParallelIdentityWithCheckpoint(ctx, config, novelID, upToEpisodeIndex, seedGenerated, seedIdentityMergeEvents, seedTerms, inputs.Batches, progressSink, pendingUnresolved)
+		generated, generationState, actualUsageRequests, err = runner.GenerateParallelIdentityWithCheckpoint(ctx, request, initial)
 	case GenerationStrategyDiscoveryParallelCorrection:
-		generated, generationState, actualUsageRequests, err = w.ports.GenerateDiscoveryParallelCorrection(ctx, config, novelID, upToEpisodeIndex, seedGenerated, seedIdentityMergeEvents, seedTerms, inputs.Batches, progressSink, pendingUnresolved)
+		generated, generationState, actualUsageRequests, err = w.ports.GenerateDiscoveryParallelCorrection(ctx, request, initial)
 	default:
 		runner := generationRunner{ports: w.ports}
-		generated, generationState, actualUsageRequests, err = runner.GenerateWithCheckpoint(ctx, config, novelID, upToEpisodeIndex, seedGenerated, seedIdentityMergeEvents, seedTerms, inputs.Batches, progressSink, pendingUnresolved)
+		generated, generationState, actualUsageRequests, err = runner.GenerateWithCheckpoint(ctx, request, initial)
 	}
 	recorder.UseActualRequests(actualUsageRequests)
 	if err != nil {
@@ -402,14 +404,16 @@ func (w *Workflow) generateOpenRouterPreview(ctx context.Context, recorder *usag
 	var generated []characters.GeneratedCharacter
 	var generationState core.GenerationState
 	var actualUsageRequests []ai.UsageRequest
+	request := GenerationRequest{Config: config, NovelID: novelID, UpToEpisodeIndex: upToEpisodeIndex, Batches: inputs.Batches, ProgressSink: progressSink}
+	initial := GenerationSeed{Characters: seedGenerated, Terms: seedTerms, Unresolved: pendingUnresolved, IdentityMergeEvents: seedIdentityMergeEvents}
 	switch strategy {
 	case GenerationStrategyParallelIdentity:
-		generated, generationState, actualUsageRequests, err = w.ports.GenerateParallelIdentity(ctx, config, novelID, upToEpisodeIndex, seedGenerated, seedIdentityMergeEvents, seedTerms, inputs.Batches, progressSink, pendingUnresolved, nil)
+		generated, generationState, actualUsageRequests, err = w.ports.GenerateParallelIdentity(ctx, request, initial, nil)
 	case GenerationStrategyDiscoveryParallelCorrection:
-		generated, generationState, actualUsageRequests, err = w.ports.GenerateDiscoveryParallelCorrection(ctx, config, novelID, upToEpisodeIndex, seedGenerated, seedIdentityMergeEvents, seedTerms, inputs.Batches, progressSink, pendingUnresolved)
+		generated, generationState, actualUsageRequests, err = w.ports.GenerateDiscoveryParallelCorrection(ctx, request, initial)
 	default:
 		runner := generationRunner{ports: w.ports}
-		generated, generationState, actualUsageRequests, err = runner.GeneratePreview(ctx, config, novelID, upToEpisodeIndex, seedGenerated, seedIdentityMergeEvents, seedTerms, inputs.Batches, progressSink, pendingUnresolved)
+		generated, generationState, actualUsageRequests, err = runner.GeneratePreview(ctx, request, initial)
 	}
 	recorder.UseActualRequests(actualUsageRequests)
 	if err != nil {

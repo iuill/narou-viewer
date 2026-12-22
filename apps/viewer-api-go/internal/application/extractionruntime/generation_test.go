@@ -535,7 +535,7 @@ func TestOpenRouterExtractionUsesModelMaxCompletionTokens(t *testing.T) {
 		EpisodeIndexes: []string{"1"},
 		Chunks:         []extractdomain.Chunk{{EpisodeIndex: "1", Title: "一話", Text: "アリスが現れた。"}},
 	}
-	if _, err := server.GenerateBatch(context.Background(), config, "novel-1", "1", nil, nil, batch, nil); err != nil {
+	if _, err := server.GenerateBatch(context.Background(), appextraction.GenerationRequest{Config: config, NovelID: "novel-1", UpToEpisodeIndex: "1"}, appextraction.GenerationSeed{}, batch); err != nil {
 		t.Fatalf("generateOpenRouterExtractionBatch returned error: %v", err)
 	}
 	if chatRequests != 1 {
@@ -612,7 +612,7 @@ func TestOpenRouterExtractionUsesDeltaCandidatesAndStableIDMerges(t *testing.T) 
 		EpisodeIndexes: []string{"2"},
 		Chunks:         []extractdomain.Chunk{{EpisodeIndex: "2", Title: "二話", Text: "アリスはクレアを案内した。"}},
 	}}
-	generated, _, usageRequests, err := server.Workflow().RunOpenRouterPreview(context.Background(), config, "novel-1", "2", seed, nil, batches, nil, nil)
+	generated, _, usageRequests, err := server.Workflow().RunOpenRouterPreview(context.Background(), appextraction.GenerationRequest{Config: config, NovelID: "novel-1", UpToEpisodeIndex: "2", Batches: batches}, appextraction.GenerationSeed{Characters: seed})
 	if err != nil {
 		t.Fatalf("generateOpenRouterExtraction returned error: %v", err)
 	}
@@ -782,7 +782,7 @@ func TestOpenRouterExtractionCheckpointResume(t *testing.T) {
 			progressEvents = append(progressEvents, progress)
 		}
 	}
-	if _, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), config, "novel-1", "2", nil, nil, batches, progressSink, nil); err == nil {
+	if _, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), appextraction.GenerationRequest{Config: config, NovelID: "novel-1", UpToEpisodeIndex: "2", Batches: batches, ProgressSink: progressSink}, appextraction.GenerationSeed{}); err == nil {
 		t.Fatal("first checkpointed generation should fail on the second episode")
 	} else if len(usageRequests) != 1 {
 		t.Fatalf("failed checkpointed generation should preserve completed batch usage: %+v", usageRequests)
@@ -801,7 +801,7 @@ func TestOpenRouterExtractionCheckpointResume(t *testing.T) {
 	failEpisodeTwo = false
 	requestedEpisodes = []string{}
 	progressEvents = []appextraction.BatchProgress{}
-	generated, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), config, "novel-1", "2", nil, nil, batches, progressSink, nil)
+	generated, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), appextraction.GenerationRequest{Config: config, NovelID: "novel-1", UpToEpisodeIndex: "2", Batches: batches, ProgressSink: progressSink}, appextraction.GenerationSeed{})
 	if err != nil {
 		t.Fatalf("resumed checkpointed generation returned error: %v", err)
 	}
@@ -850,7 +850,7 @@ func TestOpenRouterExtractionCheckpointSnapshotIsAuthoritative(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("save checkpoint: %v", err)
 	}
-	generated, generationState, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), config, "novel-1", "1", seed, nil, batches, nil, nil)
+	generated, generationState, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), appextraction.GenerationRequest{Config: config, NovelID: "novel-1", UpToEpisodeIndex: "1", Batches: batches}, appextraction.GenerationSeed{Characters: seed})
 	if err != nil {
 		t.Fatalf("checkpoint generation returned error: %v", err)
 	}
@@ -894,7 +894,7 @@ func TestOpenRouterExtractionCheckpointRejectsGenerationInputMismatch(t *testing
 		t.Fatalf("save stale checkpoint: %v", err)
 	}
 
-	generated, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), newConfig, "novel-1", "1", nil, nil, batches, nil, nil)
+	generated, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), appextraction.GenerationRequest{Config: newConfig, NovelID: "novel-1", UpToEpisodeIndex: "1", Batches: batches}, appextraction.GenerationSeed{})
 	if !checkpointstore.IsIncompatible(err) {
 		t.Fatalf("generation with mismatched checkpoint error = %v, want incompatible", err)
 	}
@@ -944,7 +944,7 @@ func TestOpenRouterExtractionLibraryCheckpointRejectsBatchInputMismatch(t *testi
 		t.Fatalf("save stale library checkpoint: %v", err)
 	}
 
-	generated, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), config, novelID, "1", nil, nil, inputs.Batches, nil, nil)
+	generated, _, usageRequests, err := server.Workflow().RunOpenRouterWithCheckpoint(context.Background(), appextraction.GenerationRequest{Config: config, NovelID: novelID, UpToEpisodeIndex: "1", Batches: inputs.Batches}, appextraction.GenerationSeed{})
 	if !checkpointstore.IsIncompatible(err) {
 		t.Fatalf("library checkpoint generation error = %v, want incompatible", err)
 	}
@@ -983,7 +983,7 @@ func planTestBatches(ctx context.Context, config *store.ResolvedAIGenerationConf
 	var batches []extractdomain.Batch
 	remaining := batch.Chunks
 	for {
-		next, rest, err := runtime.PlanRuntimeBatch(ctx, config, novelID, boundary, known, nil, batch, remaining, nil, nil)
+		next, rest, err := runtime.PlanRuntimeBatch(ctx, appextraction.GenerationRequest{Config: config, NovelID: novelID, UpToEpisodeIndex: boundary}, appextraction.GenerationSeed{Characters: known}, batch, remaining)
 		if err != nil {
 			return nil, err
 		}
