@@ -97,10 +97,48 @@ func (c EPUBSelection) valid(b *epub.Book) bool {
 	return count >= 20
 }
 
-func (s *Store) HasEPUB(hash string) (bool, error) {
-	var found bool
-	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM volumes WHERE source_sha256=?)", hash).Scan(&found)
-	return found, err
+// EPUBReplacement restores chapter choices for the same source file. Skipped
+// chapters have no episode row. CommitEPUB rechecks the target in its transaction.
+func (s *Store) EPUBReplacement(hash string, book *epub.Book) (volumeID int, mappingChanged bool, err error) {
+	rows, err := s.db.Query(`SELECT v.id,e.episode_id,e.title,e.kind FROM volumes v
+ JOIN episodes e ON e.volume_id=v.id WHERE v.source_sha256=?`, hash)
+	if err != nil {
+		return 0, false, err
+	}
+	defer rows.Close()
+	kinds := make(map[int]string)
+	for rows.Next() {
+		var episodeID int
+		var title, kind string
+		if err := rows.Scan(&volumeID, &episodeID, &title, &kind); err != nil {
+			return 0, false, err
+		}
+		index := episodeID - epubEpisodeID(volumeID, 0)
+		if index < 0 || index >= len(book.Episodes) || !epub.SameChapterTitle(title, book.Episodes[index].Title) {
+			mappingChanged = true
+		}
+		kinds[index] = kind
+	}
+	if err := rows.Err(); err != nil {
+		return 0, false, err
+	}
+	// A single shifted chapter makes even the gaps (previously skipped chapters)
+	// ambiguous. Keep all parser suggestions until the user reviews the mapping.
+	if volumeID == 0 || mappingChanged {
+		return volumeID, mappingChanged, nil
+	}
+	for i := range book.Episodes {
+		kind := kinds[i]
+		if kind == "" {
+			kind = "skip"
+		}
+		book.Episodes[i].Kind = kind
+	}
+	return volumeID, false, nil
+}
+
+func epubEpisodeID(volumeID, index int) int {
+	return volumeID*10000 + index + 1
 }
 
 func ensureOrder(tx *sql.Tx, work int, expected []int) error {
@@ -143,7 +181,7 @@ func (s *Store) CommitEPUB(ctx context.Context, f *os.File, b *epub.Book, c EPUB
 	}
 	defer tx.Rollback()
 	var duplicate bool
-	if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM volumes WHERE source_sha256=?)", hash).Scan(&duplicate); err != nil {
+	if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM volumes WHERE source_sha256=? AND id<>?)", hash, c.VolumeID).Scan(&duplicate); err != nil {
 		return "", err
 	}
 	if duplicate {
@@ -234,7 +272,7 @@ func (s *Store) CommitEPUB(ctx context.Context, f *os.File, b *epub.Book, c EPUB
 		if err = ctx.Err(); err != nil {
 			return "", err
 		}
-		index := strconv.Itoa(id*10000 + i + 1)
+		index := strconv.Itoa(epubEpisodeID(id, i))
 		body := strings.ReplaceAll(ep.HTML, `<img src="`, `<img src="`+assets+"/")
 		doc := model.CanonicalEpisode{SchemaVersion: canonicalEpisodeSchemaVersion, EpisodeID: index, SiteEpisodeID: index, DisplayIndex: index, Title: ep.Title, FetchedAt: now, Blocks: []model.BodyBlock{{Type: "title", Text: ep.Title}, {Type: "html", Section: "body", HTML: body}}}
 		path := files + "/" + index + "-" + version + ".json"

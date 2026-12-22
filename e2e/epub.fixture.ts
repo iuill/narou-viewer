@@ -8,7 +8,9 @@ export function book(series: string, number: number) {
     "book.opf": `<package version="3.0"><metadata><title>合成第${number}巻</title><meta property="belongs-to-collection">${series}</meta></metadata>
       <manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>`,
     "star.png": Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+3cRZ5wAAAABJRU5ErkJggg==", "base64"),
-    "a.xhtml": `<html><head><style>rt{font-weight:bold}</style></head><body><h1>第${number}章</h1><p>これは複数巻の読書操作を確認するための合成本文です。巻番号は${number}です。</p><p><span class="em-sesame">星印</span><b>の</b><img class="gaiji-line" src="star.png" alt="星"/><u>説明</u><a role="doc-noteref" href="#note">注</a>です。</p><hr/><p role="doc-footnote"><a id="note">※</a>合成の脚注文です。</p><div><img src="star.png" alt="地図"/><br/>地図の説明<a role="doc-noteref" href="#map">図注</a></div><aside id="map">地図の補足です。</aside><p><ruby>空<rt>そら</rt></ruby></p><audio/></body></html>`
+    "styles/main.css": '@import "../emphasis.css";',
+    "emphasis.css": ".important { font-weight: bold; }",
+    "a.xhtml": `<html><head><link rel="stylesheet" href="styles/main.css"/><style>rt{font-weight:bold}</style></head><body><h1>第${number}<ruby>章<rt>しょう</rt></ruby></h1><p>　これは複数巻の読書操作を確認するための合成本文です。巻番号は${number}です。</p><p>　</p><p><span class="em-sesame">星印</span><span class="important">の</span><img class="gaiji-line" src="star.png" alt="星"/><u>説明</u><a role="doc-noteref" href="#note">注</a>です。</p><hr/><p role="doc-footnote"><a id="note">※</a>合成の脚注文です。</p><div><img src="star.png" alt="地図"/><br/>地図の説明<a role="doc-noteref" href="#map">図注</a></div><aside id="map">地図の補足です。</aside><p><ruby>空<rt>そら</rt></ruby></p><audio/></body></html>`
   });
   const records: Buffer[] = [];
   const directory: Buffer[] = [];

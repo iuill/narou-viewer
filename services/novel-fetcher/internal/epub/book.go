@@ -116,8 +116,23 @@ var errFixed = errors.New("固定レイアウトの EPUB は取り込めませ�
 
 type target struct{ file, id string }
 
-func (a *archive) toc(name string) (map[target]string, error) {
-	titles := map[target]string{}
+type heading struct {
+	label string
+	// The pre-normalization title determines whether older imports kept a divider as a chapter.
+	original string
+}
+
+func SameChapterTitle(a, b string) bool {
+	return strings.Join(strings.Fields(a), "") == strings.Join(strings.Fields(b), "")
+}
+
+func chapterTitle(n *node) heading {
+	// Keep the base text of ruby and use spaces for line breaks in headings.
+	return heading{label: strings.ReplaceAll(noteText(n), "\n", " "), original: n.text()}
+}
+
+func (a *archive) toc(name string) (map[target]heading, error) {
+	titles := map[target]heading{}
 	if name == "" {
 		return titles, nil
 	}
@@ -125,21 +140,21 @@ func (a *archive) toc(name string) (map[target]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	add := func(ref, title string) {
+	add := func(ref string, title heading) {
 		file, id := resolve(name, ref)
 		key := target{file, id}
-		if ref != "" && file != "" && titles[key] == "" {
+		if ref != "" && file != "" && titles[key].label == "" {
 			titles[key] = title
 		}
 	}
 	doc.walk(func(n *node) {
 		if n.tag == "navPoint" {
-			add(n.child("content").attr("src"), n.child("navLabel").text())
+			add(n.child("content").attr("src"), chapterTitle(n.child("navLabel")))
 		}
 		if n.tag == "nav" && slices.Contains(strings.Fields(n.attr("type")), "toc") {
 			n.walk(func(link *node) {
 				if link.tag == "a" {
-					add(link.attr("href"), link.text())
+					add(link.attr("href"), chapterTitle(link))
 				}
 			})
 		}
@@ -211,7 +226,7 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := splitter{preview: preview, book: b, archive: a, titles: titles, css: map[string]styleSheet{}}
+	s := splitter{preview: preview, book: b, archive: a, titles: titles, css: map[string]parsedCSS{}}
 	if cover == "" && coverID != "" {
 		cover = files[coverID]
 	}

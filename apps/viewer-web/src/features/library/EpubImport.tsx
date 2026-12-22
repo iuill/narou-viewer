@@ -5,6 +5,8 @@ import { ApiResponseError } from "../../api/errors";
 export type Volume = { sourceName?: string; workId: number; revision: number; identifier: string; id: number; siteWorkId: string; series: string; label: string; title: string; date: string };
 type Preview = {
   importId: string;
+  replacementVolumeId?: number;
+  chapterMappingChanged?: boolean;
   volumes: Volume[];
   book: {
     identifier: string;
@@ -104,6 +106,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
     if (dialog.current) dialog.current.scrollTop = 0;
     setRemaining(rest);
     setKey("");
+    setConfirmation("");
     setError("");
     setPreview(undefined);
     setBusy("EPUB を解析中…");
@@ -113,15 +116,17 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
       const day = result.book.date.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
       const matches = result.volumes.filter((v) => result.book.identifier && v.identifier === result.book.identifier);
       const match = matches.length === 1 && matches[0].title === result.book.title ? matches[0] : undefined;
-      const selected = suggestedDestination(result.book, result.volumes, previous.current, match?.siteWorkId);
+      const original = result.volumes.find((v) => v.id === result.replacementVolumeId);
+      if (result.replacementVolumeId && !original) throw new Error("登録済みの巻を確認できません。もう一度 EPUB を選択してください。");
+      const selected = original?.siteWorkId ?? suggestedDestination(result.book, result.volumes, previous.current, match?.siteWorkId);
       setSourceName(file.name);
       setSeriesName(result.book.series.trim() || result.book.title);
       setDestination("initial");
-      setTitle(result.book.title);
-      setLabel(result.book.label);
-      setReplaceId(match?.siteWorkId === selected ? match.id : 0);
+      setTitle(original?.title ?? result.book.title);
+      setLabel(original?.label ?? result.book.label);
+      setReplaceId(original?.id ?? (match?.siteWorkId === selected ? match.id : 0));
       setKey(selected);
-      setDate(day);
+      setDate(original?.date ?? day);
       setPosition(
         suggestedPosition(
           result.volumes.filter((v) => v.siteWorkId === selected),
@@ -269,6 +274,18 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
               <p>
                 {book.author} ・ {book.episodes.length} 章{remaining.length ? ` ・ この後に ${remaining.length} 冊` : ""}
               </p>
+              {!!preview.replacementVolumeId && replacement && (
+                <div className="epub-form epub-series-choice" role="status">
+                  <h3>取り込み済みの EPUB です</h3>
+                  <p>「{replacement.series}」の「{[replacement.label, replacement.title].filter(Boolean).join(" ")}」を再解析できます。別の巻には登録できません。</p>
+                </div>
+              )}
+              {preview.chapterMappingChanged && (
+                <section className="epub-warnings" role="alert">
+                  <h3>章の対応が変わっています</h3>
+                  <p>差し替えると、栞・読書位置・メモが別の章を指す場合があります。前回の章の種別は引き継いでいません。「章の分割と種別」を確認してください。</p>
+                </section>
+              )}
               {book.warnings && book.warnings.length > 0 && (
                 <section className="epub-warnings" aria-label="取り込み時の注意" role="status">
                   <h3><span aria-hidden="true">⚠</span> 一部の表示が原本と異なります</h3>
@@ -282,7 +299,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   <p>このまま取り込めます。</p>
                 </section>
               )}
-              <label>
+              {!preview.replacementVolumeId && <label>
                 取り込み先
                 <select
                   value={key}
@@ -295,8 +312,8 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                     </option>
                   ))}
                 </select>
-              </label>
-              {key && (
+              </label>}
+              {key && !preview.replacementVolumeId && (
                 <label>保存方法
                   <select value={replaceId} onChange={(e) => setReplaceId(Number(e.target.value))}>
                     <option value={0}>新しい巻を追加</option>
@@ -304,7 +321,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   </select>
                 </label>
               )}
-              {replacement && <p>「{replacement.label} {replacement.title}」を差し替えます。元の章番号で読書位置・栞・メモを引き継ぎます。</p>}
+              {replacement && !preview.replacementVolumeId && <p>「{replacement.label} {replacement.title}」を差し替えます。元の章番号で読書位置・栞・メモを引き継ぎます。</p>}
               {!key && (
                 <label>
                   シリーズ名
@@ -398,8 +415,14 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
               <button className="btn" type="button" disabled={!!busy} onClick={close}>
                 閉じる
               </button>
-              {error && !preview && remaining.length > 0 && (
-                <button className="btn" type="button" disabled={!!busy} onClick={() => void load(remaining)}>
+              {((error && !preview) || !!preview?.replacementVolumeId) && remaining.length > 0 && (
+                <button className="btn" type="button" disabled={!!busy} onClick={async () => {
+                  if (preview) {
+                    setBusy("次のファイルを準備中…");
+                    await apiFetch(`${endpoint}/${preview.importId}`, { method: "DELETE" }).catch(() => {});
+                  }
+                  await load(remaining);
+                }}>
                   次のファイルへ
                 </button>
               )}

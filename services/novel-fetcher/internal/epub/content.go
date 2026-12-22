@@ -13,18 +13,20 @@ import (
 
 type splitter struct {
 	notes    map[*node]string
-	css      map[string]styleSheet
+	css      map[string]parsedCSS
 	styles   []styleSheet
 	warnings []warning
 
 	preview             bool
 	book                *Book
 	archive             *archive
-	titles              map[target]string
-	file, title         string
+	titles              map[target]heading
+	file                string
+	title, pendingTitle heading
 	part                int
 	inlineDepth         int
-	pendingTitle        string
+	divider             string
+	hasContent          bool
 	paragraph, content  strings.Builder
 	chars, count, total int
 	illustrations       int
@@ -45,7 +47,7 @@ func kind(title string) string {
 }
 
 func (s *splitter) flush() {
-	p := strings.TrimSpace(s.paragraph.String())
+	p := strings.Trim(s.paragraph.String(), " \t\r\n")
 	s.paragraph.Reset()
 	if s.chars > 0 {
 		for range s.illustrations {
@@ -54,10 +56,11 @@ func (s *splitter) flush() {
 	}
 	s.illustrations = 0
 	if p != "" {
-		sceneBreak := strings.Trim(p, "＊*◇◆　 ") == ""
+		sceneBreak := s.chars > 0 && strings.Trim(p, "＊*◇◆　 ") == ""
 		if s.count > 0 && (s.count+s.chars > 15000 || (sceneBreak && s.count >= 12000)) {
 			s.emit()
 		}
+		s.hasContent = s.hasContent || strings.TrimSpace(p) != ""
 		s.content.WriteString("<p>" + p + "</p>")
 		s.count += s.chars
 	}
@@ -65,10 +68,18 @@ func (s *splitter) flush() {
 }
 
 func (s *splitter) emit() {
-	if s.content.Len() == 0 {
-		return
+	// Blank paragraphs are meaningful inside a chapter, but cannot start one.
+	if !s.hasContent {
+		s.content.Reset()
+		if s.divider == "" {
+			return
+		}
+		s.content.WriteString("<p>" + html.EscapeString(s.divider) + "</p>")
+		s.count = utf8.RuneCountInString(s.divider)
 	}
-	title := s.title
+	s.divider = ""
+	s.hasContent = false
+	title := s.title.label
 	if title == "" {
 		title = s.book.Title
 	}
@@ -90,8 +101,8 @@ func (s *splitter) emit() {
 }
 
 func (s *splitter) finish() { s.flush(); s.emit() }
-func (s *splitter) start(title string) {
-	if title != "" {
+func (s *splitter) start(title heading) {
+	if title.label != "" {
 		s.finish()
 		s.title = title
 		s.part = 0
@@ -174,7 +185,7 @@ func (s *splitter) visit(n *node, inherited bookStyle) {
 		s.warn("リストの自動番号や箇条書き記号は省略します")
 	}
 	if id := n.attr("id"); id != "" {
-		if title := s.titles[target{s.file, id}]; title != "" {
+		if title := s.titles[target{s.file, id}]; title.label != "" {
 			if s.inlineDepth == 0 {
 				s.start(title)
 			} else {
@@ -190,6 +201,7 @@ func (s *splitter) visit(n *node, inherited bookStyle) {
 		return
 	case "hr":
 		s.flush()
+		s.hasContent = true
 		s.content.WriteString(`<hr class="reader-scene-break">`)
 		return
 	case "br":
@@ -210,14 +222,23 @@ func (s *splitter) visit(n *node, inherited bookStyle) {
 		}
 	case "h1", "h2", "h3", "h4", "h5", "h6":
 		s.flush()
-		title := n.text()
-		if len(s.titles) == 0 && title != "" && (n.tag == "h1" || n.tag == "h2") {
+		title := chapterTitle(n)
+		if len(s.titles) == 0 && title.label != "" && (n.tag == "h1" || n.tag == "h2") {
 			s.start(title)
 			return
 		}
-		if title != "" && s.count == 0 && (s.title == "" || title == s.title) {
-			s.title = title
-			return
+		if title.label != "" && s.count == 0 {
+			if s.title.label == "" {
+				s.title = title
+				return
+			}
+			if SameChapterTitle(title.label, s.title.label) {
+				// Restore only dividers that used to be emitted before ruby/spacing normalization.
+				if title.original != s.title.original {
+					s.divider = title.label
+				}
+				return
+			}
 		}
 		if s.count >= 12000 {
 			s.emit()
@@ -246,9 +267,9 @@ func (s *splitter) visit(n *node, inherited bookStyle) {
 	s.paragraph.WriteString(close)
 	if close != "" {
 		s.inlineDepth--
-		if s.inlineDepth == 0 && s.pendingTitle != "" {
+		if s.inlineDepth == 0 && s.pendingTitle.label != "" {
 			s.start(s.pendingTitle)
-			s.pendingTitle = ""
+			s.pendingTitle = heading{}
 		}
 	}
 }
