@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, type RefObject, type TouchEvent, useEffect, useEffectEvent, useRef } from "react";
+import { type CSSProperties, type MouseEvent, type RefObject, type TouchEvent, useEffect, useEffectEvent, useId, useRef } from "react";
 import type { EpisodeResponse } from "./features/reader/types";
 import type { ReadingMode } from "./readerPreferences";
 
@@ -82,6 +82,7 @@ export function ReaderPager({
   onViewportTouchEnd,
   onViewportTouchStart
 }: ReaderPagerProps) {
+  const paperGradientId = useId();
   const noteDialog = useRef<HTMLDialogElement>(null);
   const noteBody = useRef<HTMLParagraphElement>(null);
   const selectionWasActive = useRef(false);
@@ -255,11 +256,28 @@ export function ReaderPager({
         <div aria-live="polite" className="reader-loading-overlay" role="status">
           <div className="reader-loading-overlay-card">
             <span aria-hidden="true" className="reader-loading-logo">
-              <span className="reader-loading-book">
-                <span className="reader-loading-book-page reader-loading-book-page-left" />
-                <span className="reader-loading-book-page reader-loading-book-page-right" />
-                <span className="reader-loading-book-bookmark" />
-              </span>
+              <svg aria-hidden="true" className="reader-loading-book" viewBox="0 0 68 48" fill="currentColor">
+                <defs>
+                  <linearGradient id={paperGradientId}>
+                    <stop stopColor="color-mix(in srgb, currentColor 12%, white)" />
+                    <stop offset="18%" stopColor="white" />
+                    <stop offset="36%" stopColor="white" />
+                    <stop offset="50%" stopColor="color-mix(in srgb, currentColor 32%, white)" />
+                    <stop offset="64%" stopColor="white" />
+                    <stop offset="82%" stopColor="white" />
+                    <stop offset="100%" stopColor="color-mix(in srgb, currentColor 12%, white)" />
+                  </linearGradient>
+                </defs>
+                <path d="M1 7Q17 4 34 10Q51 4 67 7V43Q50 41 34 46Q18 41 1 43Z" />
+                <path
+                  className="reader-loading-page"
+                  fill={`url(#${paperGradientId}) white`}
+                  d="M4 4Q19 0 34 7Q49 0 64 4V40Q49 36 34 43Q19 36 4 40ZM34 7V43"
+                />
+                <path d="M4 42Q19 38 33 45M35 45Q49 38 64 42" fill="none" stroke="white" strokeOpacity="0.65" />
+                <path className="reader-loading-lines" d="M10 14H28M10 21H28M10 28H22M40 14H48M40 21H58M40 28H54" />
+                <path d="M52 3H59V17L55.5 14L52 17Z" />
+              </svg>
               <span className="reader-loading-logo-line" />
             </span>
             <strong>本文を読み込み中</strong>
