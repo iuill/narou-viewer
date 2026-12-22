@@ -16,7 +16,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/disintegration/imaging"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
@@ -33,20 +32,14 @@ func decodeCover(data []byte) (image.Image, error) {
 	if len(data) > MaxManualCoverBytes {
 		return nil, ErrInvalidCover
 	}
-	// imaging also registers BMP and TIFF. Keep the upload format allowlist.
-	if !bytes.HasPrefix(data, []byte("\xff\xd8")) && !bytes.HasPrefix(data, []byte("\x89PNG")) && !bytes.HasPrefix(data, []byte("GIF")) && !bytes.HasPrefix(data, []byte("RIFF")) {
-		return nil, ErrInvalidCover
-	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 16384 || cfg.Height > 16384 || cfg.Width*cfg.Height > 16_000_000 {
 		return nil, ErrInvalidCover
 	}
-	if format == "jpeg" {
-		src, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
-		if err != nil {
-			return nil, ErrInvalidCover
-		}
-		return src, nil
+	switch format {
+	case "jpeg", "png", "gif", "webp":
+	default:
+		return nil, ErrInvalidCover
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err == nil && format == "gif" && src.Bounds() != image.Rect(0, 0, cfg.Width, cfg.Height) {
@@ -57,6 +50,11 @@ func decodeCover(data []byte) (image.Image, error) {
 	}
 	if err != nil || src.Bounds().Dx() != cfg.Width || src.Bounds().Dy() != cfg.Height {
 		return nil, ErrInvalidCover
+	}
+	if format == "jpeg" {
+		if orientation := jpegOrientation(data); orientation > 1 {
+			return orientedCover{src, orientation}, nil
+		}
 	}
 	return src, nil
 }
