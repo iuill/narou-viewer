@@ -56,11 +56,9 @@ it.each([true, false])("途中挿入の警告後に確定または末尾への�
     const click = async (name: string) => {
       await act(async () => required(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.includes(name))).click());
     };
-    expect(required(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')).disabled).toBe(true);
-    await click("ファイル名から");
-    expect(required(dialog.querySelector<HTMLInputElement>('[name="title"]')).value).toBe("test");
-    await click("EPUB 情報から");
-    expect(required(dialog.querySelector<HTMLInputElement>('[name="title"]')).value).toBe("序編");
+    expect(dialog.querySelector('button[type="submit"]')).toBeNull();
+    expect(dialog.querySelector('[name="title"]')).toBeNull();
+    expect(window.document.activeElement?.textContent).toContain("同名のシリーズがあります");
     if (!insert) {
       await click("別のシリーズとして作成");
       expect(required(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')).disabled).toBe(false);
@@ -69,7 +67,11 @@ it.each([true, false])("途中挿入の警告後に確定または末尾への�
         select.value = "existing";
         select.dispatchEvent(new window.Event("change", { bubbles: true }));
       });
-    } else await click("連作 に取り込む");
+    } else await click("既存のシリーズに取り込む");
+    await click("ファイル名から");
+    expect(required(dialog.querySelector<HTMLInputElement>('[name="title"]')).value).toBe("test");
+    await click("EPUB 情報から");
+    expect(required(dialog.querySelector<HTMLInputElement>('[name="title"]')).value).toBe("序編");
     expect(required(dialog.querySelectorAll("select")[1]).value).toBe("0");
     const submit = () => act(async () => required(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')).click());
     await submit();

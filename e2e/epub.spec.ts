@@ -18,9 +18,10 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await dialog.getByText("この巻を保存").click();
     await expect(dialog.getByRole("alert")).toContainText("取り込み済み");
     await dialog.getByText("次のファイルへ").click();
+    await expect(dialog.getByRole("heading", { name: "同名のシリーズがあります" })).toBeFocused();
+    await expect(dialog.getByText("この巻を保存")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "既存のシリーズに取り込む" }).click();
     await expect(dialog.getByLabel("巻の題名")).toHaveValue("合成第2巻");
-    await expect(dialog.getByText("この巻を保存")).toBeDisabled();
-    await dialog.getByRole("button", { name: /に取り込む/ }).click();
     await expect(dialog.getByLabel("取り込み先").locator("option:checked")).toHaveText(series);
     await dialog.getByText("この巻を保存").click();
     await expect(page.locator(".library-card").filter({ hasText: series })).toBeVisible();

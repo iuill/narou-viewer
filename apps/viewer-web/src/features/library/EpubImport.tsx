@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, mutateJson, requestJson } from "../../api/http";
 import { ApiResponseError } from "../../api/errors";
 
@@ -40,7 +40,8 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
   const [remaining, setRemaining] = useState<File[]>([]);
   const [sourceName, setSourceName] = useState("");
   const [seriesName, setSeriesName] = useState("");
-  const [separate, setSeparate] = useState(false);
+  const [destination, setDestination] = useState<"initial" | "editing" | "chosen">("initial");
+  const choiceHeading = useRef<HTMLHeadingElement>(null);
   const [title, setTitle] = useState("");
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
@@ -56,12 +57,16 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
   const series = new Map(preview?.volumes.map((v) => [v.siteWorkId, v.series]));
   const book = preview?.book;
   const matches = Array.from(series).filter(([, name]) => name.trim() === seriesName.trim());
-  const needsChoice = !key && !separate && matches.length > 0;
+  const needsChoice = !key && destination !== "chosen" && matches.length > 0;
+  const promptFirst = needsChoice && destination === "initial";
+  useEffect(() => {
+    if (promptFirst) choiceHeading.current?.focus();
+  }, [promptFirst]);
   const fileFields = filenameFields(sourceName);
 
   function choose(id: string) {
     setKey(id);
-    setSeparate(!id);
+    setDestination("chosen");
     setConfirmation("");
     setError("");
     const rows = preview?.volumes.filter((v) => v.siteWorkId === id) ?? [];
@@ -89,7 +94,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
       const selected = sameName ? "" : match?.siteWorkId ?? previous;
       setSourceName(file.name);
       setSeriesName(name);
-      setSeparate(false);
+      setDestination("initial");
       setTitle(result.book.title);
       setLabel(result.book.label);
       setReplaceId(match?.id ?? 0);
@@ -168,6 +173,27 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
     }
   }
 
+  const choice = needsChoice && preview && (
+    <div className="epub-form epub-series-choice">
+      <h3 ref={choiceHeading} tabIndex={-1}>
+        <span aria-hidden="true">i</span>同名のシリーズがあります
+      </h3>
+      <p>「{seriesName.trim()}」に取り込みますか？</p>
+      {matches.map(([id], index) => {
+        const rows = preview.volumes.filter((v) => v.siteWorkId === id);
+        return (
+          <div className="epub-form" key={id}>
+            <p>登録済み {rows.length} 冊 ・ 先頭の巻「{rows[0].title}」</p>
+            <button type="button" className="btn btn--primary" onClick={() => choose(id)}>
+              {matches.length > 1 ? `候補 ${index + 1} に取り込む` : "既存のシリーズに取り込む"}
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" className="btn" onClick={() => choose("")}>別のシリーズとして作成</button>
+    </div>
+  );
+
   return (
     <>
       <button
@@ -212,7 +238,8 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
               />
             </label>
           )}
-          {book && preview && (
+          {promptFirst && <><p>{sourceName}</p>{choice}</>}
+          {book && preview && !promptFirst && (
             <>
               <p>{sourceName}</p>
               <p>
@@ -249,22 +276,11 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   シリーズ名
                   <input required name="series" value={seriesName} onChange={(e) => {
                     setSeriesName(e.target.value);
-                    setSeparate(false);
+                    setDestination("editing");
                   }} />
                 </label>
               )}
-              {needsChoice && (
-                <fieldset className="epub-form">
-                  <legend>「{seriesName.trim()}」は登録済みです。既存のシリーズに取り込みますか？</legend>
-                  {matches.map(([id, name]) => {
-                    const rows = preview.volumes.filter((v) => v.siteWorkId === id);
-                    return <button type="button" key={id} className="btn btn--tonal" onClick={() => choose(id)}>
-                      {name} に取り込む（{rows.length}冊・先頭は {rows[0].title}）
-                    </button>;
-                  })}
-                  <button type="button" className="btn" onClick={() => choose("")}>別のシリーズとして作成</button>
-                </fieldset>
-              )}
+              {!promptFirst && choice}
               <div className="epub-form">
                 <p>巻の題名と番号を入力</p>
                 <div className="epub-actions">
@@ -335,13 +351,13 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
               </details>
             </>
           )}
-          <p>
+          {!promptFirst && <p>
             元の EPUB もサーバーに保存します。取り込み時に AI は使用しません。AI
             機能を使うと本文や抜粋が外部サービスに送信される場合があります。
-          </p>
+          </p>}
           {busy && <p role="status">{busy}</p>}
           <div className="epub-footer">
-            {needsChoice && <p role="status">同名シリーズの取り込み先を選んでください。</p>}
+            {needsChoice && !promptFirst && <p role="status">同名シリーズの取り込み先を選んでください。</p>}
             {error && <p role="alert">{error}</p>}
             {confirmation && <p role="alert">{confirmation}</p>}
             <div className="epub-actions">
@@ -359,7 +375,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                   setConfirmation("");
                 }}>末尾を選ぶ</button>
               )}
-              {preview && (
+              {preview && !promptFirst && (
                 <button className="btn btn--primary" type="submit" disabled={!!busy || needsChoice}>
                   {replacement ? (confirmation ? "差し替えを確定" : "差し替えを確認") : (confirmation ? "挿入を確定" : "この巻を保存")}
                 </button>
