@@ -108,19 +108,23 @@ func TestEPUBVolumes(t *testing.T) {
 	if _, err = s.DB().Exec("DROP TRIGGER fail"); err != nil {
 		t.Fatal(err)
 	}
-	change := VolumeChange{SiteWorkID: c.SiteWorkID, VolumeID: 3, Revision: 1, Order: c.Order, Position: 1, Title: "改題", Label: "前編", Date: "2025-01-01"}
+	change := VolumeChange{SiteWorkID: c.SiteWorkID, Series: c.Series, OriginalSeries: c.Series, Order: c.Order, Volumes: []VolumeEdit{
+		{ID: 3, Revision: 1, Title: "改題", Label: "前編"},
+		{ID: 1, Revision: 1, Title: "単巻"},
+		{ID: 2, Revision: 1, Title: "単巻"},
+	}}
 	update := func(want error) {
 		t.Helper()
 		if err := s.ChangeVolume(context.Background(), change); err != want {
 			t.Fatalf("change: %v, want %v", err, want)
 		}
 	}
-	change.Date = "bad"
+	change.Volumes[0].Date = "bad"
 	update(ErrInvalidEPUB)
-	change.Date = ""
-	change.Title = ""
+	change.Volumes[0].Date = ""
+	change.Volumes[0].Title = ""
 	update(ErrInvalidEPUB)
-	change.Title = "改題"
+	change.Volumes[0].Title = "改題"
 	update(nil)
 	update(ErrChangedEPUB)
 	change.Order = []int{3, 1, 2}
@@ -149,7 +153,8 @@ func TestEPUBVolumes(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(root, reordered[1].BodyPath)); !os.IsNotExist(err) {
 		t.Fatal("old body retained")
 	}
-	change.Revision = 3
+	change = VolumeChange{SiteWorkID: c.SiteWorkID, Order: c.Order, VolumeID: 3, Revision: 3}
+	update(ErrInvalidEPUB)
 	change.Delete = true
 	update(nil)
 	if _, err = os.Stat(filepath.Dir(filepath.Join(root, replaced[0].BodyPath))); !os.IsNotExist(err) {

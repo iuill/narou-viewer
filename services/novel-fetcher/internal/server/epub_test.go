@@ -79,7 +79,7 @@ func TestEPUBImport(t *testing.T) {
 		t.Fatal("volume list")
 	}
 	v := listing.Volumes[0]
-	change, _ := json.Marshal(storage.VolumeChange{SiteWorkID: v.SiteWorkID, VolumeID: v.ID, Revision: v.Revision, Order: []int{v.ID}, Position: 1, Title: "改題"})
+	change, _ := json.Marshal(storage.VolumeChange{SiteWorkID: v.SiteWorkID, Series: v.Series, OriginalSeries: v.Series, Order: []int{v.ID}, Volumes: []storage.VolumeEdit{{ID: v.ID, Revision: v.Revision, Title: "改題"}}})
 	send("POST", "/volumes", "bad", 400)
 	send("POST", "/volumes", string(change), 200)
 	send("POST", "/volumes", string(change), 409)

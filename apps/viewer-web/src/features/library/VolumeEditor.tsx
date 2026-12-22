@@ -68,7 +68,7 @@ export function VolumeEditor({ workId, onSaved }: { workId: string; onSaved: () 
     if (!volumes.length || busy) return;
     const order = original.map((v) => v.id);
     const change = remove && volume
-      ? { volumeId: volume.id, revision: volume.revision, position: order.indexOf(volume.id) + 1, delete: true }
+      ? { volumeId: volume.id, revision: volume.revision, delete: true }
       : { series, originalSeries: original[0].series, volumes: volumes.map(({ id, revision, title, label, date }) => ({ id, revision, title, label, date })) };
     setBusy(true);
     setError("");
@@ -101,10 +101,17 @@ export function VolumeEditor({ workId, onSaved }: { workId: string; onSaved: () 
           ) : volumes.length > 0 && (
             <>
               <label>シリーズ名<input required disabled={busy} value={series} onChange={(e) => setSeries(e.target.value)} /></label>
-              <p>巻名を押すと編集できます。ドラッグまたは上下の矢印で並べ替えます。</p>
+              <p>巻名を押すと編集できます。左のつまみをドラッグするか、上下の矢印で並べ替えます。</p>
               <ol className="epub-volumes">
                 {volumes.map((v, i) => (
                   <li key={v.id} data-target={target === v.id}
+                    onDragStart={(e) => {
+                      if (!(e.target instanceof HTMLElement) || !e.target.matches(".epub-grip")) return;
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", String(v.id));
+                      setDragging(v.id);
+                    }}
+                    onDragEnd={() => { setDragging(0); setTarget(0); }}
                     onDragOver={(e) => {
                       if (!dragging) return;
                       e.preventDefault();
@@ -117,14 +124,8 @@ export function VolumeEditor({ workId, onSaved }: { workId: string; onSaved: () 
                       setTarget(0);
                     }}>
                     <div className="epub-volume-row">
+                      <span className="epub-grip" aria-hidden="true" draggable={!busy && volumes.length > 1}>⠿</span>
                       <button type="button" className="btn btn--tonal" disabled={busy} aria-expanded={editing === v.id}
-                        draggable={!busy && volumes.length > 1}
-                        onDragStart={(e) => {
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData("text/plain", String(v.id));
-                          setDragging(v.id);
-                        }}
-                        onDragEnd={() => { setDragging(0); setTarget(0); }}
                         onClick={() => setEditing(editing === v.id ? 0 : v.id)}>
                         <strong>{i + 1}. {v.label} {v.title}</strong>
                         <small>{v.sourceName || "ファイル名の記録なし"}</small>

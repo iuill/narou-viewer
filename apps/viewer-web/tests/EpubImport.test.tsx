@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { ApiResponseError } from "../src/api/errors";
 import { mutateJson, requestJson } from "../src/api/http";
-import { EpubImport, filenameFields } from "../src/features/library/EpubImport";
+import { EpubImport, filenameFields, suggestedDestination } from "../src/features/library/EpubImport";
 
 vi.mock("../src/api/http", () => ({ requestJson: vi.fn(), mutateJson: vi.fn(), apiFetch: vi.fn() }));
 
@@ -16,11 +16,26 @@ function required<T>(value: T | null | undefined): T {
   return value;
 }
 
+it("連続取り込みは元のシリーズ名が同じときだけ直前の保存先を使う", () => {
+  const previous = { series: "連作", siteWorkId: "saved" };
+  const book = { series: " 連作 ", title: "下巻" };
+  const volumes = [{ series: "連作", siteWorkId: "other" }, { series: "改名後", siteWorkId: "saved" }];
+  expect(suggestedDestination(book, volumes, previous)).toBe("saved");
+  expect(suggestedDestination(book, [volumes[0]], previous)).toBe("");
+  expect(suggestedDestination(book, volumes, null)).toBe("");
+  expect(suggestedDestination({ ...book, series: "別作品" }, volumes, previous, "saved")).toBe("");
+  expect(suggestedDestination({ ...book, series: "" }, volumes, { ...previous, series: "" })).toBe("");
+  expect(suggestedDestination({ ...book, series: "旧題" }, volumes, null, "saved")).toBe("saved");
+});
+
 it.each([
   ["星の航路 第１２巻.epub", "星の航路", "１２"],
   ["星の航路（上）.EPUB", "星の航路", "上"],
   ["旅路_03.epub", "旅路", "03"],
   ["星の航路 Vol. 1.5.epub", "星の航路", "1.5"],
+  ["星の航路 全10巻.epub", "星の航路 全10巻", ""],
+  ["星の航路 2024-05.epub", "星の航路 2024-05", ""],
+  ["星の航路 第2巻 出発.epub", "星の航路 出発", "2"],
   ["短編集.epub", "短編集", ""]
 ])("元のファイル名 %s から巻の候補を作る", (file, title, label) => {
   expect(filenameFields(file)).toEqual({ title, label });
@@ -127,7 +142,7 @@ it.each([true, false])("巻の削除または並べ替えは確認後にだけ�
     await click(remove ? "削除を確定" : "変更を確定");
     expect(mutateJson).toHaveBeenLastCalledWith("/api/library/epub-imports/volumes",
       expect.objectContaining({ order: [3,1,2], confirm: true, ...(remove
-        ? { volumeId: 1, revision: 2, position: 2, delete: true }
+        ? { volumeId: 1, revision: 2, delete: true }
         : { volumes: [1,3,2].map((id) => expect.objectContaining({ id, revision: 2 })) }) }),
       expect.any(String));
     expect(saved).toHaveBeenCalledOnce();

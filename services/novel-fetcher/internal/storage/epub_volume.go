@@ -73,10 +73,6 @@ type VolumeChange struct {
 	VolumeID   int    `json:"volumeId"`
 	Revision   int    `json:"revision"`
 	Order      []int  `json:"order"`
-	Position   int    `json:"position"`
-	Label      string `json:"label"`
-	Title      string `json:"title"`
-	Date       string `json:"date"`
 	Delete     bool   `json:"delete"`
 }
 
@@ -85,11 +81,7 @@ func (s *Store) ChangeVolume(ctx context.Context, c VolumeChange) error {
 		return s.editSeries(ctx, c)
 	}
 	i := slices.Index(c.Order, c.VolumeID)
-	if i < 0 || c.Position < 1 || c.Position > len(c.Order) || c.Delete && len(c.Order) == 1 {
-		return ErrInvalidEPUB
-	}
-	edit := VolumeEdit{ID: c.VolumeID, Title: c.Title, Label: c.Label, Date: c.Date}
-	if !c.Delete && !edit.valid() {
+	if !c.Delete || i < 0 || len(c.Order) < 2 {
 		return ErrInvalidEPUB
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -109,24 +101,14 @@ func (s *Store) ChangeVolume(ctx context.Context, c VolumeChange) error {
 	if err != nil {
 		return err
 	}
-	order := slices.Delete(slices.Clone(c.Order), i, i+1)
-	if c.Delete {
-		if _, err = tx.Exec("DELETE FROM episodes WHERE volume_id=?", c.VolumeID); err != nil {
-			return err
-		}
-		if _, err = tx.Exec("DELETE FROM volumes WHERE id=?", c.VolumeID); err != nil {
-			return err
-		}
-	} else {
-		order = slices.Insert(order, c.Position-1, c.VolumeID)
-		if err = edit.save(tx); err != nil {
-			return err
-		}
+	if _, err = tx.Exec("DELETE FROM episodes WHERE volume_id=?", c.VolumeID); err != nil {
+		return err
 	}
-	for pos, id := range order {
-		if _, err = tx.Exec("UPDATE volumes SET position=? WHERE id=?", pos+1, id); err != nil {
-			return err
-		}
+	if _, err = tx.Exec("DELETE FROM volumes WHERE id=?", c.VolumeID); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("UPDATE volumes SET position=position-1 WHERE work_id=? AND position>?", work, i+1); err != nil {
+		return err
 	}
 	if err = finishVolumeUpdate(tx, work, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return err
@@ -134,10 +116,8 @@ func (s *Store) ChangeVolume(ctx context.Context, c VolumeChange) error {
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	if c.Delete {
-		for _, p := range []string{"volumes", "assets/volumes"} {
-			os.RemoveAll(filepath.Join(s.rootDir, dir, p, suffix))
-		}
+	for _, p := range []string{"volumes", "assets/volumes"} {
+		os.RemoveAll(filepath.Join(s.rootDir, dir, p, suffix))
 	}
 	return nil
 }

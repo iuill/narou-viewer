@@ -663,7 +663,7 @@
 
 .epub-volume-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  grid-template-columns: 24px minmax(0, 1fr) 44px 44px;
   align-items: center;
   gap: 6px;
 }
@@ -673,13 +673,21 @@
   height: auto;
 }
 
-.epub-volume-row .btn:first-child {
+.epub-grip {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  font-size: 1.25rem;
+  cursor: grab;
+  user-select: none;
+}
+
+.epub-volume-row .btn--tonal {
   display: grid;
   justify-items: start;
   justify-content: stretch;
   text-align: left;
   white-space: normal;
-  cursor: grab;
   gap: 4px;
 }
 

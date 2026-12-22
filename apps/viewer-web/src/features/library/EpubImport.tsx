@@ -23,10 +23,32 @@ const kinds = { body: "本文", frontmatter: "口絵・紹介", afterword: "あ�
 
 export function filenameFields(name: string) {
   const stem = name.replace(/\.epub$/i, "").trim();
+  // A collection size or a publication date is not a volume number.
+  if (/全\s*[0-9０-９一二三四五六七八九十百]+\s*巻|[0-9０-９]{4}[-_][0-9０-９]{1,2}(?:[-_][0-9０-９]{1,2})?$/.test(stem)) {
+    return { title: stem, label: "" };
+  }
   const match = stem.match(/(?:(?:第\s*)?([0-9０-９一二三四五六七八九十百.．]+|上|中|下)\s*巻|[（(【\[]([0-9０-９.．]+|上|中|下)[）)】\]]|(?:vol\.?\s*|[\s_-]+)([0-9０-９.．]+|上|中|下)$)/i);
   if (!match) return { title: stem, label: "" };
-  const title = stem.replace(match[0], " ").replace(/^[\s_-]+|[\s_-]+$/g, "").trim();
+  const title = stem.replace(match[0], " ").replace(/\s+/g, " ").replace(/^[\s_-]+|[\s_-]+$/g, "").trim();
   return { title: title || stem, label: match[1] || match[2] || match[3] };
+}
+
+type PreviousImport = { series: string; siteWorkId: string };
+
+export function suggestedDestination(
+  book: Pick<Preview["book"], "series" | "title">,
+  volumes: Pick<Volume, "series" | "siteWorkId">[],
+  previous: PreviousImport | null,
+  replacement?: string
+) {
+  const source = book.series.trim();
+  if (previous) {
+    // A user may have renamed the series when saving the preceding book.
+    if (!source || source !== previous.series) return "";
+    return volumes.some((v) => v.siteWorkId === previous.siteWorkId) ? previous.siteWorkId : "";
+  }
+  const name = source || book.title.trim();
+  return volumes.some((v) => v.series.trim() === name) ? "" : replacement ?? "";
 }
 
 function suggestedPosition(volumes: Volume[], date: string) {
@@ -37,6 +59,7 @@ function suggestedPosition(volumes: Volume[], date: string) {
 export function EpubImport({ onImported }: { onImported?: (count: number) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [preview, setPreview] = useState<Preview>();
+  const previous = useRef<PreviousImport | null>(null);
   const [remaining, setRemaining] = useState<File[]>([]);
   const [sourceName, setSourceName] = useState("");
   const [seriesName, setSeriesName] = useState("");
@@ -75,11 +98,11 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
     setPosition(suggestedPosition(rows, date));
   }
 
-  async function load(files: File[], previous = "") {
+  async function load(files: File[]) {
     const [file, ...rest] = files;
     if (!file) return;
     setRemaining(rest);
-    setKey(previous);
+    setKey("");
     setError("");
     setPreview(undefined);
     setBusy("EPUB を解析中…");
@@ -89,15 +112,13 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
       const day = result.book.date.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
       const matches = result.volumes.filter((v) => result.book.identifier && v.identifier === result.book.identifier);
       const match = matches.length === 1 && matches[0].title === result.book.title ? matches[0] : undefined;
-      const name = result.book.series || result.book.title;
-      const sameName = result.volumes.some((v) => v.series.trim() === name.trim());
-      const selected = sameName ? "" : match?.siteWorkId ?? previous;
+      const selected = suggestedDestination(result.book, result.volumes, previous.current, match?.siteWorkId);
       setSourceName(file.name);
-      setSeriesName(name);
+      setSeriesName(result.book.series.trim() || result.book.title);
       setDestination("initial");
       setTitle(result.book.title);
       setLabel(result.book.label);
-      setReplaceId(match?.id ?? 0);
+      setReplaceId(match?.siteWorkId === selected ? match.id : 0);
       setKey(selected);
       setDate(day);
       setPosition(
@@ -154,7 +175,8 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
       setConfirmation("");
       if (remaining.length) {
         setSaved((n) => n + 1);
-        await load(remaining, result.siteWorkId);
+        previous.current = { series: preview.book.series.trim(), siteWorkId: result.siteWorkId };
+        await load(remaining);
       } else {
         dialog.current?.close();
         setPreview(undefined);
@@ -201,6 +223,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
         type="button"
         onClick={() => {
           setError("");
+          previous.current = null;
           setRemaining([]);
           dialog.current?.showModal();
         }}
@@ -365,7 +388,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
                 閉じる
               </button>
               {error && !preview && remaining.length > 0 && (
-                <button className="btn" type="button" disabled={!!busy} onClick={() => void load(remaining, key)}>
+                <button className="btn" type="button" disabled={!!busy} onClick={() => void load(remaining)}>
                   次のファイルへ
                 </button>
               )}

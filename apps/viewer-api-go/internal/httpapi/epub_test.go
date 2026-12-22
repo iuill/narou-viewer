@@ -62,7 +62,7 @@ func TestEPUBInsertionGuard(t *testing.T) {
 	requestJSON(t, h, "POST", base+"/volumes", epubCommit{}, 400)
 	change := selection
 	change.VolumeID = 2
-	requestJSON(t, h, "POST", base+"/volumes", change, 200)
+	requestJSON(t, h, "POST", base+"/volumes", change, 400)
 	requestJSON(t, h, "POST", path, change, 409)
 	change.Confirm = true
 	requestJSON(t, h, "POST", path, change, 200)
@@ -94,8 +94,6 @@ func TestEPUBInsertionGuard(t *testing.T) {
 	requestJSON(t, h, "POST", base+"/volumes", batch, 200)
 	batch.Volumes[0].ID = 3
 	requestJSON(t, h, "POST", base+"/volumes", batch, 409)
-	change.Title = "新しい題名"
-	requestJSON(t, h, "POST", base+"/volumes", change, 200)
 	requestJSON(t, h, "POST", path, change, 409)
 	selection.Position = 2
 	requestJSON(t, h, "POST", path, selection, 200)

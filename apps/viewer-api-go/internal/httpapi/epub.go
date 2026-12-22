@@ -130,10 +130,7 @@ func validVolumeChange(c epubCommit) bool {
 	if c.Volumes != nil {
 		return len(c.Volumes) > 0 && len(c.Volumes) == len(c.Order) && c.VolumeID == 0 && !c.Delete
 	}
-	if c.VolumeID <= 0 || c.Position < 1 || c.Position > len(c.Order) || !slices.Contains(c.Order, c.VolumeID) || c.Delete && len(c.Order) == 1 {
-		return false
-	}
-	return true
+	return c.Delete && c.VolumeID > 0 && len(c.Order) > 1 && slices.Contains(c.Order, c.VolumeID)
 }
 
 func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epubCommit, replace bool) bool {
@@ -153,9 +150,6 @@ func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epu
 	}
 	// Metadata-only edits preserve episode order, bodies and extraction hashes.
 	if c.Volumes != nil && slices.EqualFunc(ids, c.Volumes, func(id int, v epubVolumeEdit) bool { return id == v.ID }) {
-		return true
-	}
-	if c.VolumeID != 0 && !replace && !c.Delete && ids[c.Position-1] == c.VolumeID {
 		return true
 	}
 	jobs, err := s.extractionJobQueue.List(r.Context(), novel)
