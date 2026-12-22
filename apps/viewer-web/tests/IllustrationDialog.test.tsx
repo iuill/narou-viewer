@@ -6,7 +6,9 @@ import type { Illustration } from "../src/features/illustration/api";
 import { IllustrationDialog } from "../src/features/illustration/IllustrationDialog";
 import { episodeIllustrationChangedEvent } from "../src/features/memos/illustrationEvents";
 
+const position = { afterBlock: 3, contentEtag: "fixture" };
 const plan = {
+  position,
   scene: "合成の門",
   prompt: "静かな門を描く",
   characters: [
@@ -33,7 +35,7 @@ async function render(illustrations: Illustration[] = [], previousEpisodeIndex: 
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
   await act(async () => root?.render(
-    <IllustrationDialog novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} previousEpisodeIndex={previousEpisodeIndex} previousEpisodeFetched={previousEpisodeFetched} />
+    <IllustrationDialog sourceContentEtag={position.contentEtag} getTarget={() => ({ position, continues: true })} novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} previousEpisodeIndex={previousEpisodeIndex} previousEpisodeFetched={previousEpisodeFetched} />
   ));
   return {
     container,
@@ -68,6 +70,16 @@ afterEach(async () => {
 });
 
 describe("AI挿絵の確認", () => {
+  it("本文の版が異なる挿絵を選んだときだけ位置ずれの可能性を伝える", async () => {
+    const { container } = await render([
+      { assetId: "old.png", memoId: "old", scene: "門", position: { ...position, contentEtag: "old" } },
+      { assetId: "new.png", memoId: "new", scene: "橋", position }
+    ]);
+    expect(container.textContent).toContain("挿絵の位置が場面からずれている場合があります");
+    await click(container, "橋");
+    expect(container.textContent).not.toContain("本文の版が異なるため");
+  });
+
   it("保存済みの画像を再表示するだけでは生成せず、閉じられる", async () => {
     const { container, fetch, onClose } = await render([{ assetId: "saved.png", memoId: "saved", scene: "門" }]);
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/library/novels/fixture/memo-assets/saved.png");
@@ -80,6 +92,7 @@ describe("AI挿絵の確認", () => {
 
   it("挿絵案と画像を別々に依頼し、生成の失敗後も確認済みの案を使える", async () => {
     const { container, fetch } = await render();
+    expect(container.textContent).toContain("次のページに続きます");
     const changed = vi.fn();
     window.addEventListener(episodeIllustrationChangedEvent, changed);
     expect(fetch).not.toHaveBeenCalled();
@@ -93,7 +106,7 @@ describe("AI挿絵の確認", () => {
     expect(container.textContent).toContain("本文の描写（第1話・参考）「旅人は青い外套を着た。」");
     expect(container.textContent).toContain("人物一覧の容姿（参考）「茶色の瞳」");
     expect(container.textContent).toContain("容姿の根拠を確認できませんでした");
-    expect(fetch).toHaveBeenLastCalledWith("/api/library/novels/fixture/episodes/3/illustration/plan", expect.objectContaining({ method: "POST" }));
+    expect(fetch).toHaveBeenLastCalledWith("/api/library/novels/fixture/episodes/3/illustration/paragraph/plan", expect.objectContaining({ method: "POST", body: JSON.stringify(position) }));
 
     const style = container.querySelector("select");
     expect(style?.value).toBe("light_novel");

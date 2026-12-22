@@ -179,6 +179,7 @@ export type ReaderDocumentResponse = {
 };
 
 export type EpisodeResponse = {
+  sourceContentEtag?: string;
   novelId: string;
   episodeIndex: EpisodeIndex;
   title: string;

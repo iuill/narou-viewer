@@ -15,9 +15,11 @@ type PositionCursor = {
   value: number;
 };
 
+export type ReaderIllustration = { url: string; memoId?: string; afterBlock?: number; beforeBreak?: number };
+
 type RenderReaderDocumentOptions = {
   enableVisibilityFragments?: boolean;
-  illustrationUrls?: string[];
+  illustrationUrls?: ReaderIllustration[];
 };
 
 const SAFE_URL_SCHEMES = new Set(["http", "https", "mailto"]);
@@ -478,7 +480,44 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
     .join("");
 }
 
-function renderBlockHtml(block: ReaderBlock, cursor: PositionCursor, options: RenderReaderDocumentOptions): string {
+// Split only where an illustration is saved. Keep the break in the position
+// stream and reopen links on the other side without making the image a link.
+function renderIllustratedParagraph(
+  tokens: ReaderInlineToken[], index: number, cursor: PositionCursor, options: RenderReaderDocumentOptions, images: Map<number, string>
+): string {
+  type Chunk = { tokens: ReaderInlineToken[]; beforeBreak: number };
+  let breaks = 0;
+  function split(items: ReaderInlineToken[]): Chunk[] {
+    const chunks: Chunk[] = [];
+    let current: ReaderInlineToken[] = [];
+    function add(token: ReaderInlineToken, beforeBreak: number) {
+      current.push(token);
+      if (beforeBreak && images.has(beforeBreak)) {
+        chunks.push({ tokens: current, beforeBreak });
+        current = [];
+      }
+    }
+    for (const token of items) {
+      if (token.type === "link") {
+        for (const child of split(token.children)) {
+          add({ ...token, children: child.tokens }, child.beforeBreak);
+        }
+      } else {
+        add(token, token.type === "lineBreak" ? ++breaks : 0);
+      }
+    }
+    if (current.length) chunks.push({ tokens: current, beforeBreak: 0 });
+    return chunks;
+  }
+  const chunks = split(tokens);
+  return chunks.map(({ tokens, beforeBreak }, i) => {
+    const offset = i === 0 ? 0 : chunks[i - 1].beforeBreak;
+    const content = renderInlineTokens(tokens, cursor, options);
+    return `<p data-reader-block-index="${index}" data-reader-break-offset="${offset}">${content}</p>${images.get(beforeBreak) ?? ""}`;
+  }).join("");
+}
+
+function renderBlockHtml(block: ReaderBlock, index: number | undefined, cursor: PositionCursor, options: RenderReaderDocumentOptions): string {
   const enableVisibilityFragments = options.enableVisibilityFragments === true;
 
   if (block.type === "meta") {
@@ -490,7 +529,8 @@ function renderBlockHtml(block: ReaderBlock, cursor: PositionCursor, options: Re
   }
 
   if (block.type === "paragraph") {
-    return `<p>${renderInlineTokens(block.inlines, cursor, options)}</p>`;
+    const attribute = index === undefined ? "" : ` data-reader-block-index="${index}"`;
+    return `<p${attribute}>${renderInlineTokens(block.inlines, cursor, options)}</p>`;
   }
 
   if (block.type === "image") {
@@ -522,6 +562,19 @@ function renderBlockHtml(block: ReaderBlock, cursor: PositionCursor, options: Re
   return `<div class="reader-html-fragment" data-reader-pagination-fragment="html"${positionAttributes}>${renderHtmlFallback(block.html)}</div>`;
 }
 
+function isBodyParagraph(block: ReaderBlock) {
+  return block.type === "paragraph" && block.section === "body";
+}
+
+function countLineBreaks(tokens: ReaderInlineToken[]): number {
+  let count = 0;
+  for (const token of tokens) {
+    if (token.type === "lineBreak") count++;
+    if (token.type === "link") count += countLineBreaks(token.children);
+  }
+  return count;
+}
+
 export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options: RenderReaderDocumentOptions = {}): string {
   const htmlParts: string[] = [];
   let activeSection: ReaderSectionRole | null = null;
@@ -541,27 +594,45 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
   };
 
   // Illustrations are local decoration, not part of the canonical reading-position stream.
-  const illustration = options.illustrationUrls?.map((url) => {
+  const paragraphs = readerDocument.blocks.filter(isBodyParagraph);
+  const images = new Map<number, string>();
+  const inlineImages = new Map<number, Map<number, string>>();
+  for (const { url, memoId, afterBlock, beforeBreak } of options.illustrationUrls ?? []) {
     const src = sanitizeUrl(url);
-    return src
-      ? `<p class="reader-episode-illustration"><img src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`
-      : "";
-  }).join("") ?? "";
+    if (!src) continue;
+    const index = Math.min(afterBlock ?? -1, paragraphs.length - 1);
+    const block = paragraphs[index];
+    const memo = memoId ? ` data-illustration-memo="${escapeAttribute(memoId)}"` : "";
+    const image = `<p class="reader-episode-illustration"><img${memo} src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`;
+    if (beforeBreak && beforeBreak > 0 && index === afterBlock && block?.type === "paragraph" && beforeBreak <= countLineBreaks(block.inlines)) {
+      const byBreak = inlineImages.get(index) ?? new Map<number, string>();
+      byBreak.set(beforeBreak, (byBreak.get(beforeBreak) ?? "") + image);
+      inlineImages.set(index, byBreak);
+    } else {
+      images.set(index, (images.get(index) ?? "") + image);
+    }
+  }
   const hasTitle = readerDocument.blocks.some((block) => block.type === "title");
-  let pendingIllustration = illustration;
+  let pendingIllustration = images.get(-1) ?? "";
   if (!hasTitle && pendingIllustration) {
     htmlParts.push(pendingIllustration);
     pendingIllustration = "";
   }
 
+  let paragraphIndex = 0;
   for (const block of readerDocument.blocks) {
+    const index = isBodyParagraph(block) ? paragraphIndex++ : undefined;
     const nextSection = "section" in block ? block.section : null;
     if (nextSection !== activeSection) {
       flushSection();
       activeSection = nextSection;
     }
 
-    const html = renderBlockHtml(block, cursor, options);
+    const byBreak = index === undefined ? undefined : inlineImages.get(index);
+    const content = index !== undefined && byBreak && block.type === "paragraph"
+      ? renderIllustratedParagraph(block.inlines, index, cursor, options, byBreak)
+      : renderBlockHtml(block, index, cursor, options);
+    const html = index === undefined ? content : content + (images.get(index) ?? "");
     if (html.length === 0) {
       continue;
     }

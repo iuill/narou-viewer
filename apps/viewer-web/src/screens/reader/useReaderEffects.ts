@@ -10,6 +10,7 @@ import {
   normalizeVerticalReservePx,
 } from "../../features/reader/verticalPagination";
 import type { ReaderSyncConflict, ReaderSyncConflictResolutionState } from "../../hooks/useReaderState";
+import type { ReaderIllustration } from "../../readerDocument";
 import { scrollReaderPositionIntoView } from "../../readerPosition";
 import type { ReaderExperimentalFontWeight } from "../../readerExperimentalFonts";
 import type { ReadingMode } from "../../readerPreferences";
@@ -30,7 +31,10 @@ type UseReaderEffectsOptions = ReturnType<typeof useReaderPagingHelpers> & {
   debugPageOverflow: boolean;
   episode: EpisodeResponse | null;
   hasStableReaderEpisode: boolean;
-  illustrationUrls: string[];
+  illustrationUrls: ReaderIllustration[];
+  illustrationsLoaded: boolean;
+  illustrationMemoId?: string;
+  finishIllustrationJump: (samePage: boolean) => void;
   isEpisodeLayoutReady: boolean;
   isEpisodeLoading: boolean;
   isReaderFullscreen: boolean;
@@ -81,6 +85,9 @@ export function useReaderEffects({
   getPagingMetrics,
   hasStableReaderEpisode,
   illustrationUrls,
+  illustrationsLoaded,
+  illustrationMemoId,
+  finishIllustrationJump,
   isEpisodeLayoutReady,
   isEpisodeLoading,
   isReaderFullscreen,
@@ -221,8 +228,33 @@ export function useReaderEffects({
       }
 
       setTotalPages(pendingImageCount > 0 ? 1 : calculatedPages);
-      if (readingMode === "vertical" && pendingImageCount === 0) {
-        prepareVerticalPageSnapshot(viewport);
+      const pages = readingMode === "vertical" && pendingImageCount === 0 ? prepareVerticalPageSnapshot(viewport) : null;
+      if (illustrationMemoId && episode.novelId === selectedNovelId && episode.episodeIndex === selectedEpisodeIndex) {
+        // Resolve on this layout pass. The previous page snapshot may predate the gallery.
+        if (!illustrationsLoaded || pendingImageCount > 0) {
+          setLayoutReady(false);
+          return;
+        }
+        const image = Array.from(viewport.querySelectorAll<HTMLImageElement>(".reader-episode-illustration img"))
+          .find((item) => item.dataset.illustrationMemo === illustrationMemoId);
+        let page = 0;
+        if (image?.naturalWidth) {
+          if (pages) {
+            page = Math.max(0, pages.findIndex((item) => item.visibilityTargets?.includes(image)));
+          } else {
+            const rect = image.getBoundingClientRect();
+            const center = viewport.scrollTop + rect.top - viewport.getBoundingClientRect().top - viewport.clientTop + rect.height / 2;
+            page = Math.max(0, Math.min(calculatedPages - 1, Math.floor(center / pageSize)));
+          }
+        }
+        layoutAnchorPositionRef.current = null;
+        shouldCapturePageAnchorRef.current = true;
+        scrollToPage(viewport, page, readingMode);
+        setCurrentPageIndex(page);
+        setLayoutReady(true);
+        readerSessionCommands.updateSelectedPosition(null);
+        finishIllustrationJump(currentPageIndex === page);
+        return;
       }
       const currentSelectedPosition = selectedPositionRef.current;
       const isSpeechProgressPosition =
@@ -299,6 +331,8 @@ export function useReaderEffects({
     screenMode,
     episode,
     illustrationUrls,
+    illustrationMemoId,
+    illustrationsLoaded,
     readingMode,
     readerArticleFontFamilyCss,
     readerArticleFontWeight,
@@ -311,7 +345,7 @@ export function useReaderEffects({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: selected-position scrolling follows reader content and layout triggers.
   useEffect(() => {
-    if (screenMode !== "reader" || !episode || selectedPosition === null) {
+    if (illustrationMemoId || screenMode !== "reader" || !episode || selectedPosition === null) {
       return;
     }
 
@@ -359,6 +393,7 @@ export function useReaderEffects({
     screenMode,
     episode?.contentEtag,
     jumpRevision,
+    illustrationMemoId,
     selectedPosition,
     readingMode,
     readerArticleFontFamilyCss,
@@ -481,7 +516,7 @@ export function useReaderEffects({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: autosave is intentionally scheduled by page, layout, and reader state signals.
   useEffect(() => {
-    if (!hasStableReaderEpisode || !selectedNovelId || selectedEpisodeIndex === null) {
+    if (illustrationMemoId || !hasStableReaderEpisode || !selectedNovelId || selectedEpisodeIndex === null) {
       return;
     }
 
@@ -586,6 +621,7 @@ export function useReaderEffects({
     readerFontSizePx,
     readerLetterSpacingEm,
     readingMode,
+    illustrationMemoId,
     readerSessionCommands.savePosition,
     readerStateStateVersion,
     savedReadingStateKey,

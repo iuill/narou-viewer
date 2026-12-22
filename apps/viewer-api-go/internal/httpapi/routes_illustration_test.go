@@ -60,8 +60,9 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	novel := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	prefix := "/api/library/novels/" + novel
 	episodePath := prefix + "/episodes/" + episode
-	if body := requestJSON(t, handler, http.MethodGet, episodePath, nil, 200); body["episodeIndex"] != episode {
-		t.Fatalf("fixture episode ID = %v, want %s", body["episodeIndex"], episode)
+	document := requestJSON(t, handler, http.MethodGet, episodePath, nil, 200)
+	if document["episodeIndex"] != episode {
+		t.Fatalf("fixture episode ID = %v, want %s", document["episodeIndex"], episode)
 	}
 	path := episodePath + "/illustration"
 	requestJSON(t, handler, http.MethodGet, prefix+"/episodes/bad/illustration", nil, 404)
@@ -161,7 +162,21 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	if current := requestJSON(t, handler, http.MethodGet, path, nil, 200); len(current) != 0 {
 		t.Fatalf("expected no saved illustration, got %v", current)
 	}
-	reqPlan := httptest.NewRequest(http.MethodPost, path+"/plan", nil)
+	requestJSONRaw(t, handler, http.MethodPost, path+"/paragraph/plan", "{", 400)
+	requestJSON(t, handler, http.MethodPost, path+"/paragraph/plan", map[string]any{"afterBlock": -1, "contentEtag": document["sourceContentEtag"]}, 422)
+	index := -1
+	for _, raw := range document["readerDocument"].(map[string]any)["blocks"].([]any) {
+		block := raw.(map[string]any)
+		if block["type"] == "paragraph" && block["section"] == "body" {
+			index++
+		}
+	}
+	input, err := json.Marshal(map[string]any{"afterBlock": index, "contentEtag": document["sourceContentEtag"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqPlan := httptest.NewRequest(http.MethodPost, path+"/paragraph/plan", bytes.NewReader(input))
+	reqPlan.Header.Set("Content-Type", "application/json")
 	reqPlan.Header.Set(apiContractVersionHeader, apiContractVersion)
 	planResponse := &illustrationDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
 	handler.ServeHTTP(planResponse, reqPlan)
@@ -203,6 +218,10 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 	}
 	assetID := result.AssetID
 	current := requestJSON(t, handler, http.MethodGet, path, nil, 200)
+	position := current["illustrations"].([]any)[0].(map[string]any)["position"].(map[string]any)
+	if position["contentEtag"] != document["sourceContentEtag"] || position["afterBlock"] != float64(index) {
+		t.Fatal(position)
+	}
 	if current["assetId"] != assetID {
 		t.Fatalf("incorrect illustration lookup: %v", current)
 	}

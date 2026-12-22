@@ -26,6 +26,7 @@ import (
 )
 
 var (
+	ErrPosition               = errors.New("挿絵の対象段落を確認できません。本文を再読み込みして案を作り直してください。")
 	ErrUnavailable            = errors.New("AI 生成設定でテキストモデルと画像生成モデルを設定してください。")
 	ErrBusy                   = errors.New("この作品の挿絵を処理中です。")
 	ErrExists                 = errors.New("この場面の挿絵はすでにあります。保存した場面の一覧で「別の場面を描く」を押してください。")
@@ -53,13 +54,14 @@ type Character struct {
 }
 
 type Plan struct {
-	SourceEpisodeIndex string      `json:"sourceEpisodeIndex,omitempty"`
-	Summary            string      `json:"summary,omitempty"`
-	ImageModel         string      `json:"imageModel,omitempty"`
-	Scene              string      `json:"scene"`
-	SceneKey           string      `json:"sceneKey,omitempty"`
-	Prompt             string      `json:"prompt"`
-	Characters         []Character `json:"characters"`
+	Position           *memos.IllustrationPosition `json:"position,omitempty"`
+	SourceEpisodeIndex string                      `json:"sourceEpisodeIndex,omitempty"`
+	Summary            string                      `json:"summary,omitempty"`
+	ImageModel         string                      `json:"imageModel,omitempty"`
+	Scene              string                      `json:"scene"`
+	SceneKey           string                      `json:"sceneKey,omitempty"`
+	Prompt             string                      `json:"prompt"`
+	Characters         []Character                 `json:"characters"`
 }
 
 type ImageRequest struct {
@@ -68,10 +70,11 @@ type ImageRequest struct {
 }
 
 type Image struct {
-	Summary string `json:"summary,omitempty"`
-	AssetID string `json:"assetId,omitempty"`
-	MemoID  string `json:"memoId,omitempty"`
-	Scene   string `json:"scene,omitempty"`
+	Position *memos.IllustrationPosition `json:"position,omitempty"`
+	Summary  string                      `json:"summary,omitempty"`
+	AssetID  string                      `json:"assetId,omitempty"`
+	MemoID   string                      `json:"memoId,omitempty"`
+	Scene    string                      `json:"scene,omitempty"`
 }
 
 type Gallery struct {
@@ -142,7 +145,7 @@ func (s *Service) Current(ctx context.Context, novel, episode string) (Gallery, 
 }
 
 func imageFromMemo(memo memos.Memo) Image {
-	return Image{Summary: memo.Source.Summary, AssetID: memo.Source.AssetID, MemoID: memo.ID, Scene: memo.Source.Scene}
+	return Image{Position: memo.Source.Position, Summary: memo.Source.Summary, AssetID: memo.Source.AssetID, MemoID: memo.ID, Scene: memo.Source.Scene}
 }
 
 func savedScenes(items []memos.Memo, episode string) []memos.Memo {
@@ -162,6 +165,9 @@ func savedScenes(items []memos.Memo, episode string) []memos.Memo {
 func alreadyIllustrated(saved []memos.Memo, plan Plan) bool {
 	scene := normalizeEvidenceText(plan.Scene)
 	return slices.ContainsFunc(saved, func(memo memos.Memo) bool {
+		if plan.Position != nil && (memo.Source.Position == nil || memo.Source.Position.ContentEtag != plan.Position.ContentEtag) {
+			return false
+		}
 		return (plan.SceneKey != "" && memo.Source.SceneKey == plan.SceneKey) ||
 			(scene != "" && normalizeEvidenceText(memo.Source.Scene) == scene)
 	})
@@ -210,14 +216,75 @@ appearance はその場面の髪・服装などの短い案。evidence は資料
 画像内の文字、セリフ、ロゴは不要。`
 
 func (s *Service) Prepare(ctx context.Context, novel, episode string) (Plan, error) {
-	return s.prepare(ctx, novel, episode, false)
+	return s.prepare(ctx, novel, episode, false, nil)
 }
 
 func (s *Service) PrepareRecap(ctx context.Context, novel, episode string) (Plan, error) {
-	return s.prepare(ctx, novel, episode, true)
+	return s.prepare(ctx, novel, episode, true, nil)
 }
 
-func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool) (Plan, error) {
+func (s *Service) PrepareAt(ctx context.Context, novel, episode string, position memos.IllustrationPosition) (Plan, error) {
+	return s.prepare(ctx, novel, episode, false, &position)
+}
+
+// paragraphPrefix returns a local copy through the requested line. A link may
+// contain breaks too, so count them in the same reading order as the reader.
+func paragraphPrefix(body *library.EpisodeResponse, position *memos.IllustrationPosition) ([]library.ReaderBlock, bool) {
+	if body == nil || position.AfterBlock < 0 || position.BeforeBreak < 0 || position.ContentEtag == "" {
+		return nil, false
+	}
+	paragraphs := library.IllustrationParagraphs(body.ReaderDocument)
+	i := position.AfterBlock
+	if i >= len(paragraphs) || position.ContentEtag != library.IllustrationContentETag(paragraphs) {
+		return nil, false
+	}
+	block := &paragraphs[i]
+	line := *block
+	if position.BeforeBreak > 0 {
+		var prefix []library.ReaderInline
+		remaining, start := position.BeforeBreak, 0
+		var visit func([]library.ReaderInline)
+		visit = func(tokens []library.ReaderInline) {
+			for _, token := range tokens {
+				if remaining == 0 {
+					return
+				}
+				switch token.Type {
+				case "link":
+					visit(token.Children)
+				case "lineBreak":
+					remaining--
+					if remaining == 0 {
+						return
+					}
+					prefix = append(prefix, token)
+					start = len(prefix)
+				default:
+					prefix = append(prefix, token)
+				}
+			}
+		}
+		visit(block.Inlines)
+		if remaining != 0 {
+			return nil, false
+		}
+		block.Inlines = prefix
+		line.Inlines = prefix[start:]
+	}
+	return paragraphs[:i+1], readertextcache.BodyText(library.ReaderDocument{Blocks: []library.ReaderBlock{line}}) != ""
+}
+
+func withinPosition(saved, limit *memos.IllustrationPosition) bool {
+	if saved == nil || saved.ContentEtag != limit.ContentEtag {
+		return false
+	}
+	if saved.AfterBlock != limit.AfterBlock {
+		return saved.AfterBlock < limit.AfterBlock
+	}
+	return limit.BeforeBreak == 0 || (saved.BeforeBreak > 0 && saved.BeforeBreak <= limit.BeforeBreak)
+}
+
+func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool, position *memos.IllustrationPosition) (Plan, error) {
 	if _, busy := s.active.LoadOrStore(novel, true); busy {
 		return Plan{}, ErrBusy
 	}
@@ -265,7 +332,15 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 			}
 			continue
 		}
-		text := strings.TrimSpace(readertextcache.BodyText(body.ReaderDocument))
+		doc := body.ReaderDocument
+		if current && position != nil {
+			prefix, ok := paragraphPrefix(body, position)
+			if !ok {
+				return Plan{}, ErrPosition
+			}
+			doc.Blocks = prefix
+		}
+		text := strings.TrimSpace(readertextcache.BodyText(doc))
 		if text == "" {
 			if current {
 				return Plan{}, noText
@@ -289,12 +364,18 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 		IncludeUsage: true, MaxTokens: 2400, ResponseFormat: map[string]string{"type": "json_object"},
 	}
 	instructions := planInstructions
+	if position != nil {
+		instructions += "\n現在話の資料は読んでいる段落の末尾まで。最後の段落を中心に、その直前までの流れから場面を選ぶ。続きは想像しない。"
+	}
 	if recap {
 		instructions += "\n直前の一話だけを振り返る。JSON に summary を追加し、資料内の主要な出来事を日本語の短い文章2〜3文（200字以内）でまとめる。長い引用を避け、資料にない出来事や後続話の予測を書かない。"
 	}
 	messages := []ai.ChatMessage{{Role: "system", Content: instructions}, {Role: "user", Content: string(payload)}}
 	var previousNames []string
 	for _, memo := range saved {
+		if position != nil && !withinPosition(memo.Source.Position, position) {
+			continue
+		}
 		if memo.Source.Scene != "" {
 			previousNames = append(previousNames, memo.Source.Scene)
 		}
@@ -316,6 +397,7 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 	} else {
 		plan.Summary = ""
 	}
+	plan.Position = position
 	if parseErr == nil && alreadyIllustrated(saved, plan) {
 		parseErr = ErrExists
 	}
@@ -326,7 +408,7 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 	if parseErr != nil {
 		return Plan{}, parseErr
 	}
-	if !recap {
+	if !recap && (position == nil || len(scope) > 1) {
 		s.enrichAppearances(ctx, novel, target, scope, recentStart, textConfig, &plan)
 	}
 	plan.SourceEpisodeIndex = ""
@@ -482,6 +564,15 @@ func (s *Service) generate(ctx context.Context, novel, episode string, request I
 		return Image{}, err
 	}
 	target := scope[len(scope)-1].EpisodeIndex
+	if plan.Position != nil {
+		if recap {
+			return Image{}, ErrPosition
+		}
+		body, err := s.library.GetEpisode(ctx, novel, target)
+		if _, ok := paragraphPrefix(body, plan.Position); err != nil || !ok {
+			return Image{}, ErrPosition
+		}
+	}
 	if recap && plan.SourceEpisodeIndex != target {
 		return Image{}, ErrRecapSourceChanged
 	}
@@ -521,7 +612,7 @@ func (s *Service) generate(ctx context.Context, novel, episode string, request I
 			ID:                      "memo_" + rand.Text(), Title: fmt.Sprintf("第%d話のAI挿絵 — %s", number, strings.TrimSpace(plan.Scene)),
 			Body:    fmt.Sprintf("![AI挿絵](memo-asset:%s)\n\n第%d話の場面をもとに AI で生成", asset, number),
 			Version: 1, CreatedAt: now, UpdatedAt: now,
-			Source: &memos.Source{Kind: "episode_illustration", EpisodeIndex: &target, AssetID: asset, Scene: strings.TrimSpace(plan.Scene), SceneKey: plan.SceneKey},
+			Source: &memos.Source{Kind: "episode_illustration", Position: plan.Position, EpisodeIndex: &target, AssetID: asset, Scene: strings.TrimSpace(plan.Scene), SceneKey: plan.SceneKey},
 		}
 		if recap {
 			memo.Title = fmt.Sprintf("第%d話の振り返り — %s", number, strings.TrimSpace(plan.Scene))

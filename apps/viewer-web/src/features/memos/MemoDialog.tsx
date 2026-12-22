@@ -40,7 +40,7 @@ export function MemoDialog({
   lastReadEpisodeIndex?: string | null;
   novelId: string;
   onClose: () => void;
-  onJumpToEpisode?: (episodeIndex: string) => boolean;
+  onJumpToEpisode?: (episodeIndex: string, position: number, illustrationMemoId?: string) => boolean;
   episodeImage?: EpisodeMemoImage;
   referenceEpisode?: { index: string; label: string };
 }) {
@@ -73,6 +73,7 @@ export function MemoDialog({
   const current = initialBoundary ?? lastReadEpisodeIndex ?? null;
   const timeline = useMemo(() => memoTimeline(episodes, current), [episodes, current]);
   const boundary = draft.visibleFromEpisodeIndex;
+  const illustrationMemoId = memo?.source?.kind === "episode_illustration" && memo.source.position ? memo.id : undefined;
   const savedDisplayTitle = memo ? timeline.titleFor(memo) : "";
   const editorTitle = memo && draft.title === memo.title ? savedDisplayTitle : draft.title;
   const boundaryOptions = useMemo(() => view === "edit" && Array.from(timeline.entries, ([index, entry]) => (
@@ -508,12 +509,12 @@ export function MemoDialog({
             {(memo?.source?.kind === "episode_illustration" || memo?.source?.kind === "episode_recap") && memo.source.episodeIndex !== null ? (
               <a
                 className="reader-panel-link"
-                href={`/?${new URLSearchParams({ novelId, episode: memo.source.episodeIndex })}`}
+                href={`/?${new URLSearchParams({ novelId, episode: memo.source.episodeIndex, pos: "0", ...(illustrationMemoId ? { illustrationMemoId } : {}) })}`}
                 onClick={(event) => {
                   const index = memo.source?.episodeIndex;
                   if (!onJumpToEpisode || !index || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                   event.preventDefault();
-                  if (mayLeave() && onJumpToEpisode(index)) onClose();
+                  if (mayLeave() && onJumpToEpisode(index, 0, illustrationMemoId)) onClose();
                 }}
               >
                 元の話を開く

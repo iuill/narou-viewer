@@ -302,6 +302,22 @@ describe("作品メモ", () => {
     expect(container.querySelector("article")?.textContent).toContain("本文");
   });
 
+  it.each([
+    ["episode_illustration", true, "first"],
+    ["episode_illustration", false, null],
+    ["episode_recap", false, null]
+  ] as const)("元の話へのリンクは位置付き挿絵だけにメモIDを渡す（%s、位置 %s）", async (kind, positioned, expected) => {
+    const source = { kind, episodeIndex: "90001", position: positioned ? { afterBlock: 3, contentEtag: "v1" } : undefined };
+    const container = await render([{ ...first, source }]);
+    await click(container, first.title);
+    const link = container.querySelector<HTMLAnchorElement>("article a");
+    if (!link) throw new Error("元の話へのリンクがありません");
+    const url = new URL(link.href);
+    expect(url.searchParams.get("episode")).toBe("90001");
+    expect(url.searchParams.get("pos")).toBe("0");
+    expect(url.searchParams.get("illustrationMemoId")).toBe(expected);
+  });
+
   it.each([["episode_illustration", "AI挿絵"], ["episode_recap", "振り返り"]])(
     "%s の自動タイトルは表示開始とは別に、出典の現在の巻見出しと通算話数で表示する",
     async (kind, label) => {

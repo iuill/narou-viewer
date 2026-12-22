@@ -70,14 +70,21 @@ func (m Memo) MarshalYAML() (any, error) {
 	return &node, nil
 }
 
+type IllustrationPosition struct {
+	BeforeBreak int    `json:"beforeBreak,omitempty" yaml:"before_break,omitempty"` // 1-based, zero means end of block.
+	AfterBlock  int    `json:"afterBlock" yaml:"after_block"`
+	ContentEtag string `json:"contentEtag" yaml:"content_etag"`
+}
+
 type Source struct {
-	Summary               string  `json:"summary,omitempty" yaml:"summary,omitempty"`
-	Scene                 string  `json:"scene,omitempty" yaml:"scene,omitempty"`
-	SceneKey              string  `json:"-" yaml:"scene_key,omitempty"`
-	AssetID               string  `json:"assetId,omitempty" yaml:"asset_id,omitempty"`
-	Kind                  string  `json:"kind" yaml:"kind"`
-	EpisodeIndex          *string `json:"episodeIndex" yaml:"episode_index"`
-	BoundaryEpisodeNumber int     `json:"boundaryEpisodeNumber,omitempty" yaml:"boundary_episode_number,omitempty"`
+	Position              *IllustrationPosition `json:"position,omitempty" yaml:"position,omitempty"`
+	Summary               string                `json:"summary,omitempty" yaml:"summary,omitempty"`
+	Scene                 string                `json:"scene,omitempty" yaml:"scene,omitempty"`
+	SceneKey              string                `json:"-" yaml:"scene_key,omitempty"`
+	AssetID               string                `json:"assetId,omitempty" yaml:"asset_id,omitempty"`
+	Kind                  string                `json:"kind" yaml:"kind"`
+	EpisodeIndex          *string               `json:"episodeIndex" yaml:"episode_index"`
+	BoundaryEpisodeNumber int                   `json:"boundaryEpisodeNumber,omitempty" yaml:"boundary_episode_number,omitempty"`
 }
 
 type document struct {

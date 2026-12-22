@@ -20,14 +20,17 @@ export function useEpisodeIllustration(novelId: string | null, episodeIndex: str
             const items = illustrations ?? (assetId ? [{ assetId, memoId: assetId }] : emptyGallery);
             setResult((current) =>
               current?.key === key && current.items.length === items.length &&
-              current.items.every((item, i) => item.memoId === items[i].memoId && item.assetId === items[i].assetId && item.scene === items[i].scene)
+              current.items.every((item, i) => item.memoId === items[i].memoId && item.assetId === items[i].assetId && item.scene === items[i].scene &&
+                item.position?.afterBlock === items[i].position?.afterBlock &&
+                item.position?.beforeBreak === items[i].position?.beforeBreak && item.position?.contentEtag === items[i].position?.contentEtag)
                 ? current
                 : { key, items }
             );
           }
         },
         () => {
-          // Illustration lookup must never interrupt normal reading (including offline).
+          // Finish a pending memo jump even offline, without dropping an already loaded gallery.
+          if (!signal.aborted) setResult((current) => current?.key === key ? current : { key, items: emptyGallery });
         }
       );
     };
@@ -41,5 +44,5 @@ export function useEpisodeIllustration(novelId: string | null, episodeIndex: str
     };
   }, [episodeIndex, key, novelId]);
 
-  return result?.key === key ? result.items : emptyGallery;
+  return { illustrations: result?.key === key ? result.items : emptyGallery, illustrationsLoaded: result?.key === key };
 }

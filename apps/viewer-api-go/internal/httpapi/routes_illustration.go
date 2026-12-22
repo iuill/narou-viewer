@@ -28,13 +28,23 @@ func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, nove
 	if recap {
 		prepare, generate = s.illustration.PrepareRecap, s.illustration.GenerateRecap
 	}
-	if suffix == "plan" || suffix == "recap/plan" {
+	if suffix == "plan" || suffix == "recap/plan" || suffix == "paragraph/plan" {
 		if !methodOnly(w, r, http.MethodPost) {
 			return
 		}
 		extendStreamingWriteDeadline(w)
 		ctx, cancel := context.WithTimeout(r.Context(), illustrationPlanTimeout)
 		defer cancel()
+		if suffix == "paragraph/plan" {
+			r.Body = http.MaxBytesReader(w, r.Body, 1024)
+			position, ok := decodeJSONOrBadRequest[memos.IllustrationPosition](w, r)
+			if !ok {
+				return
+			}
+			result, err := s.illustration.PrepareAt(ctx, novel, episode, position)
+			writeIllustrationResult(w, result, err)
+			return
+		}
 		result, err := prepare(ctx, novel, episode)
 		writeIllustrationResult(w, result, err)
 		return
@@ -81,7 +91,7 @@ func writeIllustrationResult(w http.ResponseWriter, result any, err error) {
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, illustration.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
-	case errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText), errors.Is(err, illustration.ErrNoPrevious), errors.Is(err, illustration.ErrPreviousText):
+	case errors.Is(err, illustration.ErrPosition), errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText), errors.Is(err, illustration.ErrNoPrevious), errors.Is(err, illustration.ErrPreviousText):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, illustration.ErrPlan), errors.Is(err, illustration.ErrImage):
 		writeError(w, http.StatusBadGateway, err.Error())

@@ -64,7 +64,7 @@ describe("readerDocument", () => {
     );
   });
 
-  it("places all AI illustrations after the title without shifting saved text positions", () => {
+  it("places legacy AI illustrations after the title without shifting saved text positions", () => {
     const readerDocument: ReaderDocument = {
       version: 1,
       blocks: [
@@ -72,12 +72,65 @@ describe("readerDocument", () => {
         { type: "paragraph", section: "body", inlines: [{ type: "text", text: "旅人が立っていた。" }] }
       ]
     };
-    const html = renderReaderDocumentHtml(readerDocument, { illustrationUrls: ["/api/example.png", "/api/second.png"] });
+    const html = renderReaderDocumentHtml(readerDocument, { illustrationUrls: [{ url: "/api/example.png" }, { url: "/api/second.png" }] });
     expect(html).toContain('</h1><p class="reader-episode-illustration">');
     expect(html.indexOf("/api/example.png")).toBeLessThan(html.indexOf("/api/second.png"));
     expect(html.replace(/<p class="reader-episode-illustration">.*?<\/p>/g, "")).toBe(
       renderReaderDocumentHtml(readerDocument)
     );
+  });
+
+  it("keeps break positions, linked text and earlier illustrations when inserting between lines", () => {
+    const book: ReaderDocument = { version: 1, blocks: [{ type: "paragraph", section: "body", inlines: [
+      { type: "link", href: "/", children: [{ type: "text", text: "甲" }, { type: "lineBreak" }, { type: "text", text: "乙" }] },
+      { type: "lineBreak" }, { type: "text", text: "丙" }
+    ] }] };
+    const html = renderReaderDocumentHtml(book, { illustrationUrls: [
+      { url: "/end.png", afterBlock: 0 },
+      { url: "/b.png", afterBlock: 0, beforeBreak: 2 },
+      { url: "/a.png", afterBlock: 0, beforeBreak: 1 }
+    ] });
+    const doc = new JSDOM(html).window.document;
+    expect([...doc.querySelectorAll("p")].map((p) => p.textContent || p.querySelector("img")?.getAttribute("src")))
+      .toEqual(["甲", "/a.png", "乙", "/b.png", "丙", "/end.png"]);
+    expect([...doc.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["甲", "乙"]);
+    expect([...doc.querySelectorAll<HTMLElement>("[data-reader-position-start]")].map((el) => el.dataset.readerPositionStart))
+      .toEqual(["0", "1", "2", "3", "4"]);
+    expect(doc.querySelector('[data-reader-break-offset="2"]')?.textContent).toBe("丙");
+  });
+
+  it("keeps the second body paragraph anchored when front matter and separators are added", () => {
+    const book: ReaderDocument = { version: 1, blocks: [
+      { type: "meta", role: "chapter", text: "章" },
+      { type: "title", text: "題" },
+      { type: "paragraph", section: "introduction", inlines: [{ type: "text", text: "告知" }] },
+      { type: "html", section: "body", html: "<hr>", plainText: "" },
+      { type: "paragraph", section: "body", inlines: [{ type: "text", text: "甲" }] },
+      { type: "paragraph", section: "body", inlines: [{ type: "text", text: "乙" }, { type: "lineBreak" }, { type: "text", text: "丙" }] }
+    ] };
+    const doc = new JSDOM(renderReaderDocumentHtml(book, { illustrationUrls: [{ url: "/b.png", afterBlock: 1, beforeBreak: 1 }] })).window.document;
+    const target = doc.querySelector('[data-reader-block-index="1"]');
+    expect(target?.textContent).toBe("乙");
+    expect(target?.nextElementSibling?.querySelector("img")?.getAttribute("src")).toBe("/b.png");
+  });
+
+  it("keeps illustrations near revised paragraphs without inserting them in the postscript", () => {
+    const book: ReaderDocument = { version: 1, blocks: [
+      { type: "title", text: "題" },
+      { type: "paragraph", section: "body", inlines: [{ type: "text", text: "本文" }] },
+      { type: "paragraph", section: "postscript", inlines: [{ type: "text", text: "後書き" }] }
+    ] };
+    const illustrationUrls = [
+      { url: "/break.png", afterBlock: 0, beforeBreak: 3 },
+      { url: "/shift.png", afterBlock: 2 },
+      { url: "/gone.png", afterBlock: 99, memoId: "gone" }
+    ];
+    const doc = new JSDOM(renderReaderDocumentHtml(book, { illustrationUrls })).window.document;
+    expect([...doc.querySelectorAll(".reader-section-body p")].map((p) => p.textContent || p.querySelector("img")?.getAttribute("src")))
+      .toEqual(["本文", "/break.png", "/shift.png", "/gone.png"]);
+    expect(doc.querySelector('[data-illustration-memo="gone"]')?.getAttribute("src")).toBe("/gone.png");
+    const empty = renderReaderDocumentHtml({ version: 1, blocks: [book.blocks[0]] }, { illustrationUrls });
+    expect(empty.indexOf("/gone.png")).toBeGreaterThan(empty.indexOf("題"));
   });
 
   it("drops unsafe href values from rendered inline links", () => {
@@ -99,7 +152,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument, { enableVisibilityFragments: true })).toBe(
-      '<section class="reader-section reader-section-body"><p><a><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="5"><span data-reader-visibility-fragment="text">危</span><span data-reader-visibility-fragment="text">険</span><span data-reader-visibility-fragment="text">リ</span><span data-reader-visibility-fragment="text">ン</span><span data-reader-visibility-fragment="text">ク</span></span></a></p></section>'
+      '<section class="reader-section reader-section-body"><p data-reader-block-index="0"><a><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="5"><span data-reader-visibility-fragment="text">危</span><span data-reader-visibility-fragment="text">険</span><span data-reader-visibility-fragment="text">リ</span><span data-reader-visibility-fragment="text">ン</span><span data-reader-visibility-fragment="text">ク</span></span></a></p></section>'
     );
   });
 
@@ -148,7 +201,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument, { enableVisibilityFragments: true })).toBe(
-      '<h1 class="reader-title"><span data-reader-pagination-fragment="title" data-reader-position-start="0" data-reader-position-end="2"><span data-reader-visibility-fragment="title">表</span><span data-reader-visibility-fragment="title">題</span></span></h1><section class="reader-section reader-section-body"><p><span data-reader-pagination-fragment="text" data-reader-position-start="2" data-reader-position-end="4"><span data-reader-visibility-fragment="text">本</span><span data-reader-visibility-fragment="text">文</span></span><span data-reader-pagination-fragment="tcy" class="reader-tcy" data-reader-position-start="4" data-reader-position-end="8"><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">0</span><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">6</span></span><ruby data-reader-pagination-fragment="ruby" data-reader-position-start="8" data-reader-position-end="9"><span data-reader-visibility-fragment="ruby">続</span><rt>つづ</rt></ruby></p></section><section class="reader-section reader-section-postscript"><div class="reader-html-fragment" data-reader-pagination-fragment="html" data-reader-position-start="9" data-reader-position-end="10"><blockquote>補足</blockquote></div></section>'
+      '<h1 class="reader-title"><span data-reader-pagination-fragment="title" data-reader-position-start="0" data-reader-position-end="2"><span data-reader-visibility-fragment="title">表</span><span data-reader-visibility-fragment="title">題</span></span></h1><section class="reader-section reader-section-body"><p data-reader-block-index="0"><span data-reader-pagination-fragment="text" data-reader-position-start="2" data-reader-position-end="4"><span data-reader-visibility-fragment="text">本</span><span data-reader-visibility-fragment="text">文</span></span><span data-reader-pagination-fragment="tcy" class="reader-tcy" data-reader-position-start="4" data-reader-position-end="8"><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">0</span><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">6</span></span><ruby data-reader-pagination-fragment="ruby" data-reader-position-start="8" data-reader-position-end="9"><span data-reader-visibility-fragment="ruby">続</span><rt>つづ</rt></ruby></p></section><section class="reader-section reader-section-postscript"><div class="reader-html-fragment" data-reader-pagination-fragment="html" data-reader-position-start="9" data-reader-position-end="10"><blockquote>補足</blockquote></div></section>'
     );
   });
 
@@ -187,7 +240,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument)).toBe(
-      '<section class="reader-section reader-section-body"><p><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="9">錬金術<span class="reader-dash-run">――――</span>2つ</span></p></section>'
+      '<section class="reader-section reader-section-body"><p data-reader-block-index="0"><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="9">錬金術<span class="reader-dash-run">――――</span>2つ</span></p></section>'
     );
   });
 
@@ -204,7 +257,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument, { enableVisibilityFragments: true })).toBe(
-      '<section class="reader-section reader-section-body"><p><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="4"><span data-reader-visibility-fragment="text">A</span><span class="reader-dash-run"><span data-reader-visibility-fragment="text">―</span><span data-reader-visibility-fragment="text">―</span></span><span data-reader-visibility-fragment="text">B</span></span></p></section>'
+      '<section class="reader-section reader-section-body"><p data-reader-block-index="0"><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="4"><span data-reader-visibility-fragment="text">A</span><span class="reader-dash-run"><span data-reader-visibility-fragment="text">―</span><span data-reader-visibility-fragment="text">―</span></span><span data-reader-visibility-fragment="text">B</span></span></p></section>'
     );
   });
 

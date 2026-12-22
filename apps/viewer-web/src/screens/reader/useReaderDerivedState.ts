@@ -75,12 +75,12 @@ export function useReaderDerivedState({
   totalPages
 }: UseReaderDerivedStateOptions) {
   const imageViewerWidth = imageViewer ? calculateImageViewerWidth(imageViewer, imageViewerZoomPercent) : null;
-  const illustrations = useEpisodeIllustration(
+  const { illustrations, illustrationsLoaded } = useEpisodeIllustration(
     screenMode === "reader" ? episode?.novelId ?? null : null,
     screenMode === "reader" ? episode?.episodeIndex ?? null : null
   );
   const illustrationUrls = useMemo(
-    () => episode ? illustrations.map(({ assetId }) => memoAssetUrl(episode.novelId, assetId)) : [],
+    () => episode ? illustrations.map(({ assetId, memoId, position }) => ({ memoId, url: memoAssetUrl(episode.novelId, assetId), afterBlock: position?.afterBlock, beforeBreak: position?.beforeBreak })) : [],
     [episode, illustrations]
   );
   const renderedEpisodeHtml = useMemo(
@@ -215,6 +215,7 @@ export function useReaderDerivedState({
     readerSyncConflictEpisodeLabel,
     renderedEpisodeHtml,
     illustrations,
+    illustrationsLoaded,
     illustrationUrls,
     savedReadingStateKey,
     selectedTocPage,

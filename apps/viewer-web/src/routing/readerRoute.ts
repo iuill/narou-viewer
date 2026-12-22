@@ -2,6 +2,7 @@ export type RouteSelection = {
   novelId: string | null;
   episodeIndex: string | null;
   position: number | null;
+  illustrationMemoId?: string;
   screenMode: "library" | "reader";
 };
 
@@ -19,12 +20,14 @@ export function parseRouteSelection(search: string = window.location.search): Ro
   const episodeParam = params.get("episode");
   const positionParam = params.get("pos");
   const episodeIndex = typeof episodeParam === "string" && /^\d+$/.test(episodeParam) ? episodeParam : null;
-  const position = parsePosition(positionParam);
+  const illustrationMemoId = novelId && episodeIndex ? params.get("illustrationMemoId") : null;
+  const position = illustrationMemoId ? 0 : parsePosition(positionParam);
 
   return {
     novelId,
     episodeIndex,
     position,
+    ...(illustrationMemoId ? { illustrationMemoId } : {}),
     screenMode: novelId && episodeIndex !== null ? "reader" : "library"
   };
 }

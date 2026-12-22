@@ -60,19 +60,20 @@ type TocResponse struct {
 }
 
 type EpisodeResponse struct {
-	VolumeID        int            `json:"volumeId,omitempty"`
-	Kind            string         `json:"kind,omitempty"`
-	NovelID         string         `json:"novelId"`
-	EpisodeIndex    string         `json:"episodeIndex"`
-	Title           string         `json:"title"`
-	Chapter         *string        `json:"chapter"`
-	Subchapter      *string        `json:"subchapter"`
-	SourceURL       *string        `json:"sourceUrl"`
-	HTML            string         `json:"html"`
-	ReaderDocument  ReaderDocument `json:"readerDocument"`
-	PlainTextLength int            `json:"plainTextLength"`
-	UpdatedAt       *string        `json:"updatedAt"`
-	ContentEtag     string         `json:"contentEtag"`
+	SourceContentEtag string         `json:"sourceContentEtag,omitempty"`
+	VolumeID          int            `json:"volumeId,omitempty"`
+	Kind              string         `json:"kind,omitempty"`
+	NovelID           string         `json:"novelId"`
+	EpisodeIndex      string         `json:"episodeIndex"`
+	Title             string         `json:"title"`
+	Chapter           *string        `json:"chapter"`
+	Subchapter        *string        `json:"subchapter"`
+	SourceURL         *string        `json:"sourceUrl"`
+	HTML              string         `json:"html"`
+	ReaderDocument    ReaderDocument `json:"readerDocument"`
+	PlainTextLength   int            `json:"plainTextLength"`
+	UpdatedAt         *string        `json:"updatedAt"`
+	ContentEtag       string         `json:"contentEtag"`
 }
 
 type ReaderDocument struct {

@@ -3,6 +3,7 @@ import { VolumeEpisodes } from "./VolumeEpisodes";
 import { isTocEpisodeFetched } from "./tocEpisodeAvailability";
 import { useEffect, useRef, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
+import { getIllustrationTarget } from "../illustration/paragraph";
 import type { Illustration } from "../illustration/api";
 import { IllustrationDialog } from "../illustration/IllustrationDialog";
 import { WorldMapPanel } from "../world-map/WorldMapPanel";
@@ -228,7 +229,7 @@ export type ReaderScreenCommands = {
   handleViewportTouchCancel: () => void;
   handleViewportTouchEnd: (event: ReactTouchEvent<HTMLDivElement>) => void;
   handleViewportTouchStart: (event: ReactTouchEvent<HTMLDivElement>) => void;
-  jumpToEpisode: (episodeIndex: EpisodeIndex, position?: number) => boolean;
+  jumpToEpisode: (episodeIndex: EpisodeIndex, position?: number, illustrationMemoId?: string) => boolean;
   loadJumpHistory: (novelId: string, signal: AbortSignal) => Promise<ReaderJumpEntry[]>;
   readerSessionCommands: ReaderStateCommands;
   setCharacterSummaryGenerationStrategy: Dispatch<SetStateAction<ExtractionGenerationStrategy>>;
@@ -1008,6 +1009,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
             episodeIndex={selectedEpisodeIndex}
             novelId={selectedNovelId}
             onClose={closeActiveReaderPanel}
+            sourceContentEtag={episode?.sourceContentEtag}
+            getTarget={() => hasStableReaderEpisode && episode?.sourceContentEtag ? getIllustrationTarget(readerViewportRef.current, episode.sourceContentEtag, readingMode) : null}
             illustrations={illustrations}
             previousEpisodeFetched={isTocEpisodeFetched(previousTocEpisode)}
             previousEpisodeIndex={previousEpisodeIndex}

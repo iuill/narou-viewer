@@ -263,7 +263,7 @@ test.describe("pc-xga 代表の runtime APIs", () => {
     expect(episode.title.length).toBeGreaterThan(0);
     expect(episode.html.length).toBeGreaterThan(0);
     expect(episode.plainTextLength).toBeGreaterThan(0);
-    expect(episode.contentEtag).toBe(`${firstEpisode.contentEtag}-reader-corrections-${correctionSuffix}`);
+    expect(episode.contentEtag).toBe(`${firstEpisode.contentEtag}-reader-v3-corrections-${correctionSuffix}`);
     expect(etag).toBe(`"${episode.contentEtag}"`);
 
     const notModifiedResponse = await request.get(episodeUrl, {
