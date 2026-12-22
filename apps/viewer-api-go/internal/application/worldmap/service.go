@@ -418,10 +418,7 @@ func (s *Service) extract(ctx context.Context, doc Session, episodes []library.T
 		ai.ChatMessage{Role: "user", Content: fmt.Sprintf("前回の検証エラー: %s 境界 %q と出力形式を修正してください。上の検索結果で確認できた情報だけを使い、新しい地名や根拠を推測せず、JSON だけを返してください。", err, doc.Boundary)},
 	)
 	repaired, _, _, err := s.assistant.RunWorldMapSearch(ctx, doc.NovelID, episodes, model, transcript, 0)
-	repaired.InputTokens += result.InputTokens
-	repaired.OutputTokens += result.OutputTokens
-	repaired.TotalTokens += result.TotalTokens
-	repaired.Cost += result.Cost
+	repaired.AddUsage(result)
 	usage = stageUsage(doc, ai.FeatureWorldMapSpec, started, repaired, calls)
 	if err != nil {
 		return nil, usage, err
@@ -439,7 +436,7 @@ func stageUsage(doc Session, feature string, start time.Time, result ai.ChatResu
 	return ai.UsageRun{RunID: doc.ID + "-" + feature, Feature: feature, WorkflowName: "world-map",
 		NovelID: &doc.NovelID, ModelID: &doc.ModelID, StartedAt: start.UTC().Format(time.RFC3339Nano), FinishedAt: ai.NowISO(),
 		ElapsedMs: int(time.Since(start).Milliseconds()), GenerationMode: "llm", InputTokens: result.InputTokens,
-		OutputTokens: result.OutputTokens, TotalTokens: result.TotalTokens, TotalCost: result.Cost, ToolCallCount: calls}
+		OutputTokens: result.OutputTokens, TotalTokens: result.TotalTokens, TotalCost: result.Cost, RequestCount: result.RequestCount, ToolCallCount: calls}
 }
 
 func (s *Service) finishStage(doc Session, status, notice string, usage ai.UsageRun) bool {

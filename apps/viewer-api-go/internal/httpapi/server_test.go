@@ -2930,7 +2930,7 @@ func TestReaderAssistantUsesConfiguredOpenRouterProvider(t *testing.T) {
 		}
 		_, _ = w.Write([]byte(`{
 			"choices": [{"message": {"content": "OpenRouterからの応答です。"}}],
-			"usage": {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18}
+			"usage": {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18,"cost":0.125}
 		}`))
 	}))
 	defer provider.Close()
@@ -2977,7 +2977,7 @@ func TestReaderAssistantUsesConfiguredOpenRouterProvider(t *testing.T) {
 		t.Fatalf("reader response should report resolved reasoning request: %+v", response)
 	}
 	run, ok, err := ai.LoadUsageRun(handler.(*Server).aiUsageDBPath(), response["runId"].(string))
-	if err != nil || !ok {
+	if err != nil || !ok || run.TotalCost != 0.125 || run.Requests[0].Cost != 0.125 {
 		t.Fatalf("reader usage should be readable: ok=%v run=%+v err=%v", ok, run, err)
 	}
 	snapshot := run.Snapshot.(map[string]any)
@@ -3831,7 +3831,7 @@ func TestGenerateAndSaveExtractionPreservesOpenRouterTokenUsage(t *testing.T) {
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"choices": []any{map[string]any{"message": map[string]any{"content": testExtractionResponseContent("アリス", "OpenRouter summary")}}},
-			"usage":   map[string]any{"prompt_tokens": 21, "completion_tokens": 8, "total_tokens": 29},
+			"usage":   map[string]any{"prompt_tokens": 21, "completion_tokens": 8, "total_tokens": 29, "cost": 0.125},
 		})
 	}))
 	defer provider.Close()
@@ -3883,7 +3883,7 @@ func TestGenerateAndSaveExtractionPreservesOpenRouterTokenUsage(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("usage run detail should be readable: ok=%v run=%+v err=%v", ok, run, err)
 	}
-	if detail.RequestCount != 1 || len(detail.Requests) != 1 || detail.Requests[0].InputTokens != 21 || detail.Requests[0].OutputTokens != 8 || detail.Requests[0].TotalTokens != 29 {
+	if detail.TotalCost != 0.125 || detail.RequestCount != 1 || len(detail.Requests) != 1 || detail.Requests[0].InputTokens != 21 || detail.Requests[0].OutputTokens != 8 || detail.Requests[0].TotalTokens != 29 {
 		t.Fatalf("usage request should preserve provider token counts: run=%+v detail=%+v", run, detail)
 	}
 }

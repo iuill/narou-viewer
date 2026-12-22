@@ -292,6 +292,9 @@ func (s *Service) readerAssistantResponse(ctx context.Context, novelID string, c
 			ToolRequests:                 toolRequests,
 			ToolResults:                  toolResults,
 			RecentPreviousEpisodeCount:   assistantContext.RecentPreviousEpisodeCount,
+			Cost:                         result.Cost,
+			InputTokens:                  result.InputTokens,
+			OutputTokens:                 result.OutputTokens,
 			ErrorMessage:                 err.Error(),
 		})
 		return nil, err
@@ -324,6 +327,7 @@ func (s *Service) readerAssistantResponse(ctx context.Context, novelID string, c
 		ProfileID:                    profileID,
 		ProfileLabel:                 profileLabel,
 		Reasoning:                    &reasoningRequest,
+		Cost:                         result.Cost,
 		InputTokens:                  inputTokens,
 		OutputTokens:                 outputTokens,
 		ToolRequests:                 toolRequests,
@@ -369,6 +373,7 @@ type readerAssistantUsageInput struct {
 	ProfileLabel                 *string
 	Reasoning                    *ai.OpenRouterReasoningRequest
 	InputTokens                  int
+	Cost                         float64
 	OutputTokens                 int
 	ToolRequests                 []map[string]any
 	ToolResults                  []map[string]any
@@ -389,6 +394,7 @@ func (s *Service) recordReaderAssistantUsage(input readerAssistantUsageInput) er
 	currentEpisodeIndexPtr := &input.CurrentEpisodeIndex
 	totalTokens := input.InputTokens + input.OutputTokens
 	requests := readerAssistantUsageRequests(input.ToolRequests, input.InputTokens, input.OutputTokens)
+	requests[len(requests)-1].Cost = input.Cost
 	var errorMessage *string
 	if strings.TrimSpace(input.ErrorMessage) != "" {
 		errorMessage = stringPtrOrNil(input.ErrorMessage)
@@ -413,6 +419,7 @@ func (s *Service) recordReaderAssistantUsage(input readerAssistantUsageInput) er
 		InputTokens:         input.InputTokens,
 		OutputTokens:        input.OutputTokens,
 		TotalTokens:         totalTokens,
+		TotalCost:           input.Cost,
 		ToolCallCount:       len(input.ToolRequests),
 		ToolResultCount:     len(input.ToolResults),
 		ErrorMessage:        errorMessage,
@@ -559,22 +566,15 @@ func runAssistantAgentLoop(ctx context.Context, config ai.OpenRouterConfig, mess
 	for turn := 0; turn < options.maxTurns; turn++ {
 		config.DisableToolCalls = options.maxTools >= 0 && len(toolRequests) >= options.maxTools
 		result, err := generateAssistantChatTurn(ctx, config, messages, options.tools)
-		tokenTotals.InputTokens += result.InputTokens
-		tokenTotals.OutputTokens += result.OutputTokens
-		tokenTotals.TotalTokens += result.TotalTokens
-		tokenTotals.Cost += result.Cost
+		result.AddUsage(tokenTotals)
+		tokenTotals = result
 		if err != nil {
 			return tokenTotals, toolRequests, toolResults, messages, err
 		}
 		if config.DisableToolCalls && len(result.ToolCalls) > 0 {
 			return tokenTotals, toolRequests, toolResults, messages, errors.New("ツールを無効にした最終応答にツール呼び出しが含まれています。")
 		}
-		tokenTotals.FinishReason = result.FinishReason
 		if len(result.ToolCalls) == 0 {
-			result.InputTokens = tokenTotals.InputTokens
-			result.OutputTokens = tokenTotals.OutputTokens
-			result.TotalTokens = tokenTotals.TotalTokens
-			result.Cost = tokenTotals.Cost
 			return result, toolRequests, toolResults, messages, nil
 		}
 
@@ -595,7 +595,7 @@ func runAssistantAgentLoop(ctx context.Context, config ai.OpenRouterConfig, mess
 			}
 			if streamSink != nil {
 				if !streamSink(map[string]any{"type": "tool_call", "toolName": toolCall.Function.Name, "message": readerAssistantToolCallMessage(toolCall.Function.Name)}) {
-					return ai.ChatResult{}, toolRequests, toolResults, messages, context.Canceled
+					return tokenTotals, toolRequests, toolResults, messages, context.Canceled
 				}
 			}
 			toolResult := options.execute(ctx, toolCall.Function.Name, toolCall.Function.Arguments)
@@ -609,7 +609,7 @@ func runAssistantAgentLoop(ctx context.Context, config ai.OpenRouterConfig, mess
 			})
 			if streamSink != nil {
 				if !streamSink(map[string]any{"type": "tool_result", "toolName": toolResult.Name, "message": readerAssistantToolResultMessage(toolResult.Name)}) {
-					return ai.ChatResult{}, toolRequests, toolResults, messages, context.Canceled
+					return tokenTotals, toolRequests, toolResults, messages, context.Canceled
 				}
 			}
 			messages = append(messages, ai.ChatMessage{

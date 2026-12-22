@@ -315,7 +315,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	}
 	for _, feature := range []string{"world_map_spec", "world_map_prompt"} {
 		run, found, err := ai.LoadUsageRun(usageDB, doc.ID+"-"+feature)
-		if err != nil || !found || run.HasSnapshot || run.Snapshot != nil || run.TotalCost <= 0 || run.TotalTokens <= 0 {
+		if err != nil || !found || run.HasSnapshot || run.Snapshot != nil || run.RequestCount <= 0 || run.TotalCost <= 0 || run.TotalTokens <= 0 {
 			t.Fatalf("usage record %+v %v %v", run, found, err)
 		}
 		if feature == "world_map_spec" && (run.ToolCallCount != worldMapToolLimit || run.TotalTokens != 45) {
