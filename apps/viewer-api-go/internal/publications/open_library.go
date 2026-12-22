@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,7 +39,8 @@ func ForDisplay(n NovelPublications) NovelPublications {
 		}
 		switch e.CoverSource {
 		case "Google Books":
-			if !GoogleBooksEnabled() {
+			if !GoogleBooksEnabled() && e.ImageURL != "" {
+				e.Warnings = append(slices.Clone(e.Warnings), "google_books_cover_disabled")
 				e.ImageURL = ""
 			}
 		case openLibrary:
@@ -166,7 +168,12 @@ func (c *coverCache) fetch(ctx context.Context, isbn string) (Cover, error) {
 	defer res.Body.Close()
 	expires := coverExpiry(res.Header, start)
 	if res.StatusCode == http.StatusNotFound {
-		return Cover{Expires: minExpiry(expires, start.Add(10*time.Minute))}, ErrCoverMissing
+		limit := start.Add(10 * time.Minute)
+		// Missing ISBNs commonly have no freshness headers. Never override explicit restrictions.
+		if len(res.Header.Values("Cache-Control")) == 0 && len(res.Header.Values("Expires")) == 0 && res.Header.Get("Vary") == "" && res.Header.Get("Age") == "" {
+			expires = limit
+		}
+		return Cover{Expires: minExpiry(expires, limit)}, ErrCoverMissing
 	}
 	if res.StatusCode != http.StatusOK || res.ContentLength > maxCoverBytes {
 		return Cover{}, errCoverFetch
@@ -211,7 +218,7 @@ func coverExpiry(h http.Header, start time.Time) time.Time {
 			seconds = int64(n)
 		}
 	}
-	if !public || seconds <= 0 || h.Get("Vary") == "*" {
+	if !public || seconds == 0 || h.Get("Vary") == "*" {
 		return time.Time{}
 	}
 	age := uint64(0)
@@ -223,13 +230,24 @@ func coverExpiry(h http.Header, start time.Time) time.Time {
 		}
 	}
 	ttl := time.Duration(seconds) * time.Second
-	expires := start.Add(ttl - time.Duration(age)*time.Second)
+	date := start
 	if d := h.Get("Date"); d != "" {
-		date, err := http.ParseTime(d)
+		var err error
+		date, err = http.ParseTime(d)
 		if err != nil {
 			return time.Time{}
 		}
-		expires = minExpiry(expires, date.Add(ttl))
 	}
+	if seconds < 0 {
+		until, err := http.ParseTime(h.Get("Expires"))
+		if err != nil {
+			return time.Time{}
+		}
+		ttl = until.Sub(date)
+		if ttl <= 0 {
+			return time.Time{}
+		}
+	}
+	expires := minExpiry(start.Add(ttl-time.Duration(age)*time.Second), date.Add(ttl))
 	return minExpiry(expires, start.Add(3*time.Hour))
 }

@@ -597,7 +597,10 @@ func TestCoverOpening(t *testing.T) {
 		return &store.ResolvedAIGenerationConfig{APIKey: "mock-key", ModelID: "text", ImageModel: "image"}, nil
 	}}
 	preferences := ""
-	s.chat = func(_ context.Context, c ai.OpenRouterConfig, m []ai.ChatMessage) (ai.ChatResult, error) {
+	s.chat = func(ctx context.Context, c ai.OpenRouterConfig, m []ai.ChatMessage) (ai.ChatResult, error) {
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 45*time.Second {
+			t.Fatal("no time reserved for image generation")
+		}
 		var input struct {
 			Episodes    [][]string `json:"episodes"`
 			Preferences string     `json:"preferences"`

@@ -40,7 +40,7 @@ export function ManualCoverDialog({ novel, kind, entry, onSave, onClose }: Props
   const [lettering, setLettering] = useState({ title, ...initialLettering });
   const [base, setBase] = useState<HTMLCanvasElement>();
   const [editing, setEditing] = useState(false);
-  const manual = entry?.coverSource === "手動登録";
+  const manual = entry?.isManualCover;
   const label = kind === "novel" ? "小説版" : "コミック版";
 
   useEffect(() => {

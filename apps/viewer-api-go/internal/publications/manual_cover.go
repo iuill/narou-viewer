@@ -16,6 +16,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/disintegration/imaging"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
@@ -24,6 +25,7 @@ import (
 
 const MaxManualCoverBytes = 8 << 20
 
+var ErrManualCoverConflict = errors.New("manual covers would conflict")
 var ErrInvalidCover = errors.New("invalid cover image")
 
 // Limit decoded memory before allocating pixels. Re-encoding drops metadata.
@@ -31,11 +33,28 @@ func decodeCover(data []byte) (image.Image, error) {
 	if len(data) > MaxManualCoverBytes {
 		return nil, ErrInvalidCover
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	// imaging also registers BMP and TIFF. Keep the upload format allowlist.
+	if !bytes.HasPrefix(data, []byte("\xff\xd8")) && !bytes.HasPrefix(data, []byte("\x89PNG")) && !bytes.HasPrefix(data, []byte("GIF")) && !bytes.HasPrefix(data, []byte("RIFF")) {
+		return nil, ErrInvalidCover
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 16384 || cfg.Height > 16384 || cfg.Width*cfg.Height > 16_000_000 {
 		return nil, ErrInvalidCover
 	}
+	if format == "jpeg" {
+		src, err := imaging.Decode(bytes.NewReader(data), imaging.AutoOrientation(true))
+		if err != nil {
+			return nil, ErrInvalidCover
+		}
+		return src, nil
+	}
 	src, _, err := image.Decode(bytes.NewReader(data))
+	if err == nil && format == "gif" && src.Bounds() != image.Rect(0, 0, cfg.Width, cfg.Height) {
+		// Decode only the first frame and preserve its offset on the logical screen.
+		canvas := image.NewRGBA(image.Rect(0, 0, cfg.Width, cfg.Height))
+		draw.Draw(canvas, src.Bounds(), src, src.Bounds().Min, draw.Src)
+		return canvas, nil
+	}
 	if err != nil || src.Bounds().Dx() != cfg.Width || src.Bounds().Dy() != cfg.Height {
 		return nil, ErrInvalidCover
 	}
@@ -182,6 +201,7 @@ func (r *Repository) removeOldCovers(before, after []Entry) {
 
 func showManualCover(novelID string, e *Entry) {
 	e.ImageURL = "/api/library/novels/" + url.PathEscape(novelID) + "/publications/manual-cover?id=" + e.ManualCoverID
+	e.IsManualCover = true
 	e.CoverSource = "手動登録"
 	e.CoverSourceURL = ""
 	e.Warnings = slices.DeleteFunc(slices.Clone(e.Warnings), func(w string) bool {

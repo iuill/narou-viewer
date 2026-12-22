@@ -114,6 +114,16 @@ afterEach(() => {
 });
 
 describe("PublicationPanel", () => {
+  it("Google Books の無効化で非表示になった表紙の更新方法を案内する", async () => {
+    const { container, root } = await renderPanel(createProps({
+      entries: [{ ...novelEntry, imageUrl: undefined, warnings: ["google_books_cover_disabled"] }]
+    }));
+    expect(container.textContent).toContain("「管理」→「表紙を一括更新」");
+    expect(container.querySelector(".publication-warning")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    await act(async () => { root.unmount(); });
+  });
+
   it("登録済み書籍情報と Google Books リンクを描画する", async () => {
     const props = createProps();
     const { container, root } = await renderPanel(props);

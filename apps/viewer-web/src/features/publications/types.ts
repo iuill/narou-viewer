@@ -17,6 +17,7 @@ export type PublicationEntry = {
   detailUrl?: string;
   source?: string;
   sourceUrl?: string;
+  isManualCover?: boolean;
   coverSource?: string;
   coverSourceUrl?: string;
   checkedAt?: string;

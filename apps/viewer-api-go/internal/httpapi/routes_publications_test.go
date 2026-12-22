@@ -300,7 +300,7 @@ func TestManualCoverHTTP(t *testing.T) {
 	full := e["imageUrl"].(string)
 	novels := requestJSON(t, h, "GET", "/api/library/novels", nil, 200)["novels"].([]any)
 	thumb := novels[0].(map[string]any)["publicationCoverImageUrl"].(string)
-	if !strings.HasPrefix(full, path+"?id=") || thumb != full+"&size=thumbnail" {
+	if e["isManualCover"] != true || !strings.HasPrefix(full, path+"?id=") || thumb != full+"&size=thumbnail" {
 		t.Fatal(full, thumb)
 	}
 	for _, url := range []string{thumb, full} {
@@ -334,6 +334,10 @@ func TestLibraryDisplayTitle(t *testing.T) {
 	requestJSON(t, h, "PUT", path, map[string]string{"displayTitle": "  星の航海記  "}, 200)
 	requestJSON(t, h, "PUT", path, map[string]string{}, 400)
 	requestJSON(t, h, "PUT", path, map[string]string{"displayTitle": "改行\n不可"}, 400)
+	usage := requestJSON(t, h, "GET", "/api/system/storage", nil, 200)
+	if novels := usage["novels"].([]any); len(novels) == 0 || novels[0].(map[string]any)["title"] != "星の航海記" {
+		t.Fatal(usage)
+	}
 	if n := get(); n["title"] != original || n["displayTitle"] != "星の航海記" {
 		t.Fatal(n)
 	}

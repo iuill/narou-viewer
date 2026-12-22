@@ -709,7 +709,14 @@ func (s *Service) GenerateCover(ctx context.Context, novel, prompt string, useOp
 		return ai.GeneratedImage{}, err
 	}
 	if useOpening {
-		scene, err := s.coverScene(ctx, novel, prompt, config)
+		// Leave the image model its full two-minute timeout within the preview deadline.
+		planCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		scene, err := s.coverScene(planCtx, novel, prompt, config)
+		planErr := planCtx.Err()
+		cancel()
+		if planErr != nil {
+			return ai.GeneratedImage{}, planErr
+		}
 		if err != nil {
 			return ai.GeneratedImage{}, err
 		}

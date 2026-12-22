@@ -25,6 +25,7 @@ const (
 )
 
 type Entry struct {
+	IsManualCover  bool         `json:"isManualCover,omitempty" yaml:"-"`
 	ManualCoverID  string       `json:"-" yaml:"manual_cover_id,omitempty"`
 	ID             string       `json:"id" yaml:"id,omitempty"`
 	Kind           Kind         `json:"kind" yaml:"kind"`

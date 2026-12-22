@@ -91,7 +91,7 @@ func TestOpenLibraryFailure(t *testing.T) {
 		calls := 0
 		s.covers.client.Transport = coverTransport(func(r *http.Request) (*http.Response, error) {
 			calls++
-			return &http.Response{StatusCode: status, Header: http.Header{"Cache-Control": {"public, max-age=3600"}}, Body: io.NopCloser(strings.NewReader("invalid"))}, nil
+			return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("invalid"))}, nil
 		})
 		in := EntryInput{Kind: KindComic, Mode: OverrideModeISBN, ISBN13: "9784040000008"}
 		for range 2 {
@@ -109,7 +109,7 @@ func TestOpenLibraryFailure(t *testing.T) {
 		}
 	}
 	old := NovelPublications{Entries: []Entry{{ImageURL: "legacy", CoverSource: "Google Books"}}}
-	if ForDisplay(old).Entries[0].ImageURL != "" || old.Entries[0].ImageURL != "legacy" {
+	if got := ForDisplay(old).Entries[0]; got.ImageURL != "" || !containsString(got.Warnings, "google_books_cover_disabled") || old.Entries[0].ImageURL != "legacy" {
 		t.Fatal("legacy URL leaked or overwritten")
 	}
 }
@@ -129,6 +129,19 @@ func TestCoverExpiryAndRedirects(t *testing.T) {
 	if !coverExpiry(h, now).Equal(now.Add(10 * time.Second)) {
 		t.Fatal("age")
 	}
+	h.Set("Expires", now.Add(time.Minute).Format(http.TimeFormat))
+	if !coverExpiry(h, now).Equal(now.Add(10 * time.Second)) {
+		t.Fatal("max-age takes precedence")
+	}
+	h.Set("Cache-Control", "public")
+	if !coverExpiry(h, now).Equal(now.Add(30 * time.Second)) {
+		t.Fatal("Expires with Date and Age")
+	}
+	h.Set("Cache-Control", "public, max-age=0")
+	if !coverExpiry(h, now).IsZero() {
+		t.Fatal("explicit max-age=0")
+	}
+	h.Set("Cache-Control", "public")
 	h.Set("Age", "invalid")
 	if !coverExpiry(h, now).IsZero() {
 		t.Fatal("invalid age")

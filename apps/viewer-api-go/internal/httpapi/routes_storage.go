@@ -72,6 +72,17 @@ func (s *Server) handleStorageUsage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Storage usage could not be collected.")
 		return
 	}
+	ids := make([]string, len(usage.Novels))
+	for i, novel := range usage.Novels {
+		ids[i] = novel.NovelID
+	}
+	if states, err := s.publications.ListByNovelIDs(ids); err == nil {
+		for i, novel := range usage.Novels {
+			if title := states[novel.NovelID].DisplayTitle; title != "" {
+				usage.Novels[i].Title = title
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, usage)
 }
 

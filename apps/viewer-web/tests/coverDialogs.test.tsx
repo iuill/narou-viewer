@@ -220,7 +220,7 @@ describe("表紙登録", () => {
   it.each([["9784040000008", "自動取得の表紙に戻します"], ["", "表紙のみの登録を削除"]])("手動表紙の削除を確認する ISBN %s", async (isbn13, message) => {
     const onSave = vi.fn().mockResolvedValue(true);
     act(() => root.render(<ManualCoverDialog kind="comic" onSave={onSave} onClose={vi.fn()}
-      entry={{ kind: "comic", id: "c", status: "manual", override: "none", coverSource: "手動登録", imageUrl: "/cover", isbn13 }} />));
+      entry={{ kind: "comic", id: "c", status: "manual", override: "none", isManualCover: true, imageUrl: "/cover", isbn13 }} />));
     await click("手動表紙を削除…");
     expect(document.body.textContent).toContain(message);
     expect(onSave).not.toHaveBeenCalled();

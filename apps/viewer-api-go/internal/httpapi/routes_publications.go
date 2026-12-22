@@ -100,6 +100,10 @@ func (s *Server) writePublicationMutationResult(w http.ResponseWriter, result pu
 		writeError(w, http.StatusBadRequest, "ISBN13 が正しくありません。13桁の ISBN を入力してください。")
 		return
 	}
+	if errors.Is(err, publications.ErrManualCoverConflict) {
+		writeError(w, http.StatusConflict, "両方の書籍に手動表紙があります。残す表紙を選び、もう一方の手動表紙を削除してから同じISBNに変更してください。")
+		return
+	}
 	if errors.Is(err, publications.ErrInvalidEntry) {
 		writeError(w, http.StatusBadRequest, "書籍情報が見つかりません。")
 		return

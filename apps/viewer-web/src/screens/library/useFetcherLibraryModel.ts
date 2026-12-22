@@ -387,7 +387,10 @@ export function useFetcherLibraryModel({
       const memoNotice = counts
         ? `メモ${counts.memoCount}件・画像${counts.assetCount}件も削除されます。`
         : "メモと画像の件数を取得できませんでした。保存済みのメモと画像も削除対象です。";
-      if (!window.confirm(`「${currentNovel.title}」を削除します。既存データも削除されます。${memoNotice}`)) {
+      const title = currentNovel.displayTitle && currentNovel.displayTitle !== currentNovel.title
+        ? `「${currentNovel.displayTitle}」（原題「${currentNovel.title}」）`
+        : `「${currentNovel.title}」`;
+      if (!window.confirm(`${title}を削除します。既存データも削除されます。${memoNotice}`)) {
         return;
       }
       const result = await removeFetcherWorks({

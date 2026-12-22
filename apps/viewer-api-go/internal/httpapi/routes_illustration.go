@@ -13,6 +13,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 )
 
+const coverPreviewTimeout = streamingWriteDeadline - 10*time.Second
 const illustrationPlanTimeout = 90 * time.Second
 
 func (s *Server) handleIllustration(w http.ResponseWriter, r *http.Request, novel string, parts []string) {
@@ -115,15 +116,26 @@ func (s *Server) handleCoverPreview(w http.ResponseWriter, r *http.Request, nove
 		return
 	}
 	extendStreamingWriteDeadline(w)
-	ctx, cancel := context.WithTimeout(r.Context(), 240*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), coverPreviewTimeout)
 	defer cancel()
 	result, err := s.illustration.GenerateCover(ctx, novelID, input.Prompt, input.UseOpening)
 	if err != nil {
-		if errors.Is(err, illustration.ErrDraft) {
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded):
+			writeError(w, http.StatusGatewayTimeout, "表紙の生成が時間切れになりました。")
+		case errors.Is(err, illustration.ErrBusy):
+			writeError(w, http.StatusConflict, "この作品のAI処理が進行中です。完了後に表紙を生成してください。")
+		case errors.Is(err, illustration.ErrPlan):
+			writeError(w, http.StatusBadGateway, "冒頭の本文から表紙の情景案を作れませんでした。")
+		case errors.Is(err, illustration.ErrImage):
+			writeError(w, http.StatusBadGateway, "表紙を生成できませんでした。")
+		case errors.Is(err, illustration.ErrDraft):
 			writeError(w, http.StatusUnprocessableEntity, "説明は2,000文字以内で入力してください。冒頭の本文を使わない場合は説明が必要です。")
-			return
+		case errors.Is(err, illustration.ErrUnavailable), errors.Is(err, illustration.ErrCoverText):
+			writeIllustrationResult(w, nil, err)
+		default:
+			writeError(w, http.StatusInternalServerError, "表紙の処理に失敗しました。")
 		}
-		writeIllustrationResult(w, nil, err)
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")

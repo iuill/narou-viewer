@@ -78,8 +78,8 @@ function formatWarningMessages(entry: PublicationEntry): string[] {
   if (warnings.has("google_books_cover_missing")) {
     messages.push("Google Books に書誌はありますが、表紙画像は提供されていません。");
   }
-  const knownWarningCount = messages.length;
-  if ((entry.warnings?.length ?? 0) > knownWarningCount) {
+  warnings.delete("google_books_cover_disabled");
+  if (warnings.size > messages.length) {
     messages.push("一部の書籍情報を取得できませんでした。");
   }
   return messages;
@@ -209,7 +209,7 @@ export function PublicationPanel({
                 const normalizedDraft = validateISBNDraft(draft);
                 const isInvalidDraft = draft.trim().length > 0 && normalizedDraft === "";
                 const warningMessages = formatWarningMessages(entry);
-                const title = entry.title || entry.isbn13 || (entry.coverSource === "手動登録" ? "手動表紙" : "未登録");
+                const title = entry.title || entry.isbn13 || (entry.isManualCover ? "手動表紙" : "未登録");
                 const isDisabled = entry.status === "disabled";
                 const visibleEntry = entry.status !== "unknown" && !isDisabled ? entry : null;
                 const isDisplayCover = displayCoverEntryId !== "" && displayCoverEntryId === entry.id;
@@ -282,13 +282,18 @@ export function PublicationPanel({
                           ) : null}
                         </p>
                       ) : null}
+                      {visibleEntry?.warnings?.includes("google_books_cover_disabled") ? (
+                        <p className="publication-provider-note">
+                          Google Books が無効のため表紙を表示できません。「管理」→「表紙を一括更新」で Open Library に収録されている表紙に差し替えられます。
+                        </p>
+                      ) : null}
                       {visibleEntry && warningMessages.length > 0 ? (
                         <p className="publication-warning">ISBN は保存しました。{warningMessages.join(" ")}</p>
                       ) : null}
                       {visibleEntry && onSaveCover ? (
                         <button className="summary-link-button publication-display-cover-button" type="button" disabled={!!savingEntryId}
                           onClick={() => setCoverTarget({ kind, entry })}>
-                          {entry.coverSource === "手動登録" ? "手動表紙を編集" : "表紙を手動登録"}
+                          {entry.isManualCover ? "手動表紙を編集" : "表紙を手動登録"}
                         </button>
                       ) : null}
                       {visibleEntry?.imageUrl ? (

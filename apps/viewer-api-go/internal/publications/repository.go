@@ -95,7 +95,7 @@ func (r *Repository) putEntryDeleting(novelID string, entry Entry, deleteEntryID
 	if deleteEntryID != "" {
 		if removed, found := findEntry(findNovel(doc, novelID).Entries, deleteEntryID); found && removed.ManualCoverID != "" {
 			if entry.ManualCoverID != "" {
-				return NovelPublications{}, ErrInvalidEntry
+				return NovelPublications{}, ErrManualCoverConflict
 			}
 			entry.ManualCoverID = removed.ManualCoverID
 		}
