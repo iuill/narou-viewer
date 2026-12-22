@@ -56,7 +56,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
       const result = await requestJson<Preview>(endpoint, { method: "POST", body: file }, "EPUB を解析できません。");
       const day = result.book.date.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? "";
       const matches = result.volumes.filter((v) => result.book.identifier && v.identifier === result.book.identifier);
-      const match = matches.length === 1 ? matches[0] : undefined;
+      const match = matches.length === 1 && matches[0].title === result.book.title ? matches[0] : undefined;
       const selected = match?.siteWorkId ?? result.volumes.find((v) => v.series === result.book.series)?.siteWorkId ?? previous;
       setReplaceId(match?.id ?? 0);
       setKey(selected);

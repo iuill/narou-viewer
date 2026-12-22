@@ -5,6 +5,7 @@ import type { ExtractionGenerationStrategy } from "./features/extraction/types";
 type Props = {
   canClear: boolean;
   canGenerate: boolean;
+  volume?: import("./features/reader/SpoilerBoundaryControl").VolumeBoundary;
   boundaryEpisode?: EpisodeLike;
   defaultUpToEpisodeOrder: string | null;
   isClearing: boolean;
@@ -28,6 +29,7 @@ export const EXTRACTION_GENERATION_STRATEGY_LABELS: Record<ExtractionGenerationS
 export function ReaderExtractionControls({
   canClear,
   canGenerate,
+  volume,
   boundaryEpisode,
   defaultUpToEpisodeOrder,
   isClearing,
@@ -55,6 +57,7 @@ export function ReaderExtractionControls({
       <SpoilerBoundaryControl
         boundary={boundary}
         disabled={isSubmitting}
+        volume={volume}
         includeCurrentEpisode={includeCurrentEpisode}
         onChange={onIncludeCurrentEpisodeChange}
       />

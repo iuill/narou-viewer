@@ -24,13 +24,13 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect(page.locator(".library-card").filter({ hasText: series })).toBeVisible();
     await clickLibraryCardPrimaryAction(page.locator(".library-card").filter({ hasText: series }));
     await expect(page.getByRole("button", { name: /合成第2巻/ })).toHaveAttribute("aria-expanded", "false");
-    await expect(page.locator(".toc-item")).toHaveCount(0);
+    await expect(page.locator(".toc-item")).toHaveText([/第1章/]);
     await page.getByRole("button", { name: "巻を管理" }).click();
     const editor = page.getByRole("dialog", { name: "巻を管理" });
     await editor.getByLabel("巻の題名").fill("合成の上巻");
     await editor.getByText("変更を保存").click();
     await expect(editor).not.toBeVisible();
-    await page.getByRole("button", { name: /合成の上巻/ }).click();
+    await expect(page.getByRole("button", { name: /合成の上巻/ })).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator(".toc-item")).toHaveCount(1);
     await page.locator(".toc-item").first().click();
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[1１]です/);

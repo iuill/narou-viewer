@@ -1,6 +1,6 @@
 import { AiSendConfirmation } from "../ai-generation/AiSendConfirmation";
-import { VolumeBoundaryContext, resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
-import { useContext, useEffect, useRef, useState } from "react";
+import { type VolumeBoundary, resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
+import { useEffect, useRef, useState } from "react";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
 import { listMemos, type Memo } from "../memos/api";
@@ -43,6 +43,7 @@ const relationLabels: Record<string, string> = {
 export function WorldMapPanel({
   novelId,
   episodeIndex,
+  volume,
   isFirstEpisode,
   includeCurrentEpisode,
   onIncludeCurrentEpisodeChange,
@@ -52,6 +53,7 @@ export function WorldMapPanel({
 }: {
   novelId: string;
   episodeIndex: string;
+  volume?: VolumeBoundary;
   isFirstEpisode: boolean;
   includeCurrentEpisode: boolean;
   onIncludeCurrentEpisodeChange: (include: boolean) => void;
@@ -106,8 +108,7 @@ export function WorldMapPanel({
     };
   }, [dirty, onDirtyChange]);
 
-  const volume = useContext(VolumeBoundaryContext);
-  const volumeEnd = volume?.selected ? volume.boundary ?? undefined : undefined;
+  const volumeEnd = volume?.boundary ?? undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the attempt counter explicitly requests the same preview again.
   useEffect(() => {
     const controller = new AbortController();
@@ -339,6 +340,7 @@ export function WorldMapPanel({
       <section className="reader-panel-card memo-editor">
         <h3>地図用プロンプトを作る</h3>
         <SpoilerBoundaryControl
+          volume={volume}
           boundary={boundary}
           includeCurrentEpisode={includeCurrentEpisode}
           onChange={(include) => {

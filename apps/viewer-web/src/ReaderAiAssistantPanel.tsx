@@ -1,5 +1,5 @@
-import { VolumeBoundaryContext, resolveSpoilerBoundary, SpoilerBoundaryControl } from "./features/reader/SpoilerBoundaryControl";
-import { Fragment, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { type VolumeBoundary, resolveSpoilerBoundary, SpoilerBoundaryControl } from "./features/reader/SpoilerBoundaryControl";
+import { Fragment, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { postReaderAiAssistantChatStream, readReaderAiAssistantStream } from "./features/reader/api";
 import type {
   ReaderAiAssistantHistoryMessage,
@@ -41,6 +41,8 @@ export type ReaderAiAssistantState = {
 type ReaderAiAssistantStateUpdater = (updater: (current: ReaderAiAssistantState) => ReaderAiAssistantState) => void;
 
 type Props = {
+  volume?: VolumeBoundary;
+  episodeOrder?: (index: string) => number | undefined;
   assistantState?: ReaderAiAssistantState;
   currentEpisodeIndex: string | null;
   previousEpisodeIndex?: string | null;
@@ -78,6 +80,8 @@ export function createEmptyReaderAiAssistantState(): ReaderAiAssistantState {
 }
 
 export function ReaderAiAssistantPanel({
+  volume,
+  episodeOrder,
   assistantState: controlledAssistantState,
   currentEpisodeIndex,
   previousEpisodeIndex = null,
@@ -96,8 +100,7 @@ export function ReaderAiAssistantPanel({
   const { draft, error, isSubmitting, lastResponse, messages, progressEvents } = assistantState;
   const [localIncludeCurrentEpisode, setLocalIncludeCurrentEpisode] = useState(false);
   const includeCurrentEpisode = controlledIncludeCurrentEpisode ?? localIncludeCurrentEpisode;
-  const volume = useContext(VolumeBoundaryContext);
-  const spoilerBoundaryEpisodeIndex = includeCurrentEpisode ? currentEpisodeIndex : previousEpisodeIndex;
+  const spoilerBoundaryEpisodeIndex = volume ? volume.boundary : includeCurrentEpisode ? currentEpisodeIndex : previousEpisodeIndex;
   const boundary = resolveSpoilerBoundary(
     spoilerBoundaryEpisodeIndex ? formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex) : null,
     !includeCurrentEpisode && currentEpisodeIndex !== null && previousEpisodeIndex === null
@@ -228,9 +231,15 @@ export function ReaderAiAssistantPanel({
       turnId: requestId
     };
     const completedTurnIds = new Set(messages.filter((message) => message.role === "assistant").map((message) => message.turnId));
+    const order = episodeOrder ?? ((index: string) => Number(formatEpisodeOrderLabel(index)));
+    const limit = order(spoilerBoundaryEpisodeIndex);
+    // Drop the entire turn if its original boundary no longer exists or is ahead of the reader.
+    for (const message of messages) {
+      const at = message.spoilerBoundaryEpisodeIndex && order(message.spoilerBoundaryEpisodeIndex);
+      if (!at || !limit || at > limit) completedTurnIds.delete(message.turnId);
+    }
     const history: ReaderAiAssistantHistoryMessage[] = messages
-      .filter((message) => completedTurnIds.has(message.turnId) && (!volume ||
-        (message.spoilerBoundaryEpisodeIndex && Number(formatEpisodeOrderLabel(message.spoilerBoundaryEpisodeIndex)) <= Number(formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex)))))
+      .filter((message) => completedTurnIds.has(message.turnId))
       .map(({ role, text }) => ({ role, text }));
     const isActiveRequest = () => activeRequestRef.current?.requestId === requestId;
     const updateActiveAssistantFields = (fields: Partial<ReaderAiAssistantState>) => {
@@ -406,6 +415,7 @@ export function ReaderAiAssistantPanel({
         </div>
 
         <SpoilerBoundaryControl
+          volume={volume}
           boundary={boundary}
           disabled={isSubmitting}
           includeCurrentEpisode={includeCurrentEpisode}
@@ -455,6 +465,7 @@ export function ReaderAiAssistantPanel({
                 .filter((message) => message.role === "user")
                 .map((message) => (
                   <ReaderAiMessageArticle
+                    volume={volume}
                     formatEpisodeOrderLabel={formatEpisodeOrderLabel}
                     key={message.id}
                     message={message}
@@ -470,6 +481,7 @@ export function ReaderAiAssistantPanel({
                 .filter((message) => message.role === "assistant")
                 .map((message) => (
                   <ReaderAiMessageArticle
+                    volume={volume}
                     formatEpisodeOrderLabel={formatEpisodeOrderLabel}
                     key={message.id}
                     message={message}
@@ -516,13 +528,14 @@ export function isReaderAiSubmitShortcut(event: Pick<KeyboardEvent<HTMLTextAreaE
 }
 
 function ReaderAiMessageArticle({
+  volume,
   formatEpisodeOrderLabel,
   message
 }: {
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
+  volume?: VolumeBoundary;
   message: ReaderAiAssistantMessage;
 }) {
-  const volume = useContext(VolumeBoundaryContext);
   return (
     <article className={`reader-ai-message reader-ai-message--${message.role}`}>
       <p className="reader-panel-section-label">

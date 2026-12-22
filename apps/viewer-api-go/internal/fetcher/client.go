@@ -800,6 +800,8 @@ func (c *Client) EPUB(ctx context.Context, method, path string, body io.Reader) 
 		return nil, err
 	}
 	client := *c.httpClient
-	client.Timeout = 180 * time.Second
+	if method == http.MethodPost && (path == "" || strings.HasSuffix(path, "/commit")) {
+		client.Timeout = 180 * time.Second
+	}
 	return client.Do(req)
 }

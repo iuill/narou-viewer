@@ -1,4 +1,3 @@
-import { createContext, useContext } from "react";
 import type { TocEpisode } from "./types";
 
 export function previousVolumeEnd(episodes: TocEpisode[], current: number): number {
@@ -7,13 +6,25 @@ export function previousVolumeEnd(episodes: TocEpisode[], current: number): numb
   return episodes.findIndex((episode) => episode.volumeId === id) - 1;
 }
 
-export const VolumeBoundaryContext = createContext<{
+export type VolumeBoundary = {
+  order: number;
   selected: boolean;
   available: boolean;
   select: (previous: boolean) => void;
   label: (index: string) => string;
   boundary: string | null;
-} | null>(null);
+};
+
+export function resolveVolumeBoundary(
+  episodes: TocEpisode[], current: number, includeCurrent: boolean, previous: boolean,
+  select: VolumeBoundary["select"], label: VolumeBoundary["label"]
+): VolumeBoundary | undefined {
+  if (!episodes[current]?.volumeId) return undefined;
+  const end = previousVolumeEnd(episodes, current);
+  const selected = previous && !includeCurrent && end >= 0;
+  const index = selected ? end : includeCurrent ? current : current - 1;
+  return { selected, available: end >= 0, select, label, order: index + 1, boundary: episodes[index]?.episodeIndex ?? null };
+}
 
 export function resolveSpoilerBoundary(
   episodeLabel: string | null,
@@ -32,14 +43,14 @@ export function resolveSpoilerBoundary(
 }
 
 export function SpoilerBoundaryControl({
-  boundary, disabled, includeCurrentEpisode, onChange
+  boundary, disabled, includeCurrentEpisode, onChange, volume
 }: {
   boundary: ReturnType<typeof resolveSpoilerBoundary>;
+  volume?: VolumeBoundary;
   disabled?: boolean;
   includeCurrentEpisode: boolean;
   onChange: (include: boolean) => void;
 }) {
-  const volume = useContext(VolumeBoundaryContext);
   return (
     <div className="reader-spoiler-boundary">
       {volume ? (

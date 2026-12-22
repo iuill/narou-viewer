@@ -1,4 +1,4 @@
-import { VolumeBoundaryContext, previousVolumeEnd } from "./SpoilerBoundaryControl";
+import type { VolumeBoundary } from "./SpoilerBoundaryControl";
 import { VolumeEpisodes } from "./VolumeEpisodes";
 import { isTocEpisodeFetched } from "./tocEpisodeAvailability";
 import { useEffect, useRef, useState } from "react";
@@ -84,8 +84,7 @@ export type ReaderScreenState = {
   characterSummaryError: string | null;
   characterSummaryNotice: string | null;
   characterSummaryGenerationStrategy: ExtractionGenerationStrategy;
-  previousVolume?: boolean;
-  setPreviousVolume?: (previous: boolean) => void;
+  volumeBoundary?: VolumeBoundary;
   spoilerIncludeCurrentEpisode: boolean;
   characterSummaryUpToEpisodeIndex: string;
   clientUpdateRequired: ApiClientUpdateRequiredEventDetail | null;
@@ -305,8 +304,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     characterSummaryDefaultUpToEpisodeOrder,
     characterSummaryError,
     characterSummaryGenerationStrategy,
-    previousVolume,
-    setPreviousVolume,
+    volumeBoundary,
     spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,
@@ -514,10 +512,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
   const previousEpisodeIndex = previousTocEpisode?.episodeIndex ?? null;
   const selectionIsCurrent = selection !== null && selection.episode === episode &&
     selection.page === displayedPageNumber && hasStableReaderEpisode;
-  const end = previousVolumeEnd(selectedToc?.episodes ?? [], selectedTocEpisodePosition);
-  const volumeSelected = !!previousVolume && !spoilerIncludeCurrentEpisode && end >= 0;
-  const priorBoundary = volumeSelected ? selectedToc?.episodes[end]?.episodeIndex ?? null : previousEpisodeIndex;
-  const selectionBoundary = spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : priorBoundary;
+  const selectionBoundary = volumeBoundary ? volumeBoundary.boundary : spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
 
   useEffect(() => {
     if (isReaderSelectionOpen && !selectionIsCurrent) {
@@ -897,6 +892,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}
+                volume={volumeBoundary}
                 includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 isLoading={isCharacterSummaryLoading}
                 isSubmitting={isCharacterSummarySubmitting}
@@ -925,6 +921,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}
+                volume={volumeBoundary}
                 includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 isLoading={isCharacterSummaryLoading}
                 isSubmitting={isCharacterSummarySubmitting}
@@ -942,6 +939,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
               <WorldMapPanel
                 episodeIndex={selectedEpisodeIndex}
                 isFirstEpisode={selectedTocEpisodePosition === 0}
+                volume={volumeBoundary}
                 includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
                 key={selectedNovelId}
@@ -988,10 +986,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
             <ReaderAiAssistantPanel
               assistantState={readerAiAssistantState}
               currentEpisodeIndex={selectedEpisodeIndex}
-              previousEpisodeIndex={priorBoundary}
+              previousEpisodeIndex={previousEpisodeIndex}
+              episodeOrder={(index) => episodeDisplayLookup.get(index)?.order}
               disabledReason={readerAiAssistantUnavailableMessage}
               formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
               getCurrentPosition={() => getCurrentReaderViewportPosition() ?? selectedPositionRef.current ?? 0}
+              volume={volumeBoundary}
               includeCurrentEpisode={spoilerIncludeCurrentEpisode}
               novelId={selectedNovelId}
               onAssistantStateChange={setReaderAiAssistantState}
@@ -1151,11 +1151,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
 
   return (
     <ReaderPanelWorkspaceContext.Provider value={{ isHome: isReaderCenterMenuOpen, showMenu: showReaderMenu }}>
-      <VolumeBoundaryContext.Provider value={selectedToc?.site === "epub" && setPreviousVolume ? {
-        selected: volumeSelected, available: end >= 0, select: setPreviousVolume, label: numberedEpisodeLabel, boundary: selectionBoundary
-      } : null}>
-        {reader}
-      </VolumeBoundaryContext.Provider>
+      {reader}
     </ReaderPanelWorkspaceContext.Provider>
   );
 }

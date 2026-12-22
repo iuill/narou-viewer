@@ -1,6 +1,6 @@
 import { VolumeEditor } from "../src/features/library/VolumeEditor";
 import { VolumeEpisodes } from "../src/features/reader/VolumeEpisodes";
-import { previousVolumeEnd } from "../src/features/reader/SpoilerBoundaryControl";
+import { previousVolumeEnd, resolveVolumeBoundary } from "../src/features/reader/SpoilerBoundaryControl";
 import { JSDOM } from "jsdom";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -27,8 +27,8 @@ it.each([true, false])("途中挿入の警告後に確定または末尾への�
   const imported = vi.fn();
   vi.mocked(requestJson).mockResolvedValueOnce({
     importId: "test",
-    volumes: [{ id: 2, siteWorkId: "existing", series: "連作", date: "2025-01-01", title: "続編" }],
-    book: { title: "序編", series: "連作", label: "上", date: "2024-01-01", episodes: [{ title: "序", kind: "body", characters: 50 }] }
+    volumes: [{ id: 2, siteWorkId: "existing", series: "連作", date: "2025-01-01", title: "続編", identifier: "shared" }],
+    book: { identifier: "shared", title: "序編", series: "連作", label: "上", date: "2024-01-01", episodes: [{ title: "序", kind: "body", characters: 50 }] }
   });
   vi.mocked(mutateJson)
     .mockRejectedValueOnce(new ApiResponseError("再抽出が必要です", 409, "EPUB_CONFIRM", null, null, false))
@@ -43,6 +43,7 @@ it.each([true, false])("途中挿入の警告後に確定または末尾への�
     const input = required(dialog.querySelector("input"));
     Object.defineProperty(input, "files", { value: [new window.File(["test"], "test.epub")] });
     await act(async () => { input.dispatchEvent(new window.Event("change", { bubbles: true })); });
+    expect(required(dialog.querySelectorAll("select")[1]).value).toBe("0");
     const submit = () => act(async () => required(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')).click());
     await submit();
     expect(dialog.querySelector('[role="alert"]')?.textContent).toBe("再抽出が必要です");
@@ -127,7 +128,20 @@ it("前巻の末尾を目次順で選び、未読の巻の章題は開いたと�
   expect(previousVolumeEnd(episodes, 1)).toBe(-1);
   expect(previousVolumeEnd(episodes, 3)).toBe(1);
   expect(previousVolumeEnd(episodes, 4)).toBe(3);
+  const resolve = (current: number, include: boolean, previous: boolean) =>
+    resolveVolumeBoundary(episodes, current, include, previous, vi.fn(), String);
+  expect(resolve(3, false, true)).toMatchObject({ order: 2, boundary: episodes[1].episodeIndex, selected: true });
+  expect(resolve(3, false, false)?.boundary).toBe(episodes[2].episodeIndex);
+  expect(resolve(3, true, true)?.boundary).toBe(episodes[3].episodeIndex);
+  expect(resolve(0, false, true)).toMatchObject({ available: false, boundary: null, order: 0 });
   try {
+    await act(async () => root.render(
+      <VolumeEpisodes episodes={episodes} visible={episodes} current={null}>
+        {(episode) => <p>{episode.title}</p>}
+      </VolumeEpisodes>
+    ));
+    expect(container.textContent).toContain("章1");
+    expect(container.textContent).not.toContain("章2");
     await act(async () => root.render(
       <VolumeEpisodes episodes={episodes} visible={episodes} current={episodes[2].episodeIndex}>
         {(episode) => <p>{episode.title}</p>}

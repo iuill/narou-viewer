@@ -1,3 +1,5 @@
+import { resolveVolumeBoundary } from "../../features/reader/SpoilerBoundaryControl";
+import { formatBoundaryLabel } from "../../features/reader/episodeLabels";
 import { resolveReaderBottomButtons, type ReaderBottomButton } from "../../features/reader/bottomButtons";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClientUpdateRequiredEventDetail } from "../../api/contract";
@@ -503,6 +505,13 @@ export function useReaderWorkspaceModel({
     setReaderNotice,
     setSelectedPosition: readerSessionCommands.updateSelectedPosition
   });
+  const volumeBoundary = resolveVolumeBoundary(
+    toc?.novelId === selectedNovelId ? toc.episodes : [], currentTocEpisodeIndex,
+    spoilerIncludeCurrentEpisode, previousVolume, setPreviousVolume, (index) => {
+      const episode = episodeDisplayLookup.get(index);
+      return formatBoundaryLabel(episode, String(episode?.order ?? index));
+    }
+  );
   const {
     activeJobs: characterSummaryActiveJobs,
     canClear: characterSummaryCanClear,
@@ -529,7 +538,7 @@ export function useReaderWorkspaceModel({
     setIncludeCurrentEpisode: setSpoilerIncludeCurrentEpisode,
     setRequestedUpToEpisodeIndex: setCharacterSummaryUpToEpisodeIndex
   } = useExtraction({
-    previousVolume,
+    volumeBoundaryOrder: volumeBoundary?.order,
     currentTocEpisodeIndex,
     formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
     includeCurrentEpisode: spoilerIncludeCurrentEpisode,
@@ -749,8 +758,7 @@ export function useReaderWorkspaceModel({
     characterSummaryDefaultUpToEpisodeOrder,
     characterSummaryError,
     characterSummaryGenerationStrategy,
-    previousVolume,
-    setPreviousVolume,
+    volumeBoundary,
     spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,

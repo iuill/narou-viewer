@@ -28,7 +28,7 @@ func TestEPUBInsertionGuard(t *testing.T) {
 		case "/api/v1/works/1/toc":
 			fmt.Fprint(w, `{"episodes":[{"volume_id":2,"episode_id":"20001","display_index":"20001","chapter":"一巻","kind":"body"}]}`)
 		case "/api/v2/epub-imports/volumes":
-			fmt.Fprint(w, `{"volumes":[{"id":2,"workId":1,"cover":"assets/volumes/2/cover.png"},{"id":3,"workId":1,"cover":"assets/volumes/3/cover.png"}]}`)
+			fmt.Fprint(w, `{"volumes":[{"id":2,"workId":1,"cover":"assets/volumes/2/cover.png"},{"id":3,"workId":1,"cover":"assets/volumes/3/cover.png"},{"id":4,"workId":1}]}`)
 		case "/api/v2/epub-imports":
 			fmt.Fprint(w, `{"importId":"test"}`)
 		case "/api/v2/epub-imports/" + id + "/commit":
@@ -76,12 +76,23 @@ func TestEPUBInsertionGuard(t *testing.T) {
 	if !strings.Contains(novels[0].PublicationCoverImageURL, "2/cover") || !strings.Contains(novels[1].PublicationCoverImageURL, "3/cover") || novels[2].PublicationCoverImageURL != "chosen" {
 		t.Fatal("cover choice")
 	}
+	for _, index := range []string{"40001", "50001"} {
+		n := []library.NovelSummary{{Site: "epub", FetcherWorkID: "1", LastReadEpisodeIndex: &index}}
+		server.addEPUBCovers(t.Context(), n)
+		if !strings.Contains(n[0].PublicationCoverImageURL, "2/cover") {
+			t.Fatal("first cover fallback", index)
+		}
+	}
 	selection.Confirm = true
 	requestJSON(t, h, "POST", path, selection, 200)
 	if err := extraction.SaveJob(state, novel, extraction.Job{JobID: "test", RequestedUpToEpisodeIndex: "20001", Status: "queued", CreatedAt: "2026-01-01T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
 	requestJSON(t, h, "POST", path, selection, 409)
+	change.Delete = false
+	change.Title = "新しい題名"
+	requestJSON(t, h, "POST", base+"/volumes", change, 200)
+	requestJSON(t, h, "POST", path, change, 409)
 	selection.Position = 2
 	requestJSON(t, h, "POST", path, selection, 200)
 }

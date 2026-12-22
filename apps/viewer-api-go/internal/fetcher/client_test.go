@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestClientReadsStatusQueueSummaryAndMutations(t *testing.T) {
@@ -484,5 +485,24 @@ func TestTasksSummaryReturnsAllRunningTasks(t *testing.T) {
 	if len(summary.Running) != 2 || string(summary.Running[0]["taskId"]) != `"syosetu"` ||
 		string(summary.Running[1]["taskId"]) != `"kakuyomu"` || string(summary.Running[1]["currentStep"]) != "2" {
 		t.Fatalf("running tasks = %v", summary.Running)
+	}
+}
+
+func TestVolumeLookupUsesNormalTimeout(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(time.Second):
+		}
+	}))
+	defer server.Close()
+	c := NewClient(server.URL)
+	c.httpClient.Timeout = 50 * time.Millisecond
+	resp, err := c.EPUB(t.Context(), http.MethodGet, "/volumes", nil)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("expected client timeout", err)
 	}
 }

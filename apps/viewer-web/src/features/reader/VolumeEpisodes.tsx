@@ -12,7 +12,7 @@ export function VolumeEpisodes({ episodes, visible, current, children }: Props) 
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   if (!visible.some((entry) => entry.volumeId)) return visible.map(children);
   const readThrough = episodes.findIndex((entry) => entry.episodeIndex === current);
-  const read = new Set(episodes.slice(0, readThrough + 1).map((entry) => entry.volumeId));
+  const read = new Set(episodes.slice(0, Math.max(1, readThrough + 1)).map((entry) => entry.volumeId));
   return visible.map((episode, i) => {
     const id = episode.volumeId;
     if (!id) return children(episode);

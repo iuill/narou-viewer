@@ -130,6 +130,10 @@ func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epu
 		writeError(w, 409, "巻順が変わりました。再度プレビューしてください")
 		return false
 	}
+	// Metadata-only edits preserve episode order, bodies and extraction hashes.
+	if c.VolumeID != 0 && !replace && !c.Delete && ids[c.Position-1] == c.VolumeID {
+		return true
+	}
 	jobs, err := s.extractionJobQueue.List(r.Context(), novel)
 	if err != nil {
 		writeError(w, 409, "抽出状態を確認できません")
@@ -146,16 +150,14 @@ func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epu
 		}
 	}
 	if c.VolumeID != 0 {
-		original := slices.Index(ids, c.VolumeID) + 1
+
 		switch {
 		case replace:
 			message += "巻を差し替えると元のファイルは削除されます。章数や題名が変わると読書位置・栞・メモがずれる場合があります。"
 		case c.Delete:
 			message += "元の EPUB・本文・画像を削除します。この巻の読書位置・栞・メモから本文を開けなくなります。"
-		case original != c.Position:
-			message += "巻順を変更すると、未読の章が既読範囲に入る場合があります。"
 		default:
-			return true
+			message += "巻順を変更すると、未読の章が既読範囲に入る場合があります。"
 		}
 		if !c.Confirm {
 			writeAPIError(w, 409, "EPUB_CONFIRM", message+"変更箇所以降の再抽出が必要になる場合があります。再抽出には料金がかかることがあります。", nil)
@@ -215,14 +217,18 @@ func (s *Server) addEPUBCovers(ctx context.Context, novels []library.NovelSummar
 			index, _ := strconv.Atoi(*n.LastReadEpisodeIndex)
 			wanted = index / 10000
 		}
+		first := true
 		for _, v := range result.Volumes {
-			if strconv.Itoa(v.WorkID) != n.FetcherWorkID || wanted != 0 && wanted != v.ID {
+			if strconv.Itoa(v.WorkID) != n.FetcherWorkID {
 				continue
 			}
-			if strings.HasPrefix(v.Cover, "assets/volumes/") && !strings.Contains(v.Cover, "..") {
+			if (first || wanted == v.ID) && strings.HasPrefix(v.Cover, "assets/volumes/") && !strings.Contains(v.Cover, "..") {
 				n.PublicationCoverImageURL = "/api/library/novels/" + n.NovelID + "/assets/" + v.Cover
 			}
-			break
+			first = false
+			if wanted == 0 || wanted == v.ID {
+				break
+			}
 		}
 	}
 }
