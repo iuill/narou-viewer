@@ -203,3 +203,39 @@ func TestManualCoverConflict(t *testing.T) {
 		t.Fatal("lost manual covers", err)
 	}
 }
+
+func TestCoverOrientationSamples(t *testing.T) {
+	src := image.NewGray(image.Rect(0, 0, 3, 2))
+	copy(src.Pix, "abcdef")
+	for i, want := range []string{"abcdef", "cbafed", "fedcba", "defabc", "adbecf", "daebfc", "fcebda", "cfbead"} {
+		view := orientedCover{src, i + 1}
+		var got []byte
+		for y := range view.Bounds().Dy() {
+			for x := range view.Bounds().Dx() {
+				got = append(got, view.At(x, y).(color.Gray).Y)
+			}
+		}
+		if string(got) != want {
+			t.Errorf("orientation %d: %q, want %q", i+1, got, want)
+		}
+	}
+}
+
+func TestCoverOrientationMetadata(t *testing.T) {
+	data := []byte("\xff\xd8\xff\xe0\x00\x02\xff\xff\xe1\x00\x22Exif\x00\x00MM\x00*\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x08\x00\x00\x00\x00\x00\x00")
+	if jpegOrientation(data) != 8 {
+		t.Fatal("big-endian orientation not read")
+	}
+	for i := range data {
+		if jpegOrientation(data[:i]) != 1 {
+			t.Fatalf("accepted truncated segment at %d", i)
+		}
+	}
+	for _, index := range []int{9, 10, 21, 25, 30, 34, 36} {
+		bad := bytes.Clone(data)
+		bad[index] = 0xff
+		if jpegOrientation(bad) != 1 {
+			t.Errorf("accepted malformed field at %d", index)
+		}
+	}
+}
