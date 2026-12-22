@@ -139,5 +139,7 @@ docker compose -p narou-viewer -f docker-compose.prod.yml logs -f --tail=50 view
 - 環境変数は `EXTRACTION_*` / `VIEWER_EXTRACTION_TIMING_LOG` のみを使用する。旧 `CHARACTER_SUMMARY_*` / `VIEWER_CHARACTER_SUMMARY_TIMING_LOG` を使用している `.env.local` は利用者側で更新する。
 - PR #1 を含む版で旧 job state の移行を済ませた前提とし、現行 runtime は新形式への変換や fallback を行わない。
 - 起動時に旧 `state/character_jobs` と移行時の退避先 `state/extraction_jobs/legacy_conflicts` の一括削除を best-effort で試みる。権限不整合などで削除できない場合は warning を記録して起動を継続し、現行 `state/extraction_jobs/index` を初期化できない場合だけ起動エラーとする。保持が必要な場合は新しい版を起動する前に退避する。
+- 本棚から作品を削除すると、対象作品の待機中・実行中・一時停止処理中の人物・用語抽出を自動で取り消し、処理終了を待ってから取得サービスへ削除を依頼する。すでに外部 provider に送信した分は課金されることがある。削除に失敗した場合も、取り消したジョブは自動で再開しない。
+- 抽出の停止に失敗すると、作品の削除は依頼せず HTTP 500 を返す。全作品のジョブを読み込むため、別作品のジョブファイルの破損でも削除が止まる。原因と該当ファイルは viewer-api のログで確認する。
 - job state の clear/reset は旧 `state/character_jobs` を参照せず、`state/extraction_jobs` 以下だけを対象とする。作品単位の抽出 state clear は現行の人物・用語 state も削除する。旧 character-only state との不整合がある場合は、抽出 state をクリアして人物・用語を再生成する。
 - usage 履歴は `feature` 値だけでは除外せず汎用的に読み取る。旧 `character-summary` 行もその値を理由には除外しないが、旧 schema や metadata 形式の互換は保証しない。不要な履歴を初期化する場合も、`state/ai_usage.sqlite` は再生成不能な監査・利用履歴として先に退避する。

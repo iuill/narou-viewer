@@ -144,3 +144,30 @@ func TestJobCoordinatorCancelStopsRunningJobAndFinalizesPause(t *testing.T) {
 	}
 	t.Fatal("job was not finalized as paused")
 }
+
+func TestStopForRemovalLeavesOtherProcessorRunning(t *testing.T) {
+	dir := t.TempDir()
+	if err := extractdomain.SaveJob(dir, "other", extractdomain.Job{JobID: "job-other", Status: "queued", RequestedUpToEpisodeIndex: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan context.Context, 1)
+	worker := NewJobCoordinator(dir, func(ctx context.Context, _ string, _ extractdomain.Job) bool {
+		started <- ctx
+		<-ctx.Done()
+		return false
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); worker.processJobs(ctx) }()
+	select {
+	case jobCtx := <-started:
+		if err := worker.StopForRemoval(ctx, []string{"target"}); err != nil || jobCtx.Err() != nil {
+			t.Errorf("unrelated job interrupted or blocked removal: %v, %v", err, jobCtx.Err())
+		}
+	case <-ctx.Done():
+		t.Error("worker did not start")
+	}
+	cancel()
+	<-done
+}

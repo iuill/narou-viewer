@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
@@ -1493,6 +1494,34 @@ func TestServerFetcherRemoveDefaultsWithFilesToTrue(t *testing.T) {
 	duplicated := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/remove", map[string]any{"novelIds": []string{novelID, " " + novelID + " "}}, http.StatusAccepted)
 	if len(capturedIDs) != 1 || len(duplicated["novelIds"].([]any)) != 1 {
 		t.Fatalf("remove should trim and dedupe novelIds before forwarding: ids=%+v response=%+v", capturedIDs, duplicated)
+	}
+}
+
+func TestServerFetcherRemoveLogsMalformedJobWithoutExposingPath(t *testing.T) {
+	dataDir := viewerfixture.New(t)
+	handler, err := newTestServerWithDataDir(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	path := filepath.Join(dataDir, "state", "extraction_jobs", "broken-job.yaml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("job_id: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var logs bytes.Buffer
+	defer log.SetOutput(log.Writer())
+	log.SetOutput(&logs)
+	response := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/remove", map[string]any{"novelIds": []string{novelID}}, http.StatusInternalServerError)
+	if !strings.Contains(logs.String(), "broken-job.yaml") || !strings.Contains(logs.String(), "read extraction job") {
+		t.Errorf("missing job read failure in log: %s", logs.String())
+	}
+	if !strings.Contains(fmt.Sprint(response["message"]), "抽出を停止できなかった") || strings.Contains(fmt.Sprint(response), "broken-job.yaml") {
+		t.Errorf("unexpected removal error: %+v", response)
 	}
 }
 

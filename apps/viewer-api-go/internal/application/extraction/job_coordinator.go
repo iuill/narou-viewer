@@ -3,6 +3,7 @@ package extraction
 import (
 	"context"
 	"log"
+	"slices"
 	"sync"
 
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
@@ -16,14 +17,19 @@ type JobCoordinator struct {
 
 	mu       sync.Mutex
 	activeMu sync.Mutex
-	active   map[string]context.CancelFunc
+	active   *activeJob
+}
+
+type activeJob struct {
+	novelID, jobID string
+	cancel         context.CancelFunc
+	done           chan struct{}
 }
 
 func NewJobCoordinator(stateDir string, process JobProcessor) *JobCoordinator {
 	return &JobCoordinator{
 		stateDir: stateDir,
 		process:  process,
-		active:   map[string]context.CancelFunc{},
 	}
 }
 
@@ -51,11 +57,34 @@ func (c *JobCoordinator) Cancel(jobID string) {
 		return
 	}
 	c.activeMu.Lock()
-	cancel := c.active[jobID]
-	c.activeMu.Unlock()
-	if cancel != nil {
-		cancel()
+	defer c.activeMu.Unlock()
+	if c.active != nil && c.active.jobID == jobID {
+		c.active.cancel()
 	}
+}
+
+// StopForRemoval runs while enqueue and resume are excluded. A worker
+// registering after cancellation rechecks persisted status before processing.
+func (c *JobCoordinator) StopForRemoval(ctx context.Context, novelIDs []string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	err := extractdomain.CancelJobsForRemoval(c.stateDir, novelIDs)
+	c.activeMu.Lock()
+	active := c.active
+	c.activeMu.Unlock()
+	if active != nil && slices.Contains(novelIDs, active.novelID) {
+		active.cancel()
+		select {
+		case <-active.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
 func (c *JobCoordinator) processJobs(ctx context.Context) {
@@ -80,30 +109,36 @@ func (c *JobCoordinator) processJobs(ctx context.Context) {
 		if next == nil {
 			return
 		}
-		jobCtx, cancel := context.WithCancel(ctx)
-		c.activeMu.Lock()
-		c.active[next.Job.JobID] = cancel
-		c.activeMu.Unlock()
-		jobs, _, err := extractdomain.LoadJobs(c.stateDir, next.NovelID)
-		if err != nil || !jobStillExecutable(jobs, next.Job.JobID) {
-			cancel()
-			c.activeMu.Lock()
-			delete(c.active, next.Job.JobID)
-			c.activeMu.Unlock()
-			continue
-		}
-		processed := c.process(jobCtx, next.NovelID, next.Job)
-		cancel()
-		c.activeMu.Lock()
-		delete(c.active, next.Job.JobID)
-		c.activeMu.Unlock()
-		if err := extractdomain.FinalizePausingJob(c.stateDir, next.NovelID, next.Job.JobID); err != nil {
+		processed, err := c.processOne(ctx, *next)
+		if err != nil {
 			return
 		}
 		if !processed && ctx.Err() != nil {
 			return
 		}
 	}
+}
+
+func (c *JobCoordinator) processOne(ctx context.Context, next extractdomain.JobWithNovel) (bool, error) {
+	jobCtx, cancel := context.WithCancel(ctx)
+	active := &activeJob{novelID: next.NovelID, jobID: next.Job.JobID, cancel: cancel, done: make(chan struct{})}
+	c.activeMu.Lock()
+	c.active = active
+	c.activeMu.Unlock()
+	defer func() {
+		cancel()
+		c.activeMu.Lock()
+		c.active = nil
+		close(active.done)
+		c.activeMu.Unlock()
+	}()
+
+	jobs, _, err := extractdomain.LoadJobs(c.stateDir, next.NovelID)
+	if err != nil || !jobStillExecutable(jobs, next.Job.JobID) {
+		return false, err
+	}
+	processed := c.process(jobCtx, next.NovelID, next.Job)
+	return processed, extractdomain.FinalizePausingJob(c.stateDir, next.NovelID, next.Job.JobID)
 }
 
 func jobStillExecutable(jobs []extractdomain.Job, jobID string) bool {

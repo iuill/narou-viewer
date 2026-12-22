@@ -148,6 +148,9 @@ func newTestHTTPServer(deps ServerDependencies) http.Handler {
 	if deps.ExtractionJobCoordinator == nil {
 		deps.ExtractionJobCoordinator = appextraction.NewJobCoordinator(stateDir, deps.Extraction.ProcessJob)
 	}
+	if deps.FetcherCommand != nil {
+		deps.FetcherCommand.WithExtractionStopper(deps.ExtractionJobCoordinator)
+	}
 	if deps.StorageUsage == nil {
 		deps.StorageUsage = storageusage.New(deps.DataDir, deps.Library)
 	}
