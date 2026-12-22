@@ -228,22 +228,33 @@ func (v *volumeFiles) link(src, path string) error {
 
 func (v *volumeFiles) write(path string, data []byte, reuse bool) error {
 	v.keep[path] = true
-	f, err := os.OpenFile(filepath.Join(v.root, path), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	target := filepath.Join(v.root, path)
+	// Publish only a complete, synced file. Link preserves exclusive creation.
+	err := writeAtomic(target, 0600, func(tmp, dst string) error {
+		if err := os.Link(tmp, dst); err != nil {
+			return err
+		}
+		v.created = append(v.created, path)
+		return os.Remove(tmp)
+	}, func(f *os.File) error { _, err := f.Write(data); return err })
 	if reuse && errors.Is(err, os.ErrExist) {
+		info, statErr := os.Lstat(target)
+		if statErr != nil {
+			return statErr
+		}
+		if !info.Mode().IsRegular() || info.Size() != int64(len(data)) {
+			return errors.New("invalid existing EPUB asset")
+		}
+		existing, readErr := os.ReadFile(target)
+		if readErr != nil {
+			return readErr
+		}
+		if !bytes.Equal(existing, data) {
+			return errors.New("existing EPUB asset content mismatch")
+		}
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	v.created = append(v.created, path)
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	return syncDir(filepath.Dir(f.Name()))
+	return err
 }
 
 func (v *volumeFiles) unchangedBody(old oldEpisode, dir string, doc model.CanonicalEpisode) []byte {

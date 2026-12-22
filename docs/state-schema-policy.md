@@ -133,6 +133,7 @@ registry で version guard 実装済みとする viewer-api の YAML / JSON stat
 | `ai_usage.sqlite` | process-wide write mutex、SQLite transaction、`schema_migrations`、`busy_timeout`、file mode `0600`、`journal_mode=DELETE` | service 停止中の data root copy を前提に rollback journal を明示。複数 process writer は対象外 |
 | `reader_search.sqlite` | open 初期化 mutex、max open connections 1、SQLite transaction、`busy_timeout`、file mode `0600`、`PRAGMA user_version` | rebuildable cache。version / integrity mismatch は connection close 後に quarantine して新規作成 |
 | `novel-fetcher/library.sqlite` | SQLite transaction、WAL、foreign key、番号付き migration、work mutation 前の canonical file preflight | DB と `works/**` は単一 transactionではない。外部 process / 手動 file 変更との同時実行は対象外 |
+| `novel-fetcher/works/**` | 一時ファイルを同期し、rename（EPUB は排他的な hard link）後に親ディレクトリを同期してから DB を確定 | EPUB 画像は同じ内容の通常ファイルだけを再利用する。破損時の自動修復は行わない |
 
 multi-instance を許可する場合は process 内 mutex を前提にせず、外部 lock または transactional store へ移行する。
 
