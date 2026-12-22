@@ -65,7 +65,7 @@ function applyReaderAiAssistantAvailability(
   reader: ReaderScreenModel,
   availability: ReaderAiAssistantAvailability
 ): ReaderScreenModel {
-  const updateReaderAiAction = (actions: ReaderScreenModel["state"]["readerVisibleActions"]) =>
+  const updateReaderAiAction = (actions: ReaderScreenModel["controls"]["readerVisibleActions"]) =>
     actions.map((action) =>
       action.id === "reader-ai"
         ? {
@@ -78,12 +78,12 @@ function applyReaderAiAssistantAvailability(
 
   return {
     ...reader,
-    state: {
-      ...reader.state,
+    controls: {
+      ...reader.controls,
       readerAiAssistantUnavailableMessage: availability.unavailableMessage,
-      readerCenterMenuActions: updateReaderAiAction(reader.state.readerCenterMenuActions),
-      readerOverflowActions: updateReaderAiAction(reader.state.readerOverflowActions),
-      readerVisibleActions: updateReaderAiAction(reader.state.readerVisibleActions)
+      readerCenterMenuActions: updateReaderAiAction(reader.controls.readerCenterMenuActions),
+      readerOverflowActions: updateReaderAiAction(reader.controls.readerOverflowActions),
+      readerVisibleActions: updateReaderAiAction(reader.controls.readerVisibleActions)
     }
   };
 }
