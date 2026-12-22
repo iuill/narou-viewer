@@ -71,7 +71,7 @@ memos:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "schema_version: 2\n") ||
+	if !strings.Contains(string(data), "schema_version: 3\n") ||
 		!strings.Contains(string(data), `episode_index: "42"`) || !strings.Contains(string(data), `episode_index: "9223372036854775807"`) {
 		t.Fatalf("expected episode IDs to be saved as strings: %s", data)
 	}
@@ -219,5 +219,45 @@ func TestRemovingLastReferenceRenewsAssetGracePeriod(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expired asset: %v", err)
+	}
+}
+
+func TestV2MemoVisibilityAndSeparateLimits(t *testing.T) {
+	root := t.TempDir()
+	db, err := Open(root, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(filepath.Dir(db.path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(db.path, []byte("schema_version: 2\nnovel_id: fixture\nmemos:\n  - id: original\n    source: {kind: episode_asset, episode_index: \"12\"}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(root, "fixture")
+	if err != nil || db.Memos()[0].VisibleFromEpisodeIndex != "" {
+		t.Fatal(err)
+	}
+	items := db.Memos()
+	items[0].VisibleFromEpisodeIndex = "0042"
+	if err = db.Save(items); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(root, "fixture")
+	if err != nil || db.Memos()[0].VisibleFromEpisodeIndex != "0042" || *db.Memos()[0].Source.EpisodeIndex != "12" {
+		t.Fatal(err)
+	}
+	db.doc.Memos = make([]Memo, MaxMemos)
+	if !db.MemoLimitReached() || db.IllustrationCount() != 0 {
+		t.Fatal("ordinary limit")
+	}
+	db.doc.Memos[0].Source = &Source{Kind: "episode_recap"}
+	db.doc.Memos = append(db.doc.Memos, Memo{Source: &Source{Kind: "episode_illustration"}})
+	if db.MemoLimitReached() || db.IllustrationCount() != 2 {
+		t.Fatal("image slots")
+	}
+	db.doc.Memos = append(db.doc.Memos, Memo{Source: &Source{Kind: "world_map"}})
+	if !db.MemoLimitReached() {
+		t.Fatal("map must count as ordinary")
 	}
 }

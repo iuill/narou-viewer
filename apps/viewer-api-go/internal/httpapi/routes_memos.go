@@ -18,10 +18,11 @@ import (
 )
 
 type memoInput struct {
-	Title           string           `json:"title"`
-	Body            string           `json:"body"`
-	ExpectedVersion *int             `json:"expectedVersion"`
-	Source          *memoSourceInput `json:"source"`
+	VisibleFromEpisodeIndex json.RawMessage  `json:"visibleFromEpisodeIndex"`
+	Title                   string           `json:"title"`
+	Body                    string           `json:"body"`
+	ExpectedVersion         *int             `json:"expectedVersion"`
+	Source                  *memoSourceInput `json:"source"`
 }
 
 // Accept numeric IDs from older clients without decoding them through a float.
@@ -162,8 +163,8 @@ func handleMemos(w http.ResponseWriter, r *http.Request, db *memos.Store, parts 
 			return nil
 		}
 	} else {
-		if len(items) >= memos.MaxMemos {
-			writeError(w, http.StatusUnprocessableEntity, "Memo count limit reached.")
+		if db.MemoLimitReached() {
+			writeError(w, http.StatusUnprocessableEntity, "通常の作品メモは1作品につき200件までです。")
 			return nil
 		}
 		source, valid := input.Source.memoSource()
@@ -177,6 +178,18 @@ func handleMemos(w http.ResponseWriter, r *http.Request, db *memos.Store, parts 
 	if len(input.Title) > memos.MaxTitleBytes || len(input.Body) > memos.MaxBodyBytes {
 		writeError(w, http.StatusUnprocessableEntity, "Memo title or body is too large.")
 		return nil
+	}
+	// An older client that omits the field must preserve a saved boundary.
+	if raw := input.VisibleFromEpisodeIndex; raw != nil {
+		var index *string
+		if json.Unmarshal(raw, &index) != nil || (index != nil && (!isDigits(*index) || len(*index) > 64)) {
+			writeError(w, http.StatusUnprocessableEntity, "Invalid visibleFromEpisodeIndex.")
+			return nil
+		}
+		memo.VisibleFromEpisodeIndex = ""
+		if index != nil {
+			memo.VisibleFromEpisodeIndex = *index
+		}
 	}
 	memo.Title, memo.Body = input.Title, input.Body
 	memo.UpdatedAt = now

@@ -72,7 +72,7 @@ test("作品メモを自動保存して添付画像を拡大できる（PCでは
 
   const title = `合成メモ ${testInfo.project.name} ${Date.now()}`;
   const path = `/api/library/novels/${encodeURIComponent(novelId)}/memos`;
-  type SavedMemo = { id: string; title: string; body: string; version: number };
+  type SavedMemo = { visibleFromEpisodeIndex?: string; id: string; title: string; body: string; version: number };
 
   async function findMemo(): Promise<SavedMemo | undefined> {
     const response = await request.get(path);
@@ -84,6 +84,7 @@ test("作品メモを自動保存して添付画像を拡大できる（PCでは
   const memoDialog = page.getByRole("dialog", { name: "作品メモ", exact: true });
   try {
     await memoDialog.getByRole("button", { name: "新規メモ" }).click();
+    await expect(memoDialog.getByLabel("表示開始")).toHaveValue("2");
     await memoDialog.getByLabel("タイトル").fill(title);
     await memoDialog.getByLabel("本文（Markdown）").fill("## 合成見出し");
     await memoDialog.getByLabel("画像を追加").setInputFiles({
@@ -93,6 +94,7 @@ test("作品メモを自動保存して添付画像を拡大できる（PCでは
     });
     await expect(memoDialog.getByRole("status")).toHaveText("保存済み");
     const saved = await findMemo();
+    expect(saved?.visibleFromEpisodeIndex).toBe("2");
     expect(saved?.body).toContain("![](memo-asset:");
     if (!saved) throw new Error("自動保存したメモがありません");
 
@@ -129,6 +131,36 @@ test("作品メモを自動保存して添付画像を拡大できる（PCでは
       const removed = await request.delete(`${path}/${saved.id}`, { data: { expectedVersion: saved.version } });
       expect(removed.status()).toBe(204);
     }
+  }
+});
+
+test("先の話のメモを題名ごと畳み、表示開始を解除すると一覧に残る", async ({ page, request }, testInfo) => {
+  await gotoLibrary(page);
+  const { novelId } = await openNovelByTitle(page, request, readerControlsNarouTitle);
+  const path = `/api/library/novels/${encodeURIComponent(novelId)}/memos`;
+  const title = `次話の合成メモ ${testInfo.project.name}`;
+  const response = await request.post(path, { data: { title, visibleFromEpisodeIndex: "2" } });
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  try {
+    await openEpisodeByIndex(page, "1");
+    await clickReaderActionButton(page, "作品メモ");
+    const dialog = page.getByRole("dialog", { name: "作品メモ", exact: true });
+    const group = dialog.getByRole("button", { name: /この先のメモ/ });
+    const entry = dialog.getByRole("button", { name: title, exact: true });
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await expect(entry).toHaveCount(0);
+    await group.click();
+    await entry.click();
+    await dialog.getByRole("button", { name: "編集", exact: true }).click();
+    await dialog.getByLabel("表示開始").selectOption("");
+    await expect(dialog.getByRole("status")).toHaveText("保存済み");
+    await dialog.getByRole("button", { name: "一覧へ", exact: true }).click();
+    await expect(entry).toBeVisible();
+  } finally {
+    const list = await (await request.get(path)).json();
+    const saved = list.memos.find((item: { id: string }) => item.id === id);
+    if (saved) await request.delete(`${path}/${id}`, { data: { expectedVersion: saved.version } });
   }
 });
 

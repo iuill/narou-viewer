@@ -101,7 +101,7 @@ func TestIllustrationTwoStagesAndMemoLifecycle(t *testing.T) {
 	}
 	items := db.Memos()
 	if len(items) != 1 || !strings.Contains(items[0].Body, "memo-asset:"+saved.AssetID) ||
-		items[0].Source == nil || items[0].Source.Kind != "episode_illustration" ||
+		items[0].Source == nil || items[0].Source.Kind != "episode_illustration" || items[0].VisibleFromEpisodeIndex != "10" ||
 		items[0].Source.EpisodeIndex == nil || *items[0].Source.EpisodeIndex != "10" {
 		t.Fatalf("unexpected memos: %#v", items)
 	}
@@ -311,6 +311,31 @@ func TestAppearanceProfileLookupUsesOnlyUniqueVisibleNames(t *testing.T) {
 	}
 }
 
+func TestPaidGenerationChecksSeparateIllustrationLimit(t *testing.T) {
+	db, err := memos.Open(t.TempDir(), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := make([]memos.Memo, memos.MaxMemos)
+	if err = db.Save(items); err != nil {
+		t.Fatal(err)
+	}
+	if err = checkSlot(db, "1", Plan{}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < memos.MaxIllustrations; i++ {
+		items = append(items, memos.Memo{Source: &memos.Source{Kind: recapSourceKind}})
+	}
+	if err = db.Save(items); err != nil {
+		t.Fatal(err)
+	}
+	for _, recap := range []bool{false, true} {
+		if !errors.Is(checkTargetSlot(db, "1", Plan{}, recap), ErrMemoLimit) {
+			t.Fatal("paid request must stop before generation")
+		}
+	}
+}
+
 func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -396,7 +421,7 @@ func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
 	}
 	if err := s.withMemoStore("novel", func(db *memos.Store) error {
 		items := db.Memos()
-		if len(items) != 1 || items[0].Source.Kind != recapSourceKind || *items[0].Source.EpisodeIndex != "7" {
+		if len(items) != 1 || items[0].VisibleFromEpisodeIndex != "7" || items[0].Source.Kind != recapSourceKind || *items[0].Source.EpisodeIndex != "7" {
 			t.Fatalf("unexpected saved memo: %#v", items)
 		}
 		revised := slices.Clone(items)
