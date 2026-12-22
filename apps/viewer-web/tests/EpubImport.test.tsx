@@ -23,9 +23,17 @@ it("連続取り込みは元のシリーズ名が同じときだけ直前の保�
   expect(suggestedDestination(book, volumes, previous)).toBe("saved");
   expect(suggestedDestination(book, [volumes[0]], previous)).toBe("");
   expect(suggestedDestination(book, volumes, null)).toBe("");
-  expect(suggestedDestination({ ...book, series: "別作品" }, volumes, previous, "saved")).toBe("");
+  expect(suggestedDestination({ ...book, series: "別作品" }, volumes, previous)).toBe("");
   expect(suggestedDestination({ ...book, series: "" }, volumes, { ...previous, series: "" })).toBe("");
   expect(suggestedDestination({ ...book, series: "旧題" }, volumes, null, "saved")).toBe("saved");
+});
+
+it("別作品の後でも改名済みの改訂版を初回と同様に提案し、同名シリーズがあれば確認を優先する", () => {
+  const previous = { series: "別作品", siteWorkId: "other" };
+  const book = { series: "旧題", title: "上巻" };
+  const volumes = [{ series: "改名後", siteWorkId: "saved" }, previous];
+  expect(suggestedDestination(book, volumes, previous, "saved")).toBe("saved");
+  expect(suggestedDestination(book, [...volumes, { series: "旧題", siteWorkId: "another" }], previous, "saved")).toBe("");
 });
 
 it.each([
