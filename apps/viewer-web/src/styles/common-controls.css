@@ -92,6 +92,8 @@
 
 .btn:disabled,
 .file-input:disabled,
+.reader-character-field :is(input, select):disabled,
+.reader-extraction-filter select:disabled,
 :is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
 .reader-fab:disabled {
   cursor: not-allowed;
@@ -126,6 +128,8 @@
 .reader-settings-field select,
 .reader-settings-replacement-row input,
 .reader-ai-form textarea,
+.reader-character-field :is(input, select),
+.reader-extraction-filter select,
 .memo-editor :is(textarea, select, input:not([type="file"], [type="checkbox"])) {
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
@@ -317,8 +321,8 @@
 
 /* Status callouts share a treatment without changing their positioning or semantics. */
 .reader-notice {
-  --callout-tone: var(--info);
-  --callout-surface: var(--info-soft);
+  --callout-tone: var(--accent);
+  --callout-surface: var(--tonal-bg);
 }
 
 .storage-usage-warning,

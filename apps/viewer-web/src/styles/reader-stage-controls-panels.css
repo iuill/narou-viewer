@@ -1829,10 +1829,21 @@
   min-height: 2.35rem;
   padding: 0 0.7rem;
   line-height: 2.35rem;
-  border: 1px solid var(--reader-surface-border);
-  border-radius: 12px;
-  background: var(--surface-raised);
-  color: inherit;
+}
+
+/* WebKit paints a native button over the field color. Keep the native arrow in forced colors. */
+@media (forced-colors: none) {
+  .reader-character-field select,
+  .reader-extraction-filter select {
+    appearance: none;
+    padding-right: 2rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-position: right 17px center, right 12px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
 }
 
 .reader-character-job-items,
