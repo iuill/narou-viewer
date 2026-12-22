@@ -26,10 +26,13 @@ const (
 )
 
 type generationRunner struct {
-	ports WorkflowPorts
+	ports generationPorts
 }
 
-func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Context, request GenerationRequest, initial GenerationSeed) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+	config, novelID, upToEpisodeIndex := request.Config, request.NovelID, request.UpToEpisodeIndex
+	batches, progressSink := request.Batches, request.ProgressSink
+	seed, seedTerms, initialUnresolved := initial.Characters, initial.Terms, initial.Unresolved
 	ReportStage(progressSink, "loadingCheckpoint")
 	allocator, err := r.ports.LoadIDAllocator(novelID, seed)
 	if err != nil {
@@ -72,10 +75,13 @@ func (r generationRunner) GenerateParallelIdentityWithCheckpoint(ctx context.Con
 			return nil
 		},
 	}
-	return r.ports.GenerateParallelIdentity(ctx, config, novelID, upToEpisodeIndex, seed, seedIdentityMergeEvents, seedTerms, batches, progressSink, initialUnresolved, session)
+	return r.ports.GenerateParallelIdentity(ctx, request, initial, session)
 }
 
-func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, request GenerationRequest, initial GenerationSeed) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+	config, novelID, upToEpisodeIndex := request.Config, request.NovelID, request.UpToEpisodeIndex
+	batches, progressSink := request.Batches, request.ProgressSink
+	seed, seedIdentityMergeEvents, seedTerms, initialUnresolved := initial.Characters, initial.IdentityMergeEvents, initial.Terms, initial.Unresolved
 	ReportStage(progressSink, "loadingCheckpoint")
 	allocator, err := r.ports.LoadIDAllocator(novelID, seed)
 	if err != nil {
@@ -119,7 +125,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 		batchGeneratedTerms := 0
 		for len(remainingChunks) > 0 {
 			ReportStage(progressSink, "planningBatches")
-			runtimeBatch, nextRemaining, err := r.ports.PlanRuntimeBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, batch, remainingChunks, pendingUnresolved, identityMergeEvents)
+			runtimeBatch, nextRemaining, err := r.ports.PlanRuntimeBatch(ctx, request, GenerationSeed{Characters: generated, Terms: generatedTerms, Unresolved: pendingUnresolved, IdentityMergeEvents: identityMergeEvents}, batch, remainingChunks)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
@@ -127,7 +133,7 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 				progressSink(BatchProgress{Phase: "start", Batch: runtimeBatch})
 			}
 			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
-			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
+			result, err := r.ports.GenerateBatch(ctx, request, GenerationSeed{Characters: generated, Terms: generatedTerms, Unresolved: promptUnresolved}, runtimeBatch)
 			usageRequests = result.AppendUsage(usageRequests)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
@@ -181,7 +187,10 @@ func (r generationRunner) GenerateWithCheckpoint(ctx context.Context, config *st
 	return generated, state, usageRequests, nil
 }
 
-func (r generationRunner) GeneratePreview(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []core.Batch, progressSink func(BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+func (r generationRunner) GeneratePreview(ctx context.Context, request GenerationRequest, initial GenerationSeed) ([]characters.GeneratedCharacter, core.GenerationState, []ai.UsageRequest, error) {
+	novelID, upToEpisodeIndex := request.NovelID, request.UpToEpisodeIndex
+	batches, progressSink := request.Batches, request.ProgressSink
+	seed, seedIdentityMergeEvents, seedTerms, initialUnresolved := initial.Characters, initial.IdentityMergeEvents, initial.Terms, initial.Unresolved
 	rawGenerated := append([]characters.GeneratedCharacter{}, seed...)
 	identityMergeEvents := core.NormalizeGeneratedIdentityMergeEvents(seedIdentityMergeEvents)
 	generated := core.ApplyIdentityMergeEvents(rawGenerated, identityMergeEvents, upToEpisodeIndex, batchTOCOrder(batches))
@@ -198,7 +207,7 @@ func (r generationRunner) GeneratePreview(ctx context.Context, config *store.Res
 		batchGeneratedCharacters := 0
 		batchGeneratedTerms := 0
 		for len(remainingChunks) > 0 {
-			runtimeBatch, nextRemaining, err := r.ports.PlanRuntimeBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, batch, remainingChunks, pendingUnresolved, identityMergeEvents)
+			runtimeBatch, nextRemaining, err := r.ports.PlanRuntimeBatch(ctx, request, GenerationSeed{Characters: generated, Terms: generatedTerms, Unresolved: pendingUnresolved, IdentityMergeEvents: identityMergeEvents}, batch, remainingChunks)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err
 			}
@@ -206,7 +215,7 @@ func (r generationRunner) GeneratePreview(ctx context.Context, config *store.Res
 				progressSink(BatchProgress{Phase: "start", Batch: runtimeBatch})
 			}
 			promptUnresolved := core.ApplyIdentityMergeEventsToUnresolvedMentions(pendingUnresolved, identityMergeEvents, runtimeBatchBoundary(runtimeBatch), runtimeBatch.TOCPositions)
-			result, err := r.ports.GenerateBatch(ctx, config, novelID, upToEpisodeIndex, generated, generatedTerms, runtimeBatch, promptUnresolved)
+			result, err := r.ports.GenerateBatch(ctx, request, GenerationSeed{Characters: generated, Terms: generatedTerms, Unresolved: promptUnresolved}, runtimeBatch)
 			usageRequests = result.AppendUsage(usageRequests)
 			if err != nil {
 				return nil, generationStateFromAllocator(pendingUnresolved, allocator), usageRequests, err

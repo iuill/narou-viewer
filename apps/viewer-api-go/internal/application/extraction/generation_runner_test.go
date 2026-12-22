@@ -46,7 +46,7 @@ func TestParallelGenerationRunnerPersistsSuccessfulBatchesAndResumesOnlyMissing(
 	ports := &workflowFakePorts{generateErr: errors.New("batch 14 failed"), generateErrAfter: 13}
 	runner := generationRunner{ports: ports}
 
-	_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(context.Background(), config, "novel-a", "15", nil, nil, nil, batches, nil, nil)
+	_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "15", Batches: batches}, GenerationSeed{})
 	if !errors.Is(err, ports.generateErr) {
 		t.Fatalf("first run error = %v, want %v", err, ports.generateErr)
 	}
@@ -58,7 +58,7 @@ func TestParallelGenerationRunnerPersistsSuccessfulBatchesAndResumesOnlyMissing(
 	}
 
 	ports.generateErr = nil
-	_, _, _, err = runner.GenerateParallelIdentityWithCheckpoint(context.Background(), config, "novel-a", "15", nil, nil, nil, batches, nil, nil)
+	_, _, _, err = runner.GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "15", Batches: batches}, GenerationSeed{})
 	if err != nil {
 		t.Fatalf("resumed run returned error: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestParallelGenerationRunnerQuarantinesFingerprintMismatchBeforeProviderCal
 		SchemaVersion: CheckpointSchemaVersion, NovelID: "novel-a", UpToEpisodeIndex: "1",
 		GenerationFingerprint: "stale", ParallelStrategy: GenerationStrategyParallelIdentity,
 	}}
-	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(context.Background(), config, "novel-a", "1", nil, nil, nil, batches, nil, nil)
+	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: batches}, GenerationSeed{})
 	if !checkpointstore.IsIncompatible(err) || !ports.checkpointQuarantined || len(ports.parallelBatchCalls) != 0 {
 		t.Fatalf("mismatch should quarantine before provider call: err=%v quarantined=%v calls=%v", err, ports.checkpointQuarantined, ports.parallelBatchCalls)
 	}
@@ -83,10 +83,7 @@ func TestParallelGenerationRunnerQuarantinesFingerprintMismatchBeforeProviderCal
 func TestParallelGenerationRunnerReturnsCheckpointSaveError(t *testing.T) {
 	expected := errors.New("checkpoint write failed")
 	ports := &workflowFakePorts{saveCheckpointErr: expected}
-	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(
-		context.Background(), &store.ResolvedAIGenerationConfig{ModelID: "model-a"},
-		"novel-a", "1", nil, nil, nil, runnerBatches("1"), nil, nil,
-	)
+	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: &store.ResolvedAIGenerationConfig{ModelID: "model-a"}, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: runnerBatches("1")}, GenerationSeed{})
 	if !errors.Is(err, expected) || !reflect.DeepEqual(ports.parallelBatchCalls, []int{1}) {
 		t.Fatalf("checkpoint save failure = %v, calls=%v", err, ports.parallelBatchCalls)
 	}
@@ -100,9 +97,7 @@ func TestParallelGenerationRunnerQuarantinesStrategyMismatch(t *testing.T) {
 		GenerationFingerprint: parallelRunnerCheckpointFingerprint(config, "novel-a", nil, batches),
 		ParallelStrategy:      GenerationStrategyDiscoveryParallelCorrection,
 	}}
-	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(
-		context.Background(), config, "novel-a", "1", nil, nil, nil, batches, nil, nil,
-	)
+	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: batches}, GenerationSeed{})
 	if !checkpointstore.IsIncompatible(err) || !ports.checkpointQuarantined || ports.checkpointReason != "parallel strategy mismatch" {
 		t.Fatalf("strategy mismatch = %v, quarantined=%v reason=%q", err, ports.checkpointQuarantined, ports.checkpointReason)
 	}
@@ -119,9 +114,7 @@ func TestParallelGenerationRunnerReturnsErrorWhenStrategyMismatchQuarantineRetur
 		},
 		quarantineReturnsNil: true,
 	}
-	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(
-		context.Background(), config, "novel-a", "1", nil, nil, nil, batches, nil, nil,
-	)
+	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: batches}, GenerationSeed{})
 	if err == nil || !ports.checkpointQuarantined || len(ports.parallelBatchCalls) != 0 {
 		t.Fatalf("nil quarantine error must fail closed: err=%v quarantined=%v calls=%v", err, ports.checkpointQuarantined, ports.parallelBatchCalls)
 	}
@@ -129,10 +122,7 @@ func TestParallelGenerationRunnerReturnsErrorWhenStrategyMismatchQuarantineRetur
 
 func TestParallelGenerationRunnerQuarantinesRuntimeBatchMismatch(t *testing.T) {
 	ports := &workflowFakePorts{parallelIncompatible: "parallel batch fingerprint mismatch"}
-	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(
-		context.Background(), &store.ResolvedAIGenerationConfig{ModelID: "model-a"},
-		"novel-a", "1", nil, nil, nil, runnerBatches("1"), nil, nil,
-	)
+	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: &store.ResolvedAIGenerationConfig{ModelID: "model-a"}, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: runnerBatches("1")}, GenerationSeed{})
 	if !checkpointstore.IsIncompatible(err) || !ports.checkpointQuarantined || ports.checkpointReason != ports.parallelIncompatible {
 		t.Fatalf("runtime mismatch = %v, quarantined=%v reason=%q", err, ports.checkpointQuarantined, ports.checkpointReason)
 	}
@@ -141,9 +131,7 @@ func TestParallelGenerationRunnerQuarantinesRuntimeBatchMismatch(t *testing.T) {
 func TestParallelGenerationRunnerReturnsAllocatorError(t *testing.T) {
 	expected := errors.New("allocator failed")
 	ports := &workflowFakePorts{allocatorErr: expected}
-	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(
-		context.Background(), nil, "novel-a", "1", nil, nil, nil, nil, nil, nil,
-	)
+	_, _, _, err := (generationRunner{ports: ports}).GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{NovelID: "novel-a", UpToEpisodeIndex: "1"}, GenerationSeed{})
 	if !errors.Is(err, expected) || ports.parallelCalls != 0 {
 		t.Fatalf("allocator failure = %v, parallel calls=%d", err, ports.parallelCalls)
 	}
@@ -164,7 +152,7 @@ func TestGenerationRunnerResumesOnlyUnprocessedBatchesFromCheckpoint(t *testing.
 		},
 	}
 
-	generated, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), config, "novel-a", "2", nil, nil, batches, nil, nil)
+	generated, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "2", Batches: batches}, GenerationSeed{})
 	if err != nil {
 		t.Fatalf("RunOpenRouterWithCheckpoint returned error: %v", err)
 	}
@@ -203,7 +191,7 @@ func TestGenerationRunnerQuarantinesMismatchedCheckpointWithoutProviderCall(t *t
 		},
 	}
 
-	generated, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), config, "novel-a", "1", nil, nil, batches, nil, nil)
+	generated, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: batches}, GenerationSeed{})
 	if !checkpointstore.IsIncompatible(err) {
 		t.Fatalf("RunOpenRouterWithCheckpoint error = %v, want incompatible", err)
 	}
@@ -229,7 +217,7 @@ func TestGenerationRunnerQuarantinesCheckpointWhenPersistentSeedChanges(t *testi
 		},
 	}
 
-	generated, _, _, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), config, "novel-a", "2", newSeed, nil, batches, nil, nil)
+	generated, _, _, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "2", Batches: batches}, GenerationSeed{Characters: newSeed})
 	if !checkpointstore.IsIncompatible(err) || ports.generateCalls != 0 || len(generated) != 0 || !ports.checkpointQuarantined {
 		t.Fatalf("changed seed must quarantine stale checkpoint before generation: calls=%d generated=%+v quarantined=%v err=%v", ports.generateCalls, generated, ports.checkpointQuarantined, err)
 	}
@@ -242,7 +230,7 @@ func TestGenerationRunnerKeepsCompletedCheckpointWhenLaterBatchFails(t *testing.
 		generateErrAfter: 1,
 	}
 
-	_, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), config, "novel-a", "2", nil, nil, runnerBatches("1", "2"), nil, nil)
+	_, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "2", Batches: runnerBatches("1", "2")}, GenerationSeed{})
 	if err == nil {
 		t.Fatal("RunOpenRouterWithCheckpoint should return provider error")
 	}
@@ -259,9 +247,9 @@ func TestGenerationRunnerPreviewDoesNotSaveCheckpointAndEmitsProgress(t *testing
 	ports := &workflowFakePorts{}
 	progress := []BatchProgress{}
 
-	_, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterPreview(context.Background(), config, "novel-a", "1", nil, nil, runnerBatches("1"), func(value BatchProgress) {
+	_, _, usageRequests, err := NewWorkflow(ports).RunOpenRouterPreview(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: runnerBatches("1"), ProgressSink: func(value BatchProgress) {
 		progress = append(progress, value)
-	}, nil)
+	}}, GenerationSeed{})
 	if err != nil {
 		t.Fatalf("RunOpenRouterPreview returned error: %v", err)
 	}
@@ -312,15 +300,15 @@ func TestGenerationRunnerAggregatesLogicalBatchTimingAcrossRuntimeFragments(t *t
 			progress := []BatchProgress{}
 			var err error
 			if preview {
-				_, _, _, err = NewWorkflow(ports).RunOpenRouterPreview(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-a", "2", nil, nil, []core.Batch{batch}, func(value BatchProgress) {
+				_, _, _, err = NewWorkflow(ports).RunOpenRouterPreview(context.Background(), GenerationRequest{Config: &store.ResolvedAIGenerationConfig{}, NovelID: "novel-a", UpToEpisodeIndex: "2", Batches: []core.Batch{batch}, ProgressSink: func(value BatchProgress) {
 					progress = append(progress, value)
-				}, nil)
+				}}, GenerationSeed{})
 			} else {
-				_, _, _, err = NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-a", "2", nil, nil, []core.Batch{batch}, func(value BatchProgress) {
+				_, _, _, err = NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{Config: &store.ResolvedAIGenerationConfig{}, NovelID: "novel-a", UpToEpisodeIndex: "2", Batches: []core.Batch{batch}, ProgressSink: func(value BatchProgress) {
 					if value.Phase != "" {
 						progress = append(progress, value)
 					}
-				}, nil)
+				}}, GenerationSeed{})
 			}
 			if err != nil {
 				t.Fatalf("runner returned error: %v", err)
@@ -346,7 +334,7 @@ func TestGenerationRunnerStoresMergeProposalAsTimedIdentityEvent(t *testing.T) {
 		Usage: ai.UsageRequest{Kind: "extraction_batch", TotalTokens: 10},
 	}}}
 	batch := core.Batch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"20"}, Chunks: []core.Chunk{{EpisodeIndex: "20", Text: "黒騎士の正体はアリス。"}}}
-	generated, state, _, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-a", "20", seed, nil, []core.Batch{batch}, nil, nil)
+	generated, state, _, err := NewWorkflow(ports).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{Config: &store.ResolvedAIGenerationConfig{}, NovelID: "novel-a", UpToEpisodeIndex: "20", Batches: []core.Batch{batch}}, GenerationSeed{Characters: seed})
 	if err != nil {
 		t.Fatalf("RunOpenRouterWithCheckpoint returned error: %v", err)
 	}
@@ -360,10 +348,10 @@ func TestGenerationRunnerStoresMergeProposalAsTimedIdentityEvent(t *testing.T) {
 
 func TestGenerationRunnerReturnsAllocatorAndPlanningErrors(t *testing.T) {
 	config := &store.ResolvedAIGenerationConfig{ProfileID: "profile-a", ModelID: "model-a"}
-	if _, _, _, err := NewWorkflow(&workflowFakePorts{allocatorErr: errors.New("allocator failed")}).RunOpenRouterWithCheckpoint(context.Background(), config, "novel-a", "1", nil, nil, runnerBatches("1"), nil, nil); err == nil {
+	if _, _, _, err := NewWorkflow(&workflowFakePorts{allocatorErr: errors.New("allocator failed")}).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: runnerBatches("1")}, GenerationSeed{}); err == nil {
 		t.Fatal("checkpoint runner should return allocator errors")
 	}
-	if _, _, _, err := NewWorkflow(&workflowFakePorts{planErr: errors.New("planning failed")}).RunOpenRouterPreview(context.Background(), config, "novel-a", "1", nil, nil, runnerBatches("1"), nil, nil); err == nil {
+	if _, _, _, err := NewWorkflow(&workflowFakePorts{planErr: errors.New("planning failed")}).RunOpenRouterPreview(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "1", Batches: runnerBatches("1")}, GenerationSeed{}); err == nil {
 		t.Fatal("preview runner should return planning errors")
 	}
 }
@@ -397,10 +385,10 @@ func TestGenerationRunnerSmallHelpers(t *testing.T) {
 }
 
 func TestWorkflowNilRunnerEntryPointsReturnEmptyResults(t *testing.T) {
-	if generated, state, usage, err := (*Workflow)(nil).RunOpenRouterWithCheckpoint(context.Background(), nil, "novel-a", "1", nil, nil, nil, nil, nil); err != nil || generated != nil || len(state.UnresolvedMentions) != 0 || usage != nil {
+	if generated, state, usage, err := (*Workflow)(nil).RunOpenRouterWithCheckpoint(context.Background(), GenerationRequest{NovelID: "novel-a", UpToEpisodeIndex: "1"}, GenerationSeed{}); err != nil || generated != nil || len(state.UnresolvedMentions) != 0 || usage != nil {
 		t.Fatalf("nil checkpoint runner result = generated:%+v state:%+v usage:%+v err:%v", generated, state, usage, err)
 	}
-	if generated, state, usage, err := (*Workflow)(nil).RunOpenRouterPreview(context.Background(), nil, "novel-a", "1", nil, nil, nil, nil, nil); err != nil || generated != nil || len(state.UnresolvedMentions) != 0 || usage != nil {
+	if generated, state, usage, err := (*Workflow)(nil).RunOpenRouterPreview(context.Background(), GenerationRequest{NovelID: "novel-a", UpToEpisodeIndex: "1"}, GenerationSeed{}); err != nil || generated != nil || len(state.UnresolvedMentions) != 0 || usage != nil {
 		t.Fatalf("nil preview runner result = generated:%+v state:%+v usage:%+v err:%v", generated, state, usage, err)
 	}
 }
@@ -424,10 +412,10 @@ func TestReorderedCheckpointResumesAndRejectsChangedTOC(t *testing.T) {
 			runner := generationRunner{ports: ports}
 			run := func(batches []core.Batch) error {
 				if strategy == GenerationStrategyParallelIdentity {
-					_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(t.Context(), config, "fixture", last, nil, nil, nil, batches, nil, nil)
+					_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(t.Context(), GenerationRequest{Config: config, NovelID: "fixture", UpToEpisodeIndex: last, Batches: batches}, GenerationSeed{})
 					return err
 				}
-				_, _, _, err := runner.GenerateWithCheckpoint(t.Context(), config, "fixture", last, nil, nil, nil, batches, nil, nil)
+				_, _, _, err := runner.GenerateWithCheckpoint(t.Context(), GenerationRequest{Config: config, NovelID: "fixture", UpToEpisodeIndex: last, Batches: batches}, GenerationSeed{})
 				return err
 			}
 			if err := run(batches); !errors.Is(err, generationErr) {
@@ -468,7 +456,7 @@ func TestParallelGenerationRunnerResumesWhenFallbackModelsChange(t *testing.T) {
 	ports := &workflowFakePorts{generateErr: errors.New("unrecoverable batch"), generateErrAfter: 1}
 	runner := generationRunner{ports: ports}
 	run := func() error {
-		_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(context.Background(), config, "novel-a", "2", nil, nil, nil, batches, nil, nil)
+		_, _, _, err := runner.GenerateParallelIdentityWithCheckpoint(context.Background(), GenerationRequest{Config: config, NovelID: "novel-a", UpToEpisodeIndex: "2", Batches: batches}, GenerationSeed{})
 		return err
 	}
 	if err := run(); !errors.Is(err, ports.generateErr) || len(ports.checkpoint.ParallelBatchResults) != 1 {

@@ -95,7 +95,7 @@ func TestGenerateOpenRouterExtractionDiscoveryParallelCorrectionWithSeed(t *test
 
 func TestExtractionWorkflowPortsGenerateParallelIdentityWrapsServer(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-	generated, state, usage, err := runtime.GenerateParallelIdentity(context.Background(), nil, "novel-1", "1", nil, nil, nil, nil, nil, nil, nil)
+	generated, state, usage, err := runtime.GenerateParallelIdentity(context.Background(), appextraction.GenerationRequest{NovelID: "novel-1", UpToEpisodeIndex: "1"}, appextraction.GenerationSeed{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "AI生成プロファイル") {
 		t.Fatalf("err = %v", err)
 	}
@@ -106,10 +106,7 @@ func TestExtractionWorkflowPortsGenerateParallelIdentityWrapsServer(t *testing.T
 
 func TestExtractionWorkflowPortsGenerateParallelIdentityCompletesEmptyInput(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-	generated, state, usage, err := runtime.GenerateParallelIdentity(
-		context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-empty", "1",
-		nil, nil, nil, nil, nil, nil, &appextraction.ParallelCheckpointSession{},
-	)
+	generated, state, usage, err := runtime.GenerateParallelIdentity(context.Background(), appextraction.GenerationRequest{Config: &store.ResolvedAIGenerationConfig{}, NovelID: "novel-empty", UpToEpisodeIndex: "1"}, appextraction.GenerationSeed{}, &appextraction.ParallelCheckpointSession{})
 	if err != nil {
 		t.Fatalf("GenerateParallelIdentity returned error: %v", err)
 	}
@@ -120,7 +117,7 @@ func TestExtractionWorkflowPortsGenerateParallelIdentityCompletesEmptyInput(t *t
 
 func TestExtractionWorkflowPortsGenerateDiscoveryParallelCorrectionWrapsServer(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-	generated, state, usage, err := runtime.GenerateDiscoveryParallelCorrection(context.Background(), nil, "novel-1", "1", nil, nil, nil, nil, nil, nil)
+	generated, state, usage, err := runtime.GenerateDiscoveryParallelCorrection(context.Background(), appextraction.GenerationRequest{NovelID: "novel-1", UpToEpisodeIndex: "1"}, appextraction.GenerationSeed{})
 	if err == nil || !strings.Contains(err.Error(), "AI生成プロファイル") {
 		t.Fatalf("err = %v", err)
 	}
@@ -131,10 +128,7 @@ func TestExtractionWorkflowPortsGenerateDiscoveryParallelCorrectionWrapsServer(t
 
 func TestExtractionWorkflowPortsGenerateDiscoveryParallelCorrectionCompletesEmptyInput(t *testing.T) {
 	runtime := NewRuntime(RuntimeDependencies{StateDir: t.TempDir()})
-	generated, state, usage, err := runtime.GenerateDiscoveryParallelCorrection(
-		context.Background(), &store.ResolvedAIGenerationConfig{}, "novel-empty", "1",
-		nil, nil, nil, nil, nil, nil,
-	)
+	generated, state, usage, err := runtime.GenerateDiscoveryParallelCorrection(context.Background(), appextraction.GenerationRequest{Config: &store.ResolvedAIGenerationConfig{}, NovelID: "novel-empty", UpToEpisodeIndex: "1"}, appextraction.GenerationSeed{})
 	if err != nil {
 		t.Fatalf("GenerateDiscoveryParallelCorrection returned error: %v", err)
 	}
