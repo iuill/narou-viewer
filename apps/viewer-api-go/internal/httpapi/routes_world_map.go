@@ -18,6 +18,11 @@ func (s *Server) handleWorldMap(w http.ResponseWriter, r *http.Request, novelID 
 		}
 		query := r.URL.Query()
 		input := worldmap.Request{Current: query.Get("currentEpisodeIndex"), Boundary: query.Get("spoilerBoundaryEpisodeIndex")}
+		// Older reader tabs relied on the server to choose the previous episode.
+		if !query.Has("spoilerBoundaryEpisodeIndex") && isDigits(input.Current) {
+			writeError(w, http.StatusBadRequest, "地図の参照範囲が指定されていません。ページを再読み込みしてから、もう一度地図を開いてください。")
+			return
+		}
 		if !validReadingIndexes(w, input.Current, input.Boundary) {
 			return
 		}

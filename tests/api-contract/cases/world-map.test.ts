@@ -10,7 +10,13 @@ describe("world map contract", () => {
     if (!fixture) return;
 
     const path = `/api/library/novels/${encodeURIComponent(fixture.novelId)}/world-maps`;
-    expectJsonResponse(await requestJson(`${path}/preview?currentEpisodeIndex=2`), 400);
+    const legacyPreview = await requestJson(`${path}/preview?currentEpisodeIndex=2`);
+    expectJsonResponse(legacyPreview, 400);
+    expect(legacyPreview.json).toMatchObject({
+      error: expect.stringContaining("ページを再読み込み"),
+      message: expect.stringContaining("ページを再読み込み"),
+    });
+    expectJsonResponse(await requestJson(`${path}/preview?currentEpisodeIndex=2&spoilerBoundaryEpisodeIndex=`), 400);
     expectJsonResponse(await requestJson(`${path}/sessions`, {
       method: "POST",
       body: { currentEpisodeIndex: "2", mode: "prompt_only", stylePreset: "atlas" },

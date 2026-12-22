@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-
 	"unicode/utf8"
 
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
