@@ -163,9 +163,7 @@ describe("useFetcherLibraryModel", () => {
     });
 
     expect(mocks.downloadFetcherWorks).toHaveBeenCalledWith({
-      convertAfterDownload: false,
       force: false,
-      mail: false,
       targets: ["https://ncode.syosetu.com/n1234ab/"]
     });
     expect(latest().isDownloadComposerOpen).toBe(false);

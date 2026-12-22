@@ -40,8 +40,6 @@ func TestClientReadsStatusQueueSummaryAndMutations(t *testing.T) {
 				"recent_failed":    []any{},
 				"completed_count":  "3",
 				"failed_count":     -1,
-				"convert_current":  nil,
-				"convert_queued":   []any{},
 			})
 		case "/api/v2/novels/download":
 			writeEnvelope(t, w, map[string]any{"targets": []any{}, "task_ids": []any{"task-1", 2}}, "Download queued")
@@ -96,14 +94,14 @@ func TestClientReadsStatusQueueSummaryAndMutations(t *testing.T) {
 			t.Fatalf("current task should not expose sidecar snake_case key %q: %+v", key, current)
 		}
 	}
-	download, err := client.Download(context.Background(), []string{"target"}, false, false, false)
+	download, err := client.Download(context.Background(), []string{"target"}, false)
 	if err != nil {
 		t.Fatalf("Download returned error: %v", err)
 	}
 	if download.Targets[0] != "target" || len(download.TaskIDs) != 2 || download.Message != "Download queued" {
 		t.Fatalf("unexpected download response: %+v", download)
 	}
-	update, err := client.Update(context.Background(), []int{1}, true, false, false, true)
+	update, err := client.Update(context.Background(), []int{1}, true, true)
 	if err != nil {
 		t.Fatalf("Update returned error: %v", err)
 	}
@@ -256,10 +254,10 @@ func TestClientReportsFetcherErrors(t *testing.T) {
 	if _, err := emptyClient.TasksSummary(context.Background()); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("empty base URL summary should be unavailable, err=%v", err)
 	}
-	if _, err := emptyClient.Download(context.Background(), []string{"target"}, false, false, false); !errors.Is(err, ErrUnavailable) {
+	if _, err := emptyClient.Download(context.Background(), []string{"target"}, false); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("empty base URL download should be unavailable, err=%v", err)
 	}
-	if _, err := emptyClient.Update(context.Background(), []int{1}, false, false, false, true); !errors.Is(err, ErrUnavailable) {
+	if _, err := emptyClient.Update(context.Background(), []int{1}, false, true); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("empty base URL update should be unavailable, err=%v", err)
 	}
 	if _, err := emptyClient.Resume(context.Background(), []int{1}); !errors.Is(err, ErrUnavailable) {

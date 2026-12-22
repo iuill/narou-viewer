@@ -70,8 +70,6 @@ func (a *App) handleTasksSummary(writer http.ResponseWriter, _ *http.Request) {
 		"canceled_count":    summary.CanceledCount,
 		"paused_count":      summary.PausedCount,
 		"interrupted_count": summary.InterruptedCount,
-		"convert_current":   nil,
-		"convert_queued":    []any{},
 	}, nil)
 }
 

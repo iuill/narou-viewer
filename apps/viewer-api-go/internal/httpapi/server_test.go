@@ -2233,6 +2233,9 @@ func TestServerFetcherDownloadNormalizesTargets(t *testing.T) {
 		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/novels/download" {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
+			if len(body) != 2 || body["force"] != false {
+				t.Errorf("unexpected forwarded download options: %v", body)
+			}
 			capturedTargets = body["targets"].([]any)
 			_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{}})
 			return
@@ -2250,7 +2253,7 @@ func TestServerFetcherDownloadNormalizesTargets(t *testing.T) {
 	}
 	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
 	target := "https://example.test/novel"
-	response := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/download", map[string]any{"targets": []string{target, " " + target + " "}}, http.StatusAccepted)
+	response := requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/download", map[string]any{"targets": []string{target, " " + target + " "}, "obsoleteOption": false}, http.StatusAccepted)
 	if len(capturedTargets) != 1 || capturedTargets[0] != target || len(response["targets"].([]any)) != 1 {
 		t.Fatalf("download should trim and dedupe targets before forwarding: targets=%+v response=%+v", capturedTargets, response)
 	}
@@ -5648,10 +5651,10 @@ func assertFetcherUnavailableFallback(t *testing.T, handler http.Handler) {
 		t.Fatalf("fallback status should distinguish unavailable fetcher from empty queue: %+v", status)
 	}
 	statusTasks := status["tasks"].(map[string]any)
-	if statusTasks["current"] != nil || statusTasks["convertCurrent"] != nil {
+	if statusTasks["current"] != nil {
 		t.Fatalf("fallback status tasks should not expose active tasks: %+v", statusTasks)
 	}
-	for _, key := range []string{"recentCompleted", "recentFailed", "completedCount", "failedCount", "convertCurrent", "convertQueued"} {
+	for _, key := range []string{"recentCompleted", "recentFailed", "completedCount", "failedCount"} {
 		if _, ok := statusTasks[key]; !ok {
 			t.Fatalf("fallback status tasks should expose camelCase key %q: %+v", key, statusTasks)
 		}
@@ -5659,10 +5662,10 @@ func assertFetcherUnavailableFallback(t *testing.T, handler http.Handler) {
 	if statusTasks["completedCount"] != float64(0) || statusTasks["failedCount"] != float64(0) {
 		t.Fatalf("fallback status tasks should expose zero counts: %+v", statusTasks)
 	}
-	if len(statusTasks["queued"].([]any)) != 0 || len(statusTasks["recentCompleted"].([]any)) != 0 || len(statusTasks["recentFailed"].([]any)) != 0 || len(statusTasks["convertQueued"].([]any)) != 0 {
+	if len(statusTasks["queued"].([]any)) != 0 || len(statusTasks["recentCompleted"].([]any)) != 0 || len(statusTasks["recentFailed"].([]any)) != 0 {
 		t.Fatalf("fallback status tasks should expose empty task arrays: %+v", statusTasks)
 	}
-	for _, key := range []string{"recent_completed", "recent_failed", "completed_count", "failed_count", "convert_current", "convert_queued"} {
+	for _, key := range []string{"recent_completed", "recent_failed", "completed_count", "failed_count"} {
 		if _, ok := statusTasks[key]; ok {
 			t.Fatalf("fallback status tasks should not expose snake_case key %q: %+v", key, statusTasks)
 		}
@@ -5675,10 +5678,10 @@ func assertFetcherUnavailableFallback(t *testing.T, handler http.Handler) {
 		t.Fatalf("fallback queue should distinguish unavailable fetcher from empty queue: %+v", queue)
 	}
 	summary := requestJSON(t, handler, http.MethodGet, "/api/fetcher/tasks/summary", nil, http.StatusOK)
-	if summary["current"] != nil || summary["convertCurrent"] != nil {
+	if summary["current"] != nil {
 		t.Fatalf("fallback task summary should not expose active tasks: %+v", summary)
 	}
-	for _, key := range []string{"recentCompleted", "recentFailed", "completedCount", "failedCount", "convertCurrent", "convertQueued"} {
+	for _, key := range []string{"recentCompleted", "recentFailed", "completedCount", "failedCount"} {
 		if _, ok := summary[key]; !ok {
 			t.Fatalf("fallback task summary should expose camelCase key %q: %+v", key, summary)
 		}
@@ -5689,10 +5692,10 @@ func assertFetcherUnavailableFallback(t *testing.T, handler http.Handler) {
 	if summary["available"] != false || summary["degraded"] != true {
 		t.Fatalf("fallback task summary should distinguish unavailable fetcher from empty tasks: %+v", summary)
 	}
-	if len(summary["queued"].([]any)) != 0 || len(summary["recentCompleted"].([]any)) != 0 || len(summary["recentFailed"].([]any)) != 0 || len(summary["convertQueued"].([]any)) != 0 {
+	if len(summary["queued"].([]any)) != 0 || len(summary["recentCompleted"].([]any)) != 0 || len(summary["recentFailed"].([]any)) != 0 {
 		t.Fatalf("fallback task summary should expose empty task arrays: %+v", summary)
 	}
-	for _, key := range []string{"recent_completed", "recent_failed", "completed_count", "failed_count", "convert_current", "convert_queued"} {
+	for _, key := range []string{"recent_completed", "recent_failed", "completed_count", "failed_count"} {
 		if _, ok := summary[key]; ok {
 			t.Fatalf("fallback task summary should not expose snake_case key %q: %+v", key, summary)
 		}
@@ -6576,8 +6579,6 @@ func newHTTPAPIFetcherServer(t *testing.T) *httptest.Server {
 					"recent_failed":    []any{},
 					"completed_count":  1,
 					"failed_count":     0,
-					"convert_current":  nil,
-					"convert_queued":   []any{},
 				},
 			})
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/novels/download":

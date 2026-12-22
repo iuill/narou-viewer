@@ -24,8 +24,6 @@ export type FetcherTaskSummaryResponse = {
   canceledCount?: number;
   pausedCount?: number;
   interruptedCount?: number;
-  convertCurrent?: JsonRecord | null;
-  convertQueued?: JsonRecord[];
   available?: boolean;
   degraded?: boolean;
 };
@@ -40,8 +38,6 @@ export type FetcherStatusSnapshot = {
 export type FetcherDownloadRequest = {
   targets: string[];
   force: boolean;
-  convertAfterDownload: boolean;
-  mail: boolean;
 };
 
 export type FetcherDownloadResponse = FetcherDownloadRequest & {
@@ -52,8 +48,6 @@ export type FetcherDownloadResponse = FetcherDownloadRequest & {
 export type FetcherUpdateRequest = {
   novelIds: string[];
   forceRedownload: boolean;
-  includeFrozen: boolean;
-  convertAfterUpdate: boolean;
   skipUnchanged: boolean;
 };
 

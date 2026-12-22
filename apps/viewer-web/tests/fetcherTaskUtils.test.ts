@@ -66,8 +66,6 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 3,
       failedCount: 1,
-      convertCurrent: null,
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     expect(summary.running[0]).toMatchObject({
@@ -122,15 +120,11 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: { id: "convert-current", type: "convert", status: "running" },
-      convertQueued: [{ id: "convert-queued", type: "convert", status: "queued" }],
     } satisfies FetcherTaskSummaryResponse);
 
     expect(getFetcherActiveTasks(summary).map((task) => task.id)).toEqual([
       "download-current",
-      "convert-current",
       "download-queued",
-      "convert-queued",
     ]);
   });
 
@@ -145,8 +139,6 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [{ id: "resume-failed", type: "resume", novelIds: ["105"], status: "failed" }],
       completedCount: 1,
       failedCount: 1,
-      convertCurrent: { id: "convert-current", type: "convert", novelIds: ["106"], status: "running" },
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     expect([...getFetcherBusyFetcherWorkIds(summary)].sort()).toEqual(["101", "102", "103"]);
@@ -163,14 +155,11 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: [{ id: "convert-queued", type: "convert", novelTitle: "連載C" }],
     } satisfies FetcherTaskSummaryResponse);
 
     expect(getFetcherQueuedTasks(summary).map((task) => task.id)).toEqual([
       "download-queued",
       "update-queued",
-      "convert-queued",
     ]);
   });
 
@@ -187,8 +176,6 @@ describe("fetcherTaskUtils", () => {
       ],
       completedCount: 0,
       failedCount: 2,
-      convertCurrent: null,
-      convertQueued: []
     } satisfies FetcherTaskSummaryResponse);
 
     expect(getFetcherResumableTaskEntries(summary).map((entry) => entry.task.id)).toEqual(["paused", "failed"]);
@@ -213,8 +200,6 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     expect(summary.running[0]).toMatchObject({
@@ -246,8 +231,6 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     const task = expectRunningTask(summary);
@@ -273,8 +256,6 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     const task = expectRunningTask(summary);
@@ -299,8 +280,6 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     const task = expectRunningTask(summary);
@@ -321,8 +300,6 @@ describe("fetcherTaskUtils", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     const entries = getFetcherActiveTaskEntries(summary);
@@ -345,8 +322,6 @@ describe("fetcherTaskUtils", () => {
       ],
       completedCount: 0,
       failedCount: 2,
-      convertCurrent: null,
-      convertQueued: [],
     } satisfies FetcherTaskSummaryResponse);
 
     const queuedEntries = getFetcherTaskListEntries(getFetcherQueuedTasks(summary));

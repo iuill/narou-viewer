@@ -15,20 +15,16 @@ function expectCanonicalTaskSummaryShape(value: unknown): void {
       canceledCount: expect.any(Number),
       pausedCount: expect.any(Number),
       interruptedCount: expect.any(Number),
-      convertQueued: expect.any(Array),
     }),
   );
   const record = value as Record<string, unknown>;
   expect(record).toHaveProperty("current");
-  expect(record).toHaveProperty("convertCurrent");
   expect(record).not.toHaveProperty("paused_count");
   expect(record).not.toHaveProperty("interrupted_count");
   expect(record).not.toHaveProperty("recent_completed");
   expect(record).not.toHaveProperty("recent_failed");
   expect(record).not.toHaveProperty("completed_count");
   expect(record).not.toHaveProperty("failed_count");
-  expect(record).not.toHaveProperty("convert_current");
-  expect(record).not.toHaveProperty("convert_queued");
 }
 
 describe("fetcher canonical API contract", () => {

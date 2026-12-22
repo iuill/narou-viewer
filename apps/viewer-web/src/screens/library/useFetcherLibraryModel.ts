@@ -202,8 +202,6 @@ export function useFetcherLibraryModel({
       const result = await downloadFetcherWorks({
         targets: [trimmedTarget],
         force: downloadForce,
-        convertAfterDownload: false,
-        mail: false
       });
 
       const firstTaskId = result.taskIds[0];
@@ -259,8 +257,6 @@ export function useFetcherLibraryModel({
       const result = await updateFetcherWorks({
         novelIds: [novelId],
         forceRedownload: false,
-        includeFrozen: false,
-        convertAfterUpdate: false,
         skipUnchanged: true
       });
 

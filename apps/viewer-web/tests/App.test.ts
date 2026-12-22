@@ -507,8 +507,6 @@ function createReaderFetchHandler(options?: {
         recentFailed: [],
         completedCount: 0,
         failedCount: 0,
-        convertCurrent: null,
-        convertQueued: []
       });
     }
 
@@ -943,8 +941,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -1306,8 +1302,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -1378,8 +1372,6 @@ describe("App", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: []
     };
     let releaseInitialTasks: (() => void) | null = null;
     const initialTasksResponse = new Promise<Response>((resolve) => {
@@ -1537,8 +1529,6 @@ describe("App", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: []
     };
     let updateAccepted = false;
     let taskSummaryRequestsAfterUpdate = 0;
@@ -1620,8 +1610,6 @@ describe("App", () => {
             recentFailed: [],
             completedCount: 0,
             failedCount: 0,
-            convertCurrent: null,
-            convertQueued: []
           });
         }
         return jsonResponse({
@@ -1709,8 +1697,6 @@ describe("App", () => {
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: []
     };
     let taskSummaryRequests = 0;
 
@@ -1783,8 +1769,6 @@ describe("App", () => {
             recentFailed: [],
             completedCount: 0,
             failedCount: 0,
-            convertCurrent: null,
-            convertQueued: []
           });
         }
         return jsonResponse({
@@ -1913,8 +1897,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -1923,8 +1905,6 @@ describe("App", () => {
         expect(JSON.parse(String(init?.body))).toEqual({
           targets: ["n1234ab"],
           force: false,
-          convertAfterDownload: false,
-          mail: false
         });
         return jsonResponse({
           taskIds: ["download-task-1"],
@@ -2102,8 +2082,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -2301,8 +2279,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -2506,8 +2482,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -2903,8 +2877,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -3135,8 +3107,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -4054,8 +4024,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -4337,8 +4305,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -4629,8 +4595,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -6078,8 +6042,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -6382,8 +6344,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -6634,8 +6594,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: updateAccepted ? 1 : 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -6729,8 +6687,6 @@ describe("App", () => {
         expect(JSON.parse(String(init?.body))).toEqual({
           novelIds: ["n1"],
           forceRedownload: false,
-          includeFrozen: false,
-          convertAfterUpdate: false,
           skipUnchanged: true
         });
 
@@ -6842,8 +6798,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -6881,8 +6835,6 @@ describe("App", () => {
         expect(JSON.parse(String(init?.body))).toEqual({
           targets: ["https://example.com/new-work"],
           force: false,
-          convertAfterDownload: false,
-          mail: false
         });
 
         return jsonResponse(
@@ -6982,8 +6934,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -7106,8 +7056,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 
@@ -7303,8 +7251,6 @@ describe("App", () => {
           recentFailed: [],
           completedCount: 0,
           failedCount: 0,
-          convertCurrent: null,
-          convertQueued: []
         });
       }
 

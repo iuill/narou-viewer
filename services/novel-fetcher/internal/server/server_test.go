@@ -499,16 +499,7 @@ func TestMutationEndpointsValidateBodiesAndQueueTasks(t *testing.T) {
 		t.Fatalf("invalid download status = %d", invalidDownload.Code)
 	}
 
-	unsupportedDownloadConvert := performRequest(app, http.MethodPost, "/api/v2/novels/download", `{"targets":["https://ncode.syosetu.com/n9999aa/"],"convert_after_download":true}`)
-	if unsupportedDownloadConvert.Code != http.StatusNotImplemented {
-		t.Fatalf("unsupported download convert status = %d: %s", unsupportedDownloadConvert.Code, unsupportedDownloadConvert.Body.String())
-	}
-	unsupportedDownloadMail := performRequest(app, http.MethodPost, "/api/v2/novels/download", `{"targets":["https://ncode.syosetu.com/n9999aa/"],"mail":true}`)
-	if unsupportedDownloadMail.Code != http.StatusNotImplemented {
-		t.Fatalf("unsupported download mail status = %d: %s", unsupportedDownloadMail.Code, unsupportedDownloadMail.Body.String())
-	}
-
-	download := performRequest(app, http.MethodPost, "/api/v2/novels/download", `{"targets":[" https://ncode.syosetu.com/n9999aa/ "],"force":true}`)
+	download := performRequest(app, http.MethodPost, "/api/v2/novels/download", `{"targets":[" https://ncode.syosetu.com/n9999aa/ "],"force":true,"unknown_option":false}`)
 	if download.Code != http.StatusAccepted {
 		t.Fatalf("download status = %d: %s", download.Code, download.Body.String())
 	}
@@ -517,7 +508,7 @@ func TestMutationEndpointsValidateBodiesAndQueueTasks(t *testing.T) {
 	if len(downloadData["task_ids"].([]any)) != 1 {
 		t.Fatalf("download payload = %#v", downloadPayload)
 	}
-	if downloadData["force"] != true || downloadData["convert_after_download"] != false || downloadData["mail"] != false {
+	if downloadData["force"] != true {
 		t.Fatalf("download options were not reported: %#v", downloadData)
 	}
 	waitForIdleApp(t, app)
@@ -534,14 +525,6 @@ func TestMutationEndpointsValidateBodiesAndQueueTasks(t *testing.T) {
 	if missingUpdate.Code != http.StatusNotFound {
 		t.Fatalf("missing update status = %d", missingUpdate.Code)
 	}
-	unsupportedUpdateFrozen := performRequest(app, http.MethodPost, "/api/v2/novels/update", `{"ids":[`+storedID(stored.ID)+`],"include_frozen":true}`)
-	if unsupportedUpdateFrozen.Code != http.StatusNotImplemented {
-		t.Fatalf("unsupported update frozen status = %d: %s", unsupportedUpdateFrozen.Code, unsupportedUpdateFrozen.Body.String())
-	}
-	unsupportedUpdateConvert := performRequest(app, http.MethodPost, "/api/v2/novels/update", `{"ids":[`+storedID(stored.ID)+`],"convert_after_update":true}`)
-	if unsupportedUpdateConvert.Code != http.StatusNotImplemented {
-		t.Fatalf("unsupported update convert status = %d: %s", unsupportedUpdateConvert.Code, unsupportedUpdateConvert.Body.String())
-	}
 
 	update := performRequest(app, http.MethodPost, "/api/v2/novels/update", `{"ids":[`+storedID(stored.ID)+`],"force_redownload":true,"skip_unchanged":false}`)
 	if update.Code != http.StatusAccepted {
@@ -549,7 +532,7 @@ func TestMutationEndpointsValidateBodiesAndQueueTasks(t *testing.T) {
 	}
 	updatePayload := decodeObject(t, update)
 	updateData := updatePayload["data"].(map[string]any)
-	if updateData["force_redownload"] != true || updateData["include_frozen"] != false || updateData["convert_after_update"] != false || updateData["skip_unchanged"] != false {
+	if updateData["force_redownload"] != true || updateData["skip_unchanged"] != false {
 		t.Fatalf("update options were not reported: %#v", updateData)
 	}
 	waitForIdleApp(t, app)

@@ -18,10 +18,8 @@ func TestServiceUpdateResolvesNovelIDsAndDecoratesResult(t *testing.T) {
 	})
 
 	result, err := service.Update(context.Background(), []string{"novel-a", "novel-b"}, UpdateOptions{
-		ForceRedownload:    true,
-		IncludeFrozen:      true,
-		ConvertAfterUpdate: true,
-		SkipUnchanged:      true,
+		ForceRedownload: true,
+		SkipUnchanged:   true,
 	})
 	if err != nil {
 		t.Fatalf("Update returned error: %v", err)
@@ -30,8 +28,6 @@ func TestServiceUpdateResolvesNovelIDsAndDecoratesResult(t *testing.T) {
 		t.Fatalf("Update should pass fetcher work IDs: %+v", client.updateIDs)
 	}
 	if !client.updateForceRedownload ||
-		!client.updateIncludeFrozen ||
-		!client.updateConvertAfterUpdate ||
 		!client.updateSkipUnchanged {
 		t.Fatalf("Update should pass all options: %+v", client)
 	}
@@ -51,17 +47,13 @@ func TestServiceDownloadPassesOptionsAndPreservesMessage(t *testing.T) {
 	service := NewService(client, nil)
 
 	result, err := service.Download(context.Background(), []string{"https://example.test/novel"}, DownloadOptions{
-		Force:                true,
-		ConvertAfterDownload: true,
-		Mail:                 true,
+		Force: true,
 	})
 	if err != nil {
 		t.Fatalf("Download returned error: %v", err)
 	}
 	if !reflect.DeepEqual(client.downloadTargets, []string{"https://example.test/novel"}) ||
-		!client.downloadForce ||
-		!client.downloadConvertAfterDownload ||
-		!client.downloadMail {
+		!client.downloadForce {
 		t.Fatalf("Download should pass targets and options: %+v", client)
 	}
 	if result.Message != "queued" {
@@ -380,20 +372,16 @@ func (c *fakeRemovedNovelStateCleaner) PruneRemovedNovelState(novelIDs []string)
 }
 
 type fakeClient struct {
-	downloadTargets              []string
-	downloadForce                bool
-	downloadConvertAfterDownload bool
-	downloadMail                 bool
-	downloadResult               fetcher.DownloadResponse
-	downloadErr                  error
+	downloadTargets []string
+	downloadForce   bool
+	downloadResult  fetcher.DownloadResponse
+	downloadErr     error
 
-	updateIDs                []int
-	updateResult             fetcher.UpdateResponse
-	updateErr                error
-	updateForceRedownload    bool
-	updateIncludeFrozen      bool
-	updateConvertAfterUpdate bool
-	updateSkipUnchanged      bool
+	updateIDs             []int
+	updateResult          fetcher.UpdateResponse
+	updateErr             error
+	updateForceRedownload bool
+	updateSkipUnchanged   bool
 
 	resumeIDs       []int
 	resumeResult    fetcher.ResumeResponse
@@ -414,25 +402,21 @@ type fakeClient struct {
 	resumeTaskErr    error
 }
 
-func (c *fakeClient) Download(_ context.Context, targets []string, force bool, convertAfterDownload bool, mail bool) (fetcher.DownloadResponse, error) {
+func (c *fakeClient) Download(_ context.Context, targets []string, force bool) (fetcher.DownloadResponse, error) {
 	if c.downloadErr != nil {
 		return fetcher.DownloadResponse{}, c.downloadErr
 	}
 	c.downloadTargets = append([]string{}, targets...)
 	c.downloadForce = force
-	c.downloadConvertAfterDownload = convertAfterDownload
-	c.downloadMail = mail
 	return c.downloadResult, nil
 }
 
-func (c *fakeClient) Update(_ context.Context, ids []int, forceRedownload bool, includeFrozen bool, convertAfterUpdate bool, skipUnchanged bool) (fetcher.UpdateResponse, error) {
+func (c *fakeClient) Update(_ context.Context, ids []int, forceRedownload bool, skipUnchanged bool) (fetcher.UpdateResponse, error) {
 	if c.updateErr != nil {
 		return fetcher.UpdateResponse{}, c.updateErr
 	}
 	c.updateIDs = append([]int{}, ids...)
 	c.updateForceRedownload = forceRedownload
-	c.updateIncludeFrozen = includeFrozen
-	c.updateConvertAfterUpdate = convertAfterUpdate
 	c.updateSkipUnchanged = skipUnchanged
 	return c.updateResult, nil
 }

@@ -36,7 +36,6 @@ type FetcherStatusResponse = {
     canceledCount: number;
     pausedCount: number;
     interruptedCount: number;
-    convertQueued: unknown[];
   };
 };
 
@@ -52,8 +51,6 @@ type FetcherTasksSummaryResponse = {
   canceledCount: number;
   pausedCount: number;
   interruptedCount: number;
-  convertCurrent: unknown | null;
-  convertQueued: unknown[];
 };
 
 type NovelSummary = {
@@ -207,7 +204,6 @@ test.describe("pc-xga 代表の runtime APIs", () => {
     expect(Array.isArray(status.tasks.interrupted)).toBeTruthy();
     expect(Array.isArray(status.tasks.recentCompleted)).toBeTruthy();
     expect(Array.isArray(status.tasks.recentFailed)).toBeTruthy();
-    expect(Array.isArray(status.tasks.convertQueued)).toBeTruthy();
     expect(status.tasks.completedCount).toBeGreaterThanOrEqual(0);
     expect(status.tasks.failedCount).toBeGreaterThanOrEqual(0);
     expect(status.tasks.canceledCount).toBeGreaterThanOrEqual(0);
@@ -225,7 +221,6 @@ test.describe("pc-xga 代表の runtime APIs", () => {
     expect(Array.isArray(summary.interrupted)).toBeTruthy();
     expect(Array.isArray(summary.recentCompleted)).toBeTruthy();
     expect(Array.isArray(summary.recentFailed)).toBeTruthy();
-    expect(Array.isArray(summary.convertQueued)).toBeTruthy();
     expect(summary.completedCount).toBeGreaterThanOrEqual(0);
     expect(summary.failedCount).toBeGreaterThanOrEqual(0);
     expect(summary.canceledCount).toBeGreaterThanOrEqual(0);
