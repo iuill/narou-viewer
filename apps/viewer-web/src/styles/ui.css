@@ -1,0 +1,208 @@
+.tabs button {
+  position: relative;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-block-end: 3px solid transparent;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: transparent;
+  color: var(--text-soft);
+  text-align: center;
+}
+
+.tabs button + button::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 1.25rem;
+  border-inline-start: 1px solid var(--border-overlay);
+  pointer-events: none;
+}
+
+.tabs button:hover {
+  background-color: var(--state-hover);
+}
+
+.tabs button[aria-selected="true"] {
+  border-block-end-color: var(--selected-border);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-panel);
+  color: var(--text);
+}
+
+.filter-chip:hover {
+  background-image: linear-gradient(var(--state-hover), var(--state-hover));
+}
+
+.filter-chip[aria-pressed="true"] {
+  border-color: var(--selected-border);
+  background-color: var(--selected-bg);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+input:is([type="range"], [type="checkbox"]) {
+  accent-color: var(--accent);
+}
+
+.btn.btn--quiet {
+  border: 0;
+  padding-inline: var(--space-2);
+  background: transparent;
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+button.icon-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: var(--surface-raised);
+  font-size: 1.125rem;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background-image: linear-gradient(var(--state-hover), var(--state-hover));
+}
+
+button.icon-btn:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+.segmented.mode-toggle {
+  display: flex;
+  flex-wrap: nowrap;
+  min-width: 0;
+  align-items: center;
+  gap: 0;
+}
+
+.segmented.mode-toggle button[aria-pressed] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-inline: var(--space-2);
+  border-radius: 0;
+}
+
+.segmented.mode-toggle button[aria-pressed]:focus-visible {
+  z-index: 1;
+}
+
+.segmented.mode-toggle button[aria-pressed]:first-child {
+  border-start-start-radius: var(--radius-sm);
+  border-end-start-radius: var(--radius-sm);
+}
+
+.segmented.mode-toggle button[aria-pressed]:not(:has(+ [aria-pressed])) {
+  border-start-end-radius: var(--radius-sm);
+  border-end-end-radius: var(--radius-sm);
+}
+
+.segmented .field-help {
+  margin-inline-start: var(--space-2);
+}
+
+:is(.filter-chip, .segmented button)[aria-pressed]::before {
+  content: "✓ " / "";
+  visibility: hidden;
+}
+
+:is(.filter-chip, .segmented button)[aria-pressed="true"]::before {
+  visibility: visible;
+}
+
+[data-tone="queued"] { --status-color: var(--queued); --status-bg: var(--queued-soft); }
+[data-tone="progress"] { --status-color: var(--progress); --status-bg: var(--progress-soft); }
+[data-tone="success"] { --status-color: var(--success); --status-bg: var(--success-soft); }
+[data-tone="warning"] { --status-color: var(--warning); --status-bg: var(--warning-soft); }
+[data-tone="danger"] { --status-color: var(--danger); --status-bg: var(--danger-soft); }
+[data-tone="info"] { --status-color: var(--info); --status-bg: var(--info-soft); }
+[data-tone="neutral"] { --status-color: var(--text-soft); --status-bg: var(--surface-sunken); }
+
+.tag,
+.reader-panel-chip,
+.queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 24px;
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--status-bg, var(--surface-sunken));
+  color: var(--status-color, var(--text-soft));
+  font-size: var(--font-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.tag[data-tone] {
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tag[data-tone="progress"] > span {
+    animation: status-spin 1.4s linear infinite;
+  }
+}
+
+@keyframes status-spin {
+  to { transform: rotate(1turn); }
+}
+
+/* Memo and illustration dialogs already own the frame around their reader panel. */
+.overlay:not(.reader-overlay-panel--memo) {
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  background: var(--surface-panel);
+  color: var(--text);
+}
+
+.overlay--reader:not(.reader-overlay-panel--memo) {
+  backdrop-filter: blur(12px);
+  background: var(--reader-panel-surface);
+}
+
+.overlay:is(.overlay--menu, .overlay--popover) {
+  box-shadow: var(--shadow-md);
+}
+
+.overlay.library-download-composer.drag-active {
+  outline: 2px solid var(--focus-color);
+}
+
+.overlay.overlay--menu {
+  border-radius: var(--radius-md);
+}
+
+dialog.overlay::backdrop,
+.storage-usage-overlay,
+.reader-sync-conflict-backdrop,
+.reader-next-episode-confirm-backdrop,
+.client-update-required-backdrop {
+  background: var(--scrim);
+}
+
+@media (pointer: coarse) {
+  :root { --control-height: 44px; }
+}

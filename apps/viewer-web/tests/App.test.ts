@@ -4983,16 +4983,16 @@ describe("App", () => {
     expect(dom.window.document.activeElement?.textContent?.trim()).toBe("反映して移動");
     expect(container.querySelector(":scope > .message.error")).toBeNull();
 
-    await keyDownElement(getButtonByText(container, "反映して移動"), dom, "Tab", { shiftKey: true });
+    await keyDownElement(getButtonByText(container, "反映して移動"), dom, "Tab");
     expect(dom.window.document.activeElement?.textContent?.trim()).toBe("この端末で上書き");
-    await keyDownElement(getButtonByText(container, "この端末で上書き"), dom, "Tab");
+    await keyDownElement(getButtonByText(container, "この端末で上書き"), dom, "Tab", { shiftKey: true });
     expect(dom.window.document.activeElement?.textContent?.trim()).toBe("反映して移動");
     (conflictDialog as HTMLElement).focus();
     await keyDownElement(conflictDialog as Element, dom, "Tab");
-    expect(dom.window.document.activeElement?.textContent?.trim()).toBe("反映して移動");
+    expect(dom.window.document.activeElement?.textContent?.trim()).toBe("この端末で上書き");
     (conflictDialog as HTMLElement).focus();
     await keyDownElement(conflictDialog as Element, dom, "Tab", { shiftKey: true });
-    expect(dom.window.document.activeElement?.textContent?.trim()).toBe("この端末で上書き");
+    expect(dom.window.document.activeElement?.textContent?.trim()).toBe("反映して移動");
 
     await act(async () => {
       root.unmount();

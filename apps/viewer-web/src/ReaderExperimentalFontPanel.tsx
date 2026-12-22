@@ -175,7 +175,7 @@ export function ReaderExperimentalFontPanel({
             </p>
           ) : null}
           {loadStatus === "error" && selectedOption.stylesheetHref ? (
-            <button className="reader-panel-link reader-panel-link-button" onClick={onRetryRemoteFontLoad} type="button">
+            <button className="btn btn--quiet" onClick={onRetryRemoteFontLoad} type="button">
               Google Fonts を再読み込み
             </button>
           ) : null}

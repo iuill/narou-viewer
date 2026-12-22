@@ -1,3 +1,4 @@
+import { StatusTag } from "../../shared/ui";
 import { AiGenerationNavList, type AiGenerationMenuProps } from "./AiGenerationMenu";
 import { FetcherRunningTasks } from "./FetcherRunningTasks";
 import type { QueuePanelProps } from "./QueuePanel";
@@ -52,7 +53,7 @@ export function MobileStatusPanel({ aiGeneration, queue, status }: MobileStatusP
             <article className="status-item" key={service.id}>
               <div className="status-item-heading">
                 <strong>{service.label}</strong>
-                <span className={`status-badge ${service.status}`}>{service.summary}</span>
+                <StatusTag status={service.status}>{service.summary}</StatusTag>
               </div>
               <p>{service.detail}</p>
             </article>
@@ -77,7 +78,7 @@ export function MobileStatusPanel({ aiGeneration, queue, status }: MobileStatusP
         </div>
         {fetcherStatusError ? <p className="queue-card-message">{fetcherStatusError}</p> : null}
         <FetcherRunningTasks tasks={runningFetcherTasks} />
-        <button className="queue-detail-button" onClick={onScrollToQueueProgress} type="button">
+        <button className="btn btn--tonal queue-detail-button" onClick={onScrollToQueueProgress} type="button">
           取得タブで見る
         </button>
       </div>

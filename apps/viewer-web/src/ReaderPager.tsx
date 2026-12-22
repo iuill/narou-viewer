@@ -240,7 +240,7 @@ export function ReaderPager({
               style={articleStyle}
             />
           </div>
-          <dialog aria-label="脚注" className="memo-dialog reader-footnote" ref={noteDialog}>
+          <dialog aria-label="脚注" className="overlay overlay--dialog memo-dialog reader-footnote" ref={noteDialog}>
             <div className="reader-panel-card">
               <strong>脚注</strong>
               <p ref={noteBody} />

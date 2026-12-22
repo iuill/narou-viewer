@@ -38,7 +38,7 @@ test.describe("pc-xga 代表の catalog checks", () => {
     await expect(page.locator(".library-card")).toHaveCount(1);
     await expect(page.locator(".library-card").first()).toContainText(illustratedNarouTitle);
 
-    await page.getByRole("button", { name: "クリア" }).click();
+    await page.getByRole("button", { name: "絞り込みを解除" }).click();
     await expect(page.locator(".library-card")).toHaveCount(Math.min(library.novels.length, libraryPageSize));
     await expect(page.locator(".library-panel .panel-header p")).toHaveText(`${library.novels.length} 作品`);
   });

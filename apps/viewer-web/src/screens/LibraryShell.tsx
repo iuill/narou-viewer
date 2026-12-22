@@ -98,7 +98,7 @@ export function LibraryShell({
           <section
             aria-label="アプリの更新が必要です"
             aria-modal="true"
-            className="client-update-required"
+            className="overlay overlay--dialog client-update-required"
             role="alertdialog"
           >
             <div className="client-update-required-header">

@@ -108,8 +108,8 @@ function EnlargedCover({ cover, onClose }: { cover: CoverPreview; onClose: () =>
     dialog.current?.showModal();
   }, []);
   return createPortal(
-    <dialog ref={dialog} aria-label="表紙の拡大表示" className="publication-cover-dialog" onClose={onClose} {...backdrop}>
-      <button type="button" className="reader-panel-close" aria-label="表紙の拡大表示を閉じる" onClick={() => dialog.current?.close()}>×</button>
+    <dialog ref={dialog} aria-label="表紙の拡大表示" className="overlay overlay--dialog publication-cover-dialog" onClose={onClose} {...backdrop}>
+      <button type="button" className="icon-btn reader-panel-close" aria-label="表紙の拡大表示を閉じる" onClick={() => dialog.current?.close()}>×</button>
       <img src={cover.src} alt={cover.label} />
     </dialog>, document.body
   );
@@ -291,14 +291,14 @@ export function PublicationPanel({
                         <p className="publication-warning">ISBN は保存しました。{warningMessages.join(" ")}</p>
                       ) : null}
                       {visibleEntry && onSaveCover ? (
-                        <button className="summary-link-button publication-display-cover-button" type="button" disabled={!!savingEntryId}
+                        <button className="btn btn--quiet summary-link-button publication-display-cover-button" type="button" disabled={!!savingEntryId}
                           onClick={() => setCoverTarget({ kind, entry })}>
                           {entry.isManualCover ? "手動表紙を編集" : "表紙を手動登録"}
                         </button>
                       ) : null}
                       {visibleEntry?.imageUrl ? (
                         <button
-                          className="summary-link-button publication-display-cover-button"
+                          className="btn btn--quiet summary-link-button publication-display-cover-button"
                           disabled={isSaving || isDisplayCover}
                           onClick={() => void onSetDisplayCover(entry.id)}
                           type="button"
@@ -367,7 +367,7 @@ export function PublicationPanel({
                 </button>
               </form>
               {onSaveCover ? (
-                <button className="summary-link-button publication-display-cover-button" type="button" disabled={!!savingEntryId || isLoading}
+                <button className="btn btn--quiet summary-link-button publication-display-cover-button" type="button" disabled={!!savingEntryId || isLoading}
                   onClick={() => setCoverTarget({ kind })}>{label}の表紙だけ追加</button>
               ) : null}
               {isbnErrors[createKey] ? <p className="publication-form-error">{isbnErrors[createKey]}</p> : null}

@@ -104,7 +104,7 @@ export function AiPlaygroundView({
                       : ""}
                   </span>
                 </div>
-                <div aria-hidden="true" className="queue-inline-progress-bar">
+                <div aria-hidden="true" className="progress">
                   <span style={{ width: `${aiGenerationPlaygroundProgress.progress}%` }} />
                 </div>
               </div>

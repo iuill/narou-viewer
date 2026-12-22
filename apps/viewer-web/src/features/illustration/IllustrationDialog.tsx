@@ -128,7 +128,7 @@ export function IllustrationDialog({
   return (
     <dialog
       aria-label="AI挿絵"
-      className={`memo-dialog illustration-dialog${inReaderWorkspace ? " reader-panel-native" : ""}`}
+      className={`overlay overlay--dialog memo-dialog illustration-dialog${inReaderWorkspace ? " reader-panel-native" : ""}`}
       data-reader-panel-interactive
       {...backdropEvents}
       onCancel={(event) => { event.preventDefault(); close(); }}

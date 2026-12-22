@@ -90,7 +90,7 @@ export function VolumeEditor({ workId, onSaved }: { workId: string; onSaved: () 
   return (
     <>
       <button className="btn btn--tonal" type="button" onClick={() => void open()}>巻を管理</button>
-      <dialog ref={dialog} className="epub-dialog" aria-label="巻を管理" onCancel={(e) => { if (busy) e.preventDefault(); }}>
+      <dialog ref={dialog} className="overlay overlay--dialog epub-dialog" aria-label="巻を管理" onCancel={(e) => { if (busy) e.preventDefault(); }}>
         <form className="epub-form" onSubmit={(e) => { e.preventDefault(); void save(); }} onChange={resetNotice}>
           <h2>巻を管理</h2>
           {remove && volume ? (

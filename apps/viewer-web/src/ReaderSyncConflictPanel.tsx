@@ -95,7 +95,7 @@ export function ReaderSyncConflictPanel({
         aria-label="別端末の既読位置更新"
         aria-live="polite"
         aria-modal="true"
-        className="reader-sync-conflict"
+        className="overlay overlay--dialog reader-sync-conflict"
         onKeyDown={handleKeyDown}
         ref={dialogRef}
         role="alertdialog"
@@ -117,10 +117,8 @@ export function ReaderSyncConflictPanel({
           <p className="reader-sync-conflict-hint">{overwriteDisabledReason}</p>
         ) : null}
         <div className="reader-actions reader-sync-conflict-actions">
-          <button disabled={isResolving} ref={primaryButtonRef} onClick={onApply} type="button">
-            {resolutionState === "applying" ? "反映中..." : "反映して移動"}
-          </button>
           <button
+            className="btn btn--danger"
             disabled={isResolving || !canOverwrite}
             onClick={() => {
               onOverwrite();
@@ -128,6 +126,9 @@ export function ReaderSyncConflictPanel({
             type="button"
           >
             {resolutionState === "overwriting" ? "上書き中..." : "この端末で上書き"}
+          </button>
+          <button className="btn btn--primary" disabled={isResolving} ref={primaryButtonRef} onClick={onApply} type="button">
+            {resolutionState === "applying" ? "反映中..." : "反映して移動"}
           </button>
         </div>
       </section>

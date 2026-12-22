@@ -69,7 +69,7 @@
 }
 
 .library-management-menu[open] > summary {
-  border-color: var(--border-accent);
+  border-color: var(--selected-border);
   color: var(--accent-strong);
 }
 
@@ -81,8 +81,8 @@
   z-index: 20;
   display: grid;
   gap: 8px;
-  min-width: 150px;
-  padding: 10px;
+  width: min(13rem, calc(100vw - 48px));
+  padding: var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-panel);
@@ -107,17 +107,7 @@
 .library-add-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid var(--border-accent);
-  border-radius: var(--radius-full);
-  background: var(--surface-panel);
-  color: var(--accent-strong);
-  font-size: 0.88rem;
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: var(--shadow-md);
+  gap: var(--space-2);
 }
 
 .library-add-button span {
@@ -130,32 +120,6 @@
 
 .workspace-grid:has(.library-download-composer--popover) {
   z-index: 3;
-}
-
-.library-add-button:hover {
-  border-color: var(--border-accent);
-  background: var(--accent-soft);
-}
-
-.library-export-button {
-  min-height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  background: var(--surface-raised);
-  color: var(--text);
-  font-size: 0.88rem;
-  font-weight: 700;
-}
-
-.library-export-button:hover:not(:disabled) {
-  border-color: var(--border-accent);
-  color: var(--accent-strong);
-}
-
-.library-export-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.62;
 }
 
 .library-export-button.is-exporting:disabled {
@@ -522,16 +486,6 @@
   margin: 0;
   color: var(--text-soft);
   font-size: 0.9rem;
-}
-
-.download-cancel-button {
-  background: var(--surface-sunken) !important;
-  color: var(--text) !important;
-  border-color: var(--border-subtle) !important;
-}
-
-.download-cancel-button:hover {
-  background: var(--surface-sunken) !important;
 }
 
 @media (min-width: 1001px) and (max-width: 1280px) {

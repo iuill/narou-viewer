@@ -1,3 +1,4 @@
+import { StatusTag } from "../../shared/ui";
 import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { formatDate, formatElapsedMs } from "../../shared/date";
 import { fetchAiUsage, fetchAiUsageRunJson } from "./api";
@@ -186,7 +187,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                                 </div>
                               </td>
                               <td>
-                                <span className={`queue-task-badge status-${run.status}`}>{run.status}</span>
+                                <StatusTag status={run.status}>{run.status}</StatusTag>
                               </td>
                             </tr>
                             <tr className="ai-usage-request-row">

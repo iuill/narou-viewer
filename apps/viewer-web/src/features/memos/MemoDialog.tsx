@@ -337,7 +337,7 @@ export function MemoDialog({
   return (
     <dialog
       aria-label="作品メモ"
-      className={inReaderWorkspace ? "memo-dialog reader-panel-native" : "memo-dialog"}
+      className={inReaderWorkspace ? "overlay overlay--dialog memo-dialog reader-panel-native" : "overlay overlay--dialog memo-dialog"}
       data-reader-panel-interactive
       {...backdropEvents}
       onKeyDown={(event) => {

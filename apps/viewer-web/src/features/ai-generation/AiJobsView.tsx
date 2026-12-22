@@ -1,3 +1,4 @@
+import { StatusTag } from "../../shared/ui";
 import { formatExtractionJobStage } from "../extraction/jobStage";
 import { formatDate } from "../../shared/date";
 import { getAiGenerationModeLabel, getCharacterGenerationStrategyLabel, type AiGenerationJobFilter } from "./model";
@@ -54,7 +55,7 @@ export function AiJobsView({
               {filters.map(({ value, label, count }) => (
                 <button
                   aria-pressed={aiGenerationJobFilter === value}
-                  className="ai-job-filter"
+                  className="filter-chip ai-job-filter"
                   key={value}
                   onClick={() => onSetAiGenerationJobFilter(value)}
                   type="button"
@@ -84,9 +85,9 @@ export function AiJobsView({
                       </p>
                     </div>
                     <div className="library-queue-card-badges">
-                      <span className={`queue-task-badge status-${job.status}`}>
+                      <StatusTag status={job.status}>
                         {formatAiGenerationJobStatus(job)}
-                      </span>
+                      </StatusTag>
                     </div>
                   </div>
                   <div className="library-queue-card-meta">
@@ -112,7 +113,7 @@ export function AiJobsView({
                     ) : null}
                     {isExtractionJob(job) && ["queued", "running", "pausing", "paused", "interrupted"].includes(job.status) ? (
                       <button className="btn btn--danger" disabled={controllingJobId === job.jobId} onClick={() => void onControlJob(job.novelId, job.jobId, "cancel")} type="button">
-                        取消
+                        中止
                       </button>
                     ) : null}
                   </div>

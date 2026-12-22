@@ -217,7 +217,7 @@ export function StorageUsagePopover({ selectedNovelId }: Props): ReactNode {
     isOpen && typeof document !== "undefined"
       ? createPortal(
           <div className="storage-usage-overlay">
-            <section aria-label="ストレージ使用量" aria-modal="true" className="storage-usage-popover" role="dialog">
+            <section aria-label="ストレージ使用量" aria-modal="true" className="overlay overlay--dialog storage-usage-popover" role="dialog">
               <header className="storage-usage-header">
                 <div>
                   <strong>ストレージ使用量</strong>
@@ -335,7 +335,7 @@ export function StorageUsagePopover({ selectedNovelId }: Props): ReactNode {
       <button
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        className="library-export-button storage-usage-trigger"
+        className="btn library-export-button storage-usage-trigger"
         onClick={() => setIsOpen((current) => !current)}
         type="button"
       >

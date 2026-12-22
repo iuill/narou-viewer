@@ -26,7 +26,7 @@ export function DisplayTitleEditor({ novel, onSave, disabled }: Props) {
 
   return (
     <>
-      <button type="button" className="summary-action-button display-title-edit" aria-label="表示タイトルを編集" title="表示タイトルを編集" aria-haspopup="dialog" disabled={disabled} onClick={() => {
+      <button type="button" className="icon-btn summary-action-button display-title-edit" aria-label="表示タイトルを編集" title="表示タイトルを編集" aria-haspopup="dialog" disabled={disabled} onClick={() => {
         setValue(novel.displayTitle || novel.title);
         setError(false);
         dialog.current?.showModal();
@@ -36,7 +36,7 @@ export function DisplayTitleEditor({ novel, onSave, disabled }: Props) {
         </svg>
       </button>
       {createPortal(
-        <dialog className="cover-refresh-dialog" ref={dialog} aria-label="表示タイトルを編集" {...backdrop}
+        <dialog className="overlay overlay--dialog cover-refresh-dialog" ref={dialog} aria-label="表示タイトルを編集" {...backdrop}
           onCancel={(event) => { if (disabled) event.preventDefault(); }}>
           <form className="cover-refresh-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
             <h2>表示タイトルを編集</h2>

@@ -35,7 +35,6 @@
 
 .btn.btn--tonal,
 .file-input::file-selector-button {
-  border-color: transparent;
   background-color: var(--tonal-bg);
   color: var(--accent-text);
 }
@@ -360,8 +359,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .queue-inline-progress-bar.indeterminate span,
-  .library-queue-progress-bar.indeterminate span,
+  .progress.indeterminate span,
   .storage-usage-progress-track.is-indeterminate span {
     animation: none;
   }

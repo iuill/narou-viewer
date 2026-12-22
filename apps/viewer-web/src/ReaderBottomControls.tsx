@@ -62,7 +62,7 @@ export function ReaderBottomControls({
             </svg>
           </button>
           {isOverflowOpen ? (
-            <div aria-label="その他の本文操作" className="reader-overflow-panel" role="menu">
+            <div aria-label="その他の本文操作" className="overlay overlay--menu reader-overflow-panel" role="menu">
               {overflowActions.map((action) => (
                 <button
                   key={action.id}

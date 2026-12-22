@@ -281,7 +281,7 @@ describe("AI generation and mobile status views", () => {
     const mapJob = [...dom.window.document.querySelectorAll(".ai-job-card")].find((card) => card.textContent?.includes("合成の地図"));
     expect(mapJob?.textContent).toContain("画像を生成中");
     expect(mapJob?.textContent).toContain("第2話まで");
-    expect(mapJob?.textContent).not.toMatch(/一時停止|再開|取消/);
+    expect(mapJob?.textContent).not.toMatch(/一時停止|再開|中止/);
 
     const buttons = [...dom.window.document.querySelectorAll<HTMLButtonElement>("button")];
     await act(async () => {

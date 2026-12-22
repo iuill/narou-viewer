@@ -340,15 +340,8 @@
 }
 
 .library-card-chip {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 2px 8px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  background: var(--surface-sunken);
+  font-size: var(--font-xs);
   color: var(--text-soft);
-  overflow-wrap: anywhere;
 }
 
 .library-card-chip.compact {
@@ -363,33 +356,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border-color: var(--border-accent);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-.library-card-chip.episodes {
-  border-color: var(--border-subtle);
-  background: var(--surface-sunken);
-}
-
-.library-card-chip.bookmarks {
-  border-color: var(--warning-soft);
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.library-card-chip.fetch-partial,
-.library-card-chip.fetch-canceled {
-  border-color: var(--info-soft);
-  background: var(--info-soft);
-  color: var(--info);
-}
-
-.library-card-chip.fetch-failed {
-  border-color: var(--danger-soft);
-  background: var(--danger-soft);
-  color: var(--danger);
 }
 
 .library-fetch-status {

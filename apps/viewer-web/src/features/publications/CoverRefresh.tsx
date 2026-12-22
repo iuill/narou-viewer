@@ -60,9 +60,9 @@ export function CoverRefresh({ onUpdated }: { onUpdated?: () => void }) {
 
   return (
     <>
-      <button type="button" className="library-export-button" onClick={() => void open()}>表紙を一括更新</button>
+      <button type="button" className="btn library-export-button" onClick={() => void open()}>表紙を一括更新</button>
       {typeof document !== "undefined" && createPortal(
-        <dialog className="cover-refresh-dialog" ref={dialog} aria-labelledby="cover-refresh-title"
+        <dialog className="overlay overlay--dialog cover-refresh-dialog" ref={dialog} aria-labelledby="cover-refresh-title"
           onCancel={(event) => { if (running) { event.preventDefault(); stop(); } }}>
           <div className="cover-refresh-form">
             <h2 id="cover-refresh-title">表紙を一括更新</h2>

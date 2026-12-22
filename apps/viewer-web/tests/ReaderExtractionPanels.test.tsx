@@ -140,12 +140,12 @@ describe("作品ガイドの抽出パネル", () => {
     expect(onControlJob).toHaveBeenCalledExactlyOnceWith(job.jobId, "pause");
 
     await renderJob(resolving, job.jobId);
-    for (const label of ["一時停止", "取消"]) {
+    for (const label of ["一時停止", "中止"]) {
       expect(button(label).disabled).toBe(true);
       expect(button(label).getAttribute("aria-busy")).toBe("true");
     }
     await renderJob(resolving);
     expect(button("一時停止").disabled).toBe(false);
-    expect(button("取消").disabled).toBe(false);
+    expect(button("中止").disabled).toBe(false);
   });
 });

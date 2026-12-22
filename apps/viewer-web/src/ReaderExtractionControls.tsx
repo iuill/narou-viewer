@@ -90,7 +90,7 @@ export function ReaderExtractionControls({
       <div className="reader-character-actions">
         <button
           aria-busy={isClearing}
-          className="reader-character-clear-button"
+          className="btn btn--danger"
           disabled={!canClear || isClearing || isSubmitting}
           onClick={() => {
             if (window.confirm("保存済みの人物・用語の抽出データと履歴をクリアします。よろしいですか？")) {
@@ -101,7 +101,7 @@ export function ReaderExtractionControls({
         >
           {isClearing ? "クリア中..." : "生成データをクリア"}
         </button>
-        <button aria-busy={isSubmitting} disabled={!boundary.canSubmit || !canGenerate || isSubmitting} type="submit">
+        <button className="btn btn--primary" aria-busy={isSubmitting} disabled={!boundary.canSubmit || !canGenerate || isSubmitting} type="submit">
           {isSubmitting ? "登録中..." : "人物と用語を抽出"}
         </button>
       </div>

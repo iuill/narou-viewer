@@ -1,5 +1,6 @@
 import { formatExtractionJobStage } from "./features/extraction/jobStage";
 import type { ExtractionJobSummary } from "./features/extraction/types";
+import { progressTone, StatusTag } from "./shared/ui";
 import { formatDate } from "./shared/date";
 import { EXTRACTION_GENERATION_STRATEGY_LABELS } from "./ReaderExtractionControls";
 
@@ -71,7 +72,7 @@ function ExtractionJobCard({
           {formatExtractionJobTarget(job.requestedUpToEpisodeIndex, formatEpisodeOrderLabel)} /{" "}
           {formatExtractionGenerationStrategy(job)}
         </strong>
-        <span>{formatExtractionJobStage(job)}</span>
+        <StatusTag status={job.status}>{formatExtractionJobStage(job)}</StatusTag>
       </div>
       <ExtractionJobProgress formatEpisodeOrderLabel={formatEpisodeOrderLabel} job={job} />
       <p>{formatDate(job.createdAt)}</p>
@@ -79,17 +80,17 @@ function ExtractionJobCard({
       {canControlJob(job) ? (
         <div className="reader-character-actions">
           {job.status === "queued" || job.status === "running" ? (
-            <button aria-busy={isControlling} disabled={isControlling} onClick={() => void onControlJob(job.jobId, "pause")} type="button">
+            <button className="btn" aria-busy={isControlling} disabled={isControlling} onClick={() => void onControlJob(job.jobId, "pause")} type="button">
               一時停止
             </button>
           ) : null}
           {job.status === "paused" || job.status === "interrupted" ? (
-            <button aria-busy={isControlling} disabled={isControlling} onClick={() => void onControlJob(job.jobId, "resume")} type="button">
+            <button className="btn" aria-busy={isControlling} disabled={isControlling} onClick={() => void onControlJob(job.jobId, "resume")} type="button">
               再開
             </button>
           ) : null}
-          <button aria-busy={isControlling} className="reader-character-clear-button" disabled={isControlling} onClick={() => void onControlJob(job.jobId, "cancel")} type="button">
-            取消
+          <button aria-busy={isControlling} className="btn btn--danger" disabled={isControlling} onClick={() => void onControlJob(job.jobId, "cancel")} type="button">
+            中止
           </button>
         </div>
       ) : null}
@@ -141,7 +142,8 @@ function ExtractionJobProgress({
           aria-valuemax={100}
           aria-valuemin={0}
           aria-valuenow={progress}
-          className="queue-inline-progress-bar"
+          className="progress"
+          data-tone={progressTone(job.status)}
           role="progressbar"
         >
           <span style={{ width: `${progress}%` }} />

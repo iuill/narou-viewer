@@ -94,7 +94,7 @@ type ReaderSettingsSwitchProps = {
   uncheckedLabel?: string;
 };
 
-function ReaderSettingsSwitch({
+export function ReaderSettingsSwitch({
   checked,
   checkedLabel = "オン",
   disabled = false,
@@ -242,7 +242,7 @@ export function ReaderSettingsPanel({
           </p>
           <div className="reader-settings-field">
             <span>組み方向</span>
-            <div className="mode-toggle">
+            <div className="segmented mode-toggle">
               <button aria-pressed={readingMode === "vertical"} onClick={() => onReadingModeChange("vertical")} type="button">
                 縦書き
               </button>
@@ -260,7 +260,7 @@ export function ReaderSettingsPanel({
             <div className="reader-settings-range-control">
               <button
                 aria-label="文字サイズを小さくする"
-                className="reader-settings-step-button"
+                className="icon-btn reader-settings-step-button"
                 disabled={!canDecreaseFontSize}
                 onClick={() => handleAdjustFontSize(-READER_FONT_SIZE_STEP)}
                 type="button"
@@ -278,7 +278,7 @@ export function ReaderSettingsPanel({
               />
               <button
                 aria-label="文字サイズを大きくする"
-                className="reader-settings-step-button"
+                className="icon-btn reader-settings-step-button"
                 disabled={!canIncreaseFontSize}
                 onClick={() => handleAdjustFontSize(READER_FONT_SIZE_STEP)}
                 type="button"
@@ -292,7 +292,7 @@ export function ReaderSettingsPanel({
             <div className="reader-settings-range-control">
               <button
                 aria-label="文字間隔を狭くする"
-                className="reader-settings-step-button"
+                className="icon-btn reader-settings-step-button"
                 disabled={!canDecreaseLetterSpacing}
                 onClick={() => handleAdjustLetterSpacing(-READER_LETTER_SPACING_STEP)}
                 type="button"
@@ -310,7 +310,7 @@ export function ReaderSettingsPanel({
               />
               <button
                 aria-label="文字間隔を広くする"
-                className="reader-settings-step-button"
+                className="icon-btn reader-settings-step-button"
                 disabled={!canIncreaseLetterSpacing}
                 onClick={() => handleAdjustLetterSpacing(READER_LETTER_SPACING_STEP)}
                 type="button"
@@ -524,7 +524,7 @@ export function ReaderSettingsPanel({
               </>
             ) : (
               <button
-                className="reader-panel-link reader-panel-link-button"
+                className="btn btn--tonal"
                 disabled={readerAIProofreadState === "loading" || readerAIProofreadState === "generating"}
                 onClick={onGenerateAIProofread}
                 type="button"
@@ -567,7 +567,7 @@ export function ReaderSettingsPanel({
         </section>
       </div>
       <div className="reader-settings-actions">
-        <button className="reader-settings-reset" disabled={isReaderCorrectionSaving} onClick={onReset} type="button">
+        <button className="btn reader-settings-reset" disabled={isReaderCorrectionSaving} onClick={onReset} type="button">
           読書設定を初期化
         </button>
       </div>

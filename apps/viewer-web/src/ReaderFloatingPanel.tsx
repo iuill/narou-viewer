@@ -31,7 +31,7 @@ export const ReaderFloatingPanel = forwardRef<HTMLElement, Props>(function Reade
   return (
     <section
       aria-label={ariaLabel ?? title}
-      className={["reader-overlay-panel", inWorkspace && "reader-panel-docked", className].filter(Boolean).join(" ")}
+      className={["overlay overlay--reader reader-overlay-panel", inWorkspace && "reader-panel-docked", className].filter(Boolean).join(" ")}
       ref={ref}
       role={role}
     >
@@ -58,7 +58,7 @@ export const ReaderFloatingPanel = forwardRef<HTMLElement, Props>(function Reade
         </div>
         {onClose ? (
           <div className="reader-panel-header-actions">
-            <button aria-label={`${title}を閉じる`} className="reader-overlay-panel-close reader-panel-close" onClick={onClose} ref={closeRef} type="button">
+            <button aria-label={`${title}を閉じる`} className="icon-btn reader-overlay-panel-close reader-panel-close" onClick={onClose} ref={closeRef} type="button">
               ×
             </button>
           </div>

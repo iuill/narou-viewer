@@ -144,7 +144,7 @@ export const ReaderBookmarkPanel = forwardRef<HTMLElement, Props>(function Reade
             {bookmarks.length > visibleBookmarks.length || isShowingAllBookmarks ? (
               <button
                 aria-expanded={isShowingAllBookmarks}
-                className="summary-link-button bookmark-list-toggle"
+                className="btn btn--quiet summary-link-button bookmark-list-toggle"
                 onClick={onToggleAllBookmarks}
                 type="button"
               >

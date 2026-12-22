@@ -3,61 +3,25 @@
 }
 
 .ai-workspace-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-block: var(--space-3) var(--space-4);
   border-block-end: 1px solid var(--border-subtle);
 }
 
-.ai-workspace-tabs button {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-block-end: 3px solid transparent;
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-  background: transparent;
-  color: var(--text-soft);
-  text-align: start;
-}
-
-.ai-workspace-tabs button:hover {
-  background-color: var(--state-hover);
-}
-
-.ai-workspace-tabs button[aria-selected="true"] {
-  border-block-end-color: var(--selected-border);
-  color: var(--accent-text);
-  font-weight: 700;
-}
-
 .ai-workspace-tab-qualifier {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 720px) {
+  .ai-workspace-tabs button:nth-child(odd)::before {
+    content: none;
+  }
+
   .ai-workspace-tabs {
-    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-.ai-generation-mode-toggle button:not(.field-help, [aria-pressed="true"]) {
-  border-color: var(--border-subtle);
-  background: var(--surface-panel);
-}
-
-.ai-generation-mode-toggle button:not(.field-help, [aria-pressed="true"]):hover:not(:disabled) {
-  border-color: var(--border-accent);
-  background: var(--surface-raised);
-}
-
-.ai-workspace-close {
-  min-height: 40px;
-  padding: 0 16px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  transition: background-color var(--duration) ease, border-color var(--duration) ease, opacity var(--duration) ease;
 }
 
 .ai-workspace-body,
@@ -105,17 +69,6 @@
 
 .ai-settings-actions {
   gap: 8px;
-}
-
-.ai-api-key-source-toggle {
-  justify-content: flex-start;
-  gap: 6px;
-}
-
-.ai-api-key-source-toggle button:not(.field-help) {
-  flex: 0 0 auto;
-  min-height: 40px;
-  padding: 0 14px;
 }
 
 .ai-api-key-custom-field {
@@ -169,41 +122,12 @@
   gap: var(--space-2);
 }
 
-.ai-job-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: 36px;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius-full);
-  background-color: var(--surface-panel);
-  color: var(--text);
-}
-
-.ai-job-filter:hover {
-  background-image: linear-gradient(var(--state-hover), var(--state-hover));
-}
-
-.ai-job-filter[aria-pressed="true"] {
-  border-color: var(--selected-border);
-  background-color: var(--selected-bg);
-  color: var(--accent-text);
-  font-weight: 700;
-}
-
 .ai-job-filter-count {
   min-width: 1.35em;
   padding-inline: var(--space-1);
   border-radius: var(--radius-full);
   background: var(--surface-sunken);
   text-align: center;
-}
-
-@media (pointer: coarse) {
-  .ai-job-filter {
-    min-height: 44px;
-  }
 }
 
 .ai-job-list-limited {

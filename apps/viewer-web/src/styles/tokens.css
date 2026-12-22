@@ -10,6 +10,9 @@
   --surface-raised: color-mix(in srgb, var(--surface-panel) 96%, var(--text) 4%);
   --surface-field: color-mix(in srgb, var(--surface-panel) 90%, var(--bg) 10%);
   --surface-sunken: color-mix(in srgb, var(--surface-panel) 94%, var(--text) 6%);
+  --border-overlay: color-mix(in srgb, var(--text-soft) 55%, var(--surface-panel));
+  --scrim: rgb(0 0 0 / 45%);
+  --scrim-soft: rgb(0 0 0 / 16%);
   --border-control: color-mix(in srgb, var(--text-soft) 78%, var(--surface-panel));
   --accent-text: var(--accent-strong);
   --border-accent: color-mix(in srgb, var(--accent) 34%, var(--surface-panel));

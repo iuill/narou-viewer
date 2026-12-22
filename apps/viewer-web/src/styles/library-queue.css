@@ -67,106 +67,11 @@
 }
 
 .library-queue-card-badges {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   min-width: 0;
   gap: 8px;
-}
-
-.queue-task-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: var(--radius-full);
-  font-size: 0.84rem;
-  font-weight: 700;
-}
-
-.queue-task-badge.type-download {
-  background: var(--info-soft);
-  color: var(--info);
-}
-
-.queue-task-badge.type-update {
-  background: var(--progress-soft);
-  color: var(--progress);
-}
-
-.queue-task-badge.type-convert {
-  background: var(--queued-soft);
-  color: var(--queued);
-}
-
-.queue-task-badge.type-remove {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.queue-task-badge.status-running,
-.queue-task-badge.status-completed,
-.queue-task-badge.status-succeeded {
-  background: var(--success-soft);
-  color: var(--success);
-}
-
-.queue-task-badge.status-queued {
-  background: var(--surface-sunken);
-  color: var(--text-soft);
-}
-
-.queue-task-badge.status-failed,
-.queue-task-badge.status-incompatible,
-.queue-task-badge.status-canceled,
-.queue-task-badge.status-interrupted {
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.queue-task-badge.status-paused {
-  background: var(--warning-soft);
-  color: var(--warning);
-}
-
-.queue-task-action-button,
-.queue-task-cancel-button {
-  min-height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--danger-soft);
-  border-radius: var(--radius-full);
-  background: var(--surface-raised);
-  color: var(--danger);
-  font-size: 0.84rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.queue-task-action-button.pause {
-  border-color: var(--warning-soft);
-  color: var(--warning);
-}
-
-.queue-task-action-button.resume {
-  border-color: var(--success-soft);
-  color: var(--success);
-}
-
-.queue-task-action-button:hover:not(:disabled) {
-  background: var(--warning-soft);
-}
-
-.queue-task-action-button.resume:hover:not(:disabled) {
-  background: var(--success-soft);
-}
-
-.queue-task-cancel-button:hover:not(:disabled) {
-  background: var(--danger-soft);
-}
-
-.queue-task-action-button:disabled,
-.queue-task-cancel-button:disabled {
-  cursor: wait;
-  opacity: 0.62;
 }
 
 .library-queue-progress {
