@@ -597,25 +597,29 @@ func markJobCanceled(job *Job) {
 	job.StageProgress = nil
 }
 
-// CancelJobsForRemoval prevents the worker from picking up another target
-// while the current processor is shutting down.
-func CancelJobsForRemoval(stateDir string, novelIDs []string) error {
+// CancelJobsForRemoval also returns the IDs whose cancellation could not be
+// persisted. The coordinator must exclude them from background execution.
+func CancelJobsForRemoval(stateDir string, novelIDs []string) ([]string, error) {
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
 	records, err := loadJobRecords(stateDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var unsaved []string
 	for _, record := range records {
 		if !IsActiveJobStatus(record.Job.Status) || !slices.Contains(novelIDs, record.NovelID) {
 			continue
 		}
 		markJobCanceled(&record.Job)
-		if err := saveJobUnlocked(stateDir, record.NovelID, record.Job); err != nil {
-			return err
+		if err == nil {
+			err = saveJobUnlocked(stateDir, record.NovelID, record.Job)
+		}
+		if err != nil {
+			unsaved = append(unsaved, record.Job.JobID)
 		}
 	}
-	return nil
+	return unsaved, err
 }
 
 func ControlJob(stateDir string, novelID string, jobID string, action string) (Job, error) {

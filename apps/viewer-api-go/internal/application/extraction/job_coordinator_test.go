@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,4 +171,63 @@ func TestStopForRemovalLeavesOtherProcessorRunning(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+func TestFailedRemovalDoesNotRedispatchSelectedJobs(t *testing.T) {
+	dir := t.TempDir()
+	// The canonical filename fits in 255 bytes, but an atomic temporary
+	// filename with a random suffix cannot fit in the same directory.
+	id := strings.Repeat("x", 250)
+	jobDir := filepath.Join(dir, "extraction_jobs")
+	if err := os.MkdirAll(jobDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw := "schema_version: 2\nrevision: 1\njob_id: " + id + "\nnovel_id: target\nrequested_up_to_episode_index: \"1\"\nstatus: running\ncreated_at: 2026-01-01T00:00:00Z\n"
+	if err := os.WriteFile(filepath.Join(jobDir, id+".yaml"), []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	started := make(chan struct{})
+	calls := 0
+	worker := NewJobCoordinator(dir, func(jobCtx context.Context, novelID string, job extractdomain.Job) bool {
+		if novelID == "other" {
+			if _, err := extractdomain.ControlJob(dir, novelID, job.JobID, "cancel"); err != nil {
+				t.Error(err)
+				cancel()
+			}
+			return true
+		}
+		calls++
+		if calls > 1 {
+			t.Error("retried after cancellation failed")
+			cancel()
+			return false
+		}
+		close(started)
+		<-jobCtx.Done()
+		return false
+	})
+	done := make(chan struct{})
+	go func() { defer close(done); worker.processJobs(ctx) }()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("job did not start")
+	}
+	if err := worker.StopForRemoval(ctx, []string{"target"}); err == nil {
+		t.Error("expected persistence error")
+	}
+	<-done
+	if err := extractdomain.SaveJob(dir, "other", extractdomain.Job{JobID: "other-job", Status: "queued", RequestedUpToEpisodeIndex: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	worker.processJobs(ctx)
+	jobs, _, err := extractdomain.LoadJobs(dir, "other")
+	if err != nil || len(jobs) != 1 || jobs[0].Status != "canceled" || calls != 1 || ctx.Err() != nil {
+		t.Fatalf("other job, calls=%d: %+v %v", calls, jobs, err)
+	}
+	if ran, err := worker.processOne(ctx, extractdomain.JobWithNovel{NovelID: "target", Job: extractdomain.Job{JobID: id}}); ran || err != nil || calls != 1 {
+		t.Fatalf("stale selection ran: %v %v", ran, err)
+	}
 }

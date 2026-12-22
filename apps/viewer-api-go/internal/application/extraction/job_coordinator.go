@@ -18,6 +18,7 @@ type JobCoordinator struct {
 	mu       sync.Mutex
 	activeMu sync.Mutex
 	active   *activeJob
+	blocked  map[string]bool // protected by activeMu, keyed by canonical job ID
 }
 
 type activeJob struct {
@@ -30,6 +31,7 @@ func NewJobCoordinator(stateDir string, process JobProcessor) *JobCoordinator {
 	return &JobCoordinator{
 		stateDir: stateDir,
 		process:  process,
+		blocked:  make(map[string]bool),
 	}
 }
 
@@ -63,15 +65,31 @@ func (c *JobCoordinator) Cancel(jobID string) {
 	}
 }
 
+// Resume is called only after an explicit resume has been persisted.
+func (c *JobCoordinator) Resume(ctx context.Context, jobID string) {
+	c.activeMu.Lock()
+	delete(c.blocked, jobID)
+	c.activeMu.Unlock()
+	c.Kick(ctx)
+}
+
 // StopForRemoval runs while enqueue and resume are excluded. A worker
 // registering after cancellation rechecks persisted status before processing.
 func (c *JobCoordinator) StopForRemoval(ctx context.Context, novelIDs []string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	err := extractdomain.CancelJobsForRemoval(c.stateDir, novelIDs)
+	// Serialize persistence and registration so a stale selection cannot slip
+	// through between the failed write and the in-memory block.
 	c.activeMu.Lock()
+	unsaved, err := extractdomain.CancelJobsForRemoval(c.stateDir, novelIDs)
+	for _, id := range unsaved {
+		c.blocked[id] = true
+	}
 	active := c.active
+	if err != nil && active != nil && slices.Contains(novelIDs, active.novelID) {
+		c.blocked[active.jobID] = true
+	}
 	c.activeMu.Unlock()
 	if active != nil && slices.Contains(novelIDs, active.novelID) {
 		active.cancel()
@@ -100,12 +118,17 @@ func (c *JobCoordinator) processJobs(ctx context.Context) {
 			return
 		}
 		var next *extractdomain.JobWithNovel
+		c.activeMu.Lock()
 		for i := range records {
+			if c.blocked[records[i].Job.JobID] {
+				continue
+			}
 			if records[i].Job.Status == extractdomain.JobStatusQueued || records[i].Job.Status == extractdomain.JobStatusRunning {
 				record := records[i]
 				next = &record
 			}
 		}
+		c.activeMu.Unlock()
 		if next == nil {
 			return
 		}
@@ -123,6 +146,11 @@ func (c *JobCoordinator) processOne(ctx context.Context, next extractdomain.JobW
 	jobCtx, cancel := context.WithCancel(ctx)
 	active := &activeJob{novelID: next.NovelID, jobID: next.Job.JobID, cancel: cancel, done: make(chan struct{})}
 	c.activeMu.Lock()
+	if c.blocked[active.jobID] {
+		c.activeMu.Unlock()
+		cancel()
+		return false, nil
+	}
 	c.active = active
 	c.activeMu.Unlock()
 	defer func() {

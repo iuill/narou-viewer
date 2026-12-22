@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -4370,4 +4371,66 @@ func newHTTPAPIFetcherServer(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(server.Close)
 	return server
+}
+
+func TestRemovalExcludesExtractionEnqueueAndResume(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/novels/remove" {
+			http.NotFound(w, r)
+			return
+		}
+		close(entered)
+		<-release
+		_, _ = io.WriteString(w, `{"success":true,"data":{}}`)
+	}))
+	defer backend.Close()
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	t.Setenv("NOVEL_FETCHER_API_BASE_URL", backend.URL)
+	handler, err := newTestServerWithDataDir(viewerfixture.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	id := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	removed := make(chan int, 1)
+	go func() {
+		removed <- requestHTTP(t, handler, http.MethodPost, "/api/fetcher/works/remove", map[string]any{"novelIds": []string{id}}).Code
+	}()
+	select {
+	case <-entered:
+	case status := <-removed:
+		t.Fatalf("remove returned %d", status)
+	case <-time.After(3 * time.Second):
+		t.Fatal("remove did not reach fetcher")
+	}
+	// Valid requests for a missing work should reach the lookup only after deletion.
+	path := "/api/library/novels/missing/extraction-jobs"
+	results := make(chan int, 2)
+	go func() {
+		results <- requestHTTP(t, handler, http.MethodPost, path, map[string]any{"upToEpisodeIndex": "1"}).Code
+	}()
+	go func() {
+		results <- requestHTTP(t, handler, http.MethodPatch, path+"/job", map[string]any{"action": "resume"}).Code
+	}()
+	select {
+	case status := <-results:
+		t.Fatalf("job operation escaped removal lock: %d", status)
+	case <-time.After(100 * time.Millisecond):
+	}
+	unblock()
+	if status := <-removed; status != http.StatusAccepted {
+		t.Fatalf("remove: %d", status)
+	}
+	for range 2 {
+		select {
+		case status := <-results:
+			if status != http.StatusNotFound {
+				t.Errorf("job operation: %d", status)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("job operation still blocked")
+		}
+	}
 }

@@ -637,7 +637,7 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 		s.extractionJobs.Cancel(job.JobID)
 	}
 	if action == "resume" {
-		s.extractionJobs.Kick(s.ctx)
+		s.extractionJobs.Resume(s.ctx, job.JobID)
 	}
 	writeJSON(w, http.StatusOK, job)
 }
