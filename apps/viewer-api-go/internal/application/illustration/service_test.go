@@ -311,6 +311,31 @@ func TestAppearanceProfileLookupUsesOnlyUniqueVisibleNames(t *testing.T) {
 	}
 }
 
+func TestPaidGenerationChecksSeparateIllustrationLimit(t *testing.T) {
+	db, err := memos.Open(t.TempDir(), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := make([]memos.Memo, memos.MaxMemos)
+	if err = db.Save(items); err != nil {
+		t.Fatal(err)
+	}
+	if err = checkSlot(db, "1", Plan{}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < memos.MaxIllustrations; i++ {
+		items = append(items, memos.Memo{Source: &memos.Source{Kind: recapSourceKind}})
+	}
+	if err = db.Save(items); err != nil {
+		t.Fatal(err)
+	}
+	for _, recap := range []bool{false, true} {
+		if !errors.Is(checkTargetSlot(db, "1", Plan{}, recap), ErrMemoLimit) {
+			t.Fatal("paid request must stop before generation")
+		}
+	}
+}
+
 func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -433,31 +458,6 @@ func TestNewIllustrationStylesOnlyChangeDrawingStyle(t *testing.T) {
 			if !ok || !strings.Contains(prompt, expected) {
 				t.Errorf("%s: missing %q in %q", preset, expected, prompt)
 			}
-		}
-	}
-}
-
-func TestPaidGenerationChecksSeparateIllustrationLimit(t *testing.T) {
-	db, err := memos.Open(t.TempDir(), "fixture")
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := make([]memos.Memo, memos.MaxMemos)
-	if err = db.Save(items); err != nil {
-		t.Fatal(err)
-	}
-	if err = checkSlot(db, "1", Plan{}); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < memos.MaxIllustrations; i++ {
-		items = append(items, memos.Memo{Source: &memos.Source{Kind: recapSourceKind}})
-	}
-	if err = db.Save(items); err != nil {
-		t.Fatal(err)
-	}
-	for _, recap := range []bool{false, true} {
-		if !errors.Is(checkTargetSlot(db, "1", Plan{}, recap), ErrMemoLimit) {
-			t.Fatal("paid request must stop before generation")
 		}
 	}
 }
