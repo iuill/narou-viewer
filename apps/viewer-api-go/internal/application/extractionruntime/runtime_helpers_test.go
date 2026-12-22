@@ -23,7 +23,7 @@ import (
 )
 
 func TestRuntimeHelperCoverage(t *testing.T) {
-	if got := FormatTimingFields("stage", "test", "count", 2); got != "stage=test count=2" {
+	if got := formatTimingFields("stage", "test", "count", 2); got != "stage=test count=2" {
 		t.Fatalf("FormatTimingFields = %q", got)
 	}
 
@@ -160,15 +160,6 @@ func TestRuntimeGeneratedStateHelpers(t *testing.T) {
 	}, "2", nil)
 	if len(pending) != 1 || pending[0].Mention != "前" {
 		t.Fatalf("filtered pending = %+v", pending)
-	}
-
-	earliest := earliestGeneratedEpisodeDigest([]characters.GeneratedEpisodeDigest{
-		{EpisodeIndex: "5"},
-		{EpisodeIndex: "2"},
-		{EpisodeIndex: "9"},
-	}, "5")
-	if earliest != "2" {
-		t.Fatalf("earliestGeneratedEpisodeDigest = %q", earliest)
 	}
 }
 

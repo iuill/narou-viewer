@@ -784,16 +784,16 @@ func TestSaveGeneratedSummaryWithOptionsReplacesReprocessedEventRange(t *testing
 	}); err != nil {
 		t.Fatalf("initial SaveGeneratedSummaryWithEpisodes returned error: %v", err)
 	}
-	seed, processed, ok, err := LoadGeneratedCharactersBeforeEpisode(stateDir, "novel-reprocess", "2")
+	seed, _, processed, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, "novel-reprocess", "2", nil)
 	if err != nil || !ok || processed == nil || *processed != "1" || len(seed) != 1 {
 		t.Fatalf("seed before changed episode should be truncated: ok=%v processed=%v seed=%+v err=%v", ok, processed, seed, err)
 	}
-	emptySeed, emptyProcessed, ok, err := LoadGeneratedCharactersBeforeEpisode(stateDir, "novel-reprocess", "1")
+	emptySeed, _, emptyProcessed, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, "novel-reprocess", "1", nil)
 	if err != nil || !ok || emptyProcessed != nil || len(emptySeed) != 0 {
 		t.Fatalf("seed before first changed episode should be empty: ok=%v processed=%v seed=%+v err=%v", ok, emptyProcessed, emptySeed, err)
 	}
-	allSeed, allProcessed, ok, err := LoadGeneratedCharactersBeforeEpisode(stateDir, "novel-reprocess", "")
-	if err != nil || !ok || allProcessed == nil || len(allSeed) != 1 {
+	allSeed, _, allProcessed, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, "novel-reprocess", "", nil)
+	if err != nil || !ok || allProcessed == nil || *allProcessed != "2" || len(allSeed) != 1 {
 		t.Fatalf("blank cutoff should load full generated seed: ok=%v processed=%v seed=%+v err=%v", ok, allProcessed, allSeed, err)
 	}
 	if err := SaveGeneratedSummaryWithOptions(stateDir, "novel-reprocess", "2", []GeneratedCharacter{{
