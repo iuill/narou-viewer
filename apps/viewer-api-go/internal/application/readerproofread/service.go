@@ -28,6 +28,8 @@ const (
 	promptVersion = 5
 )
 
+var ErrSourceChanged = errors.New("校正中に本文が変更されたため、結果を保存しませんでした。")
+var ErrGenerating = errors.New("AI校正が完了してから削除してください。")
 var ErrUnavailable = errors.New("AI校正はLLM連携が未設定のため利用できません。AI機能の設定でOpenRouter APIキーとモデルを設定してください。")
 var ErrUnsupportedDocument = errors.New("この話にはAI校正できる本文がありません。")
 var ErrInvalidEpisodeIndex = errors.New("episodeIndex must be a non-negative integer string")
@@ -239,6 +241,14 @@ func (s *Service) generateOnce(ctx context.Context, novelID string, episodeIndex
 			ai.ChatMessage{Role: "user", Content: proofreadRetryInstructions()},
 		)
 	}
+	current, err := s.loadEpisode(ctx, novelID, episodeIndex)
+	if err == nil && (current == nil || current.ContentEtag != episode.ContentEtag) {
+		err = ErrSourceChanged
+	}
+	if err != nil {
+		s.recordUsage(started, novelID, episodeIndex, config, results, err)
+		return Response{}, err
+	}
 	generatedAt := time.Now().UTC().Format(time.RFC3339Nano)
 	stored := storedResult{
 		FormatVersion: formatVersion, PromptVersion: promptVersion, NovelID: novelID, EpisodeIndex: episodeIndex,
@@ -263,6 +273,11 @@ func (s *Service) generateOnce(ctx context.Context, novelID string, episodeIndex
 func (s *Service) Delete(novelID string, episodeIndex string) error {
 	if !isValidEpisodeIndex(episodeIndex) {
 		return ErrInvalidEpisodeIndex
+	}
+	s.flightMu.Lock()
+	defer s.flightMu.Unlock()
+	if _, running := s.flights[novelID+"\x00"+episodeIndex]; running {
+		return ErrGenerating
 	}
 	err := os.Remove(s.path(novelID, episodeIndex))
 	if errors.Is(err, os.ErrNotExist) {

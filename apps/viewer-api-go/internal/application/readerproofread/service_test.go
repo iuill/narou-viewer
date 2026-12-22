@@ -692,3 +692,20 @@ func TestPruneNovelStateDeletesAllEpisodeResults(t *testing.T) {
 		t.Fatalf("second deleted=%d err=%v", deleted, err)
 	}
 }
+
+func TestGenerationDiscardsResultWhenSourceChanges(t *testing.T) {
+	episode := testEpisode()
+	s := NewService(Dependencies{
+		Library: fakeLibrary{episode: episode}, Settings: fakeSettings{config: &store.ResolvedAIGenerationConfig{ModelID: "test"}}, StateDir: t.TempDir(),
+		Generate: func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error) {
+			episode.ContentEtag = "changed"
+			return ai.ChatResult{Answer: `{"segments":[{"id":0,"paragraphs":["文の途中です。","次の文です。"]}]}`}, nil
+		},
+	})
+	if _, err := s.Generate(context.Background(), "novel-a", "1"); !errors.Is(err, ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(s.path("novel-a", "1")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}

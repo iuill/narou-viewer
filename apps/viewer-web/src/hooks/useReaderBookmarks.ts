@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import {
   deriveLatestBookmark,
   formatBookmarkLocation,
@@ -55,6 +55,21 @@ export function useReaderBookmarks({
 }: UseReaderBookmarksOptions): UseReaderBookmarksResult {
   const [isBookmarkSaving, setIsBookmarkSaving] = useState(false);
   const [pendingBookmarkId, setPendingBookmarkId] = useState<string | null>(null);
+  // A new object distinguishes leaving and reopening the same novel or episode.
+  const novelGeneration = useRef({ id: selectedNovelId });
+  const episodeGeneration = useRef({ index: selectedEpisodeIndex });
+  useLayoutEffect(() => {
+    setIsBookmarkSaving(false);
+    setPendingBookmarkId(null);
+    novelGeneration.current = { id: selectedNovelId };
+    return () => {
+      novelGeneration.current = { id: null };
+    };
+  }, [selectedNovelId]);
+  useLayoutEffect(() => {
+    episodeGeneration.current = { index: selectedEpisodeIndex };
+  }, [selectedEpisodeIndex]);
+
   const latestBookmark = useMemo(() => deriveLatestBookmark(bookmarks), [bookmarks]);
   const visibleBookmarks = useMemo(
     () => (isShowingAllBookmarks ? bookmarks : bookmarks.slice(0, DEFAULT_VISIBLE_BOOKMARK_COUNT)),
@@ -66,6 +81,8 @@ export function useReaderBookmarks({
       return;
     }
 
+    const generation = novelGeneration.current;
+    const episode = episodeGeneration.current;
     const novelId = selectedNovelId;
     const episodeIndex = selectedEpisodeIndex;
     const viewport = readerViewportRef.current;
@@ -93,17 +110,27 @@ export function useReaderBookmarks({
         position,
         label: label.length > 0 ? label : null
       });
+      if (generation !== novelGeneration.current) {
+        return;
+      }
       setBookmarks((current) => {
         const nextBookmarks = [bookmark, ...current];
         setNovels((currentNovels) => updateNovelBookmarkSummary(currentNovels, novelId, nextBookmarks));
         return nextBookmarks;
       });
+      if (episode !== episodeGeneration.current) {
+        return;
+      }
       setSelectedPosition(bookmark.position);
       setReaderNotice(`${formatBookmarkLocation(bookmark, episodeDisplayLookup, preferFriendlyEpisodeLabels)} に栞を保存しました。`);
     } catch (bookmarkError) {
-      setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      if (generation === novelGeneration.current && episode === episodeGeneration.current) {
+        setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      }
     } finally {
-      setIsBookmarkSaving(false);
+      if (generation === novelGeneration.current) {
+        setIsBookmarkSaving(false);
+      }
     }
   }
 
@@ -112,6 +139,8 @@ export function useReaderBookmarks({
       return;
     }
 
+    const generation = novelGeneration.current;
+    const episode = episodeGeneration.current;
     const novelId = selectedNovelId;
     setPendingBookmarkId(bookmarkId);
     setError(null);
@@ -119,15 +148,22 @@ export function useReaderBookmarks({
     try {
       await deleteBookmark(bookmarkId);
 
+      if (generation !== novelGeneration.current) {
+        return;
+      }
       setBookmarks((current) => {
         const nextBookmarks = current.filter((bookmark) => bookmark.id !== bookmarkId);
         setNovels((currentNovels) => updateNovelBookmarkSummary(currentNovels, novelId, nextBookmarks));
         return nextBookmarks;
       });
     } catch (bookmarkError) {
-      setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      if (generation === novelGeneration.current && episode === episodeGeneration.current) {
+        setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      }
     } finally {
-      setPendingBookmarkId(null);
+      if (generation === novelGeneration.current) {
+        setPendingBookmarkId(null);
+      }
     }
   }
 

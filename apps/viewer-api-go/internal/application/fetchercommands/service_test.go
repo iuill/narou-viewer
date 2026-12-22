@@ -179,7 +179,7 @@ func TestServiceRemovePassesFetcherIDsAndWithFiles(t *testing.T) {
 }
 
 func TestServiceRemovePrunesViewerStateAfterFetcherSuccess(t *testing.T) {
-	client := &fakeClient{}
+	client := &fakeClient{removeResult: fetcher.RemoveResponse{CleanupStatus: "partial"}}
 	cleaner := &fakeRemovedNovelStateCleaner{result: removedstate.CleanupResult{BookmarksDeleted: 2}}
 	service := NewService(client, fakeResolver{
 		"novel-a": "12",
@@ -193,7 +193,7 @@ func TestServiceRemovePrunesViewerStateAfterFetcherSuccess(t *testing.T) {
 	if !reflect.DeepEqual(cleaner.novelIDs, []string{"novel-a", "novel-b"}) {
 		t.Fatalf("Remove should prune viewer state for viewer novel IDs: %+v", cleaner.novelIDs)
 	}
-	if result.ViewerStateCleanupStatus != "ok" || result.ViewerStateCleanup == nil || result.ViewerStateCleanup.BookmarksDeleted != 2 {
+	if result.FetcherCleanupStatus != "partial" || result.ViewerStateCleanupStatus != "ok" || result.ViewerStateCleanup == nil || result.ViewerStateCleanup.BookmarksDeleted != 2 {
 		t.Fatalf("Remove should expose cleanup result: %+v", result)
 	}
 }

@@ -29,6 +29,8 @@ func (a *App) handleDownloadNovels(writer http.ResponseWriter, request *http.Req
 		return
 	}
 
+	a.admissionMu.Lock()
+	defer a.admissionMu.Unlock()
 	existingWorkIDs, err := a.existingDownloadWorkIDsByTarget(targets)
 	if err != nil {
 		writeError(writer, http.StatusInternalServerError, err.Error())
@@ -70,6 +72,8 @@ func (a *App) handleUpdateNovels(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 
+	a.admissionMu.Lock()
+	defer a.admissionMu.Unlock()
 	skipUnchanged := body.SkipUnchanged != nil && *body.SkipUnchanged
 	tasks := make([]*taskqueue.Task, 0, len(body.IDs))
 	for _, id := range body.IDs {
@@ -116,6 +120,8 @@ func (a *App) handleResumeNovels(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 
+	a.admissionMu.Lock()
+	defer a.admissionMu.Unlock()
 	tasks := make([]*taskqueue.Task, 0, len(body.IDs))
 	for _, id := range body.IDs {
 		if work, ok, err := a.store.FindWorkByID(id); err != nil {
@@ -158,23 +164,42 @@ func (a *App) handleRemoveNovels(writer http.ResponseWriter, request *http.Reque
 		return
 	}
 
+	a.admissionMu.Lock()
+	defer a.admissionMu.Unlock()
+	ids := make([]int, 0, len(body.IDs))
+	seen := map[int]bool{}
 	for _, rawID := range body.IDs {
 		id, err := strconv.Atoi(rawID)
-		if err != nil {
-			writeError(writer, http.StatusBadRequest, "ids must contain numeric strings")
+		if err != nil || id < 1 || seen[id] {
+			writeError(writer, http.StatusBadRequest, "ids must contain distinct positive numeric strings")
 			return
 		}
-		if err := a.store.RemoveWork(id, body.WithFiles); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				writeError(writer, http.StatusNotFound, fmt.Sprintf("novel id %d was not found", id))
-				return
-			}
-			writeError(writer, http.StatusInternalServerError, err.Error())
-			return
-		}
+		seen[id] = true
+		ids = append(ids, id)
 	}
-
-	writeEnvelope(writer, http.StatusAccepted, map[string]any{"ids": body.IDs}, "Novel removed")
+	if !a.importMu.TryLock() {
+		writeError(writer, http.StatusConflict, "EPUB の処理が終わってから削除してください。")
+		return
+	}
+	defer a.importMu.Unlock()
+	cleanupErr, err := a.store.RemoveWorks(ids, body.WithFiles)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		writeError(writer, http.StatusNotFound, "novel not found")
+	case errors.Is(err, taskstate.ErrTaskAlreadyActive):
+		writeError(writer, http.StatusConflict, "対象作品の取得タスクが残っています。完了を待つか中止してから削除してください。")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "作品を削除できませんでした。")
+	default:
+		data := map[string]any{"ids": body.IDs}
+		message := "Novel removed"
+		if cleanupErr != nil {
+			a.logger.Error("work removal cleanup failed", "error", cleanupErr)
+			data["cleanup_status"] = "partial"
+			message = "作品は削除されましたが、取得データの後処理に失敗しました。novel-fetcher のログを確認してください。"
+		}
+		writeEnvelope(writer, http.StatusAccepted, data, message)
+	}
 }
 
 func (a *App) handleCancelTask(writer http.ResponseWriter, request *http.Request) {
@@ -203,6 +228,8 @@ func (a *App) handleTaskControl(writer http.ResponseWriter, request *http.Reques
 	case "cancel":
 		result, err = a.runner.RequestCancel(taskID)
 	case "resume":
+		a.admissionMu.Lock()
+		defer a.admissionMu.Unlock()
 		result, err = a.runner.RequestResume(taskID)
 	default:
 		err = errors.New("unknown task action")

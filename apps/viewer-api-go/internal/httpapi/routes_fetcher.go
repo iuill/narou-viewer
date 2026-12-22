@@ -115,6 +115,12 @@ func (s *Server) handleFetcherNovelIDsAction(w http.ResponseWriter, r *http.Requ
 	case "remove":
 		s.workMutationMu.Lock()
 		defer s.workMutationMu.Unlock()
+		for _, id := range normalizedNovelIDs {
+			if s.activeNovelWrites[id] > 0 || (s.worldMap != nil && s.worldMap.Active(id)) {
+				writeError(w, http.StatusConflict, "対象作品の処理が進行中です。完了後に削除してください。")
+				return
+			}
+		}
 		withFiles := boolPointerValue(body.WithFiles, true)
 		result, err = s.fetcherCommands.Remove(
 			r.Context(),

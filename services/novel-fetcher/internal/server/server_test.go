@@ -1740,3 +1740,63 @@ func containsStringValue(values []any, expected string) bool {
 	}
 	return false
 }
+
+func TestRemoveRejectsPartialBatchAndActiveTasks(t *testing.T) {
+	store, stored := newTestStoreWithWork(t)
+	defer store.Close()
+	app := New(Options{Store: store, Logger: slog.Default()})
+	id := storedID(stored.ID)
+	remove := func(ids string, want int) {
+		t.Helper()
+		response := performRequest(app, http.MethodPost, "/api/v2/novels/remove", `{"ids":[`+ids+`],"with_files":true}`)
+		if response.Code != want {
+			t.Fatalf("remove: %d, want %d", response.Code, want)
+		}
+		if _, ok, err := store.FindWorkByID(stored.ID); err != nil || !ok {
+			t.Fatalf("work lost: %v", err)
+		}
+	}
+	remove(`"`+id+`","999"`, 404)
+	remove(`"`+id+`","bad"`, 400)
+	remove(`"`+id+`","`+id+`"`, 400)
+	if response := performRequest(app, http.MethodPost, "/api/v2/novels/update", `{"ids":[`+id+`]}`); response.Code != 202 {
+		t.Fatal(response.Code)
+	}
+	remove(`"`+id+`"`, 409)
+}
+
+func TestRemoveRejectsDownloadBeforeWorkIDBinding(t *testing.T) {
+	store, stored := newTestStoreWithWork(t)
+	defer store.Close()
+	app := New(Options{Store: store, Logger: slog.Default()})
+	task := taskqueue.NewTask("download")
+	task.Target = stored.SourceURL
+	if err := app.queue.Enqueue(task); err != nil {
+		t.Fatal(err)
+	}
+	running, err := app.queue.ClaimNextForSite(context.Background(), model.SiteSyosetu)
+	if err != nil || running == nil || running.WorkID != 0 {
+		t.Fatalf("claim: %+v %v", running, err)
+	}
+	response := performRequest(app, http.MethodPost, "/api/v2/novels/remove", `{"ids":["`+storedID(stored.ID)+`"],"with_files":true}`)
+	if response.Code != http.StatusConflict {
+		t.Fatal(response.Code)
+	}
+}
+
+func TestRemoveReportsCleanupFailureAfterCommit(t *testing.T) {
+	store, stored := newTestStoreWithWork(t)
+	defer store.Close()
+	app := New(Options{Store: store, Logger: slog.Default()})
+	// A NUL in this synthetic directory makes file cleanup fail on every OS.
+	if _, err := store.DB().Exec("UPDATE works SET directory=? WHERE id=?", "invalid\x00dir", stored.ID); err != nil {
+		t.Fatal(err)
+	}
+	response := performRequest(app, http.MethodPost, "/api/v2/novels/remove", `{"ids":["`+storedID(stored.ID)+`"],"with_files":true}`)
+	if response.Code != http.StatusAccepted || decodeObject(t, response)["data"].(map[string]any)["cleanup_status"] != "partial" {
+		t.Fatal(response.Body.String())
+	}
+	if _, found, err := store.FindWorkByID(stored.ID); err != nil || found {
+		t.Fatalf("index deletion not committed: %v", err)
+	}
+}

@@ -77,7 +77,7 @@ func TestImageBatchPartialSuccessAndAdoptionSurvivesDeletion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if current.Status == ready && !hasActiveWorker(service, doc.NovelID) {
+		if current.Status == ready && !service.Active(doc.NovelID) {
 			doc = current
 			break
 		}
@@ -164,11 +164,6 @@ func TestInterruptedImageBatchIsNotResumed(t *testing.T) {
 	}
 }
 
-func hasActiveWorker(service *Service, novelID string) bool {
-	_, active := service.active.Load(novelID)
-	return active
-}
-
 func TestCancelStopsTheCurrentBatchAndPreventsFurtherRequests(t *testing.T) {
 	entered := make(chan struct{}, 1)
 	var requests atomic.Int32
@@ -214,6 +209,9 @@ func TestCancelStopsTheCurrentBatchAndPreventsFurtherRequests(t *testing.T) {
 	if _, err := s.StartImages(t.Context(), doc.NovelID, doc.ID, 1, 1); !errors.Is(err, ErrBusy) {
 		t.Fatalf("duplicate worker: %v", err)
 	}
+	if !s.Active(doc.NovelID) || s.Active("another") {
+		t.Fatal("worker must block removal of its own novel only")
+	}
 	if err := s.Delete(doc.NovelID, doc.ID); !errors.Is(err, ErrBusy) {
 		t.Fatalf("deleted active session: %v", err)
 	}
@@ -221,7 +219,7 @@ func TestCancelStopsTheCurrentBatchAndPreventsFurtherRequests(t *testing.T) {
 	if err != nil || stopped.Status != canceled || stopped.Candidates[0].Status != canceled || stopped.Candidates[1].Status != canceled {
 		t.Fatalf("cancel %+v %v", stopped, err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); hasActiveWorker(s, doc.NovelID); {
+	for deadline := time.Now().Add(5 * time.Second); s.Active(doc.NovelID); {
 		if time.Now().After(deadline) {
 			t.Fatal("worker did not stop")
 		}

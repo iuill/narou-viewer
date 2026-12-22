@@ -49,7 +49,7 @@
 - `POST /api/library/novels/{novelId}/episodes/{episodeIndex}/ai-proofread`
   - 現在話を校正し、派生データを保存して返す。
 - `DELETE /api/library/novels/{novelId}/episodes/{episodeIndex}/ai-proofread`
-  - 保存済みのAI校正版を削除する。原文には影響しない。
+  - 保存済みのAI校正版を削除する。原文には影響しない。生成中の同じ話の校正版削除と対象作品の削除は 409 を返す。生成完了時に話が存在しないか本文の ETag が変わっていた場合は結果を保存せず 409 を返す。実行済みの外部リクエストには料金が発生し得る。
 
 ## 今後の検討
 

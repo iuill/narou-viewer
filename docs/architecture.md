@@ -233,6 +233,8 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
   - N コードまたは作品 URL を受け取り、新規ダウンロードを取得 sidecar へ中継する
 - `POST /api/fetcher/works/update`
   - viewer 側の `novelId` を取得 backend 側の小説 ID に解決して更新を依頼する。キュー投入成功時は 202 を返す
+  - 対象作品で挿絵・校正・読書 AI・表紙などの書き込み処理や世界地図の生成が進行中なら、削除は 409 を返す。完了後に再試行する。取得タスクが待機・実行・一時停止・中断中の場合も sidecar が 409 を返すため、タスクの完了を待つか中止する。sidecar が拒否した場合も、先に取り消した抽出は自動再開しない。
+  - 複数作品の削除は sidecar の SQLite で一括確定する。対象が欠けている場合は全件を取り消す。確定後のファイル削除・DB 保守に失敗した場合は 202 のまま内部 API の `data.cleanup_status` と viewer-api の `fetcherCleanupStatus` に `partial` を返し、viewer 側の整理を続ける。通常は両フィールドを省略する。取得データが残った場合は novel-fetcher のログとバックアップを確認する。viewer 側の整理結果は従来どおり `viewerStateCleanupStatus` で区別する。
 - `POST /api/fetcher/works/resume`
   - viewer 側の `novelId` を取得 backend 側の小説 ID に解決して、失敗または途中停止した取得 backend 側 work の再開を依頼する
 - `POST /api/fetcher/works/remove`

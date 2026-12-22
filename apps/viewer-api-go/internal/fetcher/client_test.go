@@ -48,7 +48,7 @@ func TestClientReadsStatusQueueSummaryAndMutations(t *testing.T) {
 		case "/api/v2/novels/resume":
 			writeEnvelope(t, w, map[string]any{"ids": []any{1}, "task_ids": []any{"task-3"}}, "Resume queued")
 		case "/api/v2/novels/remove":
-			writeEnvelope(t, w, map[string]any{"ids": []any{"1"}}, "Novel removed")
+			writeEnvelope(t, w, map[string]any{"ids": []any{"1"}, "cleanup_status": "partial"}, "Novel removed")
 		case "/api/v2/tasks/task-1/cancel":
 			writeEnvelope(t, w, map[string]any{"task_id": "task-1", "cancelled": true}, "Task cancelled")
 		case "/api/v2/tasks/task-1/pause":
@@ -119,7 +119,7 @@ func TestClientReadsStatusQueueSummaryAndMutations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Remove returned error: %v", err)
 	}
-	if remove.Message != "Novel removed" || len(remove.IDs) != 1 {
+	if remove.CleanupStatus != "partial" || remove.Message != "Novel removed" || len(remove.IDs) != 1 {
 		t.Fatalf("unexpected remove response: %+v", remove)
 	}
 	cancel, err := client.CancelTask(context.Background(), "task-1")

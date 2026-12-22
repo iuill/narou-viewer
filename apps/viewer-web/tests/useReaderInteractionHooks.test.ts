@@ -193,6 +193,8 @@ describe("reader interaction hooks", () => {
     const notices: string[] = [];
     let latest: ReturnType<typeof useReaderBookmarks> | null = null;
     let selectedPosition: number | null = null;
+    let novelId = "novel-a";
+    let episodeIndex = "1";
 
     function Harness() {
       const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
@@ -207,8 +209,8 @@ describe("reader interaction hooks", () => {
         preferFriendlyEpisodeLabels: true,
         readerViewportRef: { current: document.getElementById("reader") as HTMLDivElement },
         readingMode: "horizontal",
-        selectedEpisodeIndex: "1",
-        selectedNovelId: "novel-a",
+        selectedEpisodeIndex: episodeIndex,
+        selectedNovelId: novelId,
         setBookmarks,
         setError: (nextError) => {
           if (typeof nextError !== "function" && nextError) {
@@ -259,6 +261,45 @@ describe("reader interaction hooks", () => {
       await flushAsyncWork();
     });
     expect(latest?.visibleBookmarks).toHaveLength(0);
+    const pending = Promise.withResolvers<Bookmark>();
+    const deletion = Promise.withResolvers<void>();
+    vi.mocked(createBookmark).mockReturnValueOnce(pending.promise);
+    vi.mocked(deleteBookmark).mockReturnValueOnce(deletion.promise);
+    await act(async () => {
+      void latest?.createCurrentBookmark();
+      void latest?.deleteBookmarkById("bookmark-a");
+    });
+    novelId = "novel-b";
+    selectedPosition = 45;
+    await act(async () => {
+      root.render(createElement(Harness));
+    });
+    expect(latest?.isBookmarkSaving).toBe(false);
+    expect(latest?.pendingBookmarkId).toBeNull();
+    await act(async () => {
+      pending.resolve(created);
+      deletion.reject(new Error("stale deletion"));
+    });
+    expect(latest?.visibleBookmarks).toHaveLength(0);
+    expect(errors).toEqual(["delete failed"]);
+    expect(selectedPosition).toBe(45);
+    expect(notices).toHaveLength(1);
+
+    const sameNovel = Promise.withResolvers<Bookmark>();
+    vi.mocked(createBookmark).mockReturnValueOnce(sameNovel.promise);
+    await act(async () => {
+      void latest?.createCurrentBookmark();
+    });
+    episodeIndex = "2";
+    await act(async () => {
+      root.render(createElement(Harness));
+    });
+    await act(async () => {
+      sameNovel.resolve({ ...created, novelId });
+    });
+    expect(latest?.visibleBookmarks).toHaveLength(1);
+    expect(selectedPosition).toBe(45);
+    expect(notices).toHaveLength(1);
     await act(async () => {
       root.unmount();
       await flushAsyncWork();

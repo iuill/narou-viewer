@@ -117,7 +117,7 @@ func (s *fakeStore) PreflightWorkMutation(_ model.StoredWork, _ model.Work) erro
 	return s.preflightErr
 }
 
-func (s *fakeStore) UpsertWorkToc(_ context.Context, work model.Work, status string) (model.StoredWork, error) {
+func (s *fakeStore) SaveWorkToc(_ context.Context, work model.Work, status string, _ int) (model.StoredWork, error) {
 	s.upsertedStatuses = append(s.upsertedStatuses, status)
 	stored := s.work
 	if stored.ID == 0 {

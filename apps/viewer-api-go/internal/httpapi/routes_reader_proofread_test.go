@@ -36,16 +36,19 @@ func (routeProofreadSettings) GetNovelReaderSettings(string) (store.NovelReaderS
 }
 
 func TestReaderAIProofreadRoutes(t *testing.T) {
+	var handler http.Handler
 	service := readerproofread.NewService(readerproofread.Dependencies{
 		Library: routeProofreadLibrary{}, Settings: routeProofreadSettings{}, StateDir: t.TempDir(),
 		Generate: func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error) {
+			requestJSON(t, handler, http.MethodPost, "/api/fetcher/works/remove", map[string]any{"novelIds": []string{"novel-a"}}, http.StatusConflict)
+			requestJSON(t, handler, http.MethodDelete, "/api/library/novels/novel-a/episodes/1/ai-proofread", nil, http.StatusConflict)
 			answer, _ := json.Marshal(map[string]any{
 				"segments": []any{map[string]any{"id": 0, "paragraphs": []string{"本文"}}},
 			})
 			return ai.ChatResult{Answer: string(answer)}, nil
 		},
 	})
-	handler := newTestHTTPServer(ServerDependencies{DataDir: t.TempDir(), ReaderProofread: service})
+	handler = newTestHTTPServer(ServerDependencies{DataDir: t.TempDir(), ReaderProofread: service})
 	path := "/api/library/novels/novel-a/episodes/1/ai-proofread"
 
 	get := httptest.NewRecorder()

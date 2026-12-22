@@ -20,7 +20,7 @@ type LibraryStore interface {
 	FindPotentialDuplicateWorks(work model.Work) ([]model.StoredWork, error)
 	ListEpisodes(workID int) ([]model.StoredEpisode, error)
 	PreflightWorkMutation(storedWork model.StoredWork, incomingWork model.Work) error
-	UpsertWorkToc(ctx context.Context, work model.Work, status string) (model.StoredWork, error)
+	SaveWorkToc(ctx context.Context, work model.Work, status string, expectedID int) (model.StoredWork, error)
 	MarkEpisodeFailed(ctx context.Context, workID int, episodeID string, fetchError error) error
 	UpdateWorkFetchStatus(ctx context.Context, workID int, status string, failedEpisodeID string, resumeEpisodeID string, fetchError error) error
 	IsTaskEpisodeCheckpointValid(ctx context.Context, ref taskstate.TaskRef, work model.Work, stored model.StoredWork, episode model.Episode, sortOrder int) (valid bool, found bool, err error)
@@ -87,7 +87,7 @@ func (s *Service) runDownload(ctx context.Context, next *taskqueue.Task) error {
 		return err
 	}
 	s.reporter.SetTaskTarget(next.ID, work.Title)
-	stored, previousEpisodes, err := s.registerDownload(ctx, next.ID, work)
+	stored, previousEpisodes, err := s.registerDownload(ctx, next.ID, work, next.WorkID)
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func (s *Service) runDownload(ctx context.Context, next *taskqueue.Task) error {
 	return nil
 }
 
-func (s *Service) registerDownload(ctx context.Context, taskID string, work model.Work) (model.StoredWork, []model.StoredEpisode, error) {
+func (s *Service) registerDownload(ctx context.Context, taskID string, work model.Work, expectedID int) (model.StoredWork, []model.StoredEpisode, error) {
 	s.registerDownloadMu.Lock()
 	defer s.registerDownloadMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -120,7 +120,7 @@ func (s *Service) registerDownload(ctx context.Context, taskID string, work mode
 	if err := s.store.PreflightWorkMutation(existingWork, work); err != nil {
 		return model.StoredWork{}, nil, err
 	}
-	stored, err := s.store.UpsertWorkToc(ctx, work, storage.FetchStatusPartial)
+	stored, err := s.store.SaveWorkToc(ctx, work, storage.FetchStatusPartial, expectedID)
 	if err != nil {
 		return model.StoredWork{}, nil, err
 	}
@@ -177,7 +177,7 @@ func (s *Service) runUpdate(ctx context.Context, next *taskqueue.Task) error {
 	if err := s.store.PreflightWorkMutation(work, fetched); err != nil {
 		return err
 	}
-	stored, err := s.store.UpsertWorkToc(ctx, fetched, storage.FetchStatusPartial)
+	stored, err := s.store.SaveWorkToc(ctx, fetched, storage.FetchStatusPartial, id)
 	if err != nil {
 		return err
 	}
@@ -212,7 +212,7 @@ func (s *Service) runResume(ctx context.Context, next *taskqueue.Task) error {
 	if err != nil {
 		return err
 	}
-	stored, err := s.store.UpsertWorkToc(ctx, fetched, storage.FetchStatusPartial)
+	stored, err := s.store.SaveWorkToc(ctx, fetched, storage.FetchStatusPartial, id)
 	if err != nil {
 		return err
 	}
