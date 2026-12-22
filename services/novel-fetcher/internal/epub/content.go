@@ -13,7 +13,7 @@ import (
 
 type splitter struct {
 	notes    map[*node]string
-	css      map[string]styleSheet
+	css      map[string]parsedCSS
 	styles   []styleSheet
 	warnings []warning
 
@@ -45,7 +45,7 @@ func kind(title string) string {
 }
 
 func (s *splitter) flush() {
-	p := strings.TrimSpace(s.paragraph.String())
+	p := strings.Trim(s.paragraph.String(), " \t\r\n")
 	s.paragraph.Reset()
 	if s.chars > 0 {
 		for range s.illustrations {
@@ -54,7 +54,7 @@ func (s *splitter) flush() {
 	}
 	s.illustrations = 0
 	if p != "" {
-		sceneBreak := strings.Trim(p, "＊*◇◆　 ") == ""
+		sceneBreak := s.chars > 0 && strings.Trim(p, "＊*◇◆　 ") == ""
 		if s.count > 0 && (s.count+s.chars > 15000 || (sceneBreak && s.count >= 12000)) {
 			s.emit()
 		}
@@ -210,14 +210,19 @@ func (s *splitter) visit(n *node, inherited bookStyle) {
 		}
 	case "h1", "h2", "h3", "h4", "h5", "h6":
 		s.flush()
-		title := n.text()
+		title := chapterTitle(n)
 		if len(s.titles) == 0 && title != "" && (n.tag == "h1" || n.tag == "h2") {
 			s.start(title)
 			return
 		}
-		if title != "" && s.count == 0 && (s.title == "" || title == s.title) {
-			s.title = title
-			return
+		if title != "" && s.count == 0 {
+			if s.title == "" {
+				s.title = title
+				return
+			}
+			if strings.Join(strings.Fields(title), "") == strings.Join(strings.Fields(s.title), "") {
+				return
+			}
 		}
 		if s.count >= 12000 {
 			s.emit()

@@ -73,12 +73,22 @@ func TestEPUBImport(t *testing.T) {
 	send("POST", path, commit, 200)
 	send("POST", path, commit, 404)
 	send("POST", stale, commit, 409)
-	send("POST", "", buf.String(), 409)
+	var duplicate struct {
+		ImportID            string
+		ReplacementVolumeID int
+	}
+	if json.Unmarshal([]byte(send("POST", "", buf.String(), 200)), &duplicate) != nil || duplicate.ImportID == "" {
+		t.Fatal("duplicate preview")
+	}
 	var listing struct{ Volumes []storage.Volume }
 	if json.Unmarshal([]byte(send("GET", "/volumes", "", 200)), &listing) != nil || len(listing.Volumes) != 1 {
 		t.Fatal("volume list")
 	}
 	v := listing.Volumes[0]
+	if duplicate.ReplacementVolumeID != v.ID {
+		t.Fatal("wrong replacement target")
+	}
+	send("POST", "/"+duplicate.ImportID+"/commit", commit, 409)
 	change, _ := json.Marshal(storage.VolumeChange{SiteWorkID: v.SiteWorkID, Series: v.Series, OriginalSeries: v.Series, Order: []int{v.ID}, Volumes: []storage.VolumeEdit{{ID: v.ID, Revision: v.Revision, Title: "改題"}}})
 	send("POST", "/volumes", "bad", 400)
 	send("POST", "/volumes", string(change), 200)

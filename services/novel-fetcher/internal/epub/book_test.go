@@ -53,6 +53,18 @@ func parseFixture(t *testing.T, files map[string]string) (*Book, error) {
 	return book, err
 }
 
+func TestPreserveFullWidthSpaces(t *testing.T) {
+	files := fixture()
+	files["O/b.xhtml"] = "<html><body>\n  <p> 　" + prose + "</p>\n  <p>　</p>\n  <p> \t</p>\n  <p>続き</p></body></html>"
+	book, err := parseFixture(t, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(book.Episodes[0].HTML, "<p>　"+prose+"</p><p>　</p><p>続き</p>") {
+		t.Fatal(book.Episodes[0].HTML)
+	}
+}
+
 func TestPreview(t *testing.T) {
 	b, err := parseFixture(t, fixture())
 	if err != nil {
@@ -338,5 +350,49 @@ func TestGaijiVariantsAndStyledRuby(t *testing.T) {
 	}
 	if len(b.Warnings) != 1 || !strings.Contains(b.Warnings[0], "外字指定") || !strings.Contains(b.Warnings[0], "1件・最初は b.xhtml") {
 		t.Fatal(b.Warnings)
+	}
+}
+
+func TestChapterTitleIgnoresRubyAndHeadingSpacing(t *testing.T) {
+	f := fixture()
+	f["O/nav.xhtml"] = `<html><nav type="toc"><a href="b.xhtml#first">第一章　<ruby>峠<rt>とうげ</rt></ruby>の宿</a></nav></html>`
+	f["O/b.xhtml"] = `<html><body><h1 id="first">第一章<br/><ruby>峠<rp>（</rp><rt>とうげ</rt><rp>）</rp></ruby>の宿</h1><h3>別の見出し</h3><p>` + prose + `</p></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ep := b.Episodes[0]; ep.Title != "第一章　峠の宿" || strings.Contains(ep.HTML, "峠") || !strings.Contains(ep.HTML, "別の見出し") {
+		t.Fatal(ep)
+	}
+	f["O/nav.xhtml"] = "<html/>"
+	b, err = parseFixture(t, f)
+	if err != nil || b.Episodes[0].Title != "第一章 峠の宿" {
+		t.Fatal(b, err)
+	}
+}
+
+func TestLocalCSSImports(t *testing.T) {
+	f := fixture()
+	f["O/b.xhtml"] = `<html><head><style>@import "styles/main.css";</style></head><body><p class="custom">` + prose + `</p></body></html>`
+	f["O/styles/main.css"] = `@charset "UTF-8"; @import url( '../shared/base.css' ); @import url(line.css); .custom {text-emphasis:none}`
+	f["O/styles/line.css"] = `.custom {text-decoration:underline}`
+	f["O/shared/base.css"] = `.custom {font-weight:bold;text-emphasis:dot}`
+	b, err := parseFixture(t, f)
+	if err != nil || len(b.Warnings) != 0 || !strings.Contains(b.Episodes[0].HTML, `class="reader-bold reader-underline"`) {
+		t.Fatal(b, err)
+	}
+	f["O/shared/base.css"] = `@import '../styles/main.css'; @import "https://example.invalid/x.css"; @import url(../../../bad.css); @import "print.css" print; .custom {font-weight:bold}`
+	b, err = parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := strings.Join(b.Warnings, " ")
+	if !strings.Contains(warnings, "循環") || !strings.Contains(warnings, "2件") || !strings.Contains(warnings, "条件付き") || strings.Contains(warnings, "example.invalid") || !strings.Contains(b.Episodes[0].HTML, "reader-bold reader-underline") {
+		t.Fatal(b)
+	}
+	f["O/shared/base.css"] = strings.Repeat(`@import "../styles/line.css";`, maxSheets)
+	b, err = parseFixture(t, f)
+	if err != nil || len(b.Warnings) != 1 || !strings.Contains(b.Warnings[0], "33件目") {
+		t.Fatal(b, err)
 	}
 }

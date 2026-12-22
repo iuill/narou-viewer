@@ -6,38 +6,78 @@ import (
 	"strings"
 )
 
+const maxSheets = 32
+
+type parsedCSS struct {
+	imports []string
+	rules   styleSheet
+}
+
 func (s *splitter) loadStyles(head *node) {
 	s.styles = nil
-	for _, n := range head.children {
-		if len(s.styles) >= 32 {
+	// Bound traversal per XHTML, including repeated imports and failed references.
+	remaining := maxSheets
+	active := map[string]bool{}
+	var load func(base, ref string, inline *node)
+	load = func(base, ref string, inline *node) {
+		if remaining == 0 {
 			s.warn("33件目以降のスタイルシートは読み込みません")
+			remaining--
+			return
+		}
+		remaining--
+		file := base
+		var sheet parsedCSS
+		if inline != nil {
+			sheet = s.parseStyles(inline.text())
+		} else {
+			file, _ = resolve(base, ref)
+			f := s.archive.files[file]
+			if ref == "" || f == nil || f.Mode().IsDir() || f.UncompressedSize64 > 1<<20 {
+				s.warn("参照できない、または 1 MiB を超える CSS（@import を含む）は読み込みません")
+				return
+			}
+			if active[file] {
+				s.warn("CSS の @import が循環しているため、その参照を省略します")
+				return
+			}
+			var ok bool
+			sheet, ok = s.css[file]
+			if !ok {
+				data, err := s.archive.read(file)
+				if err != nil {
+					s.err = err
+					return
+				}
+				sheet = s.parseStyles(string(data))
+				s.css[file] = sheet
+			}
+		}
+		active[file] = true
+		for _, child := range sheet.imports {
+			if remaining < 0 || s.err != nil {
+				break
+			}
+			load(file, child, nil)
+		}
+		delete(active, file)
+		s.styles = append(s.styles, sheet.rules)
+	}
+	for _, n := range head.children {
+		if remaining < 0 || s.err != nil {
 			break
 		}
 		if n.tag == "style" {
-			s.styles = append(s.styles, s.parseStyles(n.text()))
+			load(s.file, "", n)
 		}
-		if n.tag != "link" || !slices.Contains(strings.Fields(n.attr("rel")), "stylesheet") {
-			continue
+		if n.tag == "link" && slices.Contains(strings.Fields(n.attr("rel")), "stylesheet") {
+			load(s.file, n.attr("href"), nil)
 		}
-		file, _ := resolve(s.file, n.attr("href"))
-		f := s.archive.files[file]
-		if f == nil || f.UncompressedSize64 > 1<<20 {
-			s.warn("参照できない、または 1 MiB を超える CSS は読み込みません")
-			continue
-		}
-		if _, ok := s.css[file]; !ok {
-			data, err := s.archive.read(file)
-			if err != nil {
-				s.err = err
-				return
-			}
-			s.css[file] = s.parseStyles(string(data))
-		}
-		s.styles = append(s.styles, s.css[file])
 	}
 }
 
-// Read only known declarations. Never forward book styles or load URLs from CSS.
+// Only unconditional archive-local imports and known declarations are used.
+var cssImport = regexp.MustCompile(`(?i)^@import\s*(?:"([^"]+)"|'([^']+)'|url\(\s*(?:"([^"]+)"|'([^']+)'|([^\s"'()]+))\s*\))\s*;$`)
 var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
 var cssDirective = regexp.MustCompile(`(?i)@(charset|import)\b[^;{}]*;`)
 var classRule = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
@@ -106,11 +146,16 @@ func declarations(css string) bookStyle {
 	return style
 }
 
-func (s *splitter) parseStyles(css string) styleSheet {
+func (s *splitter) parseStyles(css string) parsedCSS {
+	var imports []string
 	css = cssComment.ReplaceAllString(strings.TrimPrefix(css, "\uFEFF"), "")
 	css = cssDirective.ReplaceAllStringFunc(css, func(directive string) string {
 		if strings.HasPrefix(strings.ToLower(directive), "@import") {
-			s.warn("CSS の @import 先の書式は反映されません")
+			if match := cssImport.FindStringSubmatch(directive); match == nil {
+				s.warn("条件付きまたは未対応の CSS @import は読み込みません")
+			} else if len(imports) < maxSheets {
+				imports = append(imports, strings.Join(match[1:], ""))
+			}
 		}
 		return ""
 	})
@@ -129,7 +174,7 @@ func (s *splitter) parseStyles(css string) styleSheet {
 			}
 		}
 	}
-	return styles
+	return parsedCSS{imports: imports, rules: styles}
 }
 
 func (s *splitter) styleFor(n *node) bookStyle {

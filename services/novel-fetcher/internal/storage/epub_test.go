@@ -47,6 +47,15 @@ func TestEPUBVolumes(t *testing.T) {
 	c.Kinds[1] = "afterword"
 	c.SiteWorkID = save("a", nil)
 	save("a", ErrDuplicateEPUB)
+	var hash string
+	if err := s.DB().QueryRow("SELECT source_sha256 FROM volumes").Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	preview := &epub.Book{Episodes: make([]epub.Episode, 3)}
+	id, err := s.EPUBReplacement(hash, preview)
+	if err != nil || id != 1 || preview.Episodes[0].Kind != "body" || preview.Episodes[1].Kind != "afterword" || preview.Episodes[2].Kind != "skip" {
+		t.Fatal("same-file preview", id, preview, err)
+	}
 	save("b", ErrChangedEPUB)
 	c.Order = []int{1}
 	c.Position = 2
@@ -137,6 +146,8 @@ func TestEPUBVolumes(t *testing.T) {
 	c.Position = 1
 	c.VolumeID = 3
 	c.Revision = 1
+	save("c", ErrChangedEPUB)
+	save("a", ErrDuplicateEPUB)
 	save("d", ErrChangedEPUB)
 	c.Revision = 2
 	book.Episodes[1].Title = "改訂後"
@@ -153,7 +164,14 @@ func TestEPUBVolumes(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(root, reordered[1].BodyPath)); !os.IsNotExist(err) {
 		t.Fatal("old body retained")
 	}
-	change = VolumeChange{SiteWorkID: c.SiteWorkID, Order: c.Order, VolumeID: 3, Revision: 3}
+	c.Revision = 3
+	book.Episodes[0].HTML = "<p>　再解析した合成本文</p>"
+	save("d", nil)
+	refreshed, err := s.ListEpisodes(work.ID)
+	if err != nil || refreshed[0].EpisodeID != replaced[0].EpisodeID || refreshed[0].ContentHash == replaced[0].ContentHash || refreshed[1].ContentHash != replaced[1].ContentHash {
+		t.Fatal("same-file replacement", err)
+	}
+	change = VolumeChange{SiteWorkID: c.SiteWorkID, Order: c.Order, VolumeID: 3, Revision: 4}
 	update(ErrInvalidEPUB)
 	change.Delete = true
 	update(nil)
