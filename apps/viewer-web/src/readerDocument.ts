@@ -561,6 +561,29 @@ function renderBlockHtml(block: ReaderBlock, index: number, cursor: PositionCurs
   return `<div class="reader-html-fragment" data-reader-pagination-fragment="html"${positionAttributes}>${renderHtmlFallback(block.html)}</div>`;
 }
 
+// Keep saved coordinates intact so restoring an earlier edition also restores the exact placement.
+function illustrationBlock(blocks: ReaderBlock[], saved: number | undefined): number {
+  if (saved === undefined) return -1;
+  const target = blocks[saved];
+  if (target?.type === "paragraph" && target.section === "body") return saved;
+  let nearest = -1;
+  for (const [index, block] of blocks.entries()) {
+    if (block.type !== "paragraph" || block.section !== "body") continue;
+    if (nearest < 0 || Math.abs(index - saved) < Math.abs(nearest - saved)) nearest = index;
+    if (index >= saved) break;
+  }
+  return nearest;
+}
+
+function countLineBreaks(tokens: ReaderInlineToken[]): number {
+  let count = 0;
+  for (const token of tokens) {
+    if (token.type === "lineBreak") count++;
+    if (token.type === "link") count += countLineBreaks(token.children);
+  }
+  return count;
+}
+
 export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options: RenderReaderDocumentOptions = {}): string {
   const htmlParts: string[] = [];
   let activeSection: ReaderSectionRole | null = null;
@@ -585,10 +608,11 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
   for (const { url, memoId, afterBlock, beforeBreak } of options.illustrationUrls ?? []) {
     const src = sanitizeUrl(url);
     if (!src) continue;
-    const index = afterBlock ?? -1;
+    const index = illustrationBlock(readerDocument.blocks, afterBlock);
+    const block = readerDocument.blocks[index];
     const memo = memoId ? ` data-illustration-memo="${escapeAttribute(memoId)}"` : "";
     const image = `<p class="reader-episode-illustration"><img${memo} src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`;
-    if (beforeBreak && index >= 0) {
+    if (beforeBreak && beforeBreak > 0 && index === afterBlock && block?.type === "paragraph" && beforeBreak <= countLineBreaks(block.inlines)) {
       const byBreak = inlineImages.get(index) ?? new Map<number, string>();
       byBreak.set(beforeBreak, (byBreak.get(beforeBreak) ?? "") + image);
       inlineImages.set(index, byBreak);

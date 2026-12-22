@@ -70,12 +70,12 @@ afterEach(async () => {
 });
 
 describe("AI挿絵の確認", () => {
-  it("本文の版が異なる挿絵を選んだときだけ非表示の理由を伝える", async () => {
+  it("本文の版が異なる挿絵を選んだときだけ位置ずれの可能性を伝える", async () => {
     const { container } = await render([
       { assetId: "old.png", memoId: "old", scene: "門", position: { ...position, contentEtag: "old" } },
       { assetId: "new.png", memoId: "new", scene: "橋", position }
     ]);
-    expect(container.textContent).toContain("本文の版が異なるため");
+    expect(container.textContent).toContain("挿絵の位置が場面からずれている場合があります");
     await click(container, "橋");
     expect(container.textContent).not.toContain("本文の版が異なるため");
   });

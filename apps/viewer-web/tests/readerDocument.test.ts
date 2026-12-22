@@ -99,6 +99,25 @@ describe("readerDocument", () => {
     expect(doc.querySelector('[data-reader-break-offset="2"]')?.textContent).toBe("丙");
   });
 
+  it("keeps illustrations near revised paragraphs without inserting them in the postscript", () => {
+    const book: ReaderDocument = { version: 1, blocks: [
+      { type: "title", text: "題" },
+      { type: "paragraph", section: "body", inlines: [{ type: "text", text: "本文" }] },
+      { type: "paragraph", section: "postscript", inlines: [{ type: "text", text: "後書き" }] }
+    ] };
+    const illustrationUrls = [
+      { url: "/break.png", afterBlock: 1, beforeBreak: 3 },
+      { url: "/shift.png", afterBlock: 2 },
+      { url: "/gone.png", afterBlock: 99, memoId: "gone" }
+    ];
+    const doc = new JSDOM(renderReaderDocumentHtml(book, { illustrationUrls })).window.document;
+    expect([...doc.querySelectorAll(".reader-section-body p")].map((p) => p.textContent || p.querySelector("img")?.getAttribute("src")))
+      .toEqual(["本文", "/break.png", "/shift.png", "/gone.png"]);
+    expect(doc.querySelector('[data-illustration-memo="gone"]')?.getAttribute("src")).toBe("/gone.png");
+    const empty = renderReaderDocumentHtml({ version: 1, blocks: [book.blocks[0]] }, { illustrationUrls });
+    expect(empty.indexOf("/gone.png")).toBeGreaterThan(empty.indexOf("題"));
+  });
+
   it("drops unsafe href values from rendered inline links", () => {
     const readerDocument: ReaderDocument = {
       version: 1,

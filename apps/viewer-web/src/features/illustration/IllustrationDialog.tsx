@@ -170,7 +170,7 @@ export function IllustrationDialog({
               <img alt={recap ? "前話のAI挿絵" : "この話のAI挿絵"} src={memoAssetUrl(novelId, preview.assetId)} />
               {preview.scene ? <p>{preview.scene}</p> : null}
               {!recap && preview.position && sourceContentEtag && preview.position.contentEtag !== sourceContentEtag ? (
-                <p role="status">本文の版が異なるため、この挿絵は本文中に表示していません。作品メモとこのパネルで確認できます。</p>
+                <p role="status">作成時と本文の版が異なるため、挿絵の位置が場面からずれている場合があります。</p>
               ) : !recap && generated?.memoId === preview.memoId ? <p role="status">作品メモに保存し、対象の段落の直後に追加しました。</p> : null}
             </div>
             {!recap && items.length > 1 ? (

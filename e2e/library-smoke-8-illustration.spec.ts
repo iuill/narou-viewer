@@ -137,6 +137,8 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   await expect(page.locator(`[data-reader-block-index="${saved[0].position.afterBlock}"] + .reader-episode-illustration img`)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(0)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(1)).toHaveAttribute("src", new RegExp(scenes[1].assetId));
+  // A revision keeps both images and their individual memo jump targets.
+  saved = saved.map((item) => ({ ...item, position: { ...item.position, contentEtag: "older-edition" } }));
   // Return to the start first, so a no-op cannot pass the memo jump check.
   await page.goto(`/?${new URLSearchParams({ novelId, episode: "2", pos: "0" })}`);
   await expect(inlineImages).toHaveCount(2);
