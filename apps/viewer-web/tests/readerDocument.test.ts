@@ -12,6 +12,25 @@ describe("readerDocument", () => {
     vi.stubGlobal("document", dom.window.document);
   }
 
+  it("EPUB の傍点と外字を段落内に保ち、脚注は文字列だけを渡す", () => {
+    const note = '説明"><img src=x>';
+    const html = renderReaderDocumentHtml({ version: 1, blocks: [{
+      type: "paragraph", section: "body", inlines: [
+        { type: "text", text: "空", emphasis: "sesame", bold: true, underline: true },
+        { type: "text", text: "星", gaijiSrc: "/api/library/novels/book/assets/assets/volumes/1/star.png" },
+        { type: "text", text: "注", footnote: note },
+        { type: "text", text: "代替", gaijiSrc: "https://example.invalid/image" }
+      ]
+    }] });
+    const doc = new JSDOM(html).window.document;
+    expect(doc.querySelector(".reader-em-sesame.reader-bold.reader-underline")?.textContent).toBe("空");
+    expect(doc.querySelectorAll("img")).toHaveLength(1);
+    expect(doc.querySelector("img")?.alt).toBe("星");
+    expect(doc.querySelector("button")?.dataset.readerNote).toBe(note);
+    expect(doc.querySelector("p")?.textContent).toBe("空注代替");
+    expect(doc.querySelector("p > span:last-child")?.dataset.readerPositionStart).toBe("3");
+  });
+
   it("renders readerDocument images without anchor wrappers and preserves original metadata", () => {
     const readerDocument: ReaderDocument = {
       version: 1,

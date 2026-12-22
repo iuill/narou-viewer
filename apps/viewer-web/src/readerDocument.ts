@@ -413,11 +413,23 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
 
   return tokens
     .map((token) => {
+      const classes = [];
+      if ("emphasis" in token && (token.emphasis === "dot" || token.emphasis === "sesame")) classes.push(`reader-em-${token.emphasis}`);
+      if ("bold" in token && token.bold) classes.push("reader-bold");
+      if ("underline" in token && token.underline) classes.push("reader-underline");
+      const decoration = classes.join(" ") || undefined;
       if (token.type === "text") {
+        let content = renderVisibilityFragments("text", token.text, enableVisibilityFragments);
+        const src = sanitizeUrl(token.gaijiSrc);
+        if (src?.startsWith("/api/library/novels/")) {
+          content = `<img class="reader-gaiji" src="${escapeAttribute(src)}" alt="${escapeAttribute(token.text)}">`;
+        } else if (token.footnote) {
+          content = `<button type="button" class="reader-noteref" aria-haspopup="dialog" data-reader-note="${escapeAttribute(token.footnote)}">${content}</button>`;
+        }
         return renderPaginationFragment(
           "text",
-          renderVisibilityFragments("text", token.text, enableVisibilityFragments),
-          undefined,
+          content,
+          decoration,
           advancePosition(cursor, countGraphemes(token.text))
         );
       }
@@ -434,14 +446,15 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
         }
         const range = advancePosition(cursor, countGraphemes(token.text));
         const positionAttributes = range ? renderPositionAttributes(range.start, range.end) : "";
-        return `<ruby data-reader-pagination-fragment="ruby"${positionAttributes}>${renderVisibilityFragments("ruby", token.text, enableVisibilityFragments)}<rt>${escapeHtml(token.ruby)}</rt></ruby>`;
+        const mark = decoration ? ` class="${decoration}"` : "";
+        return `<ruby data-reader-pagination-fragment="ruby"${mark}${positionAttributes}>${renderVisibilityFragments("ruby", token.text, enableVisibilityFragments)}<rt>${escapeHtml(token.ruby)}</rt></ruby>`;
       }
 
       if (token.type === "tcy") {
         return renderPaginationFragment(
           "tcy",
           renderVisibilityFragments("tcy", token.text, enableVisibilityFragments),
-          "reader-tcy",
+          decoration ? `reader-tcy ${decoration}` : "reader-tcy",
           advancePosition(cursor, countGraphemes(token.text))
         );
       }

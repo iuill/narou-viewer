@@ -280,9 +280,12 @@ func collectReaderTextContent(nodes []*readerHTMLNode) string {
 func mergeAdjacentReaderTextTokens(tokens []ReaderInline) []ReaderInline {
 	merged := []ReaderInline{}
 	for _, token := range tokens {
-		if token.Type == "text" && len(merged) > 0 && merged[len(merged)-1].Type == "text" {
-			merged[len(merged)-1].Text += token.Text
-			continue
+		if token.Type == "text" && token.GaijiSrc == "" && token.Footnote == "" && len(merged) > 0 {
+			last := &merged[len(merged)-1]
+			if last.Type == "text" && last.ReaderInlineStyle == token.ReaderInlineStyle && last.GaijiSrc == "" && last.Footnote == "" {
+				last.Text += token.Text
+				continue
+			}
 		}
 		merged = append(merged, token)
 	}
@@ -312,6 +315,21 @@ func parseReaderInlineNodes(nodes []*readerHTMLNode) ([]ReaderInline, bool) {
 			if node.value != "" {
 				tokens = append(tokens, ReaderInline{Type: "text", Text: node.value})
 			}
+			continue
+		}
+		if node.name == "img" {
+			src := readerNodeAttr(node, "src")
+			if strings.HasPrefix(src, "/api/library/novels/") && strings.Contains(src, "/assets/assets/volumes/") {
+				alt := readerNodeAttr(node, "alt")
+				if alt == "" {
+					alt = "〓"
+				}
+				tokens = append(tokens, ReaderInline{Type: "text", Text: alt, GaijiSrc: src})
+				continue
+			}
+		}
+		if node.name == "span" && readerNodeAttr(node, "class") == "reader-note" && readerNodeAttr(node, "title") != "" {
+			tokens = append(tokens, ReaderInline{Type: "text", Text: collectReaderTextContent(node.children), Footnote: readerNodeAttr(node, "title")})
 			continue
 		}
 		if node.name == "br" {
@@ -367,6 +385,23 @@ func parseReaderInlineNodes(nodes []*readerHTMLNode) ([]ReaderInline, bool) {
 		}
 		if readerInlineWrapperTags[node.name] {
 			childTokens, childUnsupported := parseReaderInlineNodes(node.children)
+			for _, class := range strings.Fields(readerNodeAttr(node, "class")) {
+				for i, t := range childTokens {
+					if t.Type != "text" && t.Type != "ruby" && t.Type != "tcy" {
+						continue
+					}
+					switch class {
+					case "reader-em-sesame", "reader-em-dot":
+						if t.Emphasis == "" {
+							childTokens[i].Emphasis = strings.TrimPrefix(class, "reader-em-")
+						}
+					case "reader-bold":
+						childTokens[i].Bold = true
+					case "reader-underline":
+						childTokens[i].Underline = true
+					}
+				}
+			}
 			tokens = append(tokens, childTokens...)
 			unsupported = unsupported || childUnsupported
 			continue
@@ -448,6 +483,9 @@ func extractReaderParagraphImageInfo(node *readerHTMLNode) *readerImageInfo {
 		meaningful = append(meaningful, child)
 	}
 	if len(meaningful) != 1 || meaningful[0].isText {
+		return nil
+	}
+	if readerNodeAttr(meaningful[0], "class") == "reader-gaiji" {
 		return nil
 	}
 	return extractReaderImageInfo(meaningful[0])

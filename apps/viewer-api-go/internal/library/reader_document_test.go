@@ -252,3 +252,14 @@ func TestReaderDocumentJSONShapeMatchesTSContract(t *testing.T) {
 	htmlBlock := decoded.Blocks[4]
 	expectKeys(htmlBlock, "type", "section", "html", "plainText")
 }
+
+func TestReaderEPUBAnnotations(t *testing.T) {
+	blocks := buildReaderSectionBlocks(rewriteAssetRefs(`<p>前<span class="reader-em-dot reader-bold"><span class="reader-underline">点</span></span><img src="assets/volumes/1/x.png" alt="星">後<span class="reader-note" title="補足 &amp; 説明">注</span>続き</p><p><img src="assets/volumes/1/i.png"></p>`, "book"), "body")
+	if len(blocks) != 2 || blocks[0].Type != "paragraph" || blocks[1].Type != "image" {
+		t.Fatal(blocks)
+	}
+	parts := blocks[0].Inlines
+	if len(parts) != 6 || !parts[1].Bold || !parts[1].Underline || parts[1].Emphasis != "dot" || parts[2].Text != "星" || parts[2].GaijiSrc != "/api/library/novels/book/assets/assets/volumes/1/x.png" || parts[4].Footnote != "補足 & 説明" {
+		t.Fatal(parts)
+	}
+}

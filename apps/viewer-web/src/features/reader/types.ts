@@ -143,11 +143,13 @@ export type ReaderAiAssistantStreamEvent =
 
 export type ReaderSectionRole = "introduction" | "body" | "postscript";
 
+type ReaderInlineStyle = { emphasis?: "sesame" | "dot"; bold?: boolean; underline?: boolean };
+
 export type ReaderInlineToken =
-  | { type: "text"; text: string }
-  | { type: "ruby"; text: string; ruby: string }
+  | ({ type: "text"; text: string; gaijiSrc?: string; footnote?: string } & ReaderInlineStyle)
+  | ({ type: "ruby"; text: string; ruby: string } & ReaderInlineStyle)
   | { type: "lineBreak" }
-  | { type: "tcy"; text: string }
+  | ({ type: "tcy"; text: string } & ReaderInlineStyle)
   | { type: "link"; href: string | null; children: ReaderInlineToken[] };
 
 export type ReaderBlock =

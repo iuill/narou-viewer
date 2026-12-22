@@ -319,6 +319,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 5. `viewer-api` -> 取得 backend: 該当話を `novel-fetcher` sidecar API からロード
 6. `viewer-api`: backend の本文を HTML と reader 向け構造化 document に正規化
 7. `viewer-api` -> `viewer-web`: `html`, `readerDocument`, `plainTextLength`, `updatedAt`, `contentEtag` を返却
+   - EPUB の本文では `readerDocument` v1 の text / ruby / tcy に任意の `emphasis`（sesame / dot）、`bold` と `underline`（真偽値）、text に任意の `gaijiSrc`（内部画像）または `footnote`（脚注の文字列）を付ける。位置計算・読み上げでは text の代替文字列や脚注の印を使い、脚注本文は含めない。
 8. `viewer-web`: `readerDocument` を reader 表示用 HTML へ再構築し、画像拡大ビュー用に元 URL とタイトル候補を保持
 9. `viewer-web`: 画像クリック時に拡大ビューを開き、倍率変更とビュー内移動をクライアント側状態で処理
 10. `viewer-web` -> `viewer-api`: `PUT /api/reader/state`（最終既読話・本文内位置保存）

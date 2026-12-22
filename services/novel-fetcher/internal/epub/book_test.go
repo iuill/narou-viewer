@@ -58,7 +58,7 @@ func TestPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Series != "全集" || b.Label != "2.2.1" || b.Author != "著者不明" || len(b.Images) != 1 || len(b.Warnings) != 1 || len(b.Episodes) != 2 {
+	if b.Series != "全集" || b.Label != "2.2.1" || b.Author != "著者不明" || len(b.Images) != 1 || len(b.Warnings) != 2 || len(b.Episodes) != 2 {
 		t.Fatal("metadata or split")
 	}
 	first, last := b.Episodes[0], b.Episodes[1]
@@ -223,5 +223,71 @@ func TestDeclaredCovers(t *testing.T) {
 		if err != nil || book.Cover == "" || string(book.Images[book.Cover]) != files["O/cover.jpg"] {
 			t.Fatal("cover", err)
 		}
+	}
+}
+
+func TestInlineAnnotations(t *testing.T) {
+	f := fixture()
+	f["O/style.css"] = ".special { -epub-text-emphasis: filled dot; color:red }"
+	f["O/b.xhtml"] = `<html xmlns:epub="urn:test"><head><link rel="stylesheet" href="style.css"/></head><body><p>` + prose + `<span class="special">目印</span><span style="-webkit-text-emphasis: sesame">強調</span><img class="gaiji" src="../pic.bin" alt="星"/><a epub:type="noteref" href="a.xhtml#note">※</a><a role="doc-noteref" href="#missing">未解決</a></p></body></html>`
+	f["O/a.xhtml"] = `<html><body><aside id="note"><p>説明 &amp; 補足<script>bad</script><a role="doc-backlink">戻る</a></p></aside></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := b.Episodes[0].HTML
+	for _, part := range []string{"reader-em-dot", "reader-em-sesame", "reader-gaiji", `title="説明 &amp; 補足">※`, "未解決"} {
+		if !strings.Contains(body, part) {
+			t.Fatal(body)
+		}
+	}
+	if len(b.Episodes) != 1 || strings.Count(body, "説明") != 1 || strings.Contains(body, "bad") || strings.Contains(body, "戻る") {
+		t.Fatal(body)
+	}
+}
+
+func TestWarningsGroupByFeature(t *testing.T) {
+	f := fixture()
+	f["O/b.xhtml"] = `<html><body><p>` + prose + `</p><table><tr><td>一</td></tr></table><audio/><img src="secret.svg"/><a href="https://example.invalid/private">リンク</a></body></html>`
+	f["O/a.xhtml"] = `<html><body><table><tr><td>二</td></tr></table><math>x</math></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := strings.Join(b.Warnings, " ")
+	if len(b.Warnings) != 5 || !strings.Contains(warnings, "2件・最初は b.xhtml") || strings.Contains(warnings, "private") || strings.Contains(warnings, "secret") {
+		t.Fatal(warnings)
+	}
+}
+
+func TestNoteOutsideSpine(t *testing.T) {
+	f := fixture()
+	f["O/book.opf"] = strings.Replace(f["O/book.opf"], "</manifest>", `<item id="n" href="notes.xhtml" media-type="application/xhtml+xml"/></manifest>`, 1)
+	f["O/b.xhtml"] = `<html><body><p>` + prose + `<a role="doc-noteref" href="notes.xhtml#n">＊</a><a role="doc-noteref" href="notes.xhtml#m">※</a></p></body></html>`
+	f["O/notes.xhtml"] = `<html><body><aside id="n">注釈一</aside><aside id="m">注釈二</aside><p>含めない</p></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Episodes) != 1 || len(b.Warnings) != 0 || !strings.Contains(b.Episodes[0].HTML, `title="注釈一"`) || !strings.Contains(b.Episodes[0].HTML, `title="注釈二"`) || strings.Contains(b.Episodes[0].HTML, "含めない") {
+		t.Fatal(b)
+	}
+}
+
+func TestDecorationsAndLayoutWarnings(t *testing.T) {
+	f := fixture()
+	f["O/b.xhtml"] = `<html><head><style>/* Test */ p.c { text-align: center } .unused { text-indent:2em } .end { text-align:end } .test {font-weight:700;text-decoration:underline; text-emphasis: sesame}</style></head><body><p class="c">` + prose + `<span class="test">複合</span><b>太</b><u>線</u></p><p style="text-indent: 2em">字下げ</p><div class="end">末尾</div><p style="text-indent:0em">通常</p></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := b.Episodes[0].HTML
+	for _, value := range []string{`class="reader-bold">太`, `class="reader-underline">線`, `class="reader-em-sesame reader-bold reader-underline">複合`} {
+		if !strings.Contains(body, value) {
+			t.Fatal(body)
+		}
+	}
+	if len(b.Warnings) != 3 || strings.Count(strings.Join(b.Warnings, ""), "1件") != 3 {
+		t.Fatal(b.Warnings)
 	}
 }

@@ -12,6 +12,11 @@ import (
 )
 
 type splitter struct {
+	notes    map[*node]string
+	css      map[string]styleSheet
+	styles   []styleSheet
+	warnings []warning
+
 	preview             bool
 	book                *Book
 	archive             *archive
@@ -95,11 +100,18 @@ func (s *splitter) image(n *node) {
 	src := s.imageSource(name)
 	alt := html.EscapeString(n.attr("alt"))
 	if src == "" {
-		s.book.warn("外部画像・未対応形式・参照切れの画像を省略しました")
+		s.warnImage(name)
 		s.paragraph.WriteString(alt)
 		return
 	}
-	s.paragraph.WriteString(`<img src="` + src + `" alt="` + alt + `">`)
+	class := ""
+	for _, c := range strings.Fields(n.attr("class")) {
+		if c == "gaiji" || c == "gaiji-image" || c == "inline-gaiji" || c == "glyph" {
+			class = ` class="reader-gaiji"`
+			break
+		}
+	}
+	s.paragraph.WriteString(`<img src="` + src + `" alt="` + alt + `"` + class + `>`)
 }
 
 func (s *splitter) visit(n *node) {
@@ -107,12 +119,45 @@ func (s *splitter) visit(n *node) {
 		return
 	}
 	switch n.tag {
-	case "script", "style", "iframe", "object", "nav", "audio", "video", "rp":
+	case "script", "iframe", "object", "audio", "video", "canvas":
+		s.warn("「" + n.tag + "」の内容は省略します")
+		return
+	case "style", "nav", "rp":
 		return
 	case "":
 		s.paragraph.WriteString(html.EscapeString(n.data))
 		s.chars += utf8.RuneCountInString(strings.TrimSpace(n.data))
 		return
+	}
+	if note, ok := s.notes[n]; ok {
+		if note != "" {
+			label := noteText(n)
+			if label == "" {
+				label = "注"
+			}
+			s.paragraph.WriteString(`<span class="reader-note" title="` + note + `">` + html.EscapeString(label) + `</span>`)
+			s.chars += utf8.RuneCountInString(label)
+		}
+		return
+	}
+	style := s.styleFor(n)
+	switch n.tag {
+	case "a":
+		if noteRef(n) {
+			s.warn("参照先を確認できない脚注はリンク文字だけを表示します")
+		} else if n.attr("href") != "" {
+			s.warn("脚注以外のリンクは文字だけを表示します")
+		}
+	case "table":
+		s.warn("表はセルの配置を保たず、行ごとに表示します")
+	case "math":
+		s.warn("数式（MathML）は文字だけを表示します")
+	case "svg":
+		if n.child("image").tag == "" {
+			s.warn("SVG の図形は表示できません")
+		}
+	case "ol", "ul":
+		s.warn("リストの自動番号や箇条書き記号は省略します")
 	}
 	if id := n.attr("id"); id != "" {
 		if title := s.titles[target{s.file, id}]; title != "" {
@@ -135,7 +180,7 @@ func (s *splitter) visit(n *node) {
 	case "ruby", "rt":
 		open = "<" + n.tag + ">"
 		close = "</" + n.tag + ">"
-	case "span":
+	case "span", "em", "strong":
 		classes := strings.Fields(n.attr("class"))
 		if slices.Contains(classes, "tcy") || slices.Contains(classes, "vertical-composition") || strings.Contains(n.attr("style"), "text-combine-upright: all") {
 			open = `<span class="reader-tcy">`
@@ -156,9 +201,16 @@ func (s *splitter) visit(n *node) {
 			s.emit()
 		}
 		defer s.flush()
-	case "p", "section", "div", "li", "tr", "body", "blockquote":
+	case "p", "aside", "section", "div", "li", "tr", "body", "blockquote":
 		s.flush()
 		defer s.flush()
+	}
+	switch n.tag {
+	case "span", "em", "strong", "b", "u", "ruby", "p":
+		if class := style.classes(); class != "" {
+			open = `<span class="` + class + `">` + open
+			close += "</span>"
+		}
 	}
 	if open != "" {
 		s.inlineDepth++
