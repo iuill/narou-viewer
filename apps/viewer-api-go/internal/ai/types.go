@@ -147,50 +147,6 @@ type ExtractionAttemptUsage struct {
 	CostReported bool   `json:"costReported"`
 }
 
-type Job struct {
-	Kind                      string            `json:"kind"`
-	TargetEpisodeNumber       int               `json:"targetEpisodeNumber,omitempty"`
-	LoadedEpisodeCount        *int              `json:"loadedEpisodeCount,omitempty"`
-	JobID                     string            `json:"jobId"`
-	NovelID                   string            `json:"novelId"`
-	NovelTitle                *string           `json:"novelTitle"`
-	NovelAuthor               *string           `json:"novelAuthor"`
-	RequestedUpToEpisodeIndex string            `json:"requestedUpToEpisodeIndex"`
-	ProfileID                 *string           `json:"profileId"`
-	ProfileLabel              *string           `json:"profileLabel"`
-	GenerationMode            string            `json:"generationMode"`
-	GenerationStrategy        string            `json:"generationStrategy,omitempty"`
-	ModelID                   *string           `json:"modelId"`
-	Status                    string            `json:"status"`
-	Progress                  *int              `json:"progress,omitempty"`
-	ProgressStage             *string           `json:"progressStage,omitempty"`
-	StageProgress             *JobStageProgress `json:"stageProgress,omitempty"`
-	StageDurationsMs          map[string]int64  `json:"stageDurationsMs,omitempty"`
-	CurrentBatchIndex         *int              `json:"currentBatchIndex,omitempty"`
-	BatchCount                *int              `json:"batchCount,omitempty"`
-	CompletedBatchCount       *int              `json:"completedBatchCount,omitempty"`
-	GeneratedCharacterCount   *int              `json:"generatedCharacterCount,omitempty"`
-	GeneratedTermCount        *int              `json:"generatedTermCount,omitempty"`
-	ActiveWorkers             []JobActiveWorker `json:"activeWorkers,omitempty"`
-	CreatedAt                 string            `json:"createdAt"`
-	StartedAt                 *string           `json:"startedAt"`
-	FinishedAt                *string           `json:"finishedAt"`
-	ErrorMessage              *string           `json:"errorMessage"`
-}
-
-type JobStageProgress struct {
-	Completed int `json:"completed"`
-	Total     int `json:"total"`
-}
-
-type JobActiveWorker struct {
-	WorkerIndex       int    `json:"workerIndex"`
-	BatchIndex        int    `json:"batchIndex"`
-	StartEpisodeIndex string `json:"startEpisodeIndex"`
-	EndEpisodeIndex   string `json:"endEpisodeIndex"`
-	Phase             string `json:"phase"`
-}
-
 func EmptyUsage() UsageResponse {
 	return UsageResponse{
 		Summary:   UsageSummary{},
