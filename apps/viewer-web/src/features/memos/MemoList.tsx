@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { Memo } from "./api";
-import { displayMemoTitle } from "./model";
+import { displayMemoTitle, type memoTimeline } from "./model";
 
-export function MemoList({ items, hiddenGroup, disabled, append, onSelect }: {
+export function MemoList({ items, timeline, disabled, append, onSelect }: {
   items: Memo[];
-  hiddenGroup: (memo: Memo) => string | undefined;
+  timeline: ReturnType<typeof memoTimeline>;
   disabled: boolean;
   append?: boolean;
   onSelect: (memo: Memo) => void;
@@ -12,7 +12,7 @@ export function MemoList({ items, hiddenGroup, disabled, append, onSelect }: {
   const visible: Memo[] = [];
   const groups = new Map<string, Memo[]>();
   for (const item of items) {
-    const group = hiddenGroup(item);
+    const group = timeline.hiddenGroup(item);
     if (!group) visible.push(item);
     else {
       const list = groups.get(group) ?? [];
@@ -33,15 +33,19 @@ export function MemoList({ items, hiddenGroup, disabled, append, onSelect }: {
   return (
     <>
       {visible.map(row)}
-      {Array.from(groups, ([group, memos]) => (
-        <div key={group} className="reader-panel-card reader-panel-card--compact memo-list-item">
-          <button className="btn btn--tonal" type="button" aria-expanded={!!expanded[group]} disabled={disabled}
-            onClick={() => setExpanded((state) => ({ ...state, [group]: !state[group] }))}>
-            {expanded[group] ? "▾" : "▸"} {group} {memos.length}件
-          </button>
-          {expanded[group] && memos.map(row)}
-        </div>
-      ))}
+      {Array.from(timeline.groups, ([group, label]) => {
+        const memos = groups.get(group);
+        if (!memos) return null;
+        return (
+          <div key={group} className="reader-panel-card reader-panel-card--compact memo-list-item">
+            <button className="btn btn--tonal" type="button" aria-expanded={!!expanded[group]} disabled={disabled}
+              onClick={() => setExpanded((state) => ({ ...state, [group]: !state[group] }))}>
+              {expanded[group] ? "▾" : "▸"} {label} {memos.length}件
+            </button>
+            {expanded[group] && memos.map(row)}
+          </div>
+        );
+      })}
     </>
   );
 }

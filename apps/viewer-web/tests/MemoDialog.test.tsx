@@ -46,9 +46,10 @@ async function render(
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
   const episodes = [
-    { episodeIndex: "90001", title: "出発", volumeId: 9 },
-    { episodeIndex: "10001", title: "到着", volumeId: 1 },
-    { episodeIndex: "10002", title: "結末", volumeId: 1 }
+    { episodeIndex: "90001", title: "出発", volumeId: 9, chapter: "1 ・ 旅立ち" },
+    { episodeIndex: "80001", title: "番外", volumeId: 8, chapter: "1.5 ・ 短編集" },
+    { episodeIndex: "10001", title: "到着", volumeId: 1, chapter: "2 ・ 到着" },
+    { episodeIndex: "10002", title: "結末", volumeId: 1, chapter: "2 ・ 到着" }
   ];
   await act(async () => root?.render(<MemoDialog episodes={episodes} lastReadEpisodeIndex={lastReadEpisodeIndex} novelId="fixture" onClose={onClose} episodeImage={episodeImage} referenceEpisode={referenceEpisode} />));
   return container;
@@ -98,10 +99,30 @@ describe("作品メモ", () => {
     ], undefined, vi.fn(), undefined, "90001");
     expect(container.textContent).toContain("最初");
     expect(container.textContent).not.toMatch(/次|最後|旧巻/);
-    await click(container, "▸ 第2巻のメモ 2件");
+    await click(container, "▸ 2 ・ 到着 のメモ 2件");
     expect(container.textContent).toContain("最後");
     await click(container, "▸ 対象の話が見つからないメモ 1件");
     expect(container.textContent).toContain("旧巻");
+  });
+
+  it("巻の見出しを目次順に並べ、対象不明のメモを最後に置く", async () => {
+    const container = await render([
+      { ...second, visibleFromEpisodeIndex: "10001" },
+      { ...second, id: "lost", visibleFromEpisodeIndex: "3" },
+      { ...first, visibleFromEpisodeIndex: "80001" }
+    ], undefined, vi.fn(), undefined, "90001");
+    expect([...container.querySelectorAll(".memo-list-item button")].map((button) => button.textContent)).toEqual([
+      "▸ 1.5 ・ 短編集 のメモ 1件", "▸ 2 ・ 到着 のメモ 1件", "▸ 対象の話が見つからないメモ 1件"
+    ]);
+    await click(container, "新規メモ");
+    expect(container.querySelector('option[value="10001"]')?.textContent).toBe("通算第3話・2 ・ 到着");
+  });
+
+  it("目次未取得時は削除済みと区別して題名を隠す", async () => {
+    const container = await render([{ ...first, visibleFromEpisodeIndex: "10001" }]);
+    await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={vi.fn()} />));
+    expect(container.textContent).toContain("目次未取得");
+    expect(container.textContent).not.toMatch(/最初|見つからない/);
   });
 
   it("本文からの新規作成は現在話が初期値で、表示開始だけでも解除して保存できる", async () => {
@@ -127,7 +148,7 @@ describe("作品メモ", () => {
   it("画像の追記先でも未読メモを隠す", async () => {
     const container = await render([{ ...first, visibleFromEpisodeIndex: "10002" }], { ...episodeImage, episodeIndex: "90001" });
     expect(container.textContent).not.toContain("最初");
-    await click(container, "▸ 第2巻のメモ 1件");
+    await click(container, "▸ 2 ・ 到着 のメモ 1件");
     expect(container.textContent).toContain("最初に追記");
   });
 

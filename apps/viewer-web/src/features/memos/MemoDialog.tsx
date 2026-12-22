@@ -71,7 +71,7 @@ export function MemoDialog({
   const referenceIndex = referenceEpisode?.index;
   const initialBoundary = episodeImage?.episodeIndex ?? referenceIndex;
   const current = initialBoundary ?? lastReadEpisodeIndex ?? null;
-  const timeline = useMemo(() => memoTimeline(episodes ?? [], current), [episodes, current]);
+  const timeline = useMemo(() => memoTimeline(episodes, current), [episodes, current]);
   const boundary = draft.visibleFromEpisodeIndex;
   const boundaryOptions = useMemo(() => view === "edit" && Array.from(timeline.entries, ([index, entry]) => (
     <option key={index} value={index}>{entry.label}{index === current ? "（現在）" : ""}</option>
@@ -359,7 +359,7 @@ export function MemoDialog({
               ) : null}
             </div>
             {busy ? <p role="status">画像を取り込み中…</p> : null}
-            <MemoList key={current} items={sortedMemos} hiddenGroup={timeline.hiddenGroup} disabled={!!busy}
+            <MemoList key={current} items={sortedMemos} timeline={timeline} disabled={!!busy}
               append onSelect={(item) => void pasteImage(item)} />
           </>
         ) : view === "list" ? (
@@ -400,7 +400,7 @@ export function MemoDialog({
                 </select>
               </label>
             ) : null}
-            <MemoList key={current} items={sortedMemos} hiddenGroup={timeline.hiddenGroup} disabled={locked}
+            <MemoList key={current} items={sortedMemos} timeline={timeline} disabled={locked}
               onSelect={(item) => select(item, "detail")} />
           </>
         ) : (
@@ -425,7 +425,7 @@ export function MemoDialog({
                 setError("");
               }}>
                 <option value="">常に表示</option>
-                {boundary && !timeline.entries.has(boundary) && <option value={boundary}>対象の話が見つかりません</option>}
+                {boundary && !timeline.entries.has(boundary) && <option value={boundary}>{episodes ? "対象の話が見つかりません" : "目次を取得できていません"}</option>}
                 {boundaryOptions}
               </select>
             </label>

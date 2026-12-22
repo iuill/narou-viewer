@@ -80,7 +80,7 @@ export function WorldMapPanel({
   const [adoption, setAdoption] = useState("");
   const [memos, setMemos] = useState<Memo[] | null>(null);
   const [memoError, setMemoError] = useState("");
-  const timeline = useMemo(() => memoTimeline(episodes ?? [], episodeIndex), [episodes, episodeIndex]);
+  const timeline = useMemo(() => memoTimeline(episodes, episodeIndex), [episodes, episodeIndex]);
   const targets = memos?.filter((memo) => !timeline.hiddenGroup(memo));
   const [targetMemoId, setTargetMemoId] = useState("");
   const [includePlaces, setIncludePlaces] = useState(false);
