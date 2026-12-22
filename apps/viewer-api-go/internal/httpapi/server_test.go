@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -815,6 +816,32 @@ func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
 		if job["targetEpisodeNumber"] != float64(2) || job["loadedEpisodeCount"] != float64(1) {
 			t.Fatalf("%s: missing input counts: %+v", path, job)
 		}
+	}
+}
+
+func TestPauseRunningJobWithoutWorkerAllowsResume(t *testing.T) {
+	dataDir := viewerfixture.New(t)
+	handler, err := newTestServerWithDataDir(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.(*Server).cancel() // Keep the resumed job queued for inspection.
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	id := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	// After a failed removal the worker may have exited while the file still says running.
+	job := extractdomain.Job{JobID: "stopped", Status: extractdomain.JobStatusRunning, RequestedUpToEpisodeIndex: "1"}
+	dir := filepath.Join(dataDir, "state")
+	if err := extractdomain.SaveJob(dir, id, job); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/library/novels/" + id + "/extraction-jobs/" + job.JobID
+	paused := requestJSON(t, handler, http.MethodPatch, path, map[string]any{"action": "pause"}, http.StatusOK)
+	if paused["status"] != "paused" || paused["progressStage"] != "paused" {
+		t.Fatalf("pause without worker: %+v", paused)
+	}
+	resumed := requestJSON(t, handler, http.MethodPatch, path, map[string]any{"action": "resume"}, http.StatusOK)
+	if resumed["status"] != "queued" {
+		t.Fatalf("resume: %+v", resumed)
 	}
 }
 
@@ -4370,4 +4397,66 @@ func newHTTPAPIFetcherServer(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(server.Close)
 	return server
+}
+
+func TestRemovalExcludesExtractionEnqueueAndResume(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/novels/remove" {
+			http.NotFound(w, r)
+			return
+		}
+		close(entered)
+		<-release
+		_, _ = io.WriteString(w, `{"success":true,"data":{}}`)
+	}))
+	defer backend.Close()
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	t.Setenv("NOVEL_FETCHER_API_BASE_URL", backend.URL)
+	handler, err := newTestServerWithDataDir(viewerfixture.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	id := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	removed := make(chan int, 1)
+	go func() {
+		removed <- requestHTTP(t, handler, http.MethodPost, "/api/fetcher/works/remove", map[string]any{"novelIds": []string{id}}).Code
+	}()
+	select {
+	case <-entered:
+	case status := <-removed:
+		t.Fatalf("remove returned %d", status)
+	case <-time.After(3 * time.Second):
+		t.Fatal("remove did not reach fetcher")
+	}
+	// Valid requests for a missing work should reach the lookup only after deletion.
+	path := "/api/library/novels/missing/extraction-jobs"
+	results := make(chan int, 2)
+	go func() {
+		results <- requestHTTP(t, handler, http.MethodPost, path, map[string]any{"upToEpisodeIndex": "1"}).Code
+	}()
+	go func() {
+		results <- requestHTTP(t, handler, http.MethodPatch, path+"/job", map[string]any{"action": "resume"}).Code
+	}()
+	select {
+	case status := <-results:
+		t.Fatalf("job operation escaped removal lock: %d", status)
+	case <-time.After(100 * time.Millisecond):
+	}
+	unblock()
+	if status := <-removed; status != http.StatusAccepted {
+		t.Fatalf("remove: %d", status)
+	}
+	for range 2 {
+		select {
+		case status := <-results:
+			if status != http.StatusNotFound {
+				t.Errorf("job operation: %d", status)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("job operation still blocked")
+		}
+	}
 }
