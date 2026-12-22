@@ -38,7 +38,7 @@ func TestNormalizeHistoryKeepsLatestValidTurns(t *testing.T) {
 }
 
 func TestUsageRequestsIncludeToolCallsAndFinalAnswer(t *testing.T) {
-	requests := UsageRequests([]map[string]any{{"name": "search_episodes"}}, 3, 4)
+	requests := readerAssistantUsageRequests([]map[string]any{{"name": "search_episodes"}}, 3, 4)
 	if len(requests) != 2 {
 		t.Fatalf("usage requests length = %d", len(requests))
 	}
@@ -88,8 +88,8 @@ func TestNilServiceRespondsUnavailable(t *testing.T) {
 
 func TestEstimateOpenRouterChatRequestTokensIncludesToolSchema(t *testing.T) {
 	messages := []ai.ChatMessage{{Role: "user", Content: "本文"}}
-	messageOnly := EstimateOpenRouterChatRequestTokens(messages, nil, nil)
-	withToolSchema := EstimateOpenRouterChatRequestTokens(messages, ToolDefinitions(), nil)
+	messageOnly := estimateOpenRouterChatRequestTokens(messages, nil, nil)
+	withToolSchema := estimateOpenRouterChatRequestTokens(messages, readerAssistantToolDefinitions(), nil)
 	if withToolSchema <= messageOnly {
 		t.Fatalf("tool schema should increase the prompt estimate: messageOnly=%d withToolSchema=%d", messageOnly, withToolSchema)
 	}
@@ -215,7 +215,7 @@ func TestTermSnapshotRespectsCurrentEpisodeAndCharacterCommitFrontier(t *testing
 
 func TestReaderAssistantExposesTermSnapshotTool(t *testing.T) {
 	found := false
-	for _, tool := range ToolDefinitions() {
+	for _, tool := range readerAssistantToolDefinitions() {
 		if tool.Function.Name == "list_terms" {
 			found = true
 			break
@@ -224,7 +224,7 @@ func TestReaderAssistantExposesTermSnapshotTool(t *testing.T) {
 	if !found {
 		t.Fatal("list_terms tool definition is missing")
 	}
-	if message := ToolResultMessage("list_terms"); message != "用語情報を確認しました。" {
+	if message := readerAssistantToolResultMessage("list_terms"); message != "用語情報を確認しました。" {
 		t.Fatalf("unexpected term snapshot result message: %s", message)
 	}
 }
@@ -508,7 +508,7 @@ func TestLookupTermCombinesNormalizedMatchingWithGeneratedBoundary(t *testing.T)
 
 func TestKnowledgeToolDefinitionsSeparateListAndLookup(t *testing.T) {
 	names := map[string]ai.ToolFunction{}
-	for _, tool := range ToolDefinitions() {
+	for _, tool := range readerAssistantToolDefinitions() {
 		names[tool.Function.Name] = tool.Function
 	}
 	for _, old := range []string{"get_character_snapshot", "get_term_snapshot"} {

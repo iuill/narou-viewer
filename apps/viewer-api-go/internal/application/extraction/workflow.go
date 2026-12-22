@@ -812,16 +812,3 @@ func filterInputsFrom(inputs Inputs, fromEpisodeIndex string) Inputs {
 	inputs.Episodes = filteredEpisodes
 	return inputs.WithBatches(core.CreateBatchesWithBudget(chunks, core.BatchBudget{}))
 }
-
-func episodeProcessedCovers(processedEpisodeIndex string, requestedEpisodeIndex string) bool {
-	processedEpisodeIndex = strings.TrimSpace(processedEpisodeIndex)
-	requestedEpisodeIndex = strings.TrimSpace(requestedEpisodeIndex)
-	if processedEpisodeIndex == "" || requestedEpisodeIndex == "" {
-		return false
-	}
-	return compareEpisodeString(processedEpisodeIndex, requestedEpisodeIndex) >= 0
-}
-
-func compareEpisodeString(left string, right string) int {
-	return core.CompareEpisodeString(strings.TrimSpace(left), strings.TrimSpace(right))
-}

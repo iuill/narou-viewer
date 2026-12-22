@@ -2,8 +2,6 @@ package extraction
 
 import (
 	"bytes"
-	"crypto/sha1"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -139,27 +137,6 @@ func RenderInlineTokens(tokens []library.ReaderInline) string {
 	return strings.Join(parts, "")
 }
 
-func RenderExtractionInlineTokens(tokens []library.ReaderInline) string {
-	parts := []string{}
-	for _, token := range tokens {
-		switch token.Type {
-		case "text", "tcy":
-			parts = append(parts, token.Text)
-		case "ruby":
-			if strings.TrimSpace(token.Ruby) != "" {
-				parts = append(parts, token.Text+"《"+token.Ruby+"》")
-			} else {
-				parts = append(parts, token.Text)
-			}
-		case "lineBreak":
-			parts = append(parts, "\n")
-		case "link":
-			parts = append(parts, RenderExtractionInlineTokens(token.Children))
-		}
-	}
-	return strings.Join(parts, "")
-}
-
 func RenderBlock(block library.ReaderBlock) string {
 	switch block.Type {
 	case "meta", "title":
@@ -194,23 +171,6 @@ func ExtractEpisodeText(episode EpisodeInput) string {
 		rendered := RenderBlock(block)
 		if strings.TrimSpace(rendered) != "" {
 			parts = append(parts, rendered)
-		}
-	}
-	text := normalizeSummaryWhitespace(strings.Join(parts, " "))
-	if text != "" {
-		return text
-	}
-	return stripSummaryHTML(episode.HTML)
-}
-
-func ExtractEpisodePromptText(episode EpisodeInput) string {
-	parts := []string{}
-	for _, block := range episode.ReaderDocument.Blocks {
-		switch block.Type {
-		case "paragraph":
-			parts = append(parts, RenderExtractionInlineTokens(block.Inlines))
-		case "html", "image":
-			parts = append(parts, RenderBlock(block))
 		}
 	}
 	text := normalizeSummaryWhitespace(strings.Join(parts, " "))
@@ -297,15 +257,6 @@ func splitRunesEvery(text string, maxChars int) []string {
 		pieces = append(pieces, string(runes[offset:end]))
 	}
 	return pieces
-}
-
-func CreateChunks(episodes []EpisodeInput, maxChunkChars int) []Chunk {
-	chunks := []Chunk{}
-	for _, episode := range episodes {
-		text := ExtractEpisodePromptText(episode)
-		chunks = append(chunks, CreateChunksFromText(episode, text, maxChunkChars)...)
-	}
-	return chunks
 }
 
 func CreateChunksFromText(episode EpisodeInput, text string, maxChunkChars int) []Chunk {
@@ -458,63 +409,6 @@ func PlanRuntimeBatch(template Batch, chunks []Chunk, fits BatchFitFunc) (Batch,
 	return RuntimeBatch(template, chunks), nil, nil
 }
 
-func PlanRuntimeBatches(batch Batch, fits BatchFitFunc) ([]Batch, error) {
-	if len(batch.Chunks) == 0 {
-		return []Batch{batch}, nil
-	}
-	ok, err := fits(batch)
-	if err != nil {
-		return nil, err
-	}
-	if ok {
-		return []Batch{batch}, nil
-	}
-	if len(batch.Chunks) == 1 {
-		split, err := SplitOversizedChunkBatch(batch, fits)
-		if err != nil {
-			return nil, err
-		}
-		return split, nil
-	}
-
-	result := []Batch{}
-	current := []Chunk{}
-	for _, chunk := range batch.Chunks {
-		candidateChunks := append(append([]Chunk{}, current...), chunk)
-		candidate := RuntimeBatch(batch, candidateChunks)
-		ok, err := fits(candidate)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			current = candidateChunks
-			continue
-		}
-		if len(current) > 0 {
-			result = append(result, RuntimeBatch(batch, current))
-			current = nil
-		}
-		single := RuntimeBatch(batch, []Chunk{chunk})
-		singleFits, err := fits(single)
-		if err != nil {
-			return nil, err
-		}
-		if singleFits {
-			current = []Chunk{chunk}
-			continue
-		}
-		split, err := SplitOversizedChunkBatch(single, fits)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, split...)
-	}
-	if len(current) > 0 {
-		result = append(result, RuntimeBatch(batch, current))
-	}
-	return result, nil
-}
-
 func RuntimeBatch(template Batch, chunks []Chunk) Batch {
 	template.EpisodeIndexes = UniqueChunkEpisodeIndexes(chunks)
 	template.Chunks = append([]Chunk{}, chunks...)
@@ -630,19 +524,6 @@ func ResolveSystemPrompt(systemPromptOverride *string) string {
 		return strings.TrimSpace(*systemPromptOverride)
 	}
 	return BuildDefaultSystemPrompt()
-}
-
-func BuildPrompt(novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, batch Batch, systemPromptOverride *string) (string, string) {
-	return BuildPromptWithContext(novelID, upToEpisodeIndex, knownCharacters, nil, batch, nil, systemPromptOverride)
-}
-
-func BuildPromptWithUnresolved(novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, batch Batch, unresolvedMentions []characters.GeneratedUnresolvedMention, systemPromptOverride *string) (string, string) {
-	return BuildPromptWithContext(novelID, upToEpisodeIndex, knownCharacters, nil, batch, unresolvedMentions, systemPromptOverride)
-}
-
-func BuildPromptWithContext(novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, batch Batch, unresolvedMentions []characters.GeneratedUnresolvedMention, systemPromptOverride *string) (string, string) {
-	raw, _ := json.MarshalIndent(BuildPromptPayload(novelID, upToEpisodeIndex, knownCharacters, knownTerms, batch, unresolvedMentions), "", "  ")
-	return ResolveSystemPrompt(systemPromptOverride), string(raw)
 }
 
 // BuildPromptPayload lets transports add their own episode-reference metadata
@@ -918,10 +799,6 @@ func batchTextForCandidateSearch(batch Batch) string {
 	return strings.Join(parts, "\n")
 }
 
-func candidateCard(value characters.GeneratedCharacter, preferredAliases ...string) map[string]any {
-	return candidateCardWithOrder(value, nil, preferredAliases...)
-}
-
 func candidateCardWithOrder(value characters.GeneratedCharacter, order episodeorder.Order, preferredAliases ...string) map[string]any {
 	aliases := []string{}
 	seenAliases := map[string]bool{}
@@ -994,25 +871,6 @@ func chunkPromptPayload(chunks []Chunk) []map[string]any {
 		})
 	}
 	return result
-}
-
-func SummarizeGeneratedHistory(values []characters.GeneratedHistoryVersion) string {
-	if len(values) == 0 {
-		return "なし"
-	}
-	copied := append([]characters.GeneratedHistoryVersion{}, values...)
-	sort.SliceStable(copied, func(i, j int) bool {
-		diff := CompareEpisodeString(copied[i].EpisodeIndex, copied[j].EpisodeIndex)
-		if diff != 0 {
-			return diff < 0
-		}
-		return copied[i].Text < copied[j].Text
-	})
-	parts := []string{}
-	for _, value := range copied {
-		parts = append(parts, "第"+value.EpisodeIndex+"話: "+value.Text)
-	}
-	return strings.Join(parts, " / ")
 }
 
 func FirstNonEmptyString(values ...string) string {
@@ -2426,11 +2284,6 @@ func SortGeneratedCharacters(values []characters.GeneratedCharacter) {
 		}
 		return values[i].CanonicalName < values[j].CanonicalName
 	})
-}
-
-func GeneratedCharacterID(novelID string, canonicalName string) string {
-	sum := sha1.Sum([]byte(novelID + ":" + canonicalName))
-	return "char_" + hex.EncodeToString(sum[:])[:12]
 }
 
 func isDigitsString(value string) bool {

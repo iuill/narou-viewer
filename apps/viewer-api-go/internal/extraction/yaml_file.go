@@ -7,21 +7,9 @@ import (
 	"path/filepath"
 
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
-	"narou-viewer/apps/viewer-api-go/internal/state/safefile"
 
 	"gopkg.in/yaml.v3"
 )
-
-func readYAMLIfExists(path string, target any) (bool, error) {
-	raw, err := safefile.ReadRegular(path, safefile.MaxCanonicalStateBytes)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, yaml.Unmarshal(raw, target)
-}
 
 func removeIfExists(path string) (bool, error) {
 	if err := os.Remove(path); err != nil {

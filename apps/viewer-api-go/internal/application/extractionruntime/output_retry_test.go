@@ -314,9 +314,12 @@ func TestPrepareExtractionRequestPreservesEncodedPrompt(t *testing.T) {
 	knownTerms := []terms.GeneratedTerm{{Term: "星庭", DescriptionHistory: []terms.HistoryVersion{{Text: "架空の地名", EpisodeIndex: actual}}}}
 	unresolved := []characters.GeneratedUnresolvedMention{{Mention: "案内人", EpisodeIndex: actual}}
 	modelBatch, modelFrontier, _ := extractionBatchWithModelEpisodeReferences(batch, actual)
-	_, legacy := core.BuildPromptWithContext("synthetic", modelFrontier, known, knownTerms, modelBatch, unresolved, nil)
+	legacy, err := json.Marshal(core.BuildPromptPayload("synthetic", modelFrontier, known, knownTerms, modelBatch, unresolved))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var payload map[string]any
-	if err := json.Unmarshal([]byte(legacy), &payload); err != nil {
+	if err := json.Unmarshal(legacy, &payload); err != nil {
 		t.Fatal(err)
 	}
 	for key, field := range map[string]string{"candidateCharacters": "firstAppearance", "knownTerms": "latestEpisodeIndex", "unresolvedMentions": "episodeIndex"} {

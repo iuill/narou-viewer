@@ -694,20 +694,6 @@ func methodOnly(w http.ResponseWriter, r *http.Request, methods ...string) bool 
 	return false
 }
 
-func isPositiveIntegerString(value any) (string, bool) {
-	switch v := value.(type) {
-	case string:
-		return v, isDigits(v) && v != "0"
-	case float64:
-		if v <= 0 || v != float64(int64(v)) {
-			return "", false
-		}
-		return fmt.Sprintf("%.0f", v), true
-	default:
-		return "", false
-	}
-}
-
 func isNonNegativeIntegerString(value any) (string, bool) {
 	switch v := value.(type) {
 	case string:

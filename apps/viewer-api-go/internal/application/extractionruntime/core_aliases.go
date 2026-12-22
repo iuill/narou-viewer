@@ -3,7 +3,6 @@ package extractionruntime
 import (
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
-	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
 type extractionChunk = core.Chunk
@@ -34,32 +33,12 @@ func createExtractionBatches(chunks []extractionChunk, maxBatchChars int) []extr
 	return core.CreateBatches(chunks, maxBatchChars)
 }
 
-func createExtractionBatchesWithBudget(chunks []extractionChunk, budget extractionBatchBudget) []extractionBatch {
-	return core.CreateBatchesWithBudget(chunks, budget)
-}
-
-func normalizeExtractionOpenRouterResponse(raw []byte, novelID string, fallbackEpisodeIndex string) (extractionDelta, error) {
-	return core.NormalizeOpenRouterResponse(raw, novelID, fallbackEpisodeIndex)
-}
-
 func normalizeExtractionOpenRouterResponseForEpisodes(raw []byte, novelID string, fallbackEpisodeIndex string, allowedEpisodeIndexes []string) (extractionDelta, error) {
 	return core.NormalizeOpenRouterResponseForEpisodes(raw, novelID, fallbackEpisodeIndex, allowedEpisodeIndexes)
 }
 
-func applyExtractionDelta(novelID string, existing []characters.GeneratedCharacter, delta extractionDelta, allocator *characters.GeneratedCharacterIDAllocator) ([]characters.GeneratedCharacter, int) {
-	return core.ApplyDelta(novelID, existing, delta, allocator, nil)
-}
-
 func mergeGeneratedUnresolvedMentions(existing []characters.GeneratedUnresolvedMention, incoming []extractionUnresolvedMention) []characters.GeneratedUnresolvedMention {
 	return core.MergeGeneratedUnresolvedMentions(existing, incoming)
-}
-
-func filterResolvedGeneratedUnresolvedMentions(values []characters.GeneratedUnresolvedMention, generated []characters.GeneratedCharacter) []characters.GeneratedUnresolvedMention {
-	return core.FilterResolvedGeneratedUnresolvedMentions(values, generated)
-}
-
-func mergeGeneratedCharacters(existing []characters.GeneratedCharacter, incoming []characters.GeneratedCharacter) []characters.GeneratedCharacter {
-	return core.MergeGeneratedCharacters(existing, incoming, nil)
 }
 
 func sortGeneratedCharacters(values []characters.GeneratedCharacter) {
@@ -70,22 +49,6 @@ func mergeGeneratedTextVersionLists(lists ...[]characters.GeneratedTextVersion) 
 	return core.MergeGeneratedTextVersionLists(lists...)
 }
 
-func mergeGeneratedHistoryVersionLists(lists ...[]characters.GeneratedHistoryVersion) []characters.GeneratedHistoryVersion {
-	return core.MergeGeneratedHistoryVersionLists(lists...)
-}
-
-func mergeGeneratedCharacter(left characters.GeneratedCharacter, right characters.GeneratedCharacter) characters.GeneratedCharacter {
-	return core.MergeGeneratedCharacter(left, right, nil)
-}
-
 func firstNonEmptySummaryString(values ...string) string {
 	return core.FirstNonEmptyString(values...)
-}
-
-func latestGeneratedHistoryText(values []characters.GeneratedHistoryVersion) string {
-	return core.LatestGeneratedHistoryText(values, nil)
-}
-
-func renderSummaryInlineTokens(tokens []library.ReaderInline) string {
-	return core.RenderInlineTokens(tokens)
 }

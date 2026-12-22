@@ -11,6 +11,7 @@ import (
 	"maps"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -142,19 +143,11 @@ func TestHTTPAPIHelperBranches(t *testing.T) {
 	}
 	nilUnlock := (*Server)(nil).extractionRuntime().LockTarget("novel-1", "1")
 	nilUnlock()
-	if got := appendUniqueInt([]int{1}, 1); len(got) != 1 || got[0] != 1 {
-		t.Fatalf("appendUniqueInt should not duplicate existing values: %+v", got)
-	}
-	if got := mergeStringSets([]string{"1"}, []string{"", "1", "2"}); len(got) != 2 || got[1] != "2" {
-		t.Fatalf("mergeStringSets should skip blanks and duplicates: %+v", got)
-	}
-	if fingerprint := extractionCheckpointFingerprint(nil, func() {}); fingerprint == "" {
-		t.Fatal("extractionCheckpointFingerprint should return a stable fallback hash")
-	}
+
 }
 
 func TestNovelSearchReturnsPreviewWithoutChangingReaderState(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	handler, err := newTestServerWithDataDir(dataDir)
 	if err != nil {
 		t.Fatalf("newTestServerWithDataDir: %v", err)
@@ -260,40 +253,6 @@ func TestBuildNovelSearchResponseSortsLimitsAndHidesToolFields(t *testing.T) {
 	}
 }
 
-func TestExtractionUsageTokenHelpers(t *testing.T) {
-	episodes := []characters.HeuristicEpisode{
-		{EpisodeIndex: "1", Text: "alpha beta"},
-		{EpisodeIndex: "2", Text: "gamma"},
-	}
-	if got := heuristicEpisodeIndexes(episodes); len(got) != 2 || got[0] != "1" || got[1] != "2" {
-		t.Fatalf("unexpected heuristic episode indexes: %+v", got)
-	}
-	expectedInputTokens := estimateTokenCount(episodes[0].Text) + estimateTokenCount(episodes[1].Text)
-	if got := extractionInputTokens(episodes); got != expectedInputTokens {
-		t.Fatalf("unexpected input token estimate: %d", got)
-	}
-
-	batches := []extractionBatch{
-		{Chunks: []extractionChunk{{Text: "one two"}, {Text: "three"}}},
-		{Chunks: []extractionChunk{{Text: "four"}}},
-	}
-	requests := extractionBatchUsageRequests(batches)
-	if len(requests) != 2 || requests[0].RequestIndex != 0 || requests[1].RequestIndex != 1 {
-		t.Fatalf("unexpected usage requests: %+v", requests)
-	}
-	if got := usageRequestsInputTokens(requests); got <= 0 {
-		t.Fatalf("usage input tokens should be estimated: %+v", requests)
-	}
-
-	requests = append(requests, ai.UsageRequest{InputTokens: 3, OutputTokens: 4}, ai.UsageRequest{InputTokens: 1, OutputTokens: 2, TotalTokens: 20})
-	if got := usageRequestsOutputTokens(requests); got != 6 {
-		t.Fatalf("unexpected usage output token total: %d", got)
-	}
-	if got := usageRequestsTotalTokens(requests); got <= 20 {
-		t.Fatalf("usage total tokens should include estimated and explicit totals: %d", got)
-	}
-}
-
 func TestExtractionPlaygroundParallelStartEmitsBatchStatus(t *testing.T) {
 	event := extractionPlaygroundProgressEvent(extractionBatchProgress{
 		Phase: "parallelStart",
@@ -308,7 +267,7 @@ func TestExtractionPlaygroundParallelStartEmitsBatchStatus(t *testing.T) {
 }
 
 func TestLibraryImportDryRunApplyAndStrictValidation(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("Initialize returned error: %v", err)
@@ -465,7 +424,7 @@ func TestValidateLibraryExportDocumentRejectsMalformedEntries(t *testing.T) {
 }
 
 func TestLibraryImportHTTPRequests(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("Initialize returned error: %v", err)
@@ -559,7 +518,7 @@ func TestServerConstructorDoesNotStartCharacterJobLifecycle(t *testing.T) {
 }
 
 func TestExtractionProcessedEpisodesChangedDetectsContentEtagDiff(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	server := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), store.New(dataDir)).(*Server)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	toc, err := server.library.GetToc(context.Background(), novelID)
@@ -662,61 +621,6 @@ func TestAIGenerationPreviewHelperBranches(t *testing.T) {
 	if got := extractionPlaygroundErrorMessage(errors.New("   ")); got != "Character profiles could not be read." {
 		t.Fatalf("blank playground error should use default message, got %q", got)
 	}
-	config := &store.ResolvedAIGenerationConfig{
-		ProfileID:    "profile-1",
-		ProfileLabel: "Profile One",
-		ModelID:      "openrouter/model-1",
-	}
-	if got := resolvedProfileID(config); got == nil || *got != "profile-1" {
-		t.Fatalf("resolvedProfileID should expose configured profile id: %+v", got)
-	}
-	if got := resolvedProfileLabel(config); got == nil || *got != "Profile One" {
-		t.Fatalf("resolvedProfileLabel should expose configured profile label: %+v", got)
-	}
-	if got := resolvedModelID(config); got == nil || *got != "openrouter/model-1" {
-		t.Fatalf("resolvedModelID should expose configured model id: %+v", got)
-	}
-	emptyConfig := &store.ResolvedAIGenerationConfig{ProfileID: " ", ProfileLabel: " ", ModelID: " "}
-	if resolvedProfileID(nil) != nil || resolvedProfileID(emptyConfig) != nil {
-		t.Fatal("resolvedProfileID should omit missing profile ids")
-	}
-	if resolvedProfileLabel(nil) != nil || resolvedProfileLabel(emptyConfig) != nil {
-		t.Fatal("resolvedProfileLabel should omit missing profile labels")
-	}
-	if resolvedModelID(nil) != nil || resolvedModelID(emptyConfig) != nil {
-		t.Fatal("resolvedModelID should omit missing model ids")
-	}
-
-	document := library.ReaderDocument{
-		Blocks: []library.ReaderBlock{
-			{Section: "body", PlainText: " first "},
-			{Section: "body", Text: " second "},
-			{Section: "postscript", PlainText: "ignored"},
-		},
-	}
-	if got := readerDocumentBodyText(document); got != "first\nsecond" {
-		t.Fatalf("readerDocumentBodyText should join body plain text and fallback text, got %q", got)
-	}
-
-	preview := map[string]any{
-		"batches": []map[string]any{{
-			"episodeIndexes": []string{"2", "10"},
-			"chunkCount":     3,
-		}},
-	}
-	indexes := previewEpisodeIndexes(preview)
-	if len(indexes) != 2 || indexes[0] != "2" || indexes[1] != "10" {
-		t.Fatalf("unexpected preview indexes: %+v", indexes)
-	}
-	if count := previewChunkCount(preview); count != 3 {
-		t.Fatalf("unexpected preview chunk count: %d", count)
-	}
-	if indexes := previewEpisodeIndexes(map[string]any{"batches": []any{}}); len(indexes) != 0 {
-		t.Fatalf("malformed preview indexes should be empty: %+v", indexes)
-	}
-	if count := previewChunkCount(map[string]any{"batches": []map[string]any{{"chunkCount": "bad"}}}); count != 0 {
-		t.Fatalf("malformed preview chunk count should be zero: %d", count)
-	}
 	typedPreview := appextraction.PromptPreview{
 		Batches: []appextraction.PromptPreviewBatch{
 			{EpisodeIndexes: []string{"1", "2"}, ChunkCount: 2},
@@ -729,126 +633,10 @@ func TestAIGenerationPreviewHelperBranches(t *testing.T) {
 	if count := promptPreviewChunkCount(typedPreview); count != 6 {
 		t.Fatalf("typed prompt preview chunk count should sum all batches: %d", count)
 	}
-	if got := truncateRunes("abcdef", 3); got != "abc" {
-		t.Fatalf("truncateRunes should cut by rune count, got %q", got)
-	}
-	if got := truncateRunes("abcdef", 0); got != "" {
-		t.Fatalf("truncateRunes with non-positive limit should return empty text, got %q", got)
-	}
-	if compareEpisodeString("10", "2") <= 0 || compareEpisodeString("same", "same") != 0 || compareEpisodeString("alpha", "beta") >= 0 {
-		t.Fatal("compareEpisodeString should compare numeric values first and fallback to lexical order")
-	}
-
-	history := normalizeReaderAssistantHistory([]any{
-		map[string]any{"role": "system", "text": "ignored"},
-		map[string]any{"role": "user", "text": " 質問 "},
-		map[string]any{"role": "assistant", "text": strings.Repeat("a", 700)},
-		"bad",
-	})
-	if len(history) != 2 || history[0]["text"] != "質問" || len([]rune(history[1]["text"])) != 600 {
-		t.Fatalf("reader assistant history should trim, filter, and truncate: %+v", history)
-	}
-	longHistory := []any{}
-	for index := 0; index < 10; index++ {
-		longHistory = append(longHistory, map[string]any{"role": "user", "text": fmt.Sprintf("質問%d", index)})
-	}
-	latestHistory := normalizeReaderAssistantHistory(longHistory)
-	if len(latestHistory) != 8 || latestHistory[0]["text"] != "質問2" || latestHistory[7]["text"] != "質問9" {
-		t.Fatalf("reader assistant history should keep the latest 8 messages: %+v", latestHistory)
-	}
-	if len(normalizeReaderAssistantHistory("bad")) != 0 {
-		t.Fatal("malformed history should be ignored")
-	}
-	if got := readerAssistantSearchQuery("アリス ボブについて"); got != "ボブについて" {
-		t.Fatalf("readerAssistantSearchQuery should pick the longest bounded term, got %q", got)
-	}
-	if snippet := snippetAround("0123456789abcdef", 8, 2, 6); snippet != "56789a" {
-		t.Fatalf("unexpected snippet: %q", snippet)
-	}
-	if snippet := snippetAround("short", 99, 10, 4); snippet != "rt" {
-		t.Fatalf("snippetAround should clamp oversized positions, got %q", snippet)
-	}
-	japaneseText := strings.Repeat("あ", 100) + "ボブ"
-	bytePosition := strings.Index(strings.ToLower(japaneseText), "ボブ")
-	runePosition := runeOffsetForByteIndex(strings.ToLower(japaneseText), bytePosition)
-	japaneseSnippet := snippetAround(japaneseText, runePosition, len([]rune("ボブ")), 20)
-	if !strings.Contains(japaneseSnippet, "ボブ") {
-		t.Fatalf("multi-byte snippet should include the match without panicking: %q", japaneseSnippet)
-	}
-	if offset := runeOffsetForByteIndex("abc", -1); offset != 0 {
-		t.Fatalf("runeOffsetForByteIndex should clamp negative byte indexes, got %d", offset)
-	}
-	if firstNonEmptyString("", " value ") != " value " {
-		t.Fatal("firstNonEmptyString should return first non-empty value")
-	}
-	if firstNonEmptyString("", "") != "" {
-		t.Fatal("firstNonEmptyString should return empty when no values are present")
-	}
-	if elapsedMsBetweenISO("bad", ai.NowISO()) != 0 || maxInt(1, 2) != 2 || maxInt(3, 2) != 3 || estimateTokenCount("") != 0 {
-		t.Fatal("reader assistant helper fallbacks should be stable")
-	}
-	usageRequests := readerAssistantUsageRequests([]map[string]any{{"name": "search_episodes"}}, 3, 4)
-	if len(usageRequests) != 2 || usageRequests[0].Kind != "tool_call" || usageRequests[1].Kind != "final_answer" || usageRequests[1].TotalTokens != 7 {
-		t.Fatalf("unexpected usage request summary: %+v", usageRequests)
-	}
-}
-
-func TestGenerateAndSaveExtractionDirectBranches(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
-	stateStore := store.New(dataDir)
-	if err := stateStore.Initialize(); err != nil {
-		t.Fatalf("initialize store: %v", err)
-	}
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
-	handler := newTestServerWithLibraryAndStore(dataDir, libraryService, stateStore)
-	server := handler.(*Server)
-	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
-	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-
-	preview, err := server.extractionPromptPreview(context.Background(), novelID, "1", nil)
-	if err != nil {
-		t.Fatalf("extractionPromptPreview returned error: %v", err)
-	}
-	if indexes := previewEpisodeIndexes(preview); len(indexes) != 1 || indexes[0] != "1" || previewChunkCount(preview) != 1 {
-		t.Fatalf("unexpected prompt preview: %+v", preview)
-	}
-	emptyPreview, err := (&Server{}).extractionPromptPreview(context.Background(), novelID, "1", nil)
-	if err != nil {
-		t.Fatalf("nil-library extractionPromptPreview returned error: %v", err)
-	}
-	if len(previewEpisodeIndexes(emptyPreview)) != 0 || previewChunkCount(emptyPreview) != 0 {
-		t.Fatalf("nil-library prompt preview should be empty: %+v", emptyPreview)
-	}
-
-	if err := server.generateAndSaveExtraction(context.Background(), novelID, "1", nil, nil); err != nil {
-		t.Fatalf("heuristic generateAndSaveExtraction returned error: %v", err)
-	}
-	heuristic, ok, err := characters.LoadSummaryForEpisodes(server.stateDir(), novelID, "1", []string{"1"})
-	if err != nil || !ok || heuristic.Status != "ready" {
-		t.Fatalf("heuristic summary should be readable: ok=%v summary=%+v err=%v", ok, heuristic, err)
-	}
-	heuristicPreview, err := server.generateExtractionPreview(context.Background(), novelID, "1", nil, nil, []string{"1"}, nil)
-	if err != nil || heuristicPreview.Status != "ready" || heuristicPreview.ProcessedUpToEpisodeIndex == nil {
-		t.Fatalf("heuristic preview should be built without touching state profiles: preview=%+v err=%v", heuristicPreview, err)
-	}
-
-	if _, err := stateStore.PutAIGenerationPreferredMode("llm"); err != nil {
-		t.Fatalf("PutAIGenerationPreferredMode returned error: %v", err)
-	}
-	if err := server.generateAndSaveExtraction(context.Background(), novelID, "1", nil, nil); err == nil {
-		t.Fatal("disabled generateAndSaveExtraction should fail")
-	}
-	if _, err := server.generateExtractionPreview(context.Background(), novelID, "1", nil, nil, []string{"1"}, nil); err == nil {
-		t.Fatal("disabled generateExtractionPreview should fail")
-	}
-	afterDisabled, ok, err := characters.LoadSummaryForEpisodes(server.stateDir(), novelID, "1", []string{"1"})
-	if err != nil || !ok || afterDisabled.Status != heuristic.Status || len(afterDisabled.Characters) != len(heuristic.Characters) {
-		t.Fatalf("disabled summary should leave existing summary unchanged: ok=%v summary=%+v err=%v", ok, afterDisabled, err)
-	}
 }
 
 func TestLibraryNovelsSortByLastActivityAt(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	db, err := sql.Open("sqlite", filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
 	if err != nil {
 		t.Fatalf("open library sqlite: %v", err)
@@ -908,7 +696,7 @@ novels:
 
 func TestLibraryNovelsExposePublicationCover(t *testing.T) {
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "1")
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -964,7 +752,7 @@ func TestLibraryNovelsExposePublicationCover(t *testing.T) {
 }
 
 func TestProcessCharacterJobMarksFailedOnGenerationError(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -1008,7 +796,7 @@ func TestProcessCharacterJobMarksFailedOnGenerationError(t *testing.T) {
 }
 
 func TestCharacterJobSubmitStoresGenerationStrategy(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -1040,7 +828,7 @@ func TestCharacterJobSubmitStoresGenerationStrategy(t *testing.T) {
 }
 
 func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -1079,7 +867,7 @@ func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
 }
 
 func TestCharacterJobControlEndpoint(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatal(err)
@@ -1116,278 +904,6 @@ func TestCharacterJobControlEndpoint(t *testing.T) {
 		t.Fatalf("cancel response = %+v", canceled)
 	}
 	requestJSON(t, handler, http.MethodPatch, path, map[string]any{"action": "resume"}, http.StatusConflict)
-}
-
-func TestReaderAssistantToolContextUsesBoundaryTools(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
-	stateStore := store.New(dataDir)
-	if err := stateStore.Initialize(); err != nil {
-		t.Fatalf("initialize store: %v", err)
-	}
-	if err := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state")); err != nil {
-		t.Fatalf("initialize character state dirs: %v", err)
-	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
-	server := handler.(*Server)
-	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
-	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	toc, err := server.library.GetToc(context.Background(), novelID)
-	if err != nil || toc == nil || len(toc.Episodes) < 1 {
-		t.Fatalf("fixture should include episodes: toc=%+v err=%v", toc, err)
-	}
-	current, err := server.library.GetEpisode(context.Background(), novelID, toc.Episodes[0].EpisodeIndex)
-	if err != nil || current == nil {
-		t.Fatalf("load current fixture episode: episode=%+v err=%v", current, err)
-	}
-	streamEvents := []map[string]any{}
-	requests, results, ok := server.readerAssistantToolContext(
-		context.Background(),
-		novelID,
-		toc.Title,
-		current.EpisodeIndex,
-		episodeReference(current),
-		readerDocumentBodyText(current.ReaderDocument),
-		"本文",
-		toc.Episodes,
-		func(event map[string]any) bool {
-			streamEvents = append(streamEvents, event)
-			return true
-		},
-	)
-	if !ok {
-		t.Fatal("reader assistant tool context stream sink should complete")
-	}
-	if len(requests) < 6 || len(results) < 6 {
-		t.Fatalf("reader assistant should execute multiple boundary tools: requests=%+v results=%+v", requests, results)
-	}
-	if len(streamEvents) != len(requests)*2 || streamEvents[0]["type"] != "tool_call" || streamEvents[1]["type"] != "tool_result" {
-		t.Fatalf("reader assistant should stream each tool boundary during context construction: %+v", streamEvents)
-	}
-	previous := results[1]["result"].(map[string]any)
-	if previous["status"] != "not_available" {
-		t.Fatalf("first episode should have a not_available previous episode result: %+v", previous)
-	}
-	var searchResult map[string]any
-	for _, result := range results {
-		if result["name"] == "search_episodes" {
-			searchResult = result["result"].(map[string]any)
-		}
-	}
-	if searchResult == nil || len(searchResult["matches"].([]map[string]any)) == 0 {
-		t.Fatalf("search tool should find fixture body text: %+v", results)
-	}
-	guardedSearchResult := server.searchEpisodesResult(context.Background(), novelID, "本文", toc.Episodes, "missing")
-	if guardedSearchResult["spoilerGuard"] != "closed" || len(guardedSearchResult["matches"].([]map[string]any)) != 0 {
-		t.Fatalf("search tool should fail closed when the current episode is missing from TOC: %+v", guardedSearchResult)
-	}
-	start, end := readerAssistantRangeAround(nil, "1")
-	if episodeNumberByIndex(toc.Episodes, "missing") != 0 || start != 1 || end != 1 {
-		t.Fatal("reader assistant range helpers should handle missing indexes")
-	}
-	fakeSixEpisodeToc := []library.TocEpisodeSummary{
-		{EpisodeIndex: "1", Title: "Episode 1"},
-		{EpisodeIndex: "2", Title: "Episode 2"},
-		{EpisodeIndex: "3", Title: "Episode 3"},
-		{EpisodeIndex: "4", Title: "Episode 4"},
-		{EpisodeIndex: "5", Title: "Episode 5"},
-		{EpisodeIndex: "6", Title: "Episode 6"},
-	}
-	recentStart, recentEnd, err := resolveReaderAssistantEpisodeRange(readerAssistantContext{
-		CurrentEpisodeIndex:          "6",
-		CurrentEpisodeNumber:         6,
-		SpoilerBoundaryEpisodeIndex:  "5",
-		SpoilerBoundaryEpisodeNumber: 5,
-		TocEpisodes:                  fakeSixEpisodeToc,
-		RecentPreviousEpisodeCount:   readerAssistantRecentPreviousEpisodeCount("直近5話の流れを要約して"),
-	}, map[string]any{})
-	if err != nil || recentStart != 1 || recentEnd != 5 {
-		t.Fatalf("recent previous range should exclude current episode: start=%d end=%d err=%v", recentStart, recentEnd, err)
-	}
-	inclusiveStart, inclusiveEnd, err := resolveReaderAssistantEpisodeRange(readerAssistantContext{
-		CurrentEpisodeIndex:          "6",
-		CurrentEpisodeNumber:         6,
-		SpoilerBoundaryEpisodeIndex:  "6",
-		SpoilerBoundaryEpisodeNumber: 6,
-		TocEpisodes:                  fakeSixEpisodeToc,
-		RecentPreviousEpisodeCount:   readerAssistantRecentPreviousEpisodeCount("直近5話の流れを要約して"),
-	}, map[string]any{})
-	if err != nil || inclusiveStart != 2 || inclusiveEnd != 6 {
-		t.Fatalf("current-inclusive recent range should end at current episode: start=%d end=%d err=%v", inclusiveStart, inclusiveEnd, err)
-	}
-	explicitStart, explicitEnd, err := resolveReaderAssistantEpisodeRange(readerAssistantContext{
-		CurrentEpisodeIndex:          "6",
-		CurrentEpisodeNumber:         6,
-		SpoilerBoundaryEpisodeIndex:  "6",
-		SpoilerBoundaryEpisodeNumber: 6,
-		TocEpisodes:                  fakeSixEpisodeToc,
-		RecentPreviousEpisodeCount:   readerAssistantRecentPreviousEpisodeCount("直近5話の流れを要約して"),
-	}, map[string]any{"startEpisodeNumber": 1, "endEpisodeNumber": 6})
-	if err != nil || explicitStart != 1 || explicitEnd != 6 {
-		t.Fatalf("explicit tool range should not be overridden by recent previous intent: start=%d end=%d err=%v", explicitStart, explicitEnd, err)
-	}
-	parsedEpisodeNumber, err := readerAssistantEpisodeNumberArg(" 4 ", 1, 6)
-	if err != nil || parsedEpisodeNumber != 4 {
-		t.Fatalf("episode number string should parse: number=%d err=%v", parsedEpisodeNumber, err)
-	}
-	floatEpisodeNumber, err := readerAssistantEpisodeNumberArg(float64(5), 1, 6)
-	if err != nil || floatEpisodeNumber != 5 {
-		t.Fatalf("episode number float should parse when integral: number=%d err=%v", floatEpisodeNumber, err)
-	}
-	if _, err := readerAssistantEpisodeNumberArg(float64(5.5), 1, 6); err == nil {
-		t.Fatal("fractional episode number should be rejected")
-	}
-	if !readerAssistantEpisodeVisible(readerAssistantContext{CurrentEpisodeIndex: "6", TocEpisodes: fakeSixEpisodeToc}, "5") {
-		t.Fatal("episode before current index should be visible")
-	}
-	boundedContext := readerAssistantContext{
-		CurrentEpisodeIndex:          "6",
-		CurrentEpisodeNumber:         6,
-		SpoilerBoundaryEpisodeIndex:  "5",
-		SpoilerBoundaryEpisodeNumber: 5,
-		CurrentEpisodeRef:            map[string]any{"episodeIndex": "6", "title": "Episode 6"},
-		CurrentExcerpt:               "boundary hidden excerpt",
-		TocEpisodes:                  fakeSixEpisodeToc,
-	}
-	if readerAssistantEpisodeVisible(boundedContext, "6") || !readerAssistantEpisodeVisible(boundedContext, "5") {
-		t.Fatal("visibility should use the spoiler boundary independently from the current episode")
-	}
-	boundedCurrentResult := server.executeReaderAssistantTool(context.Background(), boundedContext, "get_current_episode", `{}`)
-	if boundedCurrentResult.Name != "get_current_episode" ||
-		boundedCurrentResult.Result["excerpt"] != "" ||
-		boundedCurrentResult.Result["currentEpisode"].(map[string]any)["episodeIndex"] != "6" {
-		t.Fatalf("current episode outside the boundary should return metadata without an excerpt: %+v", boundedCurrentResult)
-	}
-	if readerAssistantEpisodeVisible(readerAssistantContext{CurrentEpisodeIndex: "6", TocEpisodes: fakeSixEpisodeToc}, "missing") {
-		t.Fatal("missing episode should not be visible")
-	}
-	if message := readerAssistantToolResultMessage("load_episode_range"); message != "既読範囲の本文を確認しました。" {
-		t.Fatalf("tool result message should be formal completion text: %s", message)
-	}
-	if note := readerAssistantRecentPreviousScopeNote(readerAssistantContext{
-		CurrentEpisodeIndex:          "6",
-		CurrentEpisodeNumber:         6,
-		SpoilerBoundaryEpisodeIndex:  "5",
-		SpoilerBoundaryEpisodeNumber: 5,
-		TocEpisodes:                  fakeSixEpisodeToc,
-		RecentPreviousEpisodeCount:   5,
-	}); !strings.Contains(note, "第1話〜第5話") || !strings.Contains(note, "第5話より先は要約対象に含めない") {
-		t.Fatalf("recent previous scope note should give concrete boundaries: %s", note)
-	}
-
-	fakeTwoEpisodeToc := []library.TocEpisodeSummary{
-		{EpisodeIndex: toc.Episodes[0].EpisodeIndex, Title: "Episode 1"},
-		{EpisodeIndex: "2", Title: "Episode 2"},
-	}
-	previousReady := server.previousEpisodeResult(context.Background(), novelID, toc.Title, "2", fakeTwoEpisodeToc)
-	if previousReady["status"] != "ready" {
-		t.Fatalf("synthetic second episode should load first episode as previous: %+v", previousReady)
-	}
-	if (&Server{}).loadEpisodeRangeResult(context.Background(), novelID, toc.Title, fakeTwoEpisodeToc, 1, 2) != nil {
-		t.Fatal("nil-library range load should be unavailable")
-	}
-	if episodeReference(nil) != nil {
-		t.Fatal("nil episode reference should stay nil")
-	}
-	if episode, err := (&Server{}).readerAssistantEpisode(context.Background(), novelID, "1"); err != nil || episode != nil {
-		t.Fatalf("nil-library episode loader should return nil without error: episode=%+v err=%v", episode, err)
-	}
-	emptySnapshot := (&Server{dataDir: t.TempDir()}).characterSnapshotResult("missing", "1", nil)
-	if emptySnapshot["status"] != "not_generated" {
-		t.Fatalf("missing character snapshot should be not_generated: %+v", emptySnapshot)
-	}
-	if config, err := (&Server{}).resolveReaderAssistantConfig(); err != nil || config != nil {
-		t.Fatalf("nil-store reader config should be empty: config=%+v err=%v", config, err)
-	}
-}
-
-func TestReaderAssistantUsageRecorderBranches(t *testing.T) {
-	server := &Server{dataDir: t.TempDir()}
-	if err := server.recordReaderAssistantUsage(readerAssistantUsageInput{
-		RunID:                        "failed-reader-run",
-		Status:                       "failed",
-		NovelID:                      "novel-1",
-		NovelTitle:                   "",
-		CurrentEpisodeIndex:          "1",
-		CurrentEpisodeNumber:         6,
-		SpoilerBoundaryEpisodeIndex:  "5",
-		SpoilerBoundaryEpisodeNumber: 5,
-		CurrentPosition:              42,
-		Message:                      "hello",
-		GenerationMode:               "remote",
-		ToolRequests:                 []map[string]any{{"name": "load_episode_range", "arguments": map[string]any{"startEpisodeNumber": 1, "endEpisodeNumber": 5}}},
-		ToolResults:                  []map[string]any{{"name": "load_episode_range", "result": map[string]any{"summary": strings.Repeat("長", 1200), "startEpisodeNumber": 1, "endEpisodeNumber": 5}}},
-		RecentPreviousEpisodeCount:   5,
-		ErrorMessage:                 "provider failed",
-	}); err != nil {
-		t.Fatalf("recordReaderAssistantUsage returned error: %v", err)
-	}
-	usage, ok, err := ai.LoadUsageRun(server.aiUsageDBPath(), "failed-reader-run")
-	if err != nil || !ok {
-		t.Fatalf("failed reader usage should be readable: ok=%v usage=%+v err=%v", ok, usage, err)
-	}
-	if usage.Status != "failed" || usage.ErrorMessage == nil || usage.ToolCallCount != 1 || usage.ToolResultCount != 1 || len(usage.Requests) != 2 {
-		t.Fatalf("unexpected failed reader usage: %+v", usage)
-	}
-	snapshot, ok := usage.Snapshot.(map[string]any)
-	if !ok {
-		t.Fatalf("reader usage snapshot should be a metadata object: %#v", usage.Snapshot)
-	}
-	readingContext, ok := snapshot["readingContext"].(map[string]any)
-	if !ok || readingContext["currentPosition"] != float64(42) || readingContext["recentPreviousEpisodeCount"] != float64(5) {
-		t.Fatalf("reader usage snapshot should persist debug reading context: %#v", snapshot)
-	}
-	recentRange, ok := readingContext["recentPreviousRange"].(map[string]any)
-	if !ok || recentRange["startEpisodeNumber"] != float64(1) || recentRange["endEpisodeNumber"] != float64(5) {
-		t.Fatalf("reader usage snapshot should persist recent previous range: %#v", readingContext)
-	}
-	toolRequests, ok := snapshot["toolRequests"].([]any)
-	if !ok || len(toolRequests) != 1 {
-		t.Fatalf("reader usage snapshot should persist sanitized tool requests: %#v", snapshot)
-	}
-	toolResults, ok := snapshot["toolResults"].([]any)
-	if !ok || len(toolResults) != 1 {
-		t.Fatalf("reader usage snapshot should persist sanitized tool results: %#v", snapshot)
-	}
-	firstToolResult := toolResults[0].(map[string]any)["result"].(map[string]any)
-	if len([]rune(firstToolResult["summary"].(string))) != 1000 || firstToolResult["startEpisodeNumber"] != float64(1) {
-		t.Fatalf("reader usage snapshot should truncate large tool result text while preserving range metadata: %#v", firstToolResult)
-	}
-	recentRangeCases := []struct {
-		name        string
-		endNumber   int
-		count       int
-		wantStart   int
-		wantEnd     int
-		wantMissing bool
-	}{
-		{name: "excluded current", endNumber: 5, count: 5, wantStart: 1, wantEnd: 5},
-		{name: "included current", endNumber: 6, count: 5, wantStart: 2, wantEnd: 6},
-		{name: "first episode", endNumber: 1, count: 5, wantStart: 1, wantEnd: 1},
-		{name: "missing boundary", endNumber: 0, count: 5, wantMissing: true},
-		{name: "missing count", endNumber: 6, count: 0, wantMissing: true},
-	}
-	for _, tc := range recentRangeCases {
-		t.Run("usage recent range "+tc.name, func(t *testing.T) {
-			recentRange := readerAssistantUsageRecentPreviousRange(tc.endNumber, tc.count)
-			if tc.wantMissing {
-				if recentRange != nil {
-					t.Fatalf("recent range should be absent: %+v", recentRange)
-				}
-				return
-			}
-			if recentRange["startEpisodeNumber"] != tc.wantStart || recentRange["endEpisodeNumber"] != tc.wantEnd {
-				t.Fatalf("recent range = %+v, want %d..%d", recentRange, tc.wantStart, tc.wantEnd)
-			}
-		})
-	}
-	sanitizedList := sanitizeReaderAssistantSnapshotValue([]any{"ok", strings.Repeat("あ", 1200)}).([]any)
-	if sanitizedList[0] != "ok" || len([]rune(sanitizedList[1].(string))) != 1000 {
-		t.Fatalf("snapshot sanitizer should handle generic arrays and truncate strings: %#v", sanitizedList)
-	}
-	conversation, ok := snapshot["conversation"].(map[string]any)
-	if !ok || conversation["message"] != nil || conversation["answer"] != nil || conversation["messageChars"] == nil {
-		t.Fatalf("reader usage snapshot should persist only conversation metadata: %#v", snapshot)
-	}
 }
 
 func TestServerAddsCORSHeadersAndHandlesPreflight(t *testing.T) {
@@ -1674,7 +1190,7 @@ func TestExtractionTargetLockCleansUp(t *testing.T) {
 func TestServerRoutesCoverContractLikePaths(t *testing.T) {
 	fetcherServer := newHTTPAPIFetcherServer(t)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -1996,7 +1512,7 @@ func TestServerFetcherRemoveDefaultsWithFilesToTrue(t *testing.T) {
 	t.Cleanup(fetcherServer.Close)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2037,7 +1553,7 @@ func TestServerFetcherRemovePrunesViewerState(t *testing.T) {
 	t.Cleanup(fetcherServer.Close)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2072,7 +1588,7 @@ job_ids:
 	if _, err := stateStore.CreateBookmark(store.Bookmark{NovelID: novelID, EpisodeIndex: "1", Position: 12}); err != nil {
 		t.Fatalf("CreateBookmark returned error: %v", err)
 	}
-	if err := server.saveExtractionCheckpoint(novelID, "1", extractionCheckpoint{
+	if err := server.extractionRuntime().SaveCheckpoint(novelID, "1", checkpointstore.Checkpoint{
 		SchemaVersion:           1,
 		NovelID:                 novelID,
 		UpToEpisodeIndex:        "1",
@@ -2176,7 +1692,7 @@ job_ids:
 	if jobs, ok, err := extractdomain.LoadJobs(server.stateDir(), novelID); err != nil || ok || len(jobs) != 0 {
 		t.Fatalf("character jobs should be pruned: ok=%v jobs=%+v err=%v", ok, jobs, err)
 	}
-	if server.extractionCheckpointExists(novelID, "1") {
+	if server.extractionRuntime().CheckpointExists(novelID, "1") {
 		t.Fatal("character checkpoint should be pruned")
 	}
 	if _, ok, err := ai.LoadUsageRun(server.aiUsageDBPath(), "run-target-remove"); err != nil || ok {
@@ -2201,7 +1717,7 @@ func TestServerFetcherRemoveKeepsAcceptedAndDoesNotPartiallyPruneWhenViewerState
 	t.Cleanup(fetcherServer.Close)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2243,7 +1759,7 @@ func TestServerFetcherDownloadNormalizesTargets(t *testing.T) {
 	t.Cleanup(fetcherServer.Close)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2274,7 +1790,7 @@ func TestServerFetcherPreservesFetcherHTTPStatuses(t *testing.T) {
 	t.Cleanup(fetcherServer.Close)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2316,7 +1832,7 @@ func TestServerFetcherTaskControlsPauseResumeAndCancel(t *testing.T) {
 	t.Cleanup(fetcherServer.Close)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2337,7 +1853,7 @@ func TestServerFetcherTaskControlsPauseResumeAndCancel(t *testing.T) {
 }
 
 func TestMethodAllowHeadersForMultiMethodRoutes(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2371,7 +1887,7 @@ func TestMethodAllowHeadersForMultiMethodRoutes(t *testing.T) {
 func TestServerValidationAndErrorPaths(t *testing.T) {
 	fetcherServer := newHTTPAPIFetcherServer(t)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2680,7 +2196,7 @@ func TestExtractionLookupErrorReturnsBadGateway(t *testing.T) {
 }
 
 func TestTermsEndpointUsesCharacterCommitFrontierAndDistinguishesEmptyState(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2721,7 +2237,7 @@ func TestTermsEndpointUsesCharacterCommitFrontierAndDistinguishesEmptyState(t *t
 }
 
 func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2755,7 +2271,7 @@ func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("save completed job: %v", err)
 	}
-	checkpointPath := server.extractionCheckpointPath(novelID, episodeIndex)
+	checkpointPath := server.extractionRuntime().CheckpointPath(novelID, episodeIndex)
 	if err := os.MkdirAll(filepath.Dir(checkpointPath), 0o755); err != nil {
 		t.Fatalf("mkdir checkpoint dir: %v", err)
 	}
@@ -2802,7 +2318,7 @@ func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
 }
 
 func TestExtractionClearEndpointRejectsActiveJob(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -2853,7 +2369,7 @@ func TestServerDegradedDependencies(t *testing.T) {
 }
 
 func TestServerFallbackStateBranches(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
@@ -2936,7 +2452,7 @@ func TestReaderAssistantUsesConfiguredOpenRouterProvider(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -3061,7 +2577,7 @@ func TestReaderAssistantRunsOpenRouterToolLoop(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -3097,382 +2613,6 @@ func TestReaderAssistantRunsOpenRouterToolLoop(t *testing.T) {
 	toolRequests := response["toolRequests"].([]any)
 	if len(toolRequests) != 1 || toolRequests[0].(map[string]any)["name"] != "load_episode_range" {
 		t.Fatalf("response should expose executed tool request: %+v", response)
-	}
-}
-
-func TestReaderAssistantToolExecutionBranches(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
-	stateStore := store.New(dataDir)
-	if err := stateStore.Initialize(); err != nil {
-		t.Fatalf("initialize store: %v", err)
-	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
-	server := handler.(*Server)
-	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
-	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	toc, err := server.library.GetToc(context.Background(), novelID)
-	if err != nil || toc == nil || len(toc.Episodes) == 0 {
-		t.Fatalf("load toc: toc=%+v err=%v", toc, err)
-	}
-	current, err := server.library.GetEpisode(context.Background(), novelID, toc.Episodes[0].EpisodeIndex)
-	if err != nil || current == nil {
-		t.Fatalf("load current episode: episode=%+v err=%v", current, err)
-	}
-	contextInfo := readerAssistantContext{
-		NovelID:                    novelID,
-		NovelTitle:                 toc.Title,
-		CurrentEpisodeIndex:        current.EpisodeIndex,
-		CurrentEpisodeNumber:       1,
-		CurrentEpisodeRef:          episodeReference(current),
-		CurrentExcerpt:             readerDocumentBodyText(current.ReaderDocument),
-		CurrentPosition:            0,
-		Message:                    "直近1話",
-		TocEpisodes:                toc.Episodes,
-		RecentPreviousEpisodeCount: 1,
-		HitRegistry:                newReaderAssistantHitRegistry(),
-	}
-
-	currentResult := server.executeReaderAssistantTool(context.Background(), contextInfo, "get_current_episode", `{}`)
-	if currentResult.Result["excerpt"] == "" {
-		t.Fatalf("current-inclusive requests should expose the current excerpt: %+v", currentResult)
-	}
-	rangeResult := server.executeReaderAssistantTool(context.Background(), contextInfo, "load_episode_range", `{"startEpisodeNumber":1,"endEpisodeNumber":1}`)
-	if rangeResult.Name != "load_episode_range" || rangeResult.Result["episodeCount"].(int) == 0 {
-		t.Fatalf("load_episode_range should load fixture episode: %+v", rangeResult)
-	}
-	summaryResult := server.executeReaderAssistantTool(context.Background(), contextInfo, "load_episode_range", `{"startEpisodeNumber":1,"endEpisodeNumber":1,"output":"summary","summaryPurpose":"plot","summaryFocus":"流れ"}`)
-	if summaryResult.Name != "load_episode_range" || summaryResult.Result["generatedBy"] != "local" {
-		t.Fatalf("summary range should use local summarizer result: %+v", summaryResult)
-	}
-	if summaryResult.Result["summaryPurpose"] != "plot" || summaryResult.Result["summaryFocus"] != "流れ" {
-		t.Fatalf("summary range should preserve requested log fields: %+v", summaryResult)
-	}
-	rangeRecovery := readerAssistantToolRecovery("load_episode_range", fmtEpisodeRangeError(readerAssistantMaxEpisodeRangeCount))
-	if !strings.Contains(rangeRecovery.Result["guidance"].(string), "第1〜20話") || !strings.Contains(rangeRecovery.Result["guidance"].(string), "第21〜30話") {
-		t.Fatalf("range recovery guidance should suggest concrete split ranges: %+v", rangeRecovery)
-	}
-	searchResult := server.executeReaderAssistantTool(context.Background(), contextInfo, "search_episodes", `{"query":"本文","startEpisodeNumber":1,"endEpisodeNumber":1}`)
-	if searchResult.Name != "search_episodes" || len(searchResult.Result["matches"].([]map[string]any)) == 0 {
-		t.Fatalf("search_episodes should find fixture text: %+v", searchResult)
-	}
-	fullTextResult := server.executeReaderAssistantTool(context.Background(), contextInfo, "search_full_text", `{"query":"本文","maxResults":10}`)
-	fullTextMatches := fullTextResult.Result["matches"].([]map[string]any)
-	if fullTextResult.Name != "search_full_text" || len(fullTextMatches) == 0 || fullTextMatches[0]["hitId"] == "" {
-		t.Fatalf("search_full_text should return registered hits: %+v", fullTextResult)
-	}
-	if fullTextResult.Result["returnedCount"] != len(fullTextMatches) || fullTextResult.Result["candidateCount"].(int) < len(fullTextMatches) {
-		t.Fatalf("search_full_text should expose result counts: %+v", fullTextResult)
-	}
-	if len(fullTextResult.Result["topMatches"].([]map[string]any)) == 0 {
-		t.Fatalf("search_full_text should expose top matches: %+v", fullTextResult)
-	}
-	if metadata, ok := fullTextResult.Result["metadata"].(map[string]any); !ok || metadata["candidateCount"] != fullTextResult.Result["candidateCount"] {
-		t.Fatalf("search_full_text should expose metadata counts: %+v", fullTextResult)
-	}
-	truncatedResult := server.executeReaderAssistantTool(context.Background(), contextInfo, "search_full_text", `{"query":"本文","maxResults":1}`)
-	truncatedMatches := truncatedResult.Result["matches"].([]map[string]any)
-	if truncatedResult.Result["returnedCount"] != len(truncatedMatches) || truncatedResult.Result["candidateCount"].(int) < len(truncatedMatches) {
-		t.Fatalf("truncated search should expose consistent counts: %+v", truncatedResult)
-	}
-	if truncatedResult.Result["candidateCount"].(int) > 1 && truncatedResult.Result["truncated"] != true {
-		t.Fatalf("truncated search should flag truncation: %+v", truncatedResult)
-	}
-	if truncatedResult.Result["candidateCount"].(int) > 1 && truncatedResult.Result["topMatchesTruncated"] != true {
-		t.Fatalf("truncated search should flag top match truncation: %+v", truncatedResult)
-	}
-	passageResult := server.executeReaderAssistantTool(context.Background(), contextInfo, "load_passages", fmt.Sprintf(`{"hitIds":[%q],"contextChars":400}`, fullTextMatches[0]["hitId"]))
-	if passageResult.Name != "load_passages" || len(passageResult.Result["passages"].([]map[string]any)) != 1 {
-		t.Fatalf("load_passages should load hit context: %+v", passageResult)
-	}
-	passage := passageResult.Result["passages"].([]map[string]any)[0]
-	passageRange := passage["range"].(map[string]any)
-	passageStart := passageRange["start"].(int)
-	passageEnd := passageRange["end"].(int)
-	passagePosition := passage["position"].(int)
-	passageText := passage["text"].(string)
-	if passageStart > passagePosition || passageEnd <= passagePosition || !strings.Contains(passageText, "本文") {
-		t.Fatalf("load_passages should return Japanese hit context with a covering range: %+v", passage)
-	}
-	missingPassage := server.executeReaderAssistantTool(context.Background(), contextInfo, "load_passages", `{"hitIds":["missing"],"contextChars":400}`)
-	if missingPassage.Name != "tool_recovery" || missingPassage.Result["toolName"] != "load_passages" {
-		t.Fatalf("missing hit should return tool recovery: %+v", missingPassage)
-	}
-	badFullText := server.executeReaderAssistantTool(context.Background(), contextInfo, "search_full_text", `{"query":"本文","maxResults":51}`)
-	if badFullText.Name != "tool_recovery" || badFullText.Result["toolName"] != "search_full_text" {
-		t.Fatalf("bad full text arguments should return tool recovery: %+v", badFullText)
-	}
-	longQuery := strings.Repeat("あ", readerAssistantMaxFullTextQueryRunes+1)
-	badFullTextQuery := server.executeReaderAssistantTool(context.Background(), contextInfo, "search_full_text", fmt.Sprintf(`{"query":%q}`, longQuery))
-	if badFullTextQuery.Name != "tool_recovery" || badFullTextQuery.Result["toolName"] != "search_full_text" {
-		t.Fatalf("long full text query should return tool recovery: %+v", badFullTextQuery)
-	}
-	manyTermQuery := "one two three four five six seven"
-	badFullTextTerms := server.executeReaderAssistantTool(context.Background(), contextInfo, "search_full_text", fmt.Sprintf(`{"query":%q}`, manyTermQuery))
-	if badFullTextTerms.Name != "tool_recovery" || badFullTextTerms.Result["toolName"] != "search_full_text" {
-		t.Fatalf("full text query with too many terms should return tool recovery: %+v", badFullTextTerms)
-	}
-	badPassages := server.executeReaderAssistantTool(context.Background(), contextInfo, "load_passages", `{"hitIds":[]}`)
-	if badPassages.Name != "tool_recovery" || badPassages.Result["toolName"] != "load_passages" {
-		t.Fatalf("bad passage arguments should return tool recovery: %+v", badPassages)
-	}
-	recovery := server.executeReaderAssistantTool(context.Background(), contextInfo, "load_episode", `{"episodeIndex":"999"}`)
-	if recovery.Name != "tool_recovery" || recovery.Result["toolName"] != "load_episode" {
-		t.Fatalf("out-of-bound load should return tool recovery: %+v", recovery)
-	}
-	badSearch := server.executeReaderAssistantTool(context.Background(), contextInfo, "search_episodes", `{}`)
-	if badSearch.Name != "tool_recovery" {
-		t.Fatalf("blank search should return tool recovery: %+v", badSearch)
-	}
-	if _, _, err := resolveReaderAssistantSearchRange(contextInfo, map[string]any{"startEpisodeNumber": 1, "endEpisodeNumber": 99}); err == nil {
-		t.Fatal("search range beyond current episode should return an error")
-	}
-	if _, _, err := resolveReaderAssistantEpisodeRange(contextInfo, map[string]any{"startEpisodeNumber": 1.5}); err == nil {
-		t.Fatal("fractional episode number should return an error")
-	}
-	if readerAssistantRecentPreviousEpisodeCount("現在話も含めて直近5話") != 0 {
-		t.Fatal("current-inclusive recent request should not become previous-only")
-	}
-	contextInfo.History = []map[string]string{{"role": "user", "text": "前の質問"}}
-	if input := buildReaderAssistantInput(contextInfo); !strings.Contains(input, "直近の会話履歴") {
-		t.Fatalf("agent input should include history: %s", input)
-	}
-	contextInfo.CurrentEpisodeNumber = 0
-	instructions := buildReaderAssistantInstructions(contextInfo)
-	if !strings.Contains(instructions, "実際に開いている現在話: 第1話") {
-		t.Fatalf("instructions should fall back to episode 1 label: %s", instructions)
-	}
-	if !strings.Contains(instructions, "lookup_character") || !strings.Contains(instructions, "lookup_term") || !strings.Contains(instructions, "search_full_text") {
-		t.Fatalf("instructions should guide concrete term fallback search: %s", instructions)
-	}
-	if args := decodeToolArguments(`bad json`); len(args) != 0 {
-		t.Fatalf("invalid tool arguments should decode to empty map: %+v", args)
-	}
-	if jsonText := mustJSON(make(chan int)); jsonText != "{}" {
-		t.Fatalf("unmarshalable tool result should fall back to empty object: %s", jsonText)
-	}
-	previous := server.executeReaderAssistantTool(context.Background(), contextInfo, "get_previous_episode", `{}`)
-	if previous.Name != "get_previous_episode" || previous.Result["status"] != "not_available" {
-		t.Fatalf("first episode previous tool should be not_available: %+v", previous)
-	}
-	snapshot := server.executeReaderAssistantTool(context.Background(), contextInfo, "list_characters", `{}`)
-	if snapshot.Name != "list_characters" || snapshot.Result["status"] == "" {
-		t.Fatalf("character snapshot tool should return a status: %+v", snapshot)
-	}
-	if snapshot.Result["status"] == "not_generated" && snapshot.Result["fallbackTool"] != "search_full_text" {
-		t.Fatalf("not_generated character snapshot should suggest full text fallback: %+v", snapshot)
-	}
-	termSnapshot := server.executeReaderAssistantTool(context.Background(), contextInfo, "list_terms", `{}`)
-	if termSnapshot.Name != "list_terms" || termSnapshot.Result["status"] == "" {
-		t.Fatalf("term snapshot tool should return a status: %+v", termSnapshot)
-	}
-	if termSnapshot.Result["status"] == "not_generated" && termSnapshot.Result["fallbackTool"] != "search_full_text" {
-		t.Fatalf("not_generated term snapshot should suggest full text fallback: %+v", termSnapshot)
-	}
-	unsupported := server.executeReaderAssistantTool(context.Background(), contextInfo, "missing_tool", `{}`)
-	if unsupported.Name != "tool_recovery" {
-		t.Fatalf("unsupported tool should return recovery: %+v", unsupported)
-	}
-}
-
-func TestReaderAssistantFullTextToolValidationBranches(t *testing.T) {
-	contextInfo := readerAssistantContext{
-		NovelID:              "novel-a",
-		CurrentEpisodeIndex:  "2",
-		CurrentEpisodeNumber: 2,
-		TocEpisodes: []library.TocEpisodeSummary{
-			{EpisodeIndex: "1", Title: "第一話"},
-			{EpisodeIndex: "2", Title: "第二話"},
-		},
-		HitRegistry: newReaderAssistantHitRegistry(),
-	}
-	if start, end, err := resolveReaderAssistantFullTextSearchRange(contextInfo, map[string]any{}); err != nil || start != 1 || end != 2 {
-		t.Fatalf("default full text range = %d..%d err=%v", start, end, err)
-	}
-	if _, _, err := resolveReaderAssistantFullTextSearchRange(contextInfo, map[string]any{"endEpisodeNumber": 3}); err == nil {
-		t.Fatal("full text range should reject spoiler boundary overflow")
-	}
-	if maxResults, err := readerAssistantMaxResultsArg(nil); err != nil || maxResults != readerAssistantDefaultFullTextResults {
-		t.Fatalf("default maxResults = %d err=%v", maxResults, err)
-	}
-	if _, err := readerAssistantMaxResultsArg(float64(51)); err == nil {
-		t.Fatal("maxResults should reject values above the limit")
-	}
-	if query, err := readerAssistantFullTextQueryArg("  alpha beta  "); err != nil || query != "alpha beta" {
-		t.Fatalf("full text query normalization = %q err=%v", query, err)
-	}
-	if _, err := readerAssistantFullTextQueryArg(strings.Repeat("x", readerAssistantMaxFullTextQueryRunes+1)); err == nil {
-		t.Fatal("full text query should reject long values")
-	}
-	if _, err := readerAssistantFullTextQueryArg("one two three four five six seven"); err == nil {
-		t.Fatal("full text query should reject too many terms")
-	}
-	if contextChars, err := readerAssistantContextCharsArg("1200"); err != nil || contextChars != 1200 {
-		t.Fatalf("contextChars string arg = %d err=%v", contextChars, err)
-	}
-	if _, err := readerAssistantContextCharsArg(float64(1.5)); err == nil {
-		t.Fatal("contextChars should reject fractional numbers")
-	}
-	hitIDs, err := readerAssistantHitIDsArg([]any{"hit-1", "hit-1", "hit-2"})
-	if err != nil || len(hitIDs) != 2 {
-		t.Fatalf("hitIds should deduplicate non-empty values: ids=%+v err=%v", hitIDs, err)
-	}
-	if _, err := readerAssistantHitIDsArg([]any{"a", "b", "c", "d", "e", "f"}); err == nil {
-		t.Fatal("hitIds should reject more than five ids")
-	}
-	terms := readerAssistantSearchTerms("alpha beta alpha")
-	if len(terms) != 2 || terms[0] != "alpha" || terms[1] != "beta" {
-		t.Fatalf("unexpected terms: %+v", terms)
-	}
-	limitedTerms := readerAssistantSearchTerms("one two three four five six seven")
-	if len(limitedTerms) != readerAssistantMaxFullTextTerms {
-		t.Fatalf("search terms should be capped: %+v", limitedTerms)
-	}
-	positions := readerAssistantFindQueryPositions("alpha beta alpha gamma", "alpha beta", terms, 3)
-	if len(positions) == 0 || positions[0] != 0 {
-		t.Fatalf("unexpected query positions: %+v", positions)
-	}
-	cooccurrencePositions := readerAssistantFindQueryPositions("alpha "+strings.Repeat("x", 300)+" beta alpha together.", "missing phrase", terms, 3)
-	if len(cooccurrencePositions) != 3 || cooccurrencePositions[1] <= 0 {
-		t.Fatalf("multi-term fallback should collect term candidates across the episode: %+v", cooccurrencePositions)
-	}
-	if isolatedPositions := readerAssistantFindQueryPositions("alpha "+strings.Repeat("x", 600)+" beta only there.", "missing phrase", terms, 3); len(isolatedPositions) != 2 {
-		t.Fatalf("multi-term fallback should still keep recall for isolated term hits: %+v", isolatedPositions)
-	}
-	if score := readerAssistantTitleScore("alpha title", "alpha", terms); score <= 0 {
-		t.Fatalf("title score should be positive: %f", score)
-	}
-	if score := readerAssistantFullTextScore("alpha beta gamma", 0, "alpha", terms, 0); score <= 1 {
-		t.Fatalf("full text score should include exact match bonuses: %f", score)
-	}
-	if cooccurrenceScore, isolatedScore := readerAssistantFullTextScore("alpha beta gamma", 0, "missing", terms, 0), readerAssistantFullTextScore("alpha "+strings.Repeat("x", 600)+" beta", 0, "missing", terms, 0); cooccurrenceScore <= isolatedScore {
-		t.Fatalf("co-occurring terms should score above isolated term hits: cooccurrence=%f isolated=%f", cooccurrenceScore, isolatedScore)
-	}
-	coverageCandidates := readerAssistantCoverageFullTextCandidates([]readerAssistantFullTextCandidate{
-		{Episode: &library.EpisodeResponse{EpisodeIndex: "1"}, Number: 1, Position: 0, Score: 10},
-		{Episode: &library.EpisodeResponse{EpisodeIndex: "2"}, Number: 2, Position: 0, Score: 9},
-		{Episode: &library.EpisodeResponse{EpisodeIndex: "50"}, Number: 50, Position: 0, Score: 8},
-		{Episode: &library.EpisodeResponse{EpisodeIndex: "100"}, Number: 100, Position: 0, Score: 7},
-	}, []readerAssistantFullTextCandidate{
-		{Episode: &library.EpisodeResponse{EpisodeIndex: "1"}, Number: 1, Position: 0, Score: 10},
-	}, 4)
-	if len(coverageCandidates) < 2 || coverageCandidates[0].Number == 1 {
-		t.Fatalf("coverage candidates should add non-top hits across the range: %+v", coverageCandidates)
-	}
-	matchedEpisodeCount, firstMatchedEpisodeNumber, lastMatchedEpisodeNumber := readerAssistantFullTextDistribution(coverageCandidates)
-	if matchedEpisodeCount == 0 || firstMatchedEpisodeNumber == nil || lastMatchedEpisodeNumber == nil {
-		t.Fatalf("full text distribution should expose matched episode span")
-	}
-	if length := readerAssistantMatchLengthAt("alpha beta", 0, "alpha", terms); length != len([]rune("alpha")) {
-		t.Fatalf("match length = %d", length)
-	}
-	if length := readerAssistantMatchLengthAt("beta alpha", 0, "missing", terms); length != len([]rune("beta")) {
-		t.Fatalf("term fallback match length = %d", length)
-	}
-	if length := readerAssistantMatchLengthAt("gamma", 0, "missing", terms); length != 0 {
-		t.Fatalf("missing match length = %d", length)
-	}
-	start, end := readerAssistantPassageRange("0123456789", 1, 2, 6)
-	if start != 0 || end <= start {
-		t.Fatalf("unexpected passage range near start: %d..%d", start, end)
-	}
-	start, end = readerAssistantPassageRange("0123456789", 20, 1, 6)
-	if end != len([]rune("0123456789")) || start >= end {
-		t.Fatalf("unexpected passage range past end: %d..%d", start, end)
-	}
-	if text := substringRunes("あいうえお", 1, 3); text != "いう" {
-		t.Fatalf("substringRunes returned %q", text)
-	}
-	if text := substringRunes("abc", 5, 2); text != "" {
-		t.Fatalf("out-of-range substringRunes returned %q", text)
-	}
-	if index := byteIndexForRuneOffset("あa", 1); index != len("あ") {
-		t.Fatalf("byteIndexForRuneOffset returned %d", index)
-	}
-	if index := byteIndexForRuneOffset("abc", 99); index != -1 {
-		t.Fatalf("missing byteIndexForRuneOffset returned %d", index)
-	}
-	if !intSliceContains([]int{1, 2}, 2) || intSliceContains([]int{1, 2}, 3) {
-		t.Fatal("intSliceContains returned unexpected result")
-	}
-	if value := stringValue(testStringPtr("ok")); value != "ok" {
-		t.Fatalf("stringValue returned %q", value)
-	}
-	if value := stringValue(nil); value != "" {
-		t.Fatalf("nil stringValue returned %q", value)
-	}
-}
-
-func TestReaderAssistantLoadPassagesRecoveryBranches(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
-	stateStore := store.New(dataDir)
-	if err := stateStore.Initialize(); err != nil {
-		t.Fatalf("initialize store: %v", err)
-	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
-	server := handler.(*Server)
-	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
-	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	toc, err := server.library.GetToc(context.Background(), novelID)
-	if err != nil || toc == nil || len(toc.Episodes) == 0 {
-		t.Fatalf("load toc: toc=%+v err=%v", toc, err)
-	}
-	current, err := server.library.GetEpisode(context.Background(), novelID, toc.Episodes[0].EpisodeIndex)
-	if err != nil || current == nil {
-		t.Fatalf("load current episode: episode=%+v err=%v", current, err)
-	}
-	contextInfo := readerAssistantContext{
-		NovelID:              novelID,
-		NovelTitle:           toc.Title,
-		CurrentEpisodeIndex:  current.EpisodeIndex,
-		CurrentEpisodeNumber: 1,
-		TocEpisodes:          toc.Episodes,
-	}
-	noSearch := server.loadPassagesResult(context.Background(), contextInfo, []string{"hit"}, 400)
-	if noSearch.Name != "tool_recovery" {
-		t.Fatalf("load_passages without registry should recover: %+v", noSearch)
-	}
-
-	contextInfo.HitRegistry = newReaderAssistantHitRegistry()
-	contextInfo.HitRegistry.Hits["wrong-novel"] = readerAssistantSearchHit{
-		NovelID:         "other",
-		MaxEpisodeIndex: current.EpisodeIndex,
-		EpisodeIndex:    current.EpisodeIndex,
-		EpisodeNumber:   1,
-		Title:           current.Title,
-		Position:        0,
-		ContentEtag:     current.ContentEtag,
-	}
-	wrongNovel := server.loadPassagesResult(context.Background(), contextInfo, []string{"wrong-novel"}, 400)
-	if wrongNovel.Name != "tool_recovery" {
-		t.Fatalf("wrong novel hit should recover: %+v", wrongNovel)
-	}
-
-	contextInfo.HitRegistry.Hits["changed"] = readerAssistantSearchHit{
-		NovelID:         novelID,
-		MaxEpisodeIndex: current.EpisodeIndex,
-		EpisodeIndex:    current.EpisodeIndex,
-		EpisodeNumber:   1,
-		Title:           current.Title,
-		Position:        0,
-		ContentEtag:     "old-etag",
-	}
-	contentChanged := server.loadPassagesResult(context.Background(), contextInfo, []string{"changed"}, 400)
-	if contentChanged.Name != "tool_recovery" {
-		t.Fatalf("changed content hit should recover: %+v", contentChanged)
-	}
-
-	nilEpisode := (&Server{}).readerAssistantEpisodeText(context.Background(), "missing", "1", newReaderAssistantHitRegistry())
-	if nilEpisode != nil {
-		t.Fatalf("missing episode text should be nil: %+v", nilEpisode)
-	}
-	noMatches := server.searchFullTextResult(context.Background(), readerAssistantContext{
-		NovelID:              novelID,
-		CurrentEpisodeIndex:  current.EpisodeIndex,
-		CurrentEpisodeNumber: 1,
-		TocEpisodes:          toc.Episodes,
-	}, "zzzzzz-no-match", 1, 1, 5)
-	if len(noMatches["matches"].([]map[string]any)) != 0 {
-		t.Fatalf("unexpected full text matches: %+v", noMatches)
 	}
 }
 
@@ -3513,7 +2653,7 @@ func TestAIGenerationEnabledRoutesUseSettingsEndpointAndFakeOpenRouter(t *testin
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
@@ -3603,7 +2743,7 @@ func TestReaderAssistantReportsConfiguredOpenRouterFailure(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -3683,7 +2823,7 @@ func TestReaderAssistantUsesRequestedPositionForCurrentExcerpt(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	prefix := strings.Repeat("先頭", 500)
 	marker := "現在位置の合図"
 	longText := prefix + marker + strings.Repeat("末尾", 500)
@@ -3758,7 +2898,7 @@ func TestPlaygroundExtractionUsesConfiguredOpenRouterProvider(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
@@ -3807,7 +2947,7 @@ func TestPlaygroundExtractionUsesConfiguredOpenRouterProvider(t *testing.T) {
 	if response["terms"] == nil || len(response["terms"].([]any)) != 0 {
 		t.Fatalf("playground should always return the combined terms result: %+v", response)
 	}
-	if server.extractionCheckpointExists(novelID, "1") {
+	if server.extractionRuntime().CheckpointExists(novelID, "1") {
 		t.Fatal("playground preview should not create a checkpoint")
 	}
 	if _, err := os.Stat(extractiondb.Path(server.stateDir(), novelID)); !errors.Is(err, os.ErrNotExist) {
@@ -3826,68 +2966,6 @@ func TestPlaygroundExtractionUsesConfiguredOpenRouterProvider(t *testing.T) {
 	}
 }
 
-func TestGenerateAndSaveExtractionPreservesOpenRouterTokenUsage(t *testing.T) {
-	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"choices": []any{map[string]any{"message": map[string]any{"content": testExtractionResponseContent("アリス", "OpenRouter summary")}}},
-			"usage":   map[string]any{"prompt_tokens": 21, "completion_tokens": 8, "total_tokens": 29, "cost": 0.125},
-		})
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	dataDir := newHTTPAPITestData(t)
-	if err := os.Remove(filepath.Join(dataDir, "state", "ai_usage.sqlite")); err != nil {
-		t.Fatalf("remove ai usage fixture: %v", err)
-	}
-	stateStore := store.New(dataDir)
-	if err := stateStore.Initialize(); err != nil {
-		t.Fatalf("initialize store: %v", err)
-	}
-	modelID := "openrouter/auto"
-	if _, err := stateStore.PutAIGenerationSettings(store.AIGenerationSettingsUpdate{
-		PreferredMode: testStringPtr("llm"),
-		SharedProviders: &store.AISharedProvidersInput{
-			OpenRouter: store.AIProviderCredentialInput{APIKey: testStringPtr("sk-summary-secret"), APIKeySet: true},
-		},
-		ProfilesSet: true,
-		Profiles: []store.AIProfileInput{{
-			ID:          "default",
-			Label:       "Default",
-			Provider:    "openrouter",
-			Credentials: store.AIProfileCredentialsInput{Source: "shared"},
-			ModelID:     &modelID,
-		}},
-	}); err != nil {
-		t.Fatalf("put AI settings: %v", err)
-	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
-	server := handler.(*Server)
-	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
-	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	_ = os.Remove(extractiondb.Path(filepath.Join(dataDir, "state"), novelID))
-
-	if err := server.generateAndSaveExtraction(context.Background(), novelID, "1", nil, nil); err != nil {
-		t.Fatalf("generateAndSaveExtraction returned error: %v", err)
-	}
-	usage, ok, err := ai.LoadUsage(server.aiUsageDBPath())
-	if err != nil || !ok || len(usage.Runs) != 1 {
-		t.Fatalf("usage run should be saved: ok=%v usage=%+v err=%v", ok, usage, err)
-	}
-	run := usage.Runs[0]
-	if run.InputTokens != 21 || run.OutputTokens != 8 || run.TotalTokens != 29 {
-		t.Fatalf("usage run should preserve provider token counts: %+v", run)
-	}
-	detail, ok, err := ai.LoadUsageRun(server.aiUsageDBPath(), run.RunID)
-	if err != nil || !ok {
-		t.Fatalf("usage run detail should be readable: ok=%v run=%+v err=%v", ok, run, err)
-	}
-	if detail.TotalCost != 0.125 || detail.RequestCount != 1 || len(detail.Requests) != 1 || detail.Requests[0].InputTokens != 21 || detail.Requests[0].OutputTokens != 8 || detail.Requests[0].TotalTokens != 29 {
-		t.Fatalf("usage request should preserve provider token counts: run=%+v detail=%+v", run, detail)
-	}
-}
-
 func TestPlaygroundExtractionReportsOpenRouterSchemaMismatch(t *testing.T) {
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -3898,7 +2976,7 @@ func TestPlaygroundExtractionReportsOpenRouterSchemaMismatch(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
@@ -3986,7 +3064,7 @@ func TestPlaygroundExtractionUsesTransientOverrides(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
@@ -4057,7 +3135,7 @@ func TestPlaygroundExtractionStreamUsesTransientPromptPreviewAndBatchProgress(t 
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.RemoveAll(filepath.Join(dataDir, "state", "extraction_results")); err != nil {
 		t.Fatalf("remove character profiles: %v", err)
 	}
@@ -4137,7 +3215,7 @@ func TestPlaygroundExtractionStreamUsesTransientPromptPreviewAndBatchProgress(t 
 }
 
 func TestPlaygroundExtractionRejectsInvalidTransientOverrides(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -4159,109 +3237,6 @@ func TestPlaygroundExtractionRejectsInvalidTransientOverrides(t *testing.T) {
 			t.Fatalf("unexpected transient validation response: body=%+v response=%+v", body, response)
 		}
 	}
-}
-
-func TestExtractionBatchUsageRequestsUseBatchCount(t *testing.T) {
-	requests := extractionBatchUsageRequests([]extractionBatch{
-		{BatchIndex: 1, Chunks: []extractionChunk{{Text: "あいうえ"}, {Text: "かき"}}},
-		{BatchIndex: 2, Chunks: []extractionChunk{{Text: "さしすせそ"}}},
-	})
-	if len(requests) != 2 || requests[0].RequestIndex != 0 || requests[1].RequestIndex != 1 {
-		t.Fatalf("usage requests should follow batches, got %+v", requests)
-	}
-	if requests[0].InputTokens != estimateTokenCount("あいうえ")+estimateTokenCount("かき") || requests[1].InputTokens != estimateTokenCount("さしすせそ") {
-		t.Fatalf("usage request tokens should be summed by batch chunks: %+v", requests)
-	}
-}
-
-func TestExtractionBatchUsageRequestsMatchMaterializedBatches(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
-	handler := newTestServerWithLibraryAndStore(dataDir, libraryService, store.New(dataDir))
-	server := handler.(*Server)
-	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
-	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
-	maxChunkChars, maxBatchChars := extractionLimits()
-	inputs, err := server.loadExtractionInputs(context.Background(), novelID, "1", maxChunkChars, maxBatchChars)
-	if err != nil {
-		t.Fatalf("loadExtractionInputs returned error: %v", err)
-	}
-	materialized := inputs.Batches
-	plannedRequests := extractionBatchUsageRequests(materialized)
-
-	if len(inputs.Episodes) == 0 || len(materialized) == 0 {
-		t.Fatalf("summary inputs should include fixture episodes and batches: inputs=%+v", inputs)
-	}
-	for index, batch := range materialized {
-		if batch.BatchIndex != index+1 {
-			t.Fatalf("batch index should be sequential: %+v", materialized)
-		}
-		if batch.BatchCount != len(materialized) {
-			t.Fatalf("batch count should be the materialized total: %+v", materialized)
-		}
-	}
-	if len(plannedRequests) != len(materialized) {
-		t.Fatalf("usage requests should match materialized batches: requests=%+v materialized=%+v", plannedRequests, materialized)
-	}
-	for index, request := range plannedRequests {
-		if request.RequestIndex != index || request.Kind != "extraction_batch" {
-			t.Fatalf("usage request should identify the materialized batch: %+v", plannedRequests)
-		}
-		expectedInputTokens := 0
-		for _, chunk := range materialized[index].Chunks {
-			expectedInputTokens += estimateTokenCount(chunk.Text)
-		}
-		if request.InputTokens != expectedInputTokens || request.TotalTokens != expectedInputTokens {
-			t.Fatalf("usage request tokens should be derived from batch chunks: request=%+v batch=%+v", request, materialized[index])
-		}
-	}
-	if total := usageRequestsTotalTokens([]ai.UsageRequest{{InputTokens: 2, OutputTokens: 3}}); total != 5 {
-		t.Fatalf("usageRequestsTotalTokens should fall back to input + output, got %d", total)
-	}
-}
-
-func TestExtractionCheckpointFingerprintCompatibility(t *testing.T) {
-	config := &store.ResolvedAIGenerationConfig{
-		ProfileID:         "default",
-		ModelID:           "openrouter/test-model",
-		ProviderOrder:     []string{"anthropic", "openai"},
-		AllowFallbacks:    true,
-		RequireParameters: true,
-		SystemPrompt:      testStringPtr("抽出ルール"),
-	}
-	batches := []extractionBatch{
-		{
-			BatchIndex:     1,
-			BatchCount:     2,
-			EpisodeIndexes: []string{"1"},
-			Chunks: []extractionChunk{
-				{EpisodeIndex: "1", Title: "第一話", Text: "アリスが村を出る。"},
-				{EpisodeIndex: "1", Title: "第一話", Text: "ボブが見送る。"},
-			},
-		},
-		{
-			BatchIndex:     2,
-			BatchCount:     2,
-			EpisodeIndexes: []string{"2"},
-			Chunks: []extractionChunk{
-				{EpisodeIndex: "2", Title: "第二話", Text: "アリスが森でボブと再会する。"},
-			},
-		},
-	}
-	fingerprint := extractionCheckpointFingerprint(config, extractionCheckpointBatchInputs(batches))
-	if fingerprint != "76b40f87eebc8e6cc6e09eaaf412f18ba24007b3" {
-		t.Fatalf("checkpoint fingerprint should remain compatible, got %s", fingerprint)
-	}
-	batches[0].BatchCount = 99
-	if changed := extractionCheckpointFingerprint(config, extractionCheckpointBatchInputs(batches)); changed != fingerprint {
-		t.Fatalf("checkpoint fingerprint should ignore batch count: before=%s after=%s", fingerprint, changed)
-	}
-}
-
-func extractionGenerationFingerprint(config *store.ResolvedAIGenerationConfig, novelID string, seed []characters.GeneratedCharacter, seedTerms []terms.GeneratedTerm, batches []extractionBatch, unresolved []characters.GeneratedUnresolvedMention) string {
-	allocator := characters.NewGeneratedCharacterIDAllocator(novelID, seed)
-	inputs := appextraction.CheckpointGenerationInputs(seed, seedTerms, batches, unresolved, allocator)
-	return extractionCheckpointFingerprint(config, inputs)
 }
 
 func TestCharacterJobProgressHelpers(t *testing.T) {
@@ -4311,992 +3286,13 @@ func TestCharacterJobProgressHelpers(t *testing.T) {
 	if characterJobBatchProgressPercent(0, 0) != 70 || characterJobBatchProgressPercent(2, 4) != 62 {
 		t.Fatal("characterJobBatchProgressPercent returned an unexpected value")
 	}
-	if allEpisodeIndexesProcessed(nil, []string{"1"}) || allEpisodeIndexesProcessed([]string{"1"}, nil) || allEpisodeIndexesProcessed([]string{"1", "2"}, []string{"1"}) {
-		t.Fatal("allEpisodeIndexesProcessed should reject empty or incomplete processed sets")
-	}
-	if !allEpisodeIndexesProcessed([]string{"1", "2"}, []string{"2", "1"}) {
-		t.Fatal("allEpisodeIndexesProcessed should accept complete processed sets regardless of order")
-	}
-	if inputs, err := (&Server{}).loadExtractionInputs(context.Background(), "novel-1", "1", 10, 10); err != nil || len(inputs.Batches) != 0 {
+
+	if inputs, err := (&Server{}).extractionRuntime().LoadInputs(context.Background(), "novel-1", "1", 10, 10, "", nil); err != nil || len(inputs.Batches) != 0 {
 		t.Fatalf("nil-library summary input loader should be empty without error: inputs=%+v err=%v", inputs, err)
 	}
 }
 
-func TestExtractionBatchBudgetUsesModelContext(t *testing.T) {
-	if got := extractionTokensFromChars(0); got != 0 {
-		t.Fatalf("zero chars should map to zero tokens, got %d", got)
-	}
-	if got := extractionTokensFromChars(5); got != 5 {
-		t.Fatalf("character token estimate should be conservative for Japanese text, got %d", got)
-	}
-	nilBudget := resolveExtractionBatchBudget(context.Background(), nil, 12001)
-	if nilBudget.MaxTextChars != 12001 || nilBudget.MaxTextTokens != 12001 {
-		t.Fatalf("nil config should use fallback char and token budget: %+v", nilBudget)
-	}
-	placeholderBudget := resolveExtractionBatchBudget(context.Background(), &store.ResolvedAIGenerationConfig{
-		APIKey:  "sk-test-budget",
-		ModelID: "openrouter/budget-model",
-	}, 12000)
-	if placeholderBudget.MaxTextChars != 12000 || placeholderBudget.MaxTextTokens != 12000 {
-		t.Fatalf("placeholder credentials should keep fallback budget: %+v", placeholderBudget)
-	}
-
-	modelID := "openrouter/budget-model"
-	smallModelID := "openrouter/small-budget-model"
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/models" {
-			t.Fatalf("unexpected model metadata request: path=%s query=%s", r.URL.Path, r.URL.RawQuery)
-		}
-		switch r.URL.Query().Get("q") {
-		case modelID:
-			_, _ = w.Write([]byte(`{
-				"data": [{
-					"id": "openrouter/budget-model",
-					"context_length": 128000,
-					"top_provider": {
-						"context_length": 128000,
-						"max_completion_tokens": 16000
-					}
-				}]
-			}`))
-		case smallModelID:
-			_, _ = w.Write([]byte(`{
-				"data": [{
-					"id": "openrouter/small-budget-model",
-					"context_length": 2600,
-					"top_provider": {
-						"context_length": 2600
-					}
-				}]
-			}`))
-		default:
-			t.Fatalf("unexpected model metadata query: %s", r.URL.RawQuery)
-		}
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	config := &store.ResolvedAIGenerationConfig{APIKey: "dummy-openrouter-key-realish-budget", ModelID: modelID}
-	budget := resolveExtractionBatchBudget(context.Background(), config, 12000)
-	if budget.MaxTextTokens <= extractionTokensFromChars(12000) || budget.MaxTextChars != 0 {
-		t.Fatalf("model context should expand token batch budget: %+v", budget)
-	}
-
-	smallBudget := resolveExtractionBatchBudget(context.Background(), &store.ResolvedAIGenerationConfig{
-		APIKey:  "dummy-openrouter-key-realish-small-budget",
-		ModelID: smallModelID,
-	}, 12000)
-	if smallBudget.MaxTextChars != 12000 || smallBudget.MaxTextTokens != 12000 {
-		t.Fatalf("too-small model context should keep fallback budget: %+v", smallBudget)
-	}
-
-	t.Setenv("EXTRACTION_MAX_BATCH_TOKENS", "1234")
-	budget = resolveExtractionBatchBudget(context.Background(), config, 12000)
-	if budget.MaxTextTokens != 1234 || budget.MaxTextChars != 0 {
-		t.Fatalf("explicit token budget should win: %+v", budget)
-	}
-}
-
-func TestResolveOpenRouterMaxOutputTokensRejectsContextOverflow(t *testing.T) {
-	modelID := "openrouter/context-overflow-model"
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/models" || r.URL.Query().Get("q") != modelID {
-			t.Fatalf("unexpected model metadata request: path=%s query=%s", r.URL.Path, r.URL.RawQuery)
-		}
-		_, _ = w.Write([]byte(`{
-			"data": [{
-				"id": "openrouter/context-overflow-model",
-				"context_length": 1000,
-				"top_provider": {
-					"context_length": 1000,
-					"max_completion_tokens": 500
-				}
-			}]
-		}`))
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	if _, err := resolveOpenRouterMaxOutputTokens(context.Background(), "dummy-openrouter-key-realish-overflow", modelID, nil, 12000, 800); !errors.Is(err, errOpenRouterContextTooLarge) {
-		t.Fatalf("context overflow should be reported as a hard error, got %v", err)
-	}
-}
-
-func TestReaderAssistantTokenEstimateIncludesTools(t *testing.T) {
-	assistantContext := readerAssistantContext{
-		NovelID:             "novel-1",
-		NovelTitle:          "長い物語",
-		CurrentEpisodeIndex: "1",
-		CurrentEpisodeRef:   map[string]any{"episodeIndex": "1", "title": "第一話"},
-		Message:             "ここまでの人物関係を確認したい。" + strings.Repeat("あ", 160),
-	}
-	messages := []ai.ChatMessage{
-		{Role: "system", Content: buildReaderAssistantInstructions(assistantContext)},
-		{Role: "user", Content: buildReaderAssistantInput(assistantContext)},
-	}
-	tools := readerAssistantToolDefinitions()
-	messagesOnly := estimateChatMessagesTokenCount(messages)
-	withTools := estimateOpenRouterChatRequestTokens(messages, tools, nil)
-	if withTools <= messagesOnly {
-		t.Fatalf("tools schema should increase prompt estimate: messages=%d withTools=%d", messagesOnly, withTools)
-	}
-
-	modelID := "openrouter/reader-tools-context-model"
-	contextLength := messagesOnly + 320
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models":
-			_, _ = w.Write([]byte(fmt.Sprintf(`{
-				"data": [{
-					"id": %q,
-					"context_length": %d,
-					"top_provider": {
-						"context_length": %d,
-						"max_completion_tokens": 1024
-					}
-				}]
-			}`, modelID, contextLength, contextLength)))
-		case "/chat/completions":
-			t.Fatal("chat request should not be sent when tools push the prompt over context")
-		default:
-			t.Fatalf("unexpected OpenRouter path: %s", r.URL.Path)
-		}
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	_, _, _, err := (&Server{}).runReaderAssistantAgentLoop(context.Background(), assistantContext, ai.OpenRouterConfig{
-		APIKey:  "dummy-openrouter-key-realish-reader-tools",
-		ModelID: modelID,
-	}, nil)
-	if !errors.Is(err, errOpenRouterContextTooLarge) {
-		t.Fatalf("reader assistant should reject prompts that overflow after adding tools, got %v", err)
-	}
-}
-
-func TestOpenRouterTokenEstimateHelpersCoverStructuredPayloads(t *testing.T) {
-	messages := []ai.ChatMessage{{
-		Role:    "assistant",
-		Content: map[string]any{"answer": "本文"},
-		ToolCalls: []ai.ToolCall{{
-			Function: ai.ToolCallFunction{Name: "load_episode", Arguments: `{"episodeIndex":"1"}`},
-		}},
-	}}
-	messageTokens := estimateChatMessagesTokenCount(messages)
-	if messageTokens <= 0 {
-		t.Fatalf("structured messages should produce a positive estimate: %d", messageTokens)
-	}
-	withToolSchema := estimateOpenRouterChatRequestTokens(messages, readerAssistantToolDefinitions(), nil)
-	if withToolSchema <= messageTokens {
-		t.Fatalf("serialized tool schema should increase estimate: messages=%d withTools=%d", messageTokens, withToolSchema)
-	}
-	fallbackTokens := estimateOpenRouterChatRequestTokens(messages, nil, map[string]any{"bad": func() {}})
-	if fallbackTokens != messageTokens {
-		t.Fatalf("unserializable request metadata should fall back to messages estimate: got=%d want=%d", fallbackTokens, messageTokens)
-	}
-}
-
-func TestExtractionRuntimeBatchesAccountForKnownCharacters(t *testing.T) {
-	knownCharacters := []characters.GeneratedCharacter{{
-		CanonicalName: "既知人物",
-		Summary:       testStringPtr(strings.Repeat("既知情報", 220)),
-	}}
-	batch := extractionBatch{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1", "2"},
-		Chunks: []extractionChunk{
-			{EpisodeIndex: "1", Title: "第一話", Text: strings.Repeat("前半", 40)},
-			{EpisodeIndex: "2", Title: "第二話", Text: strings.Repeat("後半", 40)},
-		},
-	}
-	config := &store.ResolvedAIGenerationConfig{APIKey: "dummy-openrouter-key-realish-known", ModelID: "openrouter/known-character-context"}
-	single := extractionRuntimeBatch(batch, []extractionChunk{batch.Chunks[0]})
-	systemPrompt, userPrompt := buildExtractionPrompt("novel-1", "2", knownCharacters, single, nil)
-	singleTokens := estimateOpenRouterChatRequestTokens([]ai.ChatMessage{
-		{Role: "system", Content: systemPrompt},
-		{Role: "user", Content: userPrompt},
-	}, nil, extractionOpenRouterResponseFormat())
-	contextLength := singleTokens + extractionMinimumCompletionTokens + 320
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(fmt.Sprintf(`{
-			"data": [{
-				"id": "openrouter/known-character-context",
-				"context_length": %d,
-				"top_provider": {
-					"context_length": %d,
-					"max_completion_tokens": 2048
-				}
-			}]
-		}`, contextLength, contextLength)))
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	runtimeBatches, err := (&Server{}).extractionRuntimeBatches(context.Background(), config, "novel-1", "2", knownCharacters, batch)
-	if err != nil {
-		t.Fatalf("extractionRuntimeBatches returned error: %v", err)
-	}
-	if len(runtimeBatches) != 2 || len(runtimeBatches[0].Chunks) != 1 || len(runtimeBatches[1].Chunks) != 1 {
-		t.Fatalf("known characters should force a too-large later batch to split: %+v", runtimeBatches)
-	}
-}
-
-func TestNextExtractionRuntimeBatchReturnsRemainingWhenCandidateOverflows(t *testing.T) {
-	batch := extractionBatch{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1", "2"},
-		Chunks: []extractionChunk{
-			{EpisodeIndex: "1", Title: "第一話", Text: strings.Repeat("前半", 80)},
-			{EpisodeIndex: "2", Title: "第二話", Text: strings.Repeat("後半", 1000)},
-		},
-	}
-	single := extractionRuntimeBatch(batch, []extractionChunk{batch.Chunks[0]})
-	systemPrompt, userPrompt := buildExtractionPrompt("novel-1", "2", nil, single, nil)
-	singleTokens := estimateOpenRouterChatRequestTokens([]ai.ChatMessage{
-		{Role: "system", Content: systemPrompt},
-		{Role: "user", Content: userPrompt},
-	}, nil, extractionOpenRouterResponseFormat())
-	modelID := "openrouter/next-runtime-context"
-	contextLength := singleTokens + extractionMinimumCompletionTokens + 1000
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(fmt.Sprintf(`{
-			"data": [{
-				"id": %q,
-				"context_length": %d,
-				"top_provider": {
-					"context_length": %d,
-					"max_completion_tokens": 2048
-				}
-			}]
-		}`, modelID, contextLength, contextLength)))
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	runtimeBatch, remaining, err := (&Server{}).nextExtractionRuntimeBatch(context.Background(), &store.ResolvedAIGenerationConfig{
-		APIKey:  "dummy-openrouter-key-realish-next-runtime",
-		ModelID: modelID,
-	}, "novel-1", "2", nil, batch, batch.Chunks)
-	if err != nil {
-		t.Fatalf("nextExtractionRuntimeBatch returned error: %v", err)
-	}
-	if len(runtimeBatch.Chunks) != 1 || runtimeBatch.Chunks[0].EpisodeIndex != "1" {
-		t.Fatalf("first fitting chunk should be returned: %+v", runtimeBatch)
-	}
-	if len(remaining) != 1 || remaining[0].EpisodeIndex != "2" {
-		t.Fatalf("overflowing chunk should remain for the next request: %+v", remaining)
-	}
-}
-
-func TestNextExtractionRuntimeBatchSplitsOversizedFirstChunk(t *testing.T) {
-	chunk := extractionChunk{EpisodeIndex: "1", Title: "第一話", Text: strings.Repeat("長文", 220)}
-	trailing := extractionChunk{EpisodeIndex: "2", Title: "第二話", Text: "続き"}
-	batch := extractionBatch{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1", "2"},
-		Chunks:         []extractionChunk{chunk, trailing},
-	}
-	half := chunk
-	half.Text = string([]rune(chunk.Text)[:len([]rune(chunk.Text))/2])
-	halfBatch := extractionRuntimeBatch(batch, []extractionChunk{half})
-	systemPrompt, userPrompt := buildExtractionPrompt("novel-1", "2", nil, halfBatch, nil)
-	halfTokens := estimateOpenRouterChatRequestTokens([]ai.ChatMessage{
-		{Role: "system", Content: systemPrompt},
-		{Role: "user", Content: userPrompt},
-	}, nil, extractionOpenRouterResponseFormat())
-	modelID := "openrouter/next-runtime-split-context"
-	contextLength := halfTokens + extractionMinimumCompletionTokens + 320
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(fmt.Sprintf(`{
-			"data": [{
-				"id": %q,
-				"context_length": %d,
-				"top_provider": {
-					"context_length": %d,
-					"max_completion_tokens": 2048
-				}
-			}]
-		}`, modelID, contextLength, contextLength)))
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	runtimeBatch, remaining, err := (&Server{}).nextExtractionRuntimeBatch(context.Background(), &store.ResolvedAIGenerationConfig{
-		APIKey:  "dummy-openrouter-key-realish-next-runtime-split",
-		ModelID: modelID,
-	}, "novel-1", "2", nil, batch, batch.Chunks)
-	if err != nil {
-		t.Fatalf("nextExtractionRuntimeBatch returned error: %v", err)
-	}
-	if len(runtimeBatch.Chunks) != 1 || runtimeBatch.Chunks[0].EpisodeIndex != "1" || runtimeBatch.Chunks[0].Text == chunk.Text {
-		t.Fatalf("oversized first chunk should be split before sending: %+v", runtimeBatch)
-	}
-	if len(remaining) < 2 || remaining[len(remaining)-1].EpisodeIndex != "2" {
-		t.Fatalf("split remainder and trailing chunks should remain: %+v", remaining)
-	}
-}
-
-func TestExtractionRuntimeBatchesSmallBranches(t *testing.T) {
-	emptyBatch := extractionBatch{BatchIndex: 1, BatchCount: 1}
-	emptyResult, err := (&Server{}).extractionRuntimeBatches(context.Background(), nil, "novel-1", "1", nil, emptyBatch)
-	if err != nil || len(emptyResult) != 1 {
-		t.Fatalf("empty runtime batch should pass through: result=%+v err=%v", emptyResult, err)
-	}
-	batch := extractionBatch{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1"},
-		Chunks:         []extractionChunk{{EpisodeIndex: "1", Title: "第一話", Text: "あ"}},
-	}
-	nilConfigResult, err := (&Server{}).extractionRuntimeBatches(context.Background(), nil, "novel-1", "1", nil, batch)
-	if err != nil || len(nilConfigResult) != 1 {
-		t.Fatalf("nil config runtime batch should pass through: result=%+v err=%v", nilConfigResult, err)
-	}
-
-	modelID := "openrouter/tiny-single-chunk-context"
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(fmt.Sprintf(`{
-			"data": [{
-				"id": %q,
-				"context_length": 32,
-				"top_provider": {
-					"context_length": 32,
-					"max_completion_tokens": 16
-				}
-			}]
-		}`, modelID)))
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-	_, err = (&Server{}).extractionRuntimeBatches(context.Background(), &store.ResolvedAIGenerationConfig{
-		APIKey:  "dummy-openrouter-key-realish-tiny-single",
-		ModelID: modelID,
-	}, "novel-1", "1", nil, batch)
-	if err == nil || !strings.Contains(err.Error(), "cannot fit in model context") {
-		t.Fatalf("unsplittable single-rune chunk should return a clear error, got %v", err)
-	}
-}
-
-func TestExtractionRuntimeBatchesSplitOversizedSingleChunk(t *testing.T) {
-	chunk := extractionChunk{EpisodeIndex: "1", Title: "第一話", Text: strings.Repeat("長文", 220)}
-	batch := extractionBatch{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1"},
-		Chunks:         []extractionChunk{chunk},
-	}
-	half := chunk
-	half.Text = string([]rune(chunk.Text)[:len([]rune(chunk.Text))/2])
-	halfBatch := extractionRuntimeBatch(batch, []extractionChunk{half})
-	systemPrompt, userPrompt := buildExtractionPrompt("novel-1", "1", nil, halfBatch, nil)
-	halfTokens := estimateOpenRouterChatRequestTokens([]ai.ChatMessage{
-		{Role: "system", Content: systemPrompt},
-		{Role: "user", Content: userPrompt},
-	}, nil, extractionOpenRouterResponseFormat())
-	contextLength := halfTokens + extractionMinimumCompletionTokens + 320
-	modelID := "openrouter/single-chunk-context"
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(fmt.Sprintf(`{
-			"data": [{
-				"id": %q,
-				"context_length": %d,
-				"top_provider": {
-					"context_length": %d,
-					"max_completion_tokens": 2048
-				}
-			}]
-		}`, modelID, contextLength, contextLength)))
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	runtimeBatches, err := (&Server{}).extractionRuntimeBatches(context.Background(), &store.ResolvedAIGenerationConfig{
-		APIKey:  "dummy-openrouter-key-realish-single-chunk",
-		ModelID: modelID,
-	}, "novel-1", "1", nil, batch)
-	if err != nil {
-		t.Fatalf("extractionRuntimeBatches returned error: %v", err)
-	}
-	if len(runtimeBatches) < 2 {
-		t.Fatalf("oversized single chunk should be split into smaller runtime batches: %+v", runtimeBatches)
-	}
-}
-
-func TestRebatchExtractionInputsUsesResolvedBudget(t *testing.T) {
-	inputs := extractionInputs{
-		Batches: []extractionBatch{{
-			BatchIndex:     1,
-			BatchCount:     1,
-			EpisodeIndexes: []string{"1", "2", "3"},
-			Chunks: []extractionChunk{
-				{EpisodeIndex: "1", Title: "第一話", Text: "１２３４５６７８"},
-				{EpisodeIndex: "2", Title: "第二話", Text: "１２３４５６７８"},
-				{EpisodeIndex: "3", Title: "第三話", Text: "１２３４５６７８"},
-			},
-		}},
-	}
-	t.Setenv("EXTRACTION_MAX_BATCH_TOKENS", "90")
-	rebatched := rebatchExtractionInputs(context.Background(), inputs, &store.ResolvedAIGenerationConfig{
-		APIKey:  "dummy-openrouter-key-realish-rebatch",
-		ModelID: "openrouter/rebatch-model",
-	}, 12000)
-	if len(rebatched.Batches) != 2 || len(rebatched.Batches[0].Chunks) != 2 || rebatched.Batches[0].BatchCount != 2 {
-		t.Fatalf("rebatch should rebuild batch indexes from token budget: %+v", rebatched.Batches)
-	}
-}
-
-func TestOpenRouterExtractionUsesModelMaxCompletionTokens(t *testing.T) {
-	chatRequests := 0
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models":
-			_, _ = w.Write([]byte(`{
-				"data": [{
-					"id": "openrouter/test-model",
-					"context_length": 128000,
-					"top_provider": {
-						"context_length": 128000,
-						"max_completion_tokens": 16384
-					}
-				}]
-			}`))
-		case "/chat/completions":
-			chatRequests++
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode OpenRouter request: %v", err)
-			}
-			if body["max_tokens"] != float64(16384) {
-				t.Fatalf("character summary should use model max completion tokens: %+v", body)
-			}
-			_, _ = w.Write([]byte(`{
-				"choices": [{"message": {"content": "{\"processedUpToEpisodeIndex\":\"1\",\"newCharacters\":[{\"canonicalName\":{\"text\":\"アリス\",\"episodeIndex\":\"1\"},\"fullName\":null,\"fullNameHistory\":[],\"gender\":null,\"genderHistory\":[],\"firstAppearanceEpisodeIndex\":\"1\",\"aliases\":[],\"appearanceHistory\":[],\"personalityHistory\":[],\"summaryHistory\":[{\"text\":\"人物\",\"episodeIndex\":\"1\"}]}],\"characterUpdates\":[],\"mergeProposals\":[],\"unresolvedMentions\":[],\"terms\":[]}"}}],
-				"usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
-			}`))
-		default:
-			t.Fatalf("unexpected OpenRouter path: %s", r.URL.Path)
-		}
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	server := &Server{dataDir: t.TempDir()}
-	config := &store.ResolvedAIGenerationConfig{APIKey: "dummy-openrouter-key-realish-summary", ModelID: "openrouter/test-model"}
-	batch := extractionBatch{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1"},
-		Chunks:         []extractionChunk{{EpisodeIndex: "1", Title: "一話", Text: "アリスが現れた。"}},
-	}
-	if _, err := server.generateOpenRouterExtractionBatch(context.Background(), config, "novel-1", "1", nil, batch); err != nil {
-		t.Fatalf("generateOpenRouterExtractionBatch returned error: %v", err)
-	}
-	if chatRequests != 1 {
-		t.Fatalf("expected one chat request, got %d", chatRequests)
-	}
-}
-
-func TestOpenRouterExtractionUsesDeltaCandidatesAndStableIDMerges(t *testing.T) {
-	modelID := "openrouter/character-delta-candidates"
-	chatRequests := 0
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/models":
-			_, _ = w.Write([]byte(fmt.Sprintf(`{
-				"data": [{
-					"id": %q,
-					"context_length": 128000,
-					"top_provider": {
-						"context_length": 128000,
-						"max_completion_tokens": 4096
-					}
-				}]
-			}`, modelID)))
-		case "/chat/completions":
-			chatRequests++
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode OpenRouter request: %v", err)
-			}
-			messages := body["messages"].([]any)
-			userContent := messages[1].(map[string]any)["content"].(string)
-			var prompt map[string]any
-			if err := json.Unmarshal([]byte(userContent), &prompt); err != nil {
-				t.Fatalf("decode prompt JSON: %v", err)
-			}
-			if _, exists := prompt["knownCharacters"]; exists {
-				t.Fatalf("delta prompt should not send full knownCharacters payload: %+v", prompt)
-			}
-			episodes := prompt["episodes"].([]any)
-			if len(episodes) != 1 || episodes[0].(map[string]any)["episodeIndex"] != "ep1" {
-				t.Fatalf("prompt should contain only the requested runtime episode: %+v", episodes)
-			}
-			candidates := prompt["candidateCharacters"].([]any)
-			if len(candidates) != 1 {
-				t.Fatalf("prompt should send compact relevant candidates: %+v", prompt)
-			}
-			candidate := candidates[0].(map[string]any)
-			if candidate["characterId"] != "char_seed" || candidate["displayName"] != "アリス" {
-				t.Fatalf("candidate card should preserve stable id and display name: %+v", candidate)
-			}
-			_, _ = w.Write([]byte(`{
-				"choices": [{"message": {"content": "{\"processedUpToEpisodeIndex\":\"2\",\"newCharacters\":[{\"canonicalName\":{\"text\":\"クレア\",\"episodeIndex\":\"2\"},\"fullName\":null,\"fullNameHistory\":[],\"gender\":null,\"genderHistory\":[],\"firstAppearanceEpisodeIndex\":\"2\",\"aliases\":[{\"text\":\"クレア\",\"episodeIndex\":\"2\"}],\"appearanceHistory\":[],\"personalityHistory\":[],\"summaryHistory\":[{\"episodeIndex\":\"2\",\"text\":\"新たに同行する。\"}]}],\"characterUpdates\":[{\"characterId\":\"char_seed\",\"canonicalName\":null,\"fullName\":null,\"fullNameHistory\":[],\"gender\":null,\"genderHistory\":[],\"firstAppearanceEpisodeIndex\":null,\"aliases\":[{\"text\":\"アリス\",\"episodeIndex\":\"2\"}],\"appearanceHistory\":[],\"personalityHistory\":[],\"summaryHistory\":[{\"episodeIndex\":\"2\",\"text\":\"クレアを案内する。\"}]}],\"mergeProposals\":[],\"unresolvedMentions\":[],\"terms\":[]}"}}],
-				"usage": {"prompt_tokens": 20, "completion_tokens": 6, "total_tokens": 26}
-			}`))
-		default:
-			t.Fatalf("unexpected OpenRouter path: %s", r.URL.Path)
-		}
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	server := &Server{dataDir: t.TempDir()}
-	config := &store.ResolvedAIGenerationConfig{APIKey: "dummy-openrouter-key-realish-delta", ModelID: modelID}
-	seed := []characters.GeneratedCharacter{{
-		CharacterID:                 "char_seed",
-		CanonicalName:               "アリス",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-		Aliases:                     []characters.GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "1"}},
-		SummaryHistory:              []characters.GeneratedHistoryVersion{{EpisodeIndex: "1", Text: "旅の案内役。"}},
-	}}
-	batches := []extractionBatch{{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"2"},
-		Chunks:         []extractionChunk{{EpisodeIndex: "2", Title: "二話", Text: "アリスはクレアを案内した。"}},
-	}}
-	generated, _, usageRequests, err := server.generateOpenRouterExtraction(context.Background(), config, "novel-1", "2", seed, batches, nil)
-	if err != nil {
-		t.Fatalf("generateOpenRouterExtraction returned error: %v", err)
-	}
-	if chatRequests != 1 || len(usageRequests) != 1 || usageRequests[0].InputTokens != 20 || usageRequests[0].OutputTokens != 6 {
-		t.Fatalf("delta generation should make one tracked request: calls=%d usage=%+v", chatRequests, usageRequests)
-	}
-	if len(generated) != 2 {
-		t.Fatalf("delta generation should merge seed and new characters: %+v", generated)
-	}
-	if generated[0].CharacterID != "char_seed" || generated[0].CanonicalName != "アリス" || len(generated[0].SummaryHistory) != 2 {
-		t.Fatalf("character update should merge into the stable seed id: %+v", generated[0])
-	}
-	if generated[1].CanonicalName != "クレア" || generated[1].CharacterID == "" || generated[1].CharacterID == "char_seed" {
-		t.Fatalf("new character should receive a separate stable id: %+v", generated[1])
-	}
-}
-
-func TestExtractionGenerationSeedFiltersAlreadyProcessedEpisodes(t *testing.T) {
-	dataDir := t.TempDir()
-	server := &Server{dataDir: dataDir}
-	if err := extractiontest.SaveGeneratedSummary(server.stateDir(), "novel-1", "2", []characters.GeneratedCharacter{{
-		CharacterID:                 "char_existing",
-		CanonicalName:               "アリス",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-		SummaryHistory:              []characters.GeneratedHistoryVersion{{EpisodeIndex: "2", Text: "既存生成済み。"}},
-	}}); err != nil {
-		t.Fatalf("save existing generated summary: %v", err)
-	}
-	if err := extractiontest.SaveGeneratedTerms(server.stateDir(), "novel-1", "2", []terms.GeneratedTerm{}, nil, nil); err != nil {
-		t.Fatalf("save existing generated terms: %v", err)
-	}
-	seed, processed, ok, err := server.loadExtractionGenerationSeed("novel-1", "4")
-	if err != nil || !ok || processed == nil || *processed != "2" || len(seed) != 1 || seed[0].CharacterID != "char_existing" {
-		t.Fatalf("loadExtractionGenerationSeed should return reusable seed: ok=%v processed=%v seed=%+v err=%v", ok, processed, seed, err)
-	}
-	coveredSeed, processed, ok, err := server.loadExtractionGenerationSeed("novel-1", "1")
-	if err != nil || !ok || processed == nil || *processed != "2" || len(coveredSeed) != 1 || !extractionProcessedCovers(*processed, "1") {
-		t.Fatalf("generation seed beyond request should cover earlier requests: ok=%v processed=%v seed=%+v err=%v", ok, processed, coveredSeed, err)
-	}
-
-	inputs := extractionInputs{
-		Episodes: []characters.HeuristicEpisode{
-			{EpisodeIndex: "1", Text: "一話"},
-			{EpisodeIndex: "2", Text: "二話"},
-			{EpisodeIndex: "3", Text: "三話"},
-		},
-		Batches: []extractionBatch{{
-			BatchIndex:     1,
-			BatchCount:     1,
-			EpisodeIndexes: []string{"1", "2", "3"},
-			Chunks: []extractionChunk{
-				{EpisodeIndex: "1", Title: "一話", Text: "一話"},
-				{EpisodeIndex: "2", Title: "二話", Text: "二話"},
-				{EpisodeIndex: "3", Title: "三話", Text: "三話"},
-			},
-		}},
-	}
-	filtered := filterExtractionInputsAfter(inputs, "2")
-	if len(filtered.Episodes) != 1 || filtered.Episodes[0].EpisodeIndex != "3" || len(filtered.Batches) != 1 || len(filtered.Batches[0].Chunks) != 1 || filtered.Batches[0].Chunks[0].EpisodeIndex != "3" {
-		t.Fatalf("filter should keep only episodes after processed index: %+v", filtered)
-	}
-}
-
-func TestExtractionPreviewReusesCoveredGeneratedSummaryWithoutOpenRouter(t *testing.T) {
-	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
-	providerCalls := 0
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		providerCalls++
-		t.Fatalf("OpenRouter should not be called for an already covered character summary: %s", r.URL.Path)
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	dataDir := newHTTPAPITestData(t)
-	db, err := sql.Open("sqlite", filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`INSERT INTO episodes
-		SELECT work_id, '2', '2', source_url, 1, '2', 'Episode 2', chapter, subchapter,
-		       published_at, updated_at, body_path, raw_path, 'hash-2', fetched_at, body_status, last_fetch_error
-		FROM episodes WHERE work_id = 1 AND episode_id = '1'`)
-	closeErr := db.Close()
-	if err != nil || closeErr != nil {
-		t.Fatalf("add second TOC episode: %v, %v", err, closeErr)
-	}
-	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
-	stateStore := store.New(dataDir)
-	if err := stateStore.Initialize(); err != nil {
-		t.Fatalf("initialize store: %v", err)
-	}
-	modelID := "openrouter/covered-summary"
-	if _, err := stateStore.PutAIGenerationSettings(store.AIGenerationSettingsUpdate{
-		PreferredMode: testStringPtr("llm"),
-		SharedProviders: &store.AISharedProvidersInput{
-			OpenRouter: store.AIProviderCredentialInput{APIKey: testStringPtr("sk-summary-secret"), APIKeySet: true},
-		},
-		ProfilesSet: true,
-		Profiles: []store.AIProfileInput{{
-			ID:          "default",
-			Label:       "Default",
-			Provider:    "openrouter",
-			Credentials: store.AIProfileCredentialsInput{Source: "shared"},
-			ModelID:     &modelID,
-		}},
-	}); err != nil {
-		t.Fatalf("put AI settings: %v", err)
-	}
-	server := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore).(*Server)
-	toc, err := server.library.GetToc(t.Context(), novelID)
-	if err != nil || toc == nil || len(toc.Episodes) != 2 {
-		t.Fatalf("load fixture TOC: %+v, %v", toc, err)
-	}
-	if err := extractiontest.SaveGeneratedSummaryWithEpisodes(server.stateDir(), novelID, "2", []characters.GeneratedCharacter{{
-		CharacterID:                 "char_existing",
-		CanonicalName:               "アリス",
-		CanonicalEpisodeIndex:       "1",
-		FirstAppearanceEpisodeIndex: "1",
-		SummaryHistory:              []characters.GeneratedHistoryVersion{{EpisodeIndex: "1", Text: "既存生成済み。"}},
-	}}, []characters.HeuristicEpisode{
-		{EpisodeIndex: "1", ContentEtag: toc.Episodes[0].ContentEtag},
-		{EpisodeIndex: "2", ContentEtag: toc.Episodes[1].ContentEtag},
-	}); err != nil {
-		t.Fatalf("save existing generated summary: %v", err)
-	}
-	if err := extractiontest.SaveGeneratedTerms(server.stateDir(), novelID, "2", []terms.GeneratedTerm{}, nil, nil); err != nil {
-		t.Fatalf("save existing generated terms: %v", err)
-	}
-	preloaded := extractionInputs{
-		Episodes: []characters.HeuristicEpisode{{EpisodeIndex: "1", Text: "一話"}},
-		Batches: []extractionBatch{{
-			BatchIndex:     1,
-			BatchCount:     1,
-			EpisodeIndexes: []string{"1"},
-			Chunks:         []extractionChunk{{EpisodeIndex: "1", Title: "一話", Text: "アリスがいた。"}},
-		}},
-	}
-	summary, err := server.generateExtractionPreview(context.Background(), novelID, "1", nil, nil, []string{"1", "2"}, &preloaded)
-	if err != nil {
-		t.Fatalf("covered preview should load existing summary: %v", err)
-	}
-	if providerCalls != 0 || summary.Status != "ready" || len(summary.Characters) != 1 || summary.Characters[0].CharacterID != "char_existing" {
-		t.Fatalf("covered preview should reuse stored summary without OpenRouter: calls=%d summary=%+v", providerCalls, summary)
-	}
-}
-
-func TestOpenRouterExtractionCheckpointResume(t *testing.T) {
-	failEpisodeTwo := true
-	requestedEpisodes := []string{}
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Fatalf("decode OpenRouter request: %v", err)
-		}
-		messages := body["messages"].([]any)
-		userContent := messages[1].(map[string]any)["content"].(string)
-		var prompt map[string]any
-		if err := json.Unmarshal([]byte(userContent), &prompt); err != nil {
-			t.Fatalf("decode prompt JSON: %v", err)
-		}
-		promptEpisodes := prompt["episodes"].([]any)
-		episodeTitle := promptEpisodes[0].(map[string]any)["title"].(string)
-		if episodeTitle == "一話" {
-			requestedEpisodes = append(requestedEpisodes, "1")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"choices": []any{map[string]any{"message": map[string]any{"content": testExtractionResponseContent("アリス", "一話の人物")}}},
-				"usage":   map[string]any{"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13},
-			})
-			return
-		}
-		requestedEpisodes = append(requestedEpisodes, "2")
-		if failEpisodeTwo {
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = w.Write([]byte(`{"error":{"message":"temporary failure"}}`))
-			return
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"choices": []any{map[string]any{"message": map[string]any{"content": testExtractionResponseContent("ボブ", "二話の人物")}}},
-			"usage":   map[string]any{"prompt_tokens": 12, "completion_tokens": 4, "total_tokens": 16},
-		})
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-	t.Setenv("EXTRACTION_MAX_BATCH_CHARS", "1")
-
-	server := &Server{dataDir: t.TempDir()}
-	config := &store.ResolvedAIGenerationConfig{APIKey: "sk-summary-secret", ModelID: "openrouter/auto"}
-	episodes := []extractionEpisodeInput{
-		{EpisodeIndex: "1", Title: "一話", ReaderDocument: library.ReaderDocument{Blocks: []library.ReaderBlock{{Type: "paragraph", Inlines: []library.ReaderInline{{Type: "text", Text: "アリスは出発した。"}}}}}},
-		{EpisodeIndex: "2", Title: "二話", ReaderDocument: library.ReaderDocument{Blocks: []library.ReaderBlock{{Type: "paragraph", Inlines: []library.ReaderInline{{Type: "text", Text: "ボブが合流した。"}}}}}},
-	}
-	maxChunkChars, maxBatchChars := extractionLimits()
-	batches := createExtractionBatches(createExtractionChunks(episodes, maxChunkChars), maxBatchChars)
-	progressEvents := []extractionBatchProgress{}
-	progressSink := func(progress extractionBatchProgress) {
-		if progress.Phase != "" {
-			progressEvents = append(progressEvents, progress)
-		}
-	}
-	if _, _, usageRequests, err := server.generateOpenRouterExtractionWithCheckpoint(context.Background(), config, "novel-1", "2", nil, batches, progressSink); err == nil {
-		t.Fatal("first checkpointed generation should fail on the second episode")
-	} else if len(usageRequests) != 1 {
-		t.Fatalf("failed checkpointed generation should preserve completed batch usage: %+v", usageRequests)
-	}
-	if len(progressEvents) != 3 || progressEvents[0].Phase != "start" || progressEvents[1].Phase != "complete" || progressEvents[2].Phase != "start" {
-		t.Fatalf("checkpointed generation should emit per-batch start/complete progress: %+v", progressEvents)
-	}
-	checkpoint, err := server.extractionRuntime().LoadCheckpoint("novel-1", "2")
-	if err != nil {
-		t.Fatalf("load checkpoint: %v", err)
-	}
-	if len(checkpoint.ProcessedEpisodeIndexes) != 1 || checkpoint.ProcessedEpisodeIndexes[0] != "1" || len(checkpoint.Characters) != 1 {
-		t.Fatalf("checkpoint should preserve completed first episode: %+v", checkpoint)
-	}
-
-	failEpisodeTwo = false
-	requestedEpisodes = []string{}
-	progressEvents = []extractionBatchProgress{}
-	generated, _, usageRequests, err := server.generateOpenRouterExtractionWithCheckpoint(context.Background(), config, "novel-1", "2", nil, batches, progressSink)
-	if err != nil {
-		t.Fatalf("resumed checkpointed generation returned error: %v", err)
-	}
-	if len(generated) != 2 || generated[0].CanonicalName != "アリス" || generated[1].CanonicalName != "ボブ" {
-		t.Fatalf("resumed generation should merge checkpointed and new characters: %+v", generated)
-	}
-	if len(requestedEpisodes) != 1 || requestedEpisodes[0] != "2" {
-		t.Fatalf("resumed generation should only request remaining episodes: %+v", requestedEpisodes)
-	}
-	if len(usageRequests) != 1 || usageRequests[0].OutputTokens == 0 || usageRequests[0].TotalTokens == 0 {
-		t.Fatalf("resumed generation should retain provider token usage for requested batches: %+v", usageRequests)
-	}
-	if !server.extractionCheckpointExists("novel-1", "2") {
-		t.Fatal("checkpoint should remain until generated profiles are durably saved")
-	}
-	info, err := os.Stat(server.extractionCheckpointPath("novel-1", "2"))
-	if err != nil {
-		t.Fatalf("stat checkpoint: %v", err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("checkpoint should be owner-only, mode=%#o", info.Mode().Perm())
-	}
-}
-
-func TestOpenRouterExtractionCheckpointSnapshotIsAuthoritative(t *testing.T) {
-	server := &Server{dataDir: t.TempDir()}
-	config := &store.ResolvedAIGenerationConfig{APIKey: "sk-summary-secret", ModelID: "openrouter/auto"}
-	seed := []characters.GeneratedCharacter{
-		{CharacterID: "char_a", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1"},
-		{CharacterID: "char_b", CanonicalName: "ボブ", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1"},
-	}
-	batches := []extractionBatch{{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1"},
-		Chunks:         []extractionChunk{{EpisodeIndex: "1", Title: "一話", Text: "アリスだけが残る。"}},
-	}}
-	if err := server.saveExtractionCheckpoint("novel-1", "1", extractionCheckpoint{
-		SchemaVersion:             appextraction.CheckpointSchemaVersion,
-		NovelID:                   "novel-1",
-		UpToEpisodeIndex:          "1",
-		GenerationFingerprint:     extractionGenerationFingerprint(config, "novel-1", seed, nil, batches, nil),
-		ProcessedEpisodeIndexes:   []string{"1"},
-		ProcessedBatchIndexes:     []int{1},
-		Characters:                []characters.GeneratedCharacter{{CharacterID: "char_a", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1"}},
-		PendingUnresolvedMentions: []characters.GeneratedUnresolvedMention{{Mention: "黒衣の男", EpisodeIndex: "1"}},
-	}); err != nil {
-		t.Fatalf("save checkpoint: %v", err)
-	}
-	generated, generationState, usageRequests, err := server.generateOpenRouterExtractionWithCheckpoint(context.Background(), config, "novel-1", "1", seed, batches, nil)
-	if err != nil {
-		t.Fatalf("checkpoint generation returned error: %v", err)
-	}
-	if len(usageRequests) != 0 || len(generated) != 1 || generated[0].CharacterID != "char_a" {
-		t.Fatalf("checkpoint snapshot should be authoritative and skip processed batch: generated=%+v usage=%+v", generated, usageRequests)
-	}
-	if len(generationState.UnresolvedMentions) != 1 || generationState.UnresolvedMentions[0].Mention != "黒衣の男" {
-		t.Fatalf("checkpoint should preserve pending unresolved mentions: %+v", generationState.UnresolvedMentions)
-	}
-}
-
-func TestOpenRouterExtractionCheckpointRejectsGenerationInputMismatch(t *testing.T) {
-	requests := 0
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"choices": []any{map[string]any{"message": map[string]any{"content": testExtractionResponseContent("新モデル", "新しい設定で生成")}}},
-			"usage":   map[string]any{"prompt_tokens": 9, "completion_tokens": 5, "total_tokens": 14},
-		})
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	server := &Server{dataDir: t.TempDir()}
-	oldConfig := &store.ResolvedAIGenerationConfig{APIKey: "sk-summary-secret", ModelID: "openrouter/old", SystemPrompt: testStringPtr("old prompt")}
-	newConfig := &store.ResolvedAIGenerationConfig{APIKey: "sk-summary-secret", ModelID: "openrouter/new", SystemPrompt: testStringPtr("new prompt")}
-	batches := []extractionBatch{{
-		BatchIndex:     1,
-		BatchCount:     1,
-		EpisodeIndexes: []string{"1"},
-		Chunks:         []extractionChunk{{EpisodeIndex: "1", Title: "一話", Text: "新モデルが登場した。"}},
-	}}
-	if err := server.saveExtractionCheckpoint("novel-1", "1", extractionCheckpoint{
-		SchemaVersion:           appextraction.CheckpointSchemaVersion,
-		NovelID:                 "novel-1",
-		UpToEpisodeIndex:        "1",
-		GenerationFingerprint:   extractionGenerationFingerprint(oldConfig, "novel-1", nil, nil, batches, nil),
-		ProcessedEpisodeIndexes: []string{"1"},
-		ProcessedBatchIndexes:   []int{1},
-		Characters:              []characters.GeneratedCharacter{{CanonicalName: "旧モデル"}},
-	}); err != nil {
-		t.Fatalf("save stale checkpoint: %v", err)
-	}
-
-	generated, _, usageRequests, err := server.generateOpenRouterExtractionWithCheckpoint(context.Background(), newConfig, "novel-1", "1", nil, batches, nil)
-	if !checkpointstore.IsIncompatible(err) {
-		t.Fatalf("generation with mismatched checkpoint error = %v, want incompatible", err)
-	}
-	if requests != 0 || len(generated) != 0 || len(usageRequests) != 0 {
-		t.Fatalf("mismatched checkpoint should stop before provider request: requests=%d generated=%+v usage=%+v", requests, generated, usageRequests)
-	}
-	quarantined, globErr := filepath.Glob(server.extractionCheckpointPath("novel-1", "1") + ".unsupported-*")
-	if globErr != nil || len(quarantined) != 1 {
-		t.Fatalf("quarantined checkpoints = %v, err=%v", quarantined, globErr)
-	}
-}
-
-func TestOpenRouterExtractionLibraryCheckpointRejectsBatchInputMismatch(t *testing.T) {
-	providerCalls := 0
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		providerCalls++
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"choices": []any{map[string]any{"message": map[string]any{"content": testExtractionResponseContent("新本文", "現在の本文で生成")}}},
-			"usage":   map[string]any{"prompt_tokens": 9, "completion_tokens": 5, "total_tokens": 14},
-		})
-	}))
-	defer provider.Close()
-	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-
-	dataDir := newHTTPAPITestData(t)
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
-	server := &Server{dataDir: dataDir, library: libraryService}
-	novels, err := libraryService.ListNovels(context.Background())
-	if err != nil || len(novels.Novels) != 1 {
-		t.Fatalf("list fixture novels: novels=%+v err=%v", novels, err)
-	}
-	novelID := novels.Novels[0].NovelID
-	config := &store.ResolvedAIGenerationConfig{APIKey: "sk-summary-secret", ModelID: "openrouter/current"}
-	maxChunkChars, maxBatchChars := extractionLimits()
-	inputs, err := server.loadExtractionInputs(context.Background(), novelID, "1", maxChunkChars, maxBatchChars)
-	if err != nil {
-		t.Fatalf("load fixture character summary inputs: %v", err)
-	}
-	if err := server.saveExtractionCheckpoint(novelID, "1", extractionCheckpoint{
-		SchemaVersion:           appextraction.CheckpointSchemaVersion,
-		NovelID:                 novelID,
-		UpToEpisodeIndex:        "1",
-		GenerationFingerprint:   extractionCheckpointFingerprint(config, map[string]int{"maxChunkChars": maxChunkChars, "maxBatchChars": maxBatchChars}),
-		ProcessedEpisodeIndexes: []string{"1"},
-		ProcessedBatchIndexes:   []int{1},
-		Characters:              []characters.GeneratedCharacter{{CanonicalName: "旧本文"}},
-	}); err != nil {
-		t.Fatalf("save stale library checkpoint: %v", err)
-	}
-
-	generated, _, usageRequests, err := server.generateOpenRouterExtractionWithCheckpoint(context.Background(), config, novelID, "1", nil, inputs.Batches, nil)
-	if !checkpointstore.IsIncompatible(err) {
-		t.Fatalf("library checkpoint generation error = %v, want incompatible", err)
-	}
-	if providerCalls != 0 || len(generated) != 0 || len(usageRequests) != 0 {
-		t.Fatalf("library checkpoint mismatch should stop before provider call: calls=%d generated=%+v usage=%+v", providerCalls, generated, usageRequests)
-	}
-}
-
 func TestExtractionInternalHelperErrorBranches(t *testing.T) {
-	server := &Server{dataDir: t.TempDir()}
-	if episodes := server.extractionHeuristicEpisodes(context.Background(), "novel-1", "1"); len(episodes) != 0 {
-		t.Fatalf("nil library should return no heuristic episodes: %+v", episodes)
-	}
-	if err := server.recordExtractionUsage(ai.UsageRun{}); err != nil {
-		t.Fatalf("nil store usage recorder should be a no-op: %v", err)
-	}
-
-	blockedServer := &Server{dataDir: t.TempDir()}
-	blockedPath := blockedServer.extractionCheckpointPath("novel-1", "1")
-	if err := os.MkdirAll(filepath.Dir(blockedPath), 0o755); err != nil {
-		t.Fatalf("mkdir blocked checkpoint dir: %v", err)
-	}
-	if err := os.Mkdir(blockedPath, 0o755); err != nil {
-		t.Fatalf("mkdir checkpoint path blocker: %v", err)
-	}
-	if err := blockedServer.saveExtractionCheckpoint("novel-1", "1", extractionCheckpoint{
-		SchemaVersion:    appextraction.CheckpointSchemaVersion,
-		NovelID:          "novel-1",
-		UpToEpisodeIndex: "1",
-	}); err == nil {
-		t.Fatal("saveExtractionCheckpoint should fail when target path is a directory")
-	}
-
-	dataDir := newHTTPAPITestData(t)
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
-	withLibrary := &Server{dataDir: dataDir, library: libraryService}
-	novels, err := libraryService.ListNovels(context.Background())
-	if err != nil || len(novels.Novels) != 1 {
-		t.Fatalf("list fixture novels: novels=%+v err=%v", novels, err)
-	}
-	episodes := withLibrary.extractionHeuristicEpisodes(context.Background(), novels.Novels[0].NovelID, "1")
-	if len(episodes) != 1 || episodes[0].EpisodeIndex != "1" || !strings.Contains(episodes[0].Text, "本文") {
-		t.Fatalf("library-backed heuristic episodes should include body text: %+v", episodes)
-	}
-	if title := withLibrary.novelTitle(context.Background(), novels.Novels[0].NovelID); title == nil || *title != "Fixture Novel" {
-		t.Fatalf("novelTitle should resolve fixture title: %v", title)
-	}
-	if title := withLibrary.novelTitle(context.Background(), "missing"); title != nil {
-		t.Fatalf("novelTitle should return nil for missing novels: %v", title)
-	}
-	generationInputs, err := withLibrary.loadExtractionInputs(context.Background(), novels.Novels[0].NovelID, "1", 10, 10)
-	if err != nil || len(generationInputs.Episodes) != 1 || generationInputs.Episodes[0].EpisodeIndex != "1" || len(generationInputs.Batches) == 0 {
-		t.Fatalf("strict summary inputs should load fixture body: inputs=%+v err=%v", generationInputs, err)
-	}
-	if _, err := withLibrary.loadExtractionInputs(context.Background(), "missing", "1", 10, 10); err == nil {
-		t.Fatal("strict summary inputs should reject missing novels")
-	}
-	if inputs, err := (&Server{}).loadExtractionInputs(context.Background(), "novel-1", "1", 10, 10); err != nil || len(inputs.Episodes) != 0 || len(inputs.Batches) != 0 {
-		t.Fatalf("nil-library strict summary inputs should be empty without error: inputs=%+v err=%v", inputs, err)
-	}
-
 	if value, ok := nullableBodyString(nil); !ok || value != nil {
 		t.Fatalf("nullableBodyString should accept nil: value=%v ok=%v", value, ok)
 	}
@@ -5312,7 +3308,7 @@ func TestExtractionInternalHelperErrorBranches(t *testing.T) {
 }
 
 func TestServerConstructorsAndHelpers(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	t.Setenv("VIEWER_API_DATA_DIR", dataDir)
 	handler, err := newTestServerWithDataDir(dataDir)
 	if err != nil {
@@ -5349,21 +3345,14 @@ func TestServerConstructorsAndHelpers(t *testing.T) {
 	if matchesContentEtag([]string{`"other"`}, "abc") {
 		t.Fatal("unexpected etag match")
 	}
-	if _, ok := isPositiveIntegerString(float64(2)); !ok {
-		t.Fatal("expected positive float integer to be accepted")
-	}
+
 	if _, ok := isNonNegativeIntegerString(float64(0)); !ok {
 		t.Fatal("expected zero float integer to be accepted")
 	}
 	if isDigits("12a") {
 		t.Fatal("non-digit string should be rejected")
 	}
-	if _, ok := isPositiveIntegerString("0"); ok {
-		t.Fatal("zero positive integer string should be rejected")
-	}
-	if _, ok := isPositiveIntegerString(float64(1.5)); ok {
-		t.Fatal("fractional positive integer should be rejected")
-	}
+
 	if _, ok := isNonNegativeIntegerString("10"); !ok {
 		t.Fatal("non-negative integer string should be accepted")
 	}
@@ -5382,7 +3371,7 @@ func TestServerConstructorsAndHelpers(t *testing.T) {
 }
 
 func TestServerAIUsageStoreErrors(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.WriteFile(filepath.Join(dataDir, "state", "ai_usage.sqlite"), []byte("not sqlite"), 0o644); err != nil {
 		t.Fatalf("overwrite ai usage sqlite: %v", err)
 	}
@@ -5402,7 +3391,7 @@ func TestServerAIUsageStoreErrors(t *testing.T) {
 }
 
 func TestServerAIGenerationSettingsStoreErrors(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	if err := os.WriteFile(filepath.Join(dataDir, "state", "ai_generation_settings.yaml"), []byte("profiles: ["), 0o644); err != nil {
 		t.Fatalf("overwrite AI settings: %v", err)
 	}
@@ -5413,7 +3402,7 @@ func TestServerAIGenerationSettingsStoreErrors(t *testing.T) {
 		"preferredMode": "heuristic",
 	}, http.StatusConflict)
 
-	dataDir = newHTTPAPITestData(t)
+	dataDir = viewerfixture.New(t)
 	stateStore = store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -5436,7 +3425,7 @@ func TestServerAIGenerationRuntimeStatusServiceBranches(t *testing.T) {
 	}
 	newServer := func(t *testing.T) *Server {
 		t.Helper()
-		dataDir := newHTTPAPITestData(t)
+		dataDir := viewerfixture.New(t)
 		stateStore := store.New(dataDir)
 		if err := stateStore.Initialize(); err != nil {
 			t.Fatalf("initialize store: %v", err)
@@ -5520,7 +3509,7 @@ func TestServerAIGenerationRuntimeStatusServiceBranches(t *testing.T) {
 	}
 
 	noProfile := resolveActiveAIProfile(ai.SettingsResponse{})
-	if noProfile != nil || profileID(noProfile) != nil || profileLabel(noProfile) != nil || profileModelID(noProfile) != nil {
+	if noProfile != nil {
 		t.Fatalf("empty settings should not resolve an active profile: %v", noProfile)
 	}
 }
@@ -5529,7 +3518,7 @@ func TestServerGoogleBooksRuntimeStatusService(t *testing.T) {
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "1")
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "")
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -5570,7 +3559,7 @@ func TestServerGoogleBooksRuntimeStatusService(t *testing.T) {
 }
 
 func TestLegacyExtractionRequiresExplicitClear(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatal(err)
@@ -5608,7 +3597,7 @@ func TestLegacyExtractionRequiresExplicitClear(t *testing.T) {
 
 func TestServerFetcherStatusFallbacksWhenFetcherUnavailable(t *testing.T) {
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", "http://127.0.0.1:1")
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -5620,7 +3609,7 @@ func TestServerFetcherStatusFallbacksWhenFetcherUnavailable(t *testing.T) {
 
 func TestServerFetcherErrors(t *testing.T) {
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", "http://127.0.0.1:1")
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -5700,7 +3689,7 @@ func assertFetcherUnavailableFallback(t *testing.T, handler http.Handler) {
 }
 
 func TestServerAIGenerationSettingsCryptoErrorsAreServiceUnavailable(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -5718,7 +3707,7 @@ func TestServerAIGenerationSettingsCryptoErrorsAreServiceUnavailable(t *testing.
 
 func TestReaderAssistantSettingsCryptoErrorReturnsServiceUnavailable(t *testing.T) {
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -5756,7 +3745,7 @@ func TestReaderAssistantSettingsCryptoErrorReturnsServiceUnavailable(t *testing.
 
 func TestServerAIGenerationSettingsPersistenceAndMasking(t *testing.T) {
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -5977,7 +3966,7 @@ func TestServerAIGenerationSettingsIncludesOpenRouterModelInfo(t *testing.T) {
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -6370,190 +4359,11 @@ func stringPtr(value string) *string {
 	return &value
 }
 
-func newHTTPAPITestData(t *testing.T) string {
-	t.Helper()
-	dataDir := t.TempDir()
-	libraryRoot := filepath.Join(dataDir, "novel-fetcher")
-	if err := os.MkdirAll(filepath.Join(libraryRoot, "works", "syosetu", "n1234", "episodes"), 0o755); err != nil {
-		t.Fatalf("mkdir library fixture: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(libraryRoot, "works", "syosetu", "n1234", "assets", "episodes", "1"), 0o755); err != nil {
-		t.Fatalf("mkdir asset fixture: %v", err)
-	}
-	stateDir := filepath.Join(dataDir, "state")
-	if err := os.MkdirAll(filepath.Join(stateDir, "character_profiles"), 0o755); err != nil {
-		t.Fatalf("mkdir character profile fixture: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(stateDir, "extraction_jobs"), 0o755); err != nil {
-		t.Fatalf("mkdir character job fixture: %v", err)
-	}
-	db, err := sql.Open("sqlite", filepath.Join(libraryRoot, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("open library sqlite: %v", err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`
-		CREATE TABLE works (
-			id INTEGER PRIMARY KEY,
-			site TEXT NOT NULL,
-			site_name TEXT NOT NULL,
-			site_work_id TEXT NOT NULL,
-			source_url TEXT NOT NULL,
-			title TEXT NOT NULL,
-			author TEXT NOT NULL,
-			story TEXT NOT NULL,
-			directory TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			fetch_status TEXT NOT NULL,
-			last_fetch_error TEXT NOT NULL,
-			last_failed_episode_id TEXT NOT NULL,
-			resume_episode_id TEXT NOT NULL,
-			expected_episode_count INTEGER NOT NULL
-		);
-		CREATE TABLE episodes (
-			work_id INTEGER NOT NULL,
-			episode_id TEXT NOT NULL,
-			site_episode_id TEXT NOT NULL,
-			source_url TEXT NOT NULL,
-			sort_order INTEGER NOT NULL,
-			display_index TEXT NOT NULL,
-			title TEXT NOT NULL,
-			chapter TEXT NOT NULL,
-			subchapter TEXT NOT NULL,
-			published_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL,
-			body_path TEXT NOT NULL,
-			raw_path TEXT NOT NULL,
-			content_hash TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			body_status TEXT NOT NULL,
-			last_fetch_error TEXT NOT NULL
-		);
-		INSERT INTO works VALUES (1, 'syosetu', '小説家になろう', 'n1234', 'https://ncode.syosetu.com/n1234/', 'Fixture Novel', 'Author', 'Story', 'works/syosetu/n1234', '2026-01-01T00:00:00Z', 'complete', '', '', '', 1);
-		INSERT INTO episodes VALUES (1, '1', '1', 'https://ncode.syosetu.com/n1234/1/', 0, '1', 'Episode 1', 'Chapter', '', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z', 'works/syosetu/n1234/episodes/1.json', '', 'hash-1', '2026-01-02T00:00:00Z', 'complete', '');
-	`); err != nil {
-		t.Fatalf("seed library sqlite: %v", err)
-	}
-	writeHTTPFixtureFile(t, filepath.Join(libraryRoot, "works", "syosetu", "n1234", "episodes", "1.json"), `{
-		"schema_version": 1,
-		"episode_id": "1",
-		"site_episode_id": "1",
-		"source_url": "https://ncode.syosetu.com/n1234/1/",
-		"sort_order": 0,
-		"display_index": "1",
-		"title": "Episode 1",
-		"chapter": "Chapter",
-		"subchapter": "",
-		"published_at": "2026-01-01T00:00:00Z",
-		"updated_at": "2026-01-02T00:00:00Z",
-		"blocks": [{"type":"paragraph","section":"body","text":"本文です。"}],
-		"fetched_at": "2026-01-02T00:00:00Z"
-	}`)
-	writeHTTPFixtureFile(t, filepath.Join(libraryRoot, "works", "syosetu", "n1234", "assets", "episodes", "1", "pic.jpg"), "jpg")
-	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
-	if err := extractiontest.SaveGeneratedSummary(stateDir, novelID, "1", []characters.GeneratedCharacter{{
-		CharacterID: "alice", CanonicalName: "アリス", CanonicalEpisodeIndex: "1", FirstAppearanceEpisodeIndex: "1",
-		SummaryHistory: []characters.GeneratedHistoryVersion{{Text: "テスト人物。", EpisodeIndex: "1"}},
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	writeHTTPFixtureFile(t, filepath.Join(stateDir, "extraction_jobs", "job-1.yaml"), `
-schema_version: 2
-revision: 1
-job_id: job-1
-novel_id: `+novelID+`
-requested_up_to_episode_index: "1"
-profile_id: default
-profile_label: Default
-generation_mode: heuristic
-model_id: null
-status: completed
-created_at: 2026-01-01T00:00:00Z
-started_at: 2026-01-01T00:00:01Z
-finished_at: 2026-01-01T00:00:02Z
-error_message: null
-`)
-	seedHTTPAIUsage(t, filepath.Join(stateDir, "ai_usage.sqlite"))
-	return dataDir
-}
-
 func writeHTTPFixtureFile(t *testing.T, path string, content string) {
 	t.Helper()
 
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write fixture file: %v", err)
-	}
-}
-
-func seedHTTPAIUsage(t *testing.T, dbPath string) {
-	t.Helper()
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatalf("open ai usage sqlite: %v", err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`
-		CREATE TABLE ai_usage_runs (
-			run_id TEXT PRIMARY KEY,
-			feature TEXT NOT NULL,
-			workflow_name TEXT NOT NULL,
-			status TEXT NOT NULL,
-			started_at TEXT NOT NULL,
-			finished_at TEXT NOT NULL,
-			elapsed_ms INTEGER NOT NULL,
-			novel_id TEXT,
-			novel_title TEXT,
-			current_episode_index TEXT,
-			model_id TEXT,
-			profile_id TEXT,
-			profile_label TEXT,
-			generation_mode TEXT NOT NULL,
-			answer_chars INTEGER NOT NULL,
-			request_count INTEGER NOT NULL,
-			input_tokens INTEGER NOT NULL,
-			output_tokens INTEGER NOT NULL,
-			total_tokens INTEGER NOT NULL,
-			cached_input_tokens INTEGER NOT NULL,
-			reasoning_output_tokens INTEGER NOT NULL,
-			total_cost REAL NOT NULL,
-			tool_call_count INTEGER NOT NULL,
-			tool_result_count INTEGER NOT NULL,
-			error_message TEXT
-		);
-		CREATE TABLE ai_usage_requests (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			run_id TEXT NOT NULL,
-			request_index INTEGER NOT NULL,
-			kind TEXT NOT NULL,
-			parent_request_index INTEGER,
-			tool_names TEXT NOT NULL,
-			tool_summaries TEXT NOT NULL,
-			input_tokens INTEGER NOT NULL,
-			output_tokens INTEGER NOT NULL,
-			total_tokens INTEGER NOT NULL,
-			cached_input_tokens INTEGER NOT NULL,
-			reasoning_output_tokens INTEGER NOT NULL,
-			cost REAL NOT NULL
-		);
-		CREATE TABLE ai_usage_run_snapshots (
-			run_id TEXT PRIMARY KEY,
-			snapshot_json TEXT NOT NULL
-		);
-		INSERT INTO ai_usage_runs (
-			run_id, feature, workflow_name, status, started_at, finished_at, elapsed_ms,
-			novel_id, novel_title, current_episode_index, model_id, profile_id, profile_label,
-			generation_mode, answer_chars, request_count, input_tokens, output_tokens, total_tokens,
-			cached_input_tokens, reasoning_output_tokens, total_cost, tool_call_count, tool_result_count,
-			error_message
-		) VALUES ('run-http', 'extraction', 'Extraction', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z', 1000, 'n0000aa', 'Novel', '1', 'openrouter/auto', 'default', 'Default', 'openrouter', 10, 1, 1, 2, 3, 0, 0, 0.01, 0, 0, NULL);
-		INSERT INTO ai_usage_requests (
-			run_id, request_index, kind, parent_request_index, tool_names, tool_summaries,
-			input_tokens, output_tokens, total_tokens, cached_input_tokens, reasoning_output_tokens, cost
-		) VALUES ('run-http', 1, 'chat', NULL, '[]', '[]', 1, 2, 3, 0, 0, 0.01);
-		INSERT INTO ai_usage_run_snapshots (run_id, snapshot_json)
-		VALUES ('run-http', '{"runId":"run-http","schemaVersion":1}');
-	`); err != nil {
-		t.Fatalf("seed ai usage sqlite: %v", err)
 	}
 }
 

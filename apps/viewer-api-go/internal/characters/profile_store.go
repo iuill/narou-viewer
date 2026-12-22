@@ -182,28 +182,6 @@ func LoadGeneratedCharacterState(stateDir string, novelID string) ([]GeneratedCh
 	return eventRecordsToGeneratedCharacters(doc.Characters), generatedIdentityMergeEvents(doc.IdentityMergeEvents), doc.ProcessedUpToEpisodeIndex, doc.ProcessedUpToEpisodeIndex != nil || len(doc.Characters) > 0, nil
 }
 
-func LoadGeneratedCharactersBeforeEpisode(stateDir string, novelID string, fromEpisodeIndex string) ([]GeneratedCharacter, *string, bool, error) {
-	fromEpisodeIndex = strings.TrimSpace(fromEpisodeIndex)
-	if fromEpisodeIndex == "" {
-		return LoadGeneratedCharacters(stateDir, novelID)
-	}
-	doc, ok, err := loadCharacterEventsDocument(stateDir, novelID)
-	if err != nil || !ok {
-		if err != nil {
-			return nil, nil, false, err
-		}
-		if doc.ProcessedUpToEpisodeIndex == nil && len(doc.Characters) == 0 {
-			return nil, nil, false, nil
-		}
-	}
-	truncated := truncateCharacterEventRecordsBeforeEpisode(doc.Characters, fromEpisodeIndex, nil)
-	processed := previousProcessedEpisodeIndex(doc.ProcessedUpToEpisodeIndex, fromEpisodeIndex, nil)
-	if processed != nil {
-		truncated = mergeIdentityCharacterEventRecordsAtBoundary(truncated, doc.IdentityMergeEvents, *processed, nil)
-	}
-	return eventRecordsToGeneratedCharacters(truncated), processed, true, nil
-}
-
 func LoadGeneratedCharacterStateBeforeEpisode(stateDir string, novelID string, fromEpisodeIndex string, order episodeorder.Order) ([]GeneratedCharacter, []GeneratedIdentityMergeEvent, *string, bool, error) {
 	fromEpisodeIndex = strings.TrimSpace(fromEpisodeIndex)
 	if fromEpisodeIndex == "" {

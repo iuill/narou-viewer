@@ -18,6 +18,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 )
 
 type illustrationDeadlineRecorder struct {
@@ -32,7 +33,7 @@ func (r *illustrationDeadlineRecorder) SetWriteDeadline(deadline time.Time) erro
 
 func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testing.T) {
 	const episode = "9223372036854775808"
-	dir := newHTTPAPITestData(t)
+	dir := viewerfixture.New(t)
 	db, err := sql.Open("sqlite", filepath.Join(dir, "novel-fetcher", "library.sqlite"))
 	if err != nil {
 		t.Fatal(err)
@@ -271,7 +272,7 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 }
 
 func TestCoverPreviewTimeoutHints(t *testing.T) {
-	dir := newHTTPAPITestData(t)
+	dir := viewerfixture.New(t)
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)

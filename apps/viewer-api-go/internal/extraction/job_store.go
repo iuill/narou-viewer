@@ -435,23 +435,6 @@ func readJobDocument(path string) jobDocumentRead {
 	return jobDocumentRead{document: doc, exists: true, incompatible: true, guardError: guardErr}
 }
 
-func ValidateCurrentJobDocument(raw []byte, path string) (JobWithNovel, error) {
-	contract := JobSchemaContract.WithPath(path)
-	if _, err := schemaguard.CheckYAML(raw, contract); err != nil {
-		return JobWithNovel{}, err
-	}
-	var document jobDocument
-	if err := yaml.Unmarshal(raw, &document); err != nil {
-		_, malformedErr := schemaguard.Malformed(contract, err)
-		return JobWithNovel{}, malformedErr
-	}
-	if err := validateCurrentJobDocument(document, path); err != nil {
-		_, malformedErr := schemaguard.Malformed(contract, err)
-		return JobWithNovel{}, malformedErr
-	}
-	return JobWithNovel{NovelID: document.NovelID, Job: document.toJob()}, nil
-}
-
 func validateCurrentJobDocument(document jobDocument, path string) error {
 	jobID, err := safeJobFileName(document.JobID)
 	if err != nil || jobID != document.JobID {
@@ -889,35 +872,6 @@ func loadOrRebuildJobIndex(stateDir string, novelID string, path string) (jobsIn
 		}
 	}
 	return rebuilt, nil
-}
-
-func RebuildJobIndex(stateDir string, novelID string) error {
-	jobsMu.Lock()
-	defer jobsMu.Unlock()
-
-	novelID = strings.TrimSpace(novelID)
-	if novelID == "" {
-		return nil
-	}
-	return novelstate.WithLock(novelID, func() error {
-		if err := preflightJobDocumentsUnlocked(stateDir, novelID); err != nil {
-			return err
-		}
-		path := filepath.Join(stateDir, "extraction_jobs", "index", novelID+".yaml")
-		if _, err := os.Stat(path); err == nil {
-			if _, err := filequarantine.Move(path, "rebuild"); err != nil {
-				return err
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		doc, err := loadOrRebuildJobIndex(stateDir, novelID, path)
-		if err != nil {
-			return err
-		}
-		doc.Revision++
-		return writeYAMLAtomic(path, doc)
-	})
 }
 
 func prependUniqueJobID(jobIDs []string, jobID string) []string {

@@ -286,9 +286,6 @@ func BuildResponse(stateDir string, novelID string, requestedBoundary string, co
 }
 
 // BuildScopedResponse also excludes history outside the supplied TOC prefix.
-func BuildScopedResponse(stateDir, novelID, requestedBoundary, committedFrontier string, allowed map[string]bool, order episodeorder.Order) (TermsResponse, error) {
-	return buildResponse(stateDir, novelID, requestedBoundary, committedFrontier, allowed, order)
-}
 
 func buildResponse(stateDir string, novelID string, requestedBoundary string, committedFrontier string, allowed map[string]bool, order episodeorder.Order) (result TermsResponse, err error) {
 	err = extractiondb.Snapshot(stateDir, novelID, func(tx *sql.Tx) error {
@@ -371,10 +368,6 @@ func buildResponseTx(tx *sql.Tx, novelID, requestedBoundary, committedFrontier s
 		response.Status = "partial"
 	}
 	return response, nil
-}
-
-func truncateAfter(generated []GeneratedTerm, boundary string) []GeneratedTerm {
-	return filterGeneratedTerms(generated, func(index string) bool { return compareEpisode(index, boundary) <= 0 })
 }
 
 func filterGeneratedTerms(generated []GeneratedTerm, keep func(string) bool) []GeneratedTerm {
