@@ -41,9 +41,7 @@ func generateOpenRouterChatWithOutputRetry(
 		accumulated.Answer = result.Answer
 		accumulated.FinishReason = result.FinishReason
 		accumulated.ToolCalls = result.ToolCalls
-		accumulated.InputTokens += result.InputTokens
-		accumulated.OutputTokens += result.OutputTokens
-		accumulated.TotalTokens += result.TotalTokens
+		accumulated.AddUsage(result)
 		if err != nil {
 			if !ai.IsOpenRouterOutputError(err) {
 				if result.InputTokens == 0 && result.OutputTokens == 0 && result.TotalTokens == 0 && result.Answer == "" {

@@ -1166,7 +1166,7 @@ func (r *Runtime) discoverParallelIdentityNamesForBatch(ctx context.Context, con
 			Kind:         "extraction_name_discovery",
 			InputTokens:  result.InputTokens,
 			OutputTokens: result.OutputTokens,
-			TotalTokens:  result.TotalTokens,
+			TotalTokens:  result.TotalTokens, Cost: result.Cost,
 		}
 		usedInputFallback := usage.InputTokens <= 0
 		if usage.InputTokens <= 0 {
@@ -1407,7 +1407,7 @@ func parallelIdentityUsageFromChatResult(kind string, promptTokens int, outputAt
 	if outputAttempts <= 0 {
 		return ai.UsageRequest{}
 	}
-	usage := ai.UsageRequest{Kind: kind, InputTokens: result.InputTokens, OutputTokens: result.OutputTokens, TotalTokens: result.TotalTokens}
+	usage := ai.UsageRequest{Kind: kind, InputTokens: result.InputTokens, OutputTokens: result.OutputTokens, TotalTokens: result.TotalTokens, Cost: result.Cost}
 	usedInputFallback := usage.InputTokens <= 0
 	if usage.InputTokens <= 0 {
 		usage.InputTokens = promptTokens * outputAttempts

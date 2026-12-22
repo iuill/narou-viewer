@@ -170,6 +170,7 @@ func TestGenerateOpenRouterChatFallsBackWhenNoStrictSchemaEndpointExists(t *test
 			}
 			w.WriteHeader(http.StatusNotFound)
 			_ = json.NewEncoder(w).Encode(map[string]any{
+				"usage": map[string]any{"cost": 0.125},
 				"error": map[string]any{"message": "No endpoints found that can handle the requested parameters."},
 			})
 			return
@@ -185,7 +186,7 @@ func TestGenerateOpenRouterChatFallsBackWhenNoStrictSchemaEndpointExists(t *test
 		if _, ok := body["provider"]; ok {
 			t.Fatalf("fallback should preserve disabled parameter requirement: %+v", body)
 		}
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"characters\":[]}"}}]}`))
+		_, _ = w.Write([]byte(`{"usage":{"cost":0.25},"choices":[{"message":{"content":"{\"characters\":[]}"}}]}`))
 	}))
 	defer server.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
@@ -207,7 +208,7 @@ func TestGenerateOpenRouterChatFallsBackWhenNoStrictSchemaEndpointExists(t *test
 			},
 		},
 	}, []ChatMessage{{Role: "user", Content: "JSON"}})
-	if err != nil || result.Answer != `{"characters":[]}` || requestCount != 2 {
+	if err != nil || result.Answer != `{"characters":[]}` || requestCount != 2 || !result.CostReported || result.Cost != 0.375 {
 		t.Fatalf("strict endpoint fallback failed: count=%d result=%+v err=%v", requestCount, result, err)
 	}
 }
@@ -321,10 +322,10 @@ func TestGenerateOpenRouterChatRetriesRetryableErrors(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if atomic.AddInt32(&calls, 1) == 1 {
 			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = w.Write([]byte(`{"error":{"message":"rate limited"}}`))
+			_, _ = w.Write([]byte(`{"usage":{"cost":0.125},"error":{"message":"rate limited"}}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+		_, _ = w.Write([]byte(`{"usage":{"cost":0.25},"choices":[{"message":{"content":"ok"}}]}`))
 	}))
 	defer server.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
@@ -336,7 +337,7 @@ func TestGenerateOpenRouterChatRetriesRetryableErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateOpenRouterChat returned error: %v", err)
 	}
-	if result.Answer != "ok" || atomic.LoadInt32(&calls) != 2 {
+	if result.RequestCount != 2 || result.Cost != 0.375 || !result.CostReported || result.Answer != "ok" || atomic.LoadInt32(&calls) != 2 {
 		t.Fatalf("unexpected retry result: result=%+v calls=%d", result, calls)
 	}
 }
@@ -846,5 +847,31 @@ func TestOpenRouterBaseURLGuard(t *testing.T) {
 		ModelID: "openrouter/auto",
 	}, []ChatMessage{{Role: "user", Content: "hello"}}); err == nil || !strings.Contains(err.Error(), "https") {
 		t.Fatalf("expected invalid base URL error, got %v", err)
+	}
+}
+
+func TestToolChatKeepsUsageAfterExhaustingRetries(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"usage":{"cost":0.125,"prompt_tokens":2}}`))
+	}))
+	defer server.Close()
+	t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
+	result, err := GenerateOpenRouterToolChat(context.Background(), OpenRouterConfig{APIKey: "test", ModelID: "test"}, nil, nil)
+	if err == nil || result.RequestCount != 3 || result.InputTokens != 6 || result.Cost != 0.375 || !result.CostReported {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+
+func TestUsageDistinguishesReportedZero(t *testing.T) {
+	var totals ChatResult
+	totals.AddUsage(ChatResult{})
+	if totals.CostReported {
+		t.Fatal("missing cost treated as reported")
+	}
+	totals.AddUsage(ChatResult{CostReported: true})
+	totals.AddUsage(ChatResult{})
+	if !totals.CostReported || totals.Cost != 0 {
+		t.Fatalf("totals=%+v", totals)
 	}
 }

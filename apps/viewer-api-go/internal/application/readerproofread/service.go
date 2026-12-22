@@ -702,15 +702,17 @@ func (s *Service) recordUsage(started time.Time, novelID string, episodeIndex st
 	modelID, profileID, profileLabel := config.ModelID, config.ProfileID, config.ProfileLabel
 	feature, workflow, runID := ai.FeatureReaderProofread, "reader_proofread", fmt.Sprintf("reader-proofread-%d", started.UnixNano())
 	answerChars, inputTokens, outputTokens, totalTokens := 0, 0, 0, 0
+	totalCost := 0.0
 	requests := make([]ai.UsageRequest, 0, len(results))
 	for index, result := range results {
 		answerChars += len([]rune(result.Answer))
 		inputTokens += result.InputTokens
 		outputTokens += result.OutputTokens
 		totalTokens += result.TotalTokens
+		totalCost += result.Cost
 		requests = append(requests, ai.UsageRequest{
 			RequestIndex: index, Kind: "reader_proofread", InputTokens: result.InputTokens,
-			OutputTokens: result.OutputTokens, TotalTokens: result.TotalTokens,
+			OutputTokens: result.OutputTokens, TotalTokens: result.TotalTokens, Cost: result.Cost,
 		})
 	}
 	if err := ai.SaveUsageRun(s.usageDBPath, ai.UsageRun{
@@ -719,7 +721,7 @@ func (s *Service) recordUsage(started time.Time, novelID string, episodeIndex st
 		ElapsedMs: int(now.Sub(started).Milliseconds()), NovelID: &novelID, CurrentEpisodeIndex: &episodeIndex,
 		ModelID: &modelID, ProfileID: &profileID, ProfileLabel: &profileLabel, GenerationMode: "remote",
 		AnswerChars: answerChars, RequestCount: len(results), InputTokens: inputTokens,
-		OutputTokens: outputTokens, TotalTokens: totalTokens, ErrorMessage: errorMessage, Requests: requests,
+		OutputTokens: outputTokens, TotalTokens: totalTokens, TotalCost: totalCost, ErrorMessage: errorMessage, Requests: requests,
 	}); err != nil {
 		log.Printf("viewer-api-go: failed to save reader proofread usage: %v", err)
 	}

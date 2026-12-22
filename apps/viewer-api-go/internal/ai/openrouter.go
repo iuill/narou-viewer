@@ -76,6 +76,7 @@ type ChatResult struct {
 	TotalTokens      int
 	Cost             float64
 	CostReported     bool
+	RequestCount     int
 	FinishReason     string
 	ToolCalls        []ToolCall
 	Reasoning        json.RawMessage
@@ -220,20 +221,14 @@ func generateOpenRouterChat(ctx context.Context, config OpenRouterConfig, messag
 		if singleAttempt {
 			return result, retry, err
 		}
-		accumulated.InputTokens += result.InputTokens
-		accumulated.OutputTokens += result.OutputTokens
-		accumulated.TotalTokens += result.TotalTokens
+		result.AddUsage(accumulated)
+		accumulated = result
 		if fallbackConfig, fallbackMessages, ok := OpenRouterJSONModeFallback(config, messages, err); ok {
 			fallbackResult, fallbackErr := GenerateOpenRouterChat(ctx, fallbackConfig, fallbackMessages)
-			fallbackResult.InputTokens += accumulated.InputTokens
-			fallbackResult.OutputTokens += accumulated.OutputTokens
-			fallbackResult.TotalTokens += accumulated.TotalTokens
+			fallbackResult.AddUsage(accumulated)
 			return fallbackResult, false, fallbackErr
 		}
 		if !retry || err == nil {
-			result.InputTokens = accumulated.InputTokens
-			result.OutputTokens = accumulated.OutputTokens
-			result.TotalTokens = accumulated.TotalTokens
 			return result, retry, err
 		}
 		lastErr = err
@@ -335,8 +330,11 @@ func GenerateOpenRouterToolChat(ctx context.Context, config OpenRouterConfig, me
 	}
 	client := &http.Client{Timeout: openRouterRequestTimeout()}
 	var lastErr error
+	var accumulated ChatResult
 	for attempt := 0; attempt < 3; attempt++ {
 		result, retry, err := doOpenRouterChatRequest(ctx, client, config, raw)
+		result.AddUsage(accumulated)
+		accumulated = result
 		if !retry || err == nil {
 			return result, err
 		}
@@ -346,11 +344,11 @@ func GenerateOpenRouterToolChat(ctx context.Context, config OpenRouterConfig, me
 		}
 		select {
 		case <-ctx.Done():
-			return ChatResult{}, ctx.Err()
+			return accumulated, ctx.Err()
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	return ChatResult{}, lastErr
+	return accumulated, lastErr
 }
 
 func NormalizeOpenRouterReasoningEffort(value string) (string, bool) {
@@ -398,6 +396,16 @@ func applyOpenRouterReasoning(body map[string]any, config OpenRouterConfig) (Ope
 	return request, nil
 }
 
+// AddUsage accumulates provider usage without replacing the answer or tool calls.
+func (r *ChatResult) AddUsage(other ChatResult) {
+	r.InputTokens += other.InputTokens
+	r.OutputTokens += other.OutputTokens
+	r.TotalTokens += other.TotalTokens
+	r.Cost += other.Cost
+	r.CostReported = r.CostReported || other.CostReported
+	r.RequestCount += other.RequestCount
+}
+
 func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config OpenRouterConfig, raw []byte) (ChatResult, bool, error) {
 	endpoint, err := openRouterChatCompletionsEndpoint()
 	if err != nil {
@@ -413,13 +421,13 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 	request.Header.Set("x-openrouter-title", openRouterAppTitle())
 	response, err := client.Do(request)
 	if err != nil {
-		return ChatResult{}, isRetryableOpenRouterTransportError(ctx, err), err
+		return ChatResult{RequestCount: 1}, isRetryableOpenRouterTransportError(ctx, err), err
 	}
 	defer response.Body.Close()
 	responseBody, err := readLimitedOpenRouterResponseBody(response)
 	if err != nil {
 		retryableReadError := response.StatusCode >= 200 && response.StatusCode < 300 && isRetryableOpenRouterTransportError(ctx, err)
-		return ChatResult{}, isRetryableOpenRouterStatus(response.StatusCode) || retryableReadError, err
+		return ChatResult{RequestCount: 1}, isRetryableOpenRouterStatus(response.StatusCode) || retryableReadError, err
 	}
 	var decoded struct {
 		Choices []struct {
@@ -443,11 +451,11 @@ func doOpenRouterChatRequest(ctx context.Context, client *http.Client, config Op
 	}
 	if err := json.Unmarshal(responseBody, &decoded); err != nil {
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			return ChatResult{}, isRetryableOpenRouterStatus(response.StatusCode), openRouterHTTPError{statusCode: response.StatusCode}
+			return ChatResult{RequestCount: 1}, isRetryableOpenRouterStatus(response.StatusCode), openRouterHTTPError{statusCode: response.StatusCode}
 		}
-		return ChatResult{}, false, err
+		return ChatResult{RequestCount: 1}, false, err
 	}
-	result := ChatResult{
+	result := ChatResult{RequestCount: 1,
 		InputTokens:  decoded.Usage.PromptTokens,
 		OutputTokens: decoded.Usage.CompletionTokens,
 		TotalTokens:  totalTokens(decoded.Usage.TotalTokens, decoded.Usage.PromptTokens, decoded.Usage.CompletionTokens),

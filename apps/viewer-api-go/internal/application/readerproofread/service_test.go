@@ -520,7 +520,7 @@ func TestGenerateRecordsUsageWithoutPromptOrOutputSnapshot(t *testing.T) {
 		Generate: func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error) {
 			return ai.ChatResult{
 				Answer:      `{"segments":[{"id":0,"paragraphs":["文の途中です。","次の文です。"]}]}`,
-				InputTokens: 8, OutputTokens: 4, TotalTokens: 12,
+				InputTokens: 8, OutputTokens: 4, TotalTokens: 12, Cost: 0.125, CostReported: true,
 			}, nil
 		},
 	})
@@ -532,7 +532,7 @@ func TestGenerateRecordsUsageWithoutPromptOrOutputSnapshot(t *testing.T) {
 		t.Fatalf("usage=%+v ok=%v err=%v", usage, ok, err)
 	}
 	run := usage.Runs[0]
-	if run.Feature != "reader_proofread" || run.TotalTokens != 12 || run.HasSnapshot {
+	if run.Feature != "reader_proofread" || run.TotalTokens != 12 || run.TotalCost != 0.125 || run.HasSnapshot {
 		t.Fatalf("run=%+v", run)
 	}
 }

@@ -140,6 +140,7 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 	} else {
 		usage.InputTokens = promptTokens * outputAttempts
 	}
+	usage.Cost = result.Cost
 	usage.OutputTokens = result.OutputTokens
 	if result.TotalTokens > 0 && !usedInputFallback {
 		usage.TotalTokens = result.TotalTokens
