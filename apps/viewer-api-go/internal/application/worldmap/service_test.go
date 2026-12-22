@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
-	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
@@ -86,7 +86,7 @@ func TestPreviewReadsOnlyExtractionHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	lib := &fixtureLibrary{}
-	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, Settings: fixtureSettings{
+	assistant := readertools.NewService(readertools.Dependencies{Library: lib, Settings: fixtureSettings{
 		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
 	}})
 	s := NewService(lib, assistant, dir, "")
@@ -248,7 +248,7 @@ func TestPromptGenerationUsesFixedBoundaryAndRecordsUsageOnly(t *testing.T) {
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
 	usageDB := filepath.Join(dir, "usage.sqlite")
-	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir,
+	assistant := readertools.NewService(readertools.Dependencies{Library: lib, StateDir: dir,
 		Settings: fixtureSettings{&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/world-map"}}})
 	s := NewService(lib, assistant, dir, usageDB)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -375,7 +375,7 @@ func TestFullSessionTransitionsDirectlyFromPromptToImages(t *testing.T) {
 	}))
 	defer provider.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
-	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir, Settings: fixtureSettings{
+	assistant := readertools.NewService(readertools.Dependencies{Library: lib, StateDir: dir, Settings: fixtureSettings{
 		&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"},
 	}})
 	service := NewService(lib, assistant, dir, filepath.Join(dir, "usage.sqlite"))
@@ -412,7 +412,7 @@ func TestFullSessionTransitionsDirectlyFromPromptToImages(t *testing.T) {
 func TestBoundaryAndSessionRecovery(t *testing.T) {
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
-	s := NewService(lib, readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir}), dir, filepath.Join(dir, "usage.sqlite"))
+	s := NewService(lib, readertools.NewService(readertools.Dependencies{Library: lib, StateDir: dir}), dir, filepath.Join(dir, "usage.sqlite"))
 	for _, input := range []Request{{Current: "1"}, {Current: "1", Boundary: "2"}, {Current: "unknown"}} {
 		if _, err := s.Preview(t.Context(), "fixture", input); !errors.Is(err, ErrBoundary) {
 			t.Fatalf("boundary %+v: %v", input, err)
@@ -464,7 +464,7 @@ func checkGenerationFailure(t *testing.T, answer, notice string, expectedCalls i
 	t.Helper()
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
-	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir})
+	assistant := readertools.NewService(readertools.Dependencies{Library: lib, StateDir: dir})
 	usageDB := filepath.Join(dir, "usage.sqlite")
 	service := NewService(lib, assistant, dir, usageDB)
 	id := "map_" + strings.Repeat("B", 26)
@@ -604,7 +604,7 @@ func TestPreviewRejectsUnsupportedSQLiteVersion(t *testing.T) {
 	if _, err := db.Exec("PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
-	service := NewService(&fixtureLibrary{}, readerassistant.NewService(readerassistant.Dependencies{}), dir, "")
+	service := NewService(&fixtureLibrary{}, readertools.NewService(readertools.Dependencies{}), dir, "")
 	input := Request{Current: "2"}
 	preview, err := service.Preview(t.Context(), id, input)
 	if err != nil || preview.TermsReady || !preview.TermsStatusUnknown {

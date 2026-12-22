@@ -27,6 +27,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	"narou-viewer/apps/viewer-api-go/internal/config"
@@ -122,13 +123,12 @@ func NewServerWithDependencies(deps ServerDependencies) http.Handler {
 	}
 	readerAssistantService := deps.ReaderAssistant
 	if readerAssistantService == nil {
-		readerAssistantService = readerassistant.NewService(readerassistant.Dependencies{
-			Library:     deps.Library,
-			Settings:    deps.StateStore,
-			StateDir:    stateDir,
-			UsageDBPath: filepath.Join(deps.DataDir, "state", "ai_usage.sqlite"),
-			TextCache:   textCache,
-		})
+		readerAssistantService = readerassistant.NewService(readertools.NewService(readertools.Dependencies{
+			Library:   deps.Library,
+			Settings:  deps.StateStore,
+			StateDir:  stateDir,
+			TextCache: textCache,
+		}), filepath.Join(deps.DataDir, "state", "ai_usage.sqlite"))
 	}
 	readerProofreadService := deps.ReaderProofread
 	if readerProofreadService == nil {
@@ -151,7 +151,7 @@ func NewServerWithDependencies(deps ServerDependencies) http.Handler {
 	if extractionJobQueue == nil {
 		extractionJobQueue = extractionjobs.NewService(filepath.Join(deps.DataDir, "state"), deps.Library, deps.StateStore)
 	}
-	var mapLibrary readerassistant.Library
+	var mapLibrary readertools.Library
 	if deps.Library != nil {
 		mapLibrary = deps.Library
 	}
@@ -168,8 +168,8 @@ func NewServerWithDependencies(deps ServerDependencies) http.Handler {
 		fetcherCommands:    deps.FetcherCommand,
 		libraryView:        libraryViewService,
 		readerAssistant:    readerAssistantService,
-		illustration:       illustration.New(mapLibrary, readerAssistantService, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
-		worldMap:           worldmap.NewService(mapLibrary, readerAssistantService, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
+		illustration:       illustration.New(mapLibrary, readerAssistantService.Tools, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
+		worldMap:           worldmap.NewService(mapLibrary, readerAssistantService.Tools, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
 		readerProofread:    readerProofreadService,
 		readerView:         readerViewService,
 		extraction:         extractionRuntime,

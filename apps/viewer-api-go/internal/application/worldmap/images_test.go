@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
-	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
@@ -58,7 +58,7 @@ func TestImageBatchPartialSuccessAndAdoptionSurvivesDeletion(t *testing.T) {
 	dir := t.TempDir()
 	const episode = "9223372036854775808"
 	library := &fixtureLibrary{firstEpisode: episode}
-	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: library, StateDir: dir,
+	assistant := readertools.NewService(readertools.Dependencies{Library: library, StateDir: dir,
 		Settings: fixtureSettings{&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"}}})
 	usageDB := filepath.Join(dir, "usage.sqlite")
 	service := NewService(library, assistant, dir, usageDB)
@@ -186,7 +186,7 @@ func TestCancelStopsTheCurrentBatchAndPreventsFurtherRequests(t *testing.T) {
 	t.Setenv("OPENROUTER_API_BASE_URL", provider.URL)
 	dir := t.TempDir()
 	lib := &fixtureLibrary{}
-	assistant := readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir,
+	assistant := readertools.NewService(readertools.Dependencies{Library: lib, StateDir: dir,
 		Settings: fixtureSettings{&store.ResolvedAIGenerationConfig{APIKey: "test", ModelID: "fixture/text", ImageModel: "fixture/images"}}})
 	s := NewService(lib, assistant, dir, filepath.Join(dir, "usage.sqlite"))
 	doc := Session{SchemaVersion: 1, ID: "map_" + strings.Repeat("E", 26), NovelID: "fixture", Status: promptReady, UpdatedAt: time.Now(),

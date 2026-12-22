@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
 	"narou-viewer/apps/viewer-api-go/internal/library"
@@ -339,7 +340,7 @@ func BudgetExceeded(chars int, tokens int, budget BatchBudget) bool {
 
 func ChunkTokenCost(chunk Chunk) int {
 	// Include a small per-chunk overhead for episode metadata and JSON punctuation.
-	return EstimateTokenCount(chunk.Text) + 32
+	return ai.EstimateTokenCount(chunk.Text) + 32
 }
 
 func UniqueChunkEpisodeIndexes(chunks []Chunk) []string {
@@ -2303,15 +2304,6 @@ func MaxInt(left int, right int) int {
 		return left
 	}
 	return right
-}
-
-func EstimateTokenCount(value string) int {
-	trimmed := strings.TrimSpace(value)
-	if trimmed == "" {
-		return 0
-	}
-	runes := len([]rune(trimmed))
-	return MaxInt(runes, (len(trimmed)+3)/4)
 }
 
 func CompareEpisodeString(left string, right string) int {

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
-	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/application/storyknowledge"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -123,8 +123,8 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 		names = append(names, subject.Name)
 	}
 	profiles, _ := storyknowledge.LookupCharactersAt(s.dir, novel, tocEpisodes, episode, names)
-	searchScope := readerassistant.Context{NovelID: novel, CurrentEpisodeIndex: episode, TocEpisodes: scope[:olderCount],
-		HitRegistry: readerassistant.NewHitRegistry()}
+	searchScope := readertools.Context{NovelID: novel, CurrentEpisodeIndex: episode, TocEpisodes: scope[:olderCount],
+		HitRegistry: readertools.NewHitRegistry()}
 	var candidates []appearanceCandidate
 	for _, subject := range subjects {
 		if ctx.Err() != nil {
@@ -141,7 +141,7 @@ func (s *Service) findAppearancePassages(ctx context.Context, novel, episode str
 			}
 		}
 		var passages []appearancePassage
-		if normalized, err := readerassistant.FullTextQueryArg(query); err == nil && olderCount > 0 && s.search != nil {
+		if normalized, err := readertools.FullTextQueryArg(query); err == nil && olderCount > 0 && s.search != nil {
 			result := s.search(ctx, searchScope, normalized, 1, olderCount, 3)
 			matches, _ := result["matches"].([]map[string]any)
 			for _, match := range matches {

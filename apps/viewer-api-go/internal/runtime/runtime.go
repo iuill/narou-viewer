@@ -14,6 +14,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/libraryview"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/application/removedstate"
 	"narou-viewer/apps/viewer-api-go/internal/config"
@@ -61,13 +62,12 @@ func NewHandler(dataDir string, allowedOrigins []string) HandlerResult {
 	).WithRemovedNovelStateCleaner(removedstate.NewServiceWithReaderSearchCache(stateStore, stateDir, usageDBPath, textCache))
 	libraryViewService := libraryview.NewService(libraryService, stateStore, publicationService)
 	readerViewService := readerview.NewServiceWithTextCache(libraryService, stateStore, textCache)
-	readerAssistantService := readerassistant.NewService(readerassistant.Dependencies{
-		Library:     libraryService,
-		Settings:    stateStore,
-		StateDir:    stateDir,
-		UsageDBPath: usageDBPath,
-		TextCache:   textCache,
-	})
+	readerAssistantService := readerassistant.NewService(readertools.NewService(readertools.Dependencies{
+		Library:   libraryService,
+		Settings:  stateStore,
+		StateDir:  stateDir,
+		TextCache: textCache,
+	}), usageDBPath)
 	extractionRuntime := extractionruntime.NewRuntime(extractionruntime.RuntimeDependencies{
 		StateDir:    stateDir,
 		UsageDBPath: usageDBPath,
