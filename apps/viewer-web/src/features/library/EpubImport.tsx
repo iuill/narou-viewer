@@ -42,9 +42,8 @@ export function suggestedDestination(
   replacement?: string
 ) {
   const source = book.series.trim();
-  if (previous) {
+  if (source && source === previous?.series) {
     // A user may have renamed the series when saving the preceding book.
-    if (!source || source !== previous.series) return "";
     return volumes.some((v) => v.siteWorkId === previous.siteWorkId) ? previous.siteWorkId : "";
   }
   const name = source || book.title.trim();
