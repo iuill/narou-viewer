@@ -245,7 +245,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
   - paused / interrupted / failed task を同じ task ID のまま queue 末尾へ戻す
 - `GET /api/system/storage`
   - サーバ側 `data/` 配下の現行データのファイル論理サイズを走査し、`小説データ` / `キャッシュ` / `その他` のカテゴリ別合計と、作品単位の合計・内訳を返す
-  - 作品名と著者は取得サービスの API から取得する。作品一覧の取得に失敗した場合は、キャンセルと期限切れを除き、警告を返してディレクトリ名で作品別の容量を集計する。取得サービスが管理する `library.sqlite` はファイルサイズだけを集計し、viewer-api から開かない。
+  - 作品名と著者は取得サービスの API から取得する。作品一覧の取得に失敗した場合（取得用 HTTP クライアントの応答読み取りタイムアウトを含む）は、明示的なキャンセルと集計リクエスト自体の期限切れを除き、警告を返してディレクトリ名で作品別の容量を集計する。取得サービスが管理する `library.sqlite` はファイルサイズだけを集計し、viewer-api から開かない。
   - 旧作品データのディレクトリは走査・集計の対象外とする
   - 容量集計上は `novel-fetcher/works/**/episodes` と `assets` を小説データ、`raw` と `state/reader_search.sqlite*` をキャッシュへ分類する。raw HTML は同一 bytes の再取得を保証できないため、backup 上の扱いは [`state-schema-policy.md`](state-schema-policy.md) を優先する。作品メモと添付画像、ワールドマップ候補画像（`state/world_map_sessions/**/candidates/`）、分類できない管理ファイルは「その他」に含める
 - `GET /api/system/storage/progress`

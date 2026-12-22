@@ -267,7 +267,12 @@ func (s *Service) loadNovelFetcherTargets(ctx context.Context, acc *usageAccumul
 	}
 	works, err := s.workLister.ListWorksContext(ctx)
 	if err != nil {
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		// A timeout while reading the fetcher response can wrap DeadlineExceeded
+		// even though the caller still has time to scan the directories.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return workUsageIndex{}, ctxErr
+		}
+		if errors.Is(err, context.Canceled) {
 			return workUsageIndex{}, err
 		}
 		acc.addWarning("作品一覧を取得できなかったため、ディレクトリ名で容量を集計しました。")
