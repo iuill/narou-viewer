@@ -8,15 +8,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/aijobs"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extraction"
-	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
@@ -608,144 +607,12 @@ func (s *Server) handleAIJobs(w http.ResponseWriter, r *http.Request) {
 	if !methodOnly(w, r, http.MethodGet) {
 		return
 	}
-	records, err := extraction.LoadJobsForDisplay(s.stateDir())
+	jobs, err := aijobs.List(r.Context(), s.stateDir(), s.aiUsageDBPath(), s.library, s.worldMap)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "AI jobs could not be read.")
 		return
 	}
-	novelsByID := map[string]library.NovelSummary{}
-	if s.library != nil {
-		if result, err := s.library.ListNovels(r.Context()); err == nil {
-			for _, novel := range result.Novels {
-				novelsByID[novel.NovelID] = novel
-			}
-		}
-	}
-	jobs := make([]ai.Job, 0, len(records))
-	for _, record := range records {
-		var novelTitle *string
-		var novelAuthor *string
-		if novel, ok := novelsByID[record.NovelID]; ok {
-			novelTitle = stringPointer(novel.Title)
-			novelAuthor = stringPointer(novel.Author)
-		}
-		jobs = append(jobs, ai.Job{
-			Kind:                      "extraction",
-			JobID:                     record.Job.JobID,
-			NovelID:                   record.NovelID,
-			NovelTitle:                novelTitle,
-			NovelAuthor:               novelAuthor,
-			RequestedUpToEpisodeIndex: record.Job.RequestedUpToEpisodeIndex,
-			TargetEpisodeNumber:       record.Job.TargetEpisodeNumber,
-			LoadedEpisodeCount:        record.Job.LoadedEpisodeCount,
-			ProfileID:                 record.Job.ProfileID,
-			ProfileLabel:              record.Job.ProfileLabel,
-			GenerationMode:            record.Job.GenerationMode,
-			GenerationStrategy:        record.Job.GenerationStrategy,
-			ModelID:                   record.Job.ModelID,
-			Status:                    record.Job.Status,
-			Progress:                  record.Job.Progress,
-			ProgressStage:             record.Job.ProgressStage,
-			StageProgress:             (*ai.JobStageProgress)(record.Job.StageProgress),
-			StageDurationsMs:          record.Job.StageDurationsMs,
-			CurrentBatchIndex:         record.Job.CurrentBatchIndex,
-			BatchCount:                record.Job.BatchCount,
-			CompletedBatchCount:       record.Job.CompletedBatchCount,
-			GeneratedCharacterCount:   record.Job.GeneratedCharacterCount,
-			GeneratedTermCount:        record.Job.GeneratedTermCount,
-			ActiveWorkers:             mapExtractionJobActiveWorkers(record.Job.ActiveWorkers),
-			CreatedAt:                 record.Job.CreatedAt,
-			StartedAt:                 record.Job.StartedAt,
-			FinishedAt:                record.Job.FinishedAt,
-			ErrorMessage:              record.Job.ErrorMessage,
-		})
-	}
-	if s.worldMap != nil {
-		sessions, err := s.worldMap.ListForHistory(r.Context())
-		if err != nil {
-			log.Print("AI processing history: world map sessions could not be read")
-		}
-		for _, session := range sessions {
-			status := session.Status
-			var finishedAt *string
-			switch status {
-			case "spec_running", "prompt_running", "images_running":
-				status = "running"
-			case "prompt_ready", "ready":
-				status = "completed"
-			}
-			if status != "running" {
-				finishedAt = stringPointer(session.UpdatedAt.Format(time.RFC3339Nano))
-			}
-			job := ai.Job{
-				Kind: "world_map", JobID: session.ID, NovelID: session.NovelID,
-				RequestedUpToEpisodeIndex: session.Boundary, TargetEpisodeNumber: session.BoundaryNumber,
-				ModelID: stringPointer(session.ModelID), Status: status, ProgressStage: stringPointer(session.Status),
-				CreatedAt: session.CreatedAt.Format(time.RFC3339Nano), FinishedAt: finishedAt,
-			}
-			if novel, ok := novelsByID[session.NovelID]; ok {
-				job.NovelTitle = stringPointer(novel.Title)
-				job.NovelAuthor = stringPointer(novel.Author)
-			}
-			if session.Error != "" {
-				job.ErrorMessage = stringPointer(session.Error)
-			}
-			jobs = append(jobs, job)
-		}
-	}
-	illustrations, err := ai.LoadRecentIllustrationRuns(s.aiUsageDBPath())
-	if err != nil {
-		log.Print("AI processing history: illustration runs could not be read")
-	}
-	episodeNumbersByNovel := map[string]map[string]int{}
-	for _, run := range illustrations {
-		if run.NovelID == nil {
-			continue
-		}
-		job := ai.Job{
-			Kind: "illustration", JobID: run.RunID, NovelID: *run.NovelID, NovelTitle: run.NovelTitle,
-			ModelID: run.ModelID, Status: run.Status, CreatedAt: run.StartedAt,
-			StartedAt: stringPointer(run.StartedAt), FinishedAt: stringPointer(run.FinishedAt),
-			ErrorMessage: run.ErrorMessage,
-		}
-		if run.CurrentEpisodeIndex != nil {
-			job.RequestedUpToEpisodeIndex = *run.CurrentEpisodeIndex
-			if s.library != nil {
-				numbers, loaded := episodeNumbersByNovel[job.NovelID]
-				if !loaded {
-					if toc, err := s.library.GetToc(r.Context(), job.NovelID); err == nil && toc != nil {
-						numbers = make(map[string]int, len(toc.Episodes))
-						for i, episode := range toc.Episodes {
-							numbers[episode.EpisodeIndex] = i + 1
-						}
-					}
-					episodeNumbersByNovel[job.NovelID] = numbers
-				}
-				job.TargetEpisodeNumber = numbers[*run.CurrentEpisodeIndex]
-			}
-		}
-		if novel, ok := novelsByID[job.NovelID]; ok {
-			job.NovelTitle = stringPointer(novel.Title)
-			job.NovelAuthor = stringPointer(novel.Author)
-		}
-		jobs = append(jobs, job)
-	}
-	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].CreatedAt > jobs[j].CreatedAt })
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs})
-}
-
-func mapExtractionJobActiveWorkers(workers []extraction.ActiveWorker) []ai.JobActiveWorker {
-	result := make([]ai.JobActiveWorker, 0, len(workers))
-	for _, worker := range workers {
-		result = append(result, ai.JobActiveWorker{
-			WorkerIndex:       worker.WorkerIndex,
-			BatchIndex:        worker.BatchIndex,
-			StartEpisodeIndex: worker.StartEpisodeIndex,
-			EndEpisodeIndex:   worker.EndEpisodeIndex,
-			Phase:             worker.Phase,
-		})
-	}
-	return result
 }
 
 func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
