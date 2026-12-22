@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Illustration } from "../src/features/illustration/api";
+import { illustrationContentEtag } from "../src/features/illustration/paragraph";
 import { IllustrationDialog } from "../src/features/illustration/IllustrationDialog";
 import { episodeIllustrationChangedEvent } from "../src/features/memos/illustrationEvents";
 
@@ -70,6 +71,14 @@ afterEach(async () => {
 });
 
 describe("AI挿絵の確認", () => {
+  it("旧キャッシュでは補正用の接尾辞だけを除き、新しい応答では原文の版を優先する", () => {
+    const contentEtag = "fixture-reader-corrections-q1h1p1a1t0d0";
+    expect(illustrationContentEtag({ contentEtag })).toBe("fixture");
+    expect(illustrationContentEtag({ contentEtag: contentEtag + "-r0123456789abcdef" })).toBe("fixture");
+    expect(illustrationContentEtag({ contentEtag, sourceContentEtag: "original" })).toBe("original");
+    expect(illustrationContentEtag({ contentEtag: contentEtag + "-unknown" })).toBe(contentEtag + "-unknown");
+  });
+
   it("保存済みの画像を再表示するだけでは生成せず、閉じられる", async () => {
     const { container, fetch, onClose } = await render([{ assetId: "saved.png", memoId: "saved", scene: "門" }]);
     expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/library/novels/fixture/memo-assets/saved.png");

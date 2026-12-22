@@ -85,7 +85,7 @@ AI挿絵パネルの「前話を振り返る」は、目次順で直前の話が
 
 以下は `/api/library/novels/{novelId}/episodes/{episodeIndex}/illustration` からの相対パスです。
 
-`POST /paragraph/plan` の JSON 本文には `afterBlock`（`readerDocument.blocks` の0始まりの添字）と `contentEtag`（話の取得応答の `sourceContentEtag`。表記補正前の本文の版）を指定します。応答の `position` に同じ組を返し、画像生成時にも `position` として送ります。版の不一致や無効な段落は生成前に 422 で拒否します。生成結果と一覧の各画像にも `position` を含めます。旧クライアントの本文なしの案作成と位置指定なしの画像生成は、従来どおり話全体からの抜粋とタイトル直後の表示に対応します。
+`POST /paragraph/plan` の JSON 本文には `afterBlock`（`readerDocument.blocks` の0始まりの添字）と `contentEtag`（話の取得応答の `sourceContentEtag`。表記補正前の本文の版）を指定します。更新前のキャッシュに `sourceContentEtag` がない場合、挿絵の作成と表示には `contentEtag` から既知の表記補正用の接尾辞を除いた値を使います。応答の `position` に同じ組を返し、画像生成時にも `position` として送ります。版の不一致や無効な段落は生成前に 422 で拒否します。生成結果と一覧の各画像にも `position` を含めます。旧クライアントの本文なしの案作成と位置指定なしの画像生成は、従来どおり話全体からの抜粋とタイトル直後の表示に対応します。
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |

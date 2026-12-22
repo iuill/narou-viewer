@@ -20,9 +20,18 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   let saved: Array<typeof scenes[number] & { position: typeof position }> = [];
   let imageRequests = 0;
   let planRequests = 0;
+  // Simulate a cached episode from before sourceContentEtag was added.
+  let sourceEtag = "";
+  await page.route("**/episodes/2", async (route) => {
+    const response = await route.fetch();
+    const { sourceContentEtag, ...cached } = await response.json();
+    sourceEtag = sourceContentEtag;
+    await route.fulfill({ response, json: cached });
+  });
   await page.route("**/episodes/2/illustration/paragraph/plan", (route) => {
     position = route.request().postDataJSON();
-    expect(position.contentEtag).toBeTruthy();
+    expect(sourceEtag).toBeTruthy();
+    expect(position.contentEtag).toBe(sourceEtag);
     expect(position.afterBlock).toBeGreaterThan(0);
     const index = planRequests++;
     return route.fulfill({
