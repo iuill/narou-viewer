@@ -5,6 +5,7 @@ import type { RuntimeStatusResponse } from "../runtime/types";
 import {
   createAiGenerationProfileDraft,
   getActiveAiGenerationSettingsProfile,
+  getAiGenerationModeLabel,
   getAiGenerationSummary,
   getAiGenerationTriggerSummary,
   toAiGenerationProfileDraft,
@@ -244,7 +245,20 @@ export function useAiSettings({
     sharedOpenRouterDraft.apiKeyInput
   ]);
 
+  const isReaderAiAssistantAvailable = settings?.effectiveGenerationMode === "openrouter";
+  const readerAiAssistantUnavailableMessage = isReaderAiAssistantAvailable
+    ? null
+    : settingsError
+      ? "読書AIの利用可否を確認できません。AI機能の設定を確認してください。"
+      : settings
+        ? `読書AIはLLM連携時のみ利用できます。現在の生成方法は${getAiGenerationModeLabel(settings.effectiveGenerationMode)}です。AI機能の設定でOpenRouter APIキーとモデルを設定してください。`
+        : "読書AIの利用可否を確認しています。";
+
   return {
+    readerAiAssistant: {
+      isAvailable: isReaderAiAssistantAvailable,
+      unavailableMessage: readerAiAssistantUnavailableMessage
+    },
     activeSettingsProfile,
     addProfile,
     applySettings,

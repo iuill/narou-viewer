@@ -1,3 +1,4 @@
+import type { useAiSettings } from "../../features/ai-generation/useAiSettings";
 import { useMemo, useState } from "react";
 import {
   formatViewerBuildCommitDate,
@@ -14,7 +15,6 @@ import type { ReaderRouteControllerProps } from "../../routes/ReaderRouteControl
 import { formatDate } from "../../shared/date";
 import { useAiGenerationWorkspaceModel } from "../ai-generation/useAiGenerationWorkspaceModel";
 import type { LibraryShellProps } from "../LibraryShell";
-import type { ReaderScreenModel } from "../ReaderShell";
 import type { ReaderWorkspaceModel } from "../reader/useReaderWorkspaceModel";
 import { useFetcherLibraryModel } from "./useFetcherLibraryModel";
 import { useLibraryShellModel } from "./useLibraryShellModel";
@@ -41,7 +41,7 @@ type UseLibraryWorkspaceModelInput = {
   onLibraryFilterQueryChange: (value: string) => void;
   onLibraryPageChange: (page: number) => void;
   readerWorkspace: ReaderWorkspaceModel;
-  refreshRuntimeStatus: () => Promise<RuntimeStatusResponse | null>;
+  aiSettings: ReturnType<typeof useAiSettings>;
   requestLibraryReload: () => void;
   runtimeStatus: RuntimeStatusResponse | null;
   runtimeStatusLabel: string;
@@ -51,42 +51,9 @@ type UseLibraryWorkspaceModelInput = {
 };
 
 export type LibraryWorkspaceModel = {
-  reader: ReaderScreenModel;
   routeController: ReaderRouteControllerProps;
   shell: LibraryShellProps;
 };
-
-type ReaderAiAssistantAvailability = {
-  isAvailable: boolean;
-  unavailableMessage: string | null;
-};
-
-function applyReaderAiAssistantAvailability(
-  reader: ReaderScreenModel,
-  availability: ReaderAiAssistantAvailability
-): ReaderScreenModel {
-  const updateReaderAiAction = (actions: ReaderScreenModel["controls"]["readerVisibleActions"]) =>
-    actions.map((action) =>
-      action.id === "reader-ai"
-        ? {
-            ...action,
-            disabled: !availability.isAvailable,
-            title: availability.unavailableMessage ?? "読書AI"
-          }
-        : action
-    );
-
-  return {
-    ...reader,
-    controls: {
-      ...reader.controls,
-      readerAiAssistantUnavailableMessage: availability.unavailableMessage,
-      readerCenterMenuActions: updateReaderAiAction(reader.controls.readerCenterMenuActions),
-      readerOverflowActions: updateReaderAiAction(reader.controls.readerOverflowActions),
-      readerVisibleActions: updateReaderAiAction(reader.controls.readerVisibleActions)
-    }
-  };
-}
 
 export function useLibraryWorkspaceModel({
   aiGenerationRuntimeService,
@@ -106,7 +73,7 @@ export function useLibraryWorkspaceModel({
   onLibraryFilterQueryChange,
   onLibraryPageChange,
   readerWorkspace,
-  refreshRuntimeStatus,
+  aiSettings,
   requestLibraryReload,
   runtimeStatus,
   runtimeStatusLabel,
@@ -148,16 +115,11 @@ export function useLibraryWorkspaceModel({
       setMobileLibraryPanel("library");
     },
     panelRef: libraryShellPanels.aiGeneration.panelRef,
-    refreshRuntimeStatus,
+    settings: aiSettings,
     runtimeService: aiGenerationRuntimeService,
-    runtimeStatus,
     selectedNovelId,
     setIsPanelOpen: libraryShellPanels.aiGeneration.setIsOpen
   });
-  const reader = useMemo(
-    () => applyReaderAiAssistantAvailability(readerWorkspace.model, aiGeneration.readerAiAssistant),
-    [aiGeneration.readerAiAssistant, readerWorkspace.model]
-  );
   const novelPublications = useNovelPublications({
     novelId: selectedNovelId,
     onError: setError,
@@ -272,7 +234,6 @@ export function useLibraryWorkspaceModel({
   });
 
   return {
-    reader,
     routeController,
     shell
   };

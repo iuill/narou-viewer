@@ -1,3 +1,4 @@
+import { useAiSettings } from "../src/features/ai-generation/useAiSettings";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -139,7 +140,7 @@ function createUsage() {
 }
 
 function renderHookHarness(props: {
-  onRender: (result: HookResult) => void;
+  onRender: (result: HookResult, availability: ReturnType<typeof useAiSettings>["readerAiAssistant"]) => void;
   refreshRuntimeStatus?: () => Promise<RuntimeStatusResponse | null>;
 }): Root {
   const rootElement = document.getElementById("root");
@@ -148,15 +149,18 @@ function renderHookHarness(props: {
   }
 
   function Harness() {
+    const settings = useAiSettings({
+      refreshRuntimeStatus: props.refreshRuntimeStatus ?? vi.fn().mockResolvedValue(createRuntimeStatus()),
+      runtimeStatus: createRuntimeStatus()
+    });
     const result = useAiGeneration({
       isPaused: false,
       libraryReloadKey: 0,
       novels: [createNovel("novel-a")],
-      refreshRuntimeStatus: props.refreshRuntimeStatus ?? vi.fn().mockResolvedValue(createRuntimeStatus()),
-      runtimeStatus: createRuntimeStatus(),
+      settings,
       selectedNovelId: "novel-a"
     });
-    props.onRender(result);
+    props.onRender(result, settings.readerAiAssistant);
     return null;
   }
 
@@ -177,6 +181,30 @@ describe("useAiGeneration", () => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     vi.restoreAllMocks();
+  });
+
+  it("updates reader AI availability from the same settings as the library", async () => {
+    installDom();
+    vi.mocked(fetchAiGenerationSettings)
+      .mockResolvedValueOnce(createSettings())
+      .mockResolvedValueOnce({ ...createSettings(), effectiveGenerationMode: "heuristic" });
+    vi.mocked(fetchAiGenerationJobs).mockResolvedValue({ jobs: [] });
+    const onRender = vi.fn();
+    await act(async () => {
+      root = renderHookHarness({ onRender });
+      await flushAsyncWork();
+    });
+    expect(onRender.mock.calls[0][1].isAvailable).toBe(false);
+    expect(onRender).toHaveBeenLastCalledWith(expect.anything(), { isAvailable: true, unavailableMessage: null });
+    const latest: HookResult = onRender.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await latest.loadSettings();
+      await flushAsyncWork();
+    });
+    expect(onRender).toHaveBeenLastCalledWith(expect.anything(), {
+      isAvailable: false,
+      unavailableMessage: expect.stringContaining("LLM連携時のみ")
+    });
   });
 
   it("loads settings and jobs into draft state", async () => {
