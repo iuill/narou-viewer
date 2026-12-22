@@ -388,27 +388,39 @@ describe("useAiGeneration", () => {
     });
     const refreshRuntimeStatus = vi.fn().mockResolvedValue(createRuntimeStatus());
 
-    let latest: HookResult | null = null;
+    const onRender = vi.fn();
     await act(async () => {
-      root = renderHookHarness({
-        refreshRuntimeStatus,
-        onRender: (result) => {
-          latest = result;
-        }
-      });
+      root = renderHookHarness({ refreshRuntimeStatus, onRender });
       await flushAsyncWork();
     });
-
+    const latest = (): HookResult => onRender.mock.calls.at(-1)?.[0];
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(true);
     await act(async () => {
-      await latest?.changePreferredMode("heuristic");
+      latest().updateProfileDraft("profile-a", (draft) => ({ ...draft, label: "未保存" }));
+    });
+    await act(async () => {
+      await latest().changePreferredMode("heuristic");
       await flushAsyncWork();
     });
 
     expect(putAiGenerationPreferredMode).toHaveBeenCalledWith("heuristic");
     expect(refreshRuntimeStatus).toHaveBeenCalledTimes(1);
-    expect(latest?.preferredMode).toBe("heuristic");
-    expect(latest?.notice).toBe("連携モードを更新しました。");
+    expect(latest().preferredMode).toBe("heuristic");
+    expect(latest().notice).toBe("連携モードを更新しました。");
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(false);
+    expect(latest().profileDrafts[0].label).toBe("未保存");
 
+    vi.mocked(putAiGenerationPreferredMode).mockResolvedValueOnce({
+      preferredMode: "llm",
+      effectiveGenerationMode: "openrouter"
+    });
+    await act(async () => {
+      await latest().changePreferredMode("llm");
+      await flushAsyncWork();
+    });
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(true);
+    expect(latest().profileDrafts[0].label).toBe("未保存");
+    expect(fetchAiGenerationSettings).toHaveBeenCalledTimes(1);
   });
 
   it("reports preferred mode save failures without changing the selected mode", async () => {

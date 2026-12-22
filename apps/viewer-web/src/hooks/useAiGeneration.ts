@@ -39,7 +39,8 @@ export function useAiGeneration({
   const processingJobCount = jobs.activeJobs.filter((job) =>
     ["queued", "running", "pausing"].includes(job.status)
   ).length;
-  const aiGenerationSettings = settings.settings;
+  // Mode changes update availability without replacing the editable settings.
+  const aiGenerationSettings = settings.settings?.settings;
 
   const profileSelection = useMemo(
     () =>

@@ -74,6 +74,7 @@ export function useAiSettings({
     try {
       const nextSettings = await fetchAiGenerationSettings();
       setSettings(nextSettings);
+      setPreferredMode(nextSettings.preferredMode);
       setSettingsError(null);
     } catch (loadError) {
       setSettingsError(loadError instanceof Error ? loadError.message : "Unknown error");
@@ -84,23 +85,22 @@ export function useAiSettings({
     }
   }, []);
 
-  const applySettings = useCallback((nextSettings: AiGenerationSettingsResponse) => {
-    setPreferredMode(nextSettings.preferredMode);
-    setSharedOpenRouterDraft(toAiGenerationSharedProviderDraft(nextSettings.settings.sharedProviders?.openrouter));
+  const applySettings = useCallback((nextSettings: AiGenerationSettingsResponse["settings"]) => {
+    setSharedOpenRouterDraft(toAiGenerationSharedProviderDraft(nextSettings.sharedProviders?.openrouter));
     setSharedGoogleBooksDraft(
-      toAiGenerationSharedProviderDraft(nextSettings.settings.sharedProviders?.googleBooks, "googleBooks")
+      toAiGenerationSharedProviderDraft(nextSettings.sharedProviders?.googleBooks, "googleBooks")
     );
-    const nextDrafts = nextSettings.settings.profiles.map((profile) => toAiGenerationProfileDraft(profile));
+    const nextDrafts = nextSettings.profiles.map((profile) => toAiGenerationProfileDraft(profile));
     setProfileDrafts(nextDrafts);
     setExtractionStrategyModelsDraft({
-      nameDiscoveryModelId: nextSettings.settings.extractionStrategyModels?.nameDiscoveryModelId ?? "",
-      fallbackModelId: nextSettings.settings.extractionStrategyModels?.fallbackModelId ?? "",
-      fallbackModel2Id: nextSettings.settings.extractionStrategyModels?.fallbackModel2Id ?? ""
+      nameDiscoveryModelId: nextSettings.extractionStrategyModels?.nameDiscoveryModelId ?? "",
+      fallbackModelId: nextSettings.extractionStrategyModels?.fallbackModelId ?? "",
+      fallbackModel2Id: nextSettings.extractionStrategyModels?.fallbackModel2Id ?? ""
     });
     setExtractionRuntimeDraft({
-      parallelRequestConcurrency: nextSettings.settings.extractionRuntime?.parallelRequestConcurrency ?? 0
+      parallelRequestConcurrency: nextSettings.extractionRuntime?.parallelRequestConcurrency ?? 0
     });
-    const nextSelectedProfileId = nextSettings.settings.selectedProfileId ?? nextSettings.settings.profiles[0]?.id ?? "";
+    const nextSelectedProfileId = nextSettings.selectedProfileId ?? nextSettings.profiles[0]?.id ?? "";
     setSelectedProfileId(nextSelectedProfileId);
     setEditingProfileId((current) => (current && nextDrafts.some((profile) => profile.id === current) ? current : nextSelectedProfileId));
     return { nextDrafts, nextSelectedProfileId };
@@ -153,6 +153,11 @@ export function useAiSettings({
       try {
         const payload = await putAiGenerationPreferredMode(nextMode);
         setPreferredMode(payload.preferredMode);
+        setSettings((current) => current && {
+          ...current,
+          preferredMode: payload.preferredMode,
+          effectiveGenerationMode: payload.effectiveGenerationMode
+        });
         if (payload.preferredMode === "heuristic") {
           setSettingsError(null);
         }
@@ -222,6 +227,7 @@ export function useAiSettings({
         }
       });
       setSettings(nextSettings);
+      setPreferredMode(nextSettings.preferredMode);
       try {
         await refreshRuntimeStatus();
       } catch (runtimeStatusError) {
