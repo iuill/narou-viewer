@@ -737,14 +737,6 @@ func positiveOpenRouterNumberLimit(values map[string]any, keys ...string) int {
 	return 0
 }
 
-func openRouterChatCompletionsURL() string {
-	endpoint, err := openRouterChatCompletionsEndpoint()
-	if err != nil {
-		return ""
-	}
-	return endpoint
-}
-
 func openRouterModelsURL() string {
 	endpoint, err := openRouterModelsEndpoint()
 	if err != nil {

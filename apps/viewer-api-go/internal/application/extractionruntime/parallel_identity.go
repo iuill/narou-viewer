@@ -70,10 +70,6 @@ func (r *Runtime) GenerateDiscoveryParallelCorrection(ctx context.Context, confi
 	return generated, state, requests, err
 }
 
-func (r *Runtime) generateOpenRouterExtractionParallelIdentity(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedTerms []terms.GeneratedTerm, batches []extractionBatch, progressSink func(appextraction.BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, extractionGenerationState, []ai.UsageRequest, error) {
-	return r.generateOpenRouterExtractionParallelIdentityWithSeedState(ctx, config, novelID, upToEpisodeIndex, seed, nil, seedTerms, batches, progressSink, initialUnresolved)
-}
-
 func (r *Runtime) generateOpenRouterExtractionParallelIdentityWithSeedState(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []extractionBatch, progressSink func(appextraction.BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention, checkpoints ...*appextraction.ParallelCheckpointSession) ([]characters.GeneratedCharacter, extractionGenerationState, []ai.UsageRequest, error) {
 	var order episodeorder.Order
 	if len(batches) > 0 {
@@ -121,10 +117,6 @@ func (r *Runtime) generateOpenRouterExtractionParallelIdentityWithSeedState(ctx 
 	state.IdentityMergeEvents = identityMergeEvents
 	state.PersistenceCharacters = persistenceCharacters
 	return generated, state, usageRequests, nil
-}
-
-func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrection(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedTerms []terms.GeneratedTerm, batches []extractionBatch, progressSink func(appextraction.BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, extractionGenerationState, []ai.UsageRequest, error) {
-	return r.generateOpenRouterExtractionDiscoveryParallelCorrectionWithSeedState(ctx, config, novelID, upToEpisodeIndex, seed, nil, seedTerms, batches, progressSink, initialUnresolved)
 }
 
 func (r *Runtime) generateOpenRouterExtractionDiscoveryParallelCorrectionWithSeedState(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, seed []characters.GeneratedCharacter, seedIdentityMergeEvents []characters.GeneratedIdentityMergeEvent, seedTerms []terms.GeneratedTerm, batches []extractionBatch, progressSink func(appextraction.BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]characters.GeneratedCharacter, extractionGenerationState, []ai.UsageRequest, error) {
@@ -352,10 +344,6 @@ func newParallelWorkerSlots(concurrency int) chan int {
 		slots <- workerIndex
 	}
 	return slots
-}
-
-func (r *Runtime) extractParallelIdentityCandidates(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownTerms []terms.GeneratedTerm, batches []extractionBatch, progressSink func(appextraction.BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention) ([]parallelIdentityCandidate, []terms.GeneratedTerm, []core.MergeProposal, []ai.UsageRequest, []characters.GeneratedUnresolvedMention, error) {
-	return r.extractParallelIdentityCandidatesWithKnown(ctx, config, novelID, upToEpisodeIndex, nil, knownTerms, batches, progressSink, initialUnresolved)
 }
 
 func (r *Runtime) extractParallelIdentityCandidatesWithKnown(ctx context.Context, config *store.ResolvedAIGenerationConfig, novelID string, upToEpisodeIndex string, knownCharacters []characters.GeneratedCharacter, knownTerms []terms.GeneratedTerm, batches []extractionBatch, progressSink func(appextraction.BatchProgress), initialUnresolved []characters.GeneratedUnresolvedMention, identityMergeEventSets ...[]characters.GeneratedIdentityMergeEvent) ([]parallelIdentityCandidate, []terms.GeneratedTerm, []core.MergeProposal, []ai.UsageRequest, []characters.GeneratedUnresolvedMention, error) {

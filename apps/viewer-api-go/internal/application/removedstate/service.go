@@ -39,10 +39,6 @@ type Service struct {
 	mu                sync.Mutex
 }
 
-func NewService(stateStore *store.Store, stateDir string, aiUsageDBPath string) *Service {
-	return NewServiceWithReaderSearchCache(stateStore, stateDir, aiUsageDBPath, readertextcache.New(stateDir))
-}
-
 func NewServiceWithReaderSearchCache(stateStore *store.Store, stateDir string, aiUsageDBPath string, readerSearchCache *readertextcache.Store) *Service {
 	return &Service{
 		stateStore:        stateStore,

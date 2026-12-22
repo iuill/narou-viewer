@@ -24,7 +24,7 @@ func TestExtractionCoreHelpers(t *testing.T) {
 	if got := ExtractEpisodeText(episode); got == "" {
 		t.Fatalf("episode text should not be empty")
 	}
-	chunks := CreateChunks([]EpisodeInput{episode}, 100)
+	chunks := episodeChunksForTest([]EpisodeInput{episode}, 100)
 	chunks = append(chunks, CreateChunksFromText(episode, "ボブも来た。", 100)...)
 	if len(chunks) == 0 {
 		t.Fatalf("chunks = %+v", chunks)
@@ -44,7 +44,7 @@ func TestExtractionCoreHelpers(t *testing.T) {
 	if err != nil || len(planned.Chunks) == 0 || len(remaining) != 0 {
 		t.Fatalf("planned=%+v remaining=%+v err=%v", planned, remaining, err)
 	}
-	runtimeBatches, err := PlanRuntimeBatches(batches[0], func(Batch) (bool, error) { return true, nil })
+	runtimeBatches, err := planBatchesForTest(batches[0], func(Batch) (bool, error) { return true, nil })
 	if err != nil || len(runtimeBatches) != 1 {
 		t.Fatalf("runtimeBatches=%+v err=%v", runtimeBatches, err)
 	}
@@ -57,7 +57,7 @@ func TestExtractionCoreHelpers(t *testing.T) {
 	if TokensFromChars(100) <= 0 {
 		t.Fatalf("tokens from chars should be positive")
 	}
-	systemPrompt, userPrompt := BuildPrompt("novel-1", "1", nil, batches[0], nil)
+	systemPrompt, userPrompt := promptForTest("novel-1", "1", nil, batches[0], nil, nil)
 	if systemPrompt == "" || userPrompt == "" {
 		t.Fatalf("prompts should not be empty")
 	}
@@ -100,7 +100,7 @@ func TestExtractionMergeHelpers(t *testing.T) {
 	if ExactCandidateKey("アリス", frequency) || !ExactCandidateKey("ボブ", frequency) {
 		t.Fatalf("frequency = %+v", frequency)
 	}
-	if LatestGeneratedHistoryText(values[1].SummaryHistory, nil) == "" || SummarizeGeneratedHistory(values[1].SummaryHistory) == "" {
+	if LatestGeneratedHistoryText(values[1].SummaryHistory, nil) == "" {
 		t.Fatalf("history helpers returned empty")
 	}
 	mergedByID := MergeGeneratedCharactersByID(values, nil)
@@ -164,7 +164,5 @@ func TestExtractionMergeHelpers(t *testing.T) {
 	if values[0].CharacterID != "char_1" {
 		t.Fatalf("sorted = %+v", values)
 	}
-	if got := GeneratedCharacterID("novel-1", "アリス"); got == "" {
-		t.Fatalf("generated id should not be empty")
-	}
+
 }

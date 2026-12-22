@@ -34,13 +34,13 @@ func TestRuntimeHelperCoverage(t *testing.T) {
 		t.Fatalf("estimateChatMessagesTokenCount = %d", tokens)
 	}
 
-	inline := renderSummaryInlineTokens([]library.ReaderInline{
+	inline := core.RenderInlineTokens([]library.ReaderInline{
 		{Type: "text", Text: "アリス"},
 		{Type: "ruby", Text: "姫", Ruby: "ひめ"},
 		{Type: "link", Children: []library.ReaderInline{{Type: "text", Text: "登場"}}},
 	})
 	if inline != "アリス姫登場" {
-		t.Fatalf("renderSummaryInlineTokens = %q", inline)
+		t.Fatalf("core.RenderInlineTokens = %q", inline)
 	}
 }
 
@@ -67,7 +67,7 @@ func TestRuntimeUsesInjectedExtractionLogger(t *testing.T) {
 }
 
 func TestExtractionOpenRouterResponseFormatRequiresStrictTerms(t *testing.T) {
-	format := ExtractionOpenRouterResponseFormat()
+	format := extractionOpenRouterResponseFormat()
 	jsonSchema := format["json_schema"].(map[string]any)
 	schema := jsonSchema["schema"].(map[string]any)
 	required := schema["required"].([]any)
@@ -106,7 +106,7 @@ func TestExtractionOpenRouterResponseFormatRequiresStrictTerms(t *testing.T) {
 func TestExtractionOpenRouterResponseFormatRestrictsEpisodeIndexesToCurrentBatch(t *testing.T) {
 	first := "16818093084122790426"
 	second := "16818093084191348892"
-	format := ExtractionOpenRouterResponseFormat(first, second, first, "")
+	format := extractionOpenRouterResponseFormat(first, second, first, "")
 	jsonSchema := format["json_schema"].(map[string]any)
 	schema := jsonSchema["schema"].(map[string]any)
 	episodeIndexSchema := schema["$defs"].(map[string]any)["episodeIndex"].(map[string]any)

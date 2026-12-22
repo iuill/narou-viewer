@@ -15,10 +15,11 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 )
 
 func TestMemoRoutesVersionsOrderAndAssets(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatal(err)
@@ -141,7 +142,7 @@ func TestMemoRoutesVersionsOrderAndAssets(t *testing.T) {
 }
 
 func TestMemoSourceEpisodeID(t *testing.T) {
-	dir := newHTTPAPITestData(t)
+	dir := viewerfixture.New(t)
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
@@ -174,7 +175,7 @@ func TestMemoSourceEpisodeID(t *testing.T) {
 }
 
 func TestMemoEpisodeImageCopy(t *testing.T) {
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	libraryRoot := filepath.Join(dataDir, "novel-fetcher")
 	workRoot := filepath.Join(libraryRoot, "works", "syosetu", "n1234")
 	episodeBody := filepath.Join(workRoot, "episodes", "1.json")
@@ -224,7 +225,7 @@ func TestMemoEpisodeImageCopy(t *testing.T) {
 }
 
 func TestMemoVisibilityUpdates(t *testing.T) {
-	dir := newHTTPAPITestData(t)
+	dir := viewerfixture.New(t)
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)

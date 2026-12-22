@@ -37,10 +37,6 @@ type Service struct {
 	textCache *readertextcache.Store
 }
 
-func NewService(library LibraryPort, state StatePort) *Service {
-	return NewServiceWithTextCache(library, state, nil)
-}
-
 func NewServiceWithTextCache(library LibraryPort, state StatePort, textCache *readertextcache.Store) *Service {
 	return &Service{library: library, state: state, textCache: textCache}
 }

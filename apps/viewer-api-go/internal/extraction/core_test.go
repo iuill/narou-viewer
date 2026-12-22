@@ -27,7 +27,7 @@ func TestStructuredOutputEpisodeIndexEnumLimits(t *testing.T) {
 	for index, value := range values {
 		chunks[index] = Chunk{EpisodeIndex: value, Text: "x"}
 	}
-	batches, err := PlanRuntimeBatches(RuntimeBatch(Batch{}, chunks), func(batch Batch) (bool, error) {
+	batches, err := planBatchesForTest(RuntimeBatch(Batch{}, chunks), func(batch Batch) (bool, error) {
 		return FitsStructuredOutputEpisodeIndexEnum(batch.EpisodeIndexes), nil
 	})
 	if err != nil || len(batches) != 2 || len(batches[0].EpisodeIndexes) != 993 || len(batches[1].EpisodeIndexes) != 1 {
@@ -90,7 +90,7 @@ func TestExtractionEngineBuildsPromptPreviewChunks(t *testing.T) {
 		t.Fatalf("unexpected HTML fallback text: %q", fallback)
 	}
 
-	chunks := CreateChunks(episodes, maxChunkChars)
+	chunks := episodeChunksForTest(episodes, maxChunkChars)
 	if len(chunks) < 3 || chunks[0].ChunkCount < 2 {
 		t.Fatalf("expected sentence-aware chunks, got %+v", chunks)
 	}
@@ -98,7 +98,7 @@ func TestExtractionEngineBuildsPromptPreviewChunks(t *testing.T) {
 	if len(batches) < 2 || batches[0].BatchIndex != 1 || batches[0].BatchCount != len(batches) {
 		t.Fatalf("expected multiple indexed batches, got %+v", batches)
 	}
-	systemPrompt, userPrompt := BuildPrompt("novel-1", "2", nil, batches[0], nil)
+	systemPrompt, userPrompt := promptForTest("novel-1", "2", nil, batches[0], nil, nil)
 	if !strings.Contains(systemPrompt, "本文に明示された事実だけ") || !strings.Contains(systemPrompt, "candidateCharacters") {
 		t.Fatalf("default system prompt lost required guidance: %q", systemPrompt)
 	}
@@ -115,7 +115,7 @@ func TestExtractionEngineBuildsPromptPreviewChunks(t *testing.T) {
 		RenderBlock(library.ReaderBlock{Type: "unknown"}) != "" {
 		t.Fatal("summary block rendering should preserve title/meta and ignore unknown blocks")
 	}
-	if chunks := CreateChunks([]EpisodeInput{{EpisodeIndex: "3", Title: "空話"}}, maxChunkChars); len(chunks) != 1 || chunks[0].Text != "" {
+	if chunks := episodeChunksForTest([]EpisodeInput{{EpisodeIndex: "3", Title: "空話"}}, maxChunkChars); len(chunks) != 1 || chunks[0].Text != "" {
 		t.Fatalf("empty episode should still produce an empty chunk: %+v", chunks)
 	}
 }
@@ -296,18 +296,6 @@ func TestExtractionHistoryHelpers(t *testing.T) {
 	if CompareEpisodeString(" 2", "2") >= 0 {
 		t.Fatal("episode comparison should preserve legacy whitespace-sensitive fallback behavior")
 	}
-	if got := SummarizeGeneratedHistory(nil); got != "なし" {
-		t.Fatalf("empty generated history should be rendered as none, got %q", got)
-	}
-	history := []characters.GeneratedHistoryVersion{
-		{EpisodeIndex: "10", Text: "後"},
-		{EpisodeIndex: "2", Text: "先"},
-		{EpisodeIndex: "2", Text: "同話別"},
-	}
-	got := SummarizeGeneratedHistory(history)
-	if got != "第2話: 先 / 第2話: 同話別 / 第10話: 後" {
-		t.Fatalf("generated history should be sorted by episode and text, got %q", got)
-	}
 	if got := FirstNonEmptyString(" ", " 値 ", "後"); got != "値" {
 		t.Fatalf("firstNonEmptySummaryString should trim first value, got %q", got)
 	}
@@ -328,7 +316,7 @@ func TestExtractionHistoryHelpers(t *testing.T) {
 	if !strings.Contains(prompt, "candidateCharacters が空") || !strings.Contains(prompt, "すべて newCharacters") || !strings.Contains(prompt, "役職・関係・説明だけの語") || !strings.Contains(prompt, "空文字や空白だけの値") {
 		t.Fatalf("default prompt should spell out initial extraction and alias constraints: %s", prompt)
 	}
-	_, userPrompt := BuildPrompt("novel-1", "1", nil, Batch{}, nil)
+	_, userPrompt := promptForTest("novel-1", "1", nil, Batch{}, nil, nil)
 	var promptPayload map[string]any
 	if err := json.Unmarshal([]byte(userPrompt), &promptPayload); err != nil {
 		t.Fatalf("prompt payload should be JSON: %v", err)
@@ -700,7 +688,7 @@ func TestCompareEpisodeStringAcrossIntegerLimit(t *testing.T) {
 }
 
 func TestExtractionRubyTermCandidatesAndCharacterNameFiltering(t *testing.T) {
-	if got := RenderExtractionInlineTokens([]library.ReaderInline{{Type: "ruby", Text: "聖剣", Ruby: "せいけん"}}); got != "聖剣《せいけん》" {
+	if got := RenderInlineTokens([]library.ReaderInline{{Type: "ruby", Text: "聖剣", Ruby: "せいけん"}}); got != "聖剣" {
 		t.Fatalf("ruby prompt rendering = %q", got)
 	}
 
@@ -798,9 +786,7 @@ func TestExtractionEngineMergesGeneratedCharacters(t *testing.T) {
 	if len(merged[0].FullNameHistory) != 2 || len(merged[0].GenderHistory) != 2 || *merged[0].FullName != fullName || *merged[0].Gender != gender {
 		t.Fatalf("identity merge should preserve fullName/gender histories and expose latest values: %+v", merged[0])
 	}
-	if id := GeneratedCharacterID("novel-1", "アリス"); !strings.HasPrefix(id, "char_") {
-		t.Fatalf("character id should keep char_ prefix: %s", id)
-	}
+
 }
 
 func TestExtractionPromptCompactsUnresolvedMentions(t *testing.T) {
@@ -817,7 +803,7 @@ func TestExtractionPromptCompactsUnresolvedMentions(t *testing.T) {
 		})
 	}
 	override := "system override"
-	systemPrompt, userPrompt := BuildPromptWithUnresolved("novel-1", "42", nil, Batch{}, values, &override)
+	systemPrompt, userPrompt := promptForTest("novel-1", "42", nil, Batch{}, values, &override)
 	if systemPrompt != override {
 		t.Fatalf("system prompt override should be used, got %q", systemPrompt)
 	}
@@ -1131,7 +1117,7 @@ func TestExtractionRuntimePlanningSplitsAndReturnsRemaining(t *testing.T) {
 	}
 
 	tooLarge := RuntimeBatch(batch, []Chunk{{EpisodeIndex: "9", Title: "九", ChunkIndex: 1, ChunkCount: 1, Text: "12345678"}})
-	split, err := PlanRuntimeBatches(tooLarge, fitsSixChars)
+	split, err := planBatchesForTest(tooLarge, fitsSixChars)
 	if err != nil {
 		t.Fatalf("PlanRuntimeBatches returned error: %v", err)
 	}
@@ -1139,15 +1125,15 @@ func TestExtractionRuntimePlanningSplitsAndReturnsRemaining(t *testing.T) {
 		t.Fatalf("oversized single chunk should be split recursively: %+v", split)
 	}
 
-	empty, err := PlanRuntimeBatches(Batch{}, fitsSixChars)
+	empty, err := planBatchesForTest(Batch{}, fitsSixChars)
 	if err != nil || len(empty) != 1 {
 		t.Fatalf("empty runtime batch should pass through: result=%+v err=%v", empty, err)
 	}
-	allFit, err := PlanRuntimeBatches(batch, func(Batch) (bool, error) { return true, nil })
+	allFit, err := planBatchesForTest(batch, func(Batch) (bool, error) { return true, nil })
 	if err != nil || len(allFit) != 1 || len(allFit[0].Chunks) != 3 {
 		t.Fatalf("fully fitting batch should pass through: result=%+v err=%v", allFit, err)
 	}
-	packed, err := PlanRuntimeBatches(batch, fitsSixChars)
+	packed, err := planBatchesForTest(batch, fitsSixChars)
 	if err != nil {
 		t.Fatalf("PlanRuntimeBatches returned error: %v", err)
 	}
@@ -1160,7 +1146,7 @@ func TestExtractionRuntimePlanningSplitsAndReturnsRemaining(t *testing.T) {
 	if err == nil {
 		t.Fatal("runtime planner should return fit callback errors")
 	}
-	_, err = PlanRuntimeBatches(batch, func(Batch) (bool, error) {
+	_, err = planBatchesForTest(batch, func(Batch) (bool, error) {
 		return false, assertAnError{}
 	})
 	if err == nil {
@@ -1253,4 +1239,34 @@ func TestExtractionUnresolvedMentionsMergeAndFilter(t *testing.T) {
 	if got := NormalizeSummaryStringList([]string{" b ", "a", "b", ""}); strings.Join(got, ",") != "a,b" {
 		t.Fatalf("summary string list should trim, dedupe, and sort: %+v", got)
 	}
+}
+
+func episodeChunksForTest(episodes []EpisodeInput, limit int) []Chunk {
+	var chunks []Chunk
+	for _, episode := range episodes {
+		chunks = append(chunks, CreateChunksFromText(episode, ExtractEpisodeText(episode), limit)...)
+	}
+	return chunks
+}
+func planBatchesForTest(batch Batch, fits BatchFitFunc) ([]Batch, error) {
+	var batches []Batch
+	remaining := batch.Chunks
+	for {
+		next, rest, err := PlanRuntimeBatch(batch, remaining, fits)
+		if err != nil {
+			return nil, err
+		}
+		batches = append(batches, next)
+		if len(rest) == 0 {
+			return batches, nil
+		}
+		remaining = rest
+	}
+}
+func promptForTest(novelID, boundary string, known []characters.GeneratedCharacter, batch Batch, pending []characters.GeneratedUnresolvedMention, override *string) (string, string) {
+	raw, err := json.MarshalIndent(BuildPromptPayload(novelID, boundary, known, nil, batch, pending), "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return ResolveSystemPrompt(override), string(raw)
 }

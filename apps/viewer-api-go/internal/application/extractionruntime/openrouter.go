@@ -732,7 +732,3 @@ func extractionOpenRouterResponseFormat(allowedEpisodeIndexes ...string) map[str
 		},
 	}
 }
-
-func ExtractionOpenRouterResponseFormat(allowedEpisodeIndexes ...string) map[string]any {
-	return extractionOpenRouterResponseFormat(allowedEpisodeIndexes...)
-}

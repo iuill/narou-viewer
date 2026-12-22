@@ -35,14 +35,6 @@ func EnsureMode(path string, value any, mode os.FileMode) error {
 	return WriteAtomicMode(path, value, mode)
 }
 
-func Read(path string, target any) error {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return yaml.Unmarshal(raw, target)
-}
-
 func ReadGuarded(path string, contract schemaguard.Contract, target any) (schemaguard.Result, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

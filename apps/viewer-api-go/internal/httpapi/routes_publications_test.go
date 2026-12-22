@@ -14,6 +14,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 )
 
 func TestPublicationRoutes(t *testing.T) {
@@ -66,7 +67,7 @@ func TestPublicationRoutes(t *testing.T) {
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "")
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -129,7 +130,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenProviderDisabled(t *testing
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "1")
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "correct-passphrase")
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -191,7 +192,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenUpdateDoesNotLookupISBN(t *
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "1")
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "correct-passphrase")
 
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -231,7 +232,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenUpdateDoesNotLookupISBN(t *
 
 func TestPublicationRoutesRejectInvalidInput(t *testing.T) {
 	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "1")
-	dataDir := newHTTPAPITestData(t)
+	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatalf("initialize store: %v", err)
@@ -280,7 +281,7 @@ func findOptionalJSONEntryByISBN(entries []any, isbn13 string) map[string]any {
 }
 
 func TestManualCoverHTTP(t *testing.T) {
-	dir := newHTTPAPITestData(t)
+	dir := viewerfixture.New(t)
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
@@ -319,7 +320,7 @@ func TestManualCoverHTTP(t *testing.T) {
 }
 
 func TestLibraryDisplayTitle(t *testing.T) {
-	dir := newHTTPAPITestData(t)
+	dir := viewerfixture.New(t)
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)

@@ -58,13 +58,6 @@ func normalizeSettingsProvider(settings SettingsProvider) SettingsProvider {
 	return settings
 }
 
-func (s *Service) WithSummaryRepository(repository SummaryRepository) *Service {
-	if repository != nil {
-		s.repository = repository
-	}
-	return s
-}
-
 func (s *Service) Result(ctx context.Context, novelID string, upToEpisodeIndex string, options RequestOptions) (Result, error) {
 	novelTitle, episodeIndexes := s.tocContext(ctx, novelID)
 	profile, generationMode, resolvedProfile, err := s.resolveGenerationContext(options)

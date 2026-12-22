@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
@@ -19,9 +18,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
-	"narou-viewer/apps/viewer-api-go/internal/characters"
-	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
-	"narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -698,40 +694,6 @@ func (s *Server) writeCharacterJobEnqueueResult(w http.ResponseWriter, result ex
 	return true
 }
 
-func (s *Server) extractionHeuristicEpisodes(ctx context.Context, novelID string, upToEpisodeIndex string) []characters.HeuristicEpisode {
-	if s.library == nil {
-		return []characters.HeuristicEpisode{}
-	}
-	toc, err := s.library.GetToc(ctx, novelID)
-	if err != nil || toc == nil {
-		return []characters.HeuristicEpisode{}
-	}
-	order := episodeorder.FromIDs(episodeIndexesFromToc(toc.Episodes))
-	episodes := []characters.HeuristicEpisode{}
-	for _, episodeSummary := range toc.Episodes {
-		if !order.Within(episodeSummary.EpisodeIndex, upToEpisodeIndex) {
-			break
-		}
-		episode, err := s.library.GetEpisode(ctx, novelID, episodeSummary.EpisodeIndex)
-		if err != nil || episode == nil {
-			continue
-		}
-		text := extraction.ExtractEpisodeText(extraction.EpisodeInput{
-			EpisodeIndex:   episode.EpisodeIndex,
-			Title:          episode.Title,
-			Chapter:        episode.Chapter,
-			Subchapter:     episode.Subchapter,
-			HTML:           episode.HTML,
-			ReaderDocument: episode.ReaderDocument,
-		})
-		episodes = append(episodes, characters.HeuristicEpisode{
-			EpisodeIndex: episode.EpisodeIndex,
-			Text:         text,
-		})
-	}
-	return episodes
-}
-
 func (s *Server) handleReaderAssistantChat(w http.ResponseWriter, r *http.Request, novelID string, stream bool) {
 	if !methodOnly(w, r, http.MethodPost) {
 		return
@@ -886,24 +848,6 @@ func readerAssistantErrorMessage(err error) string {
 		return "AI generation settings could not be decrypted."
 	}
 	return err.Error()
-}
-
-func resolveExtractionBatchBudget(ctx context.Context, config *store.ResolvedAIGenerationConfig, fallbackMaxBatchChars int) extractionBatchBudget {
-	fallbackTokens := extraction.TokensFromChars(fallbackMaxBatchChars)
-	if configuredTokens := extraction.PositiveEnvInt("EXTRACTION_MAX_BATCH_TOKENS", 0); configuredTokens > 0 {
-		return extractionBatchBudget{MaxTextTokens: configuredTokens}
-	}
-	budget := extractionBatchBudget{MaxTextChars: fallbackMaxBatchChars, MaxTextTokens: fallbackTokens}
-	if config == nil {
-		return budget
-	}
-	lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	info, ok := ai.LookupOpenRouterModelInfo(lookupCtx, config.APIKey, config.ModelID, config.ProviderOrder)
-	cancel()
-	if !ok || info.ContextLength <= 0 {
-		return budget
-	}
-	return extraction.ResolveBatchBudget(fallbackMaxBatchChars, info.ContextLength, info.MaxCompletionTokens)
 }
 
 func (s *Server) validateNovelEpisode(ctx context.Context, novelID string, episodeIndex string) (bool, bool, error) {
@@ -1210,27 +1154,6 @@ func resolveActiveAIProfile(settings ai.SettingsResponse) *ai.Profile {
 		return nil
 	}
 	return &profiles[0]
-}
-
-func profileID(profile *ai.Profile) *string {
-	if profile == nil {
-		return nil
-	}
-	return &profile.ID
-}
-
-func profileLabel(profile *ai.Profile) *string {
-	if profile == nil {
-		return nil
-	}
-	return &profile.Label
-}
-
-func profileModelID(profile *ai.Profile) *string {
-	if profile == nil {
-		return nil
-	}
-	return profile.ModelID
 }
 
 func matchesContentEtag(values []string, contentEtag string) bool {

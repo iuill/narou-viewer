@@ -191,51 +191,6 @@ type JobActiveWorker struct {
 	Phase             string `json:"phase"`
 }
 
-func DefaultSettings(preferredMode string) SettingsResponse {
-	profileID := "default"
-	modelID := "openrouter/auto"
-	return SettingsResponse{
-		APIBaseURLConfigured:       false,
-		MasterPassphraseConfigured: false,
-		PreferredMode:              preferredMode,
-		EffectiveGenerationMode:    effectiveMode(preferredMode),
-		Settings: SettingsMetadata{
-			SelectedProfileID: &profileID,
-			SharedProviders: SharedProviders{
-				OpenRouter: ProviderMetadata{
-					HasAPIKey:    false,
-					APIKeyMasked: nil,
-					UpdatedAt:    nil,
-				},
-				GoogleBooks: ProviderMetadata{
-					HasAPIKey:    false,
-					APIKeyMasked: nil,
-					UpdatedAt:    nil,
-				},
-			},
-			Profiles: []Profile{
-				{
-					ID:       profileID,
-					Label:    "Default",
-					Provider: "openrouter",
-					Credentials: ProfileCredentials{
-						Source:       "shared",
-						HasAPIKey:    false,
-						APIKeyMasked: nil,
-						UpdatedAt:    nil,
-					},
-					ModelID:           &modelID,
-					ProviderOrder:     []string{},
-					AllowFallbacks:    false,
-					RequireParameters: true,
-					UpdatedAt:         nil,
-				},
-			},
-			ExtractionStrategyModels: ExtractionStrategyModels{},
-		},
-	}
-}
-
 func EmptyUsage() UsageResponse {
 	return UsageResponse{
 		Summary:   UsageSummary{},
@@ -246,11 +201,4 @@ func EmptyUsage() UsageResponse {
 
 func NowISO() string {
 	return time.Now().UTC().Format(time.RFC3339Nano)
-}
-
-func effectiveMode(preferredMode string) string {
-	if preferredMode == "heuristic" {
-		return "heuristic"
-	}
-	return "disabled"
 }

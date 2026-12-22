@@ -301,20 +301,6 @@ func replaceProfiles(tx *sql.Tx, h profilesHeader, profiles []characterProfile) 
 	return writeRankingIndex(tx, profiles)
 }
 
-func readProfiles(tx *sql.Tx) (profilesDocument, bool, error) {
-	kind := extractiondb.Profiles
-	frontier, ok, err := extractiondb.ReadFrontier(tx, kind)
-	if err != nil || !ok {
-		return profilesDocument{}, ok, err
-	}
-	merges, err := readMerges(tx, kind)
-	if err != nil {
-		return profilesDocument{}, false, err
-	}
-	profiles, err := readProfileDetails(tx, nil)
-	return profilesDocument{profilesHeader: profilesHeader{ProcessedUpToEpisodeIndex: frontier, IdentityMergeEvents: merges}, Characters: profiles}, err == nil, err
-}
-
 func readProfileDetails(tx *sql.Tx, owners []int) ([]characterProfile, error) {
 	values, err := readCharacterRows(tx, extractiondb.Profiles, owners, true)
 	if err != nil {

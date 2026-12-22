@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/state/aisettings"
@@ -471,42 +470,6 @@ func IsReaderTheme(value string) bool {
 	return preferences.IsTheme(value)
 }
 
-func isoNow() string {
-	return time.Now().UTC().Format(readerPreferencesUpdated)
-}
-
-func normalizePosition(value int) int {
-	if value < 0 {
-		return 0
-	}
-	return value
-}
-
-func normalizeLabelPtr(value *string) *string {
-	if value == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*value)
-	if trimmed == "" {
-		return nil
-	}
-	return &trimmed
-}
-
-func stringPtrOrNil(value *string) *string {
-	if value == nil {
-		return nil
-	}
-	return value
-}
-
 func boolPtr(value bool) *bool {
 	return &value
-}
-
-func boolValueOrDefault(value *bool, defaultValue bool) bool {
-	if value == nil {
-		return defaultValue
-	}
-	return *value
 }

@@ -29,14 +29,6 @@ func IsFutureSchema(err error) bool {
 	return errors.As(err, &future)
 }
 
-func Guard(db *sql.DB, databasePath string) error {
-	exists, observed, err := migrationVersion(db)
-	if err != nil {
-		return err
-	}
-	return guardObservedVersion(databasePath, exists, observed)
-}
-
 func guardObservedVersion(databasePath string, exists bool, observed int) error {
 	if !exists {
 		return nil

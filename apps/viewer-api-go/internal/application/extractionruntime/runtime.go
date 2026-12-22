@@ -517,10 +517,6 @@ func extractionTimingLogEnabled() bool {
 	return strings.TrimSpace(os.Getenv("VIEWER_EXTRACTION_TIMING_LOG")) == "1"
 }
 
-func FormatTimingFields(fields ...any) string {
-	return formatTimingFields(fields...)
-}
-
 func formatTimingFields(fields ...any) string {
 	parts := make([]string, 0, len(fields)/2)
 	for index := 0; index+1 < len(fields); index += 2 {
@@ -633,20 +629,6 @@ func filterGeneratedUnresolvedMentionsBeforeEpisode(values []characters.Generate
 	return result
 }
 
-func earliestGeneratedEpisodeDigest(digests []characters.GeneratedEpisodeDigest, processedEpisodeIndex string) string {
-	earliest := ""
-	for _, digest := range digests {
-		episodeIndex := strings.TrimSpace(digest.EpisodeIndex)
-		if episodeIndex == "" || compareEpisodeString(episodeIndex, processedEpisodeIndex) > 0 {
-			continue
-		}
-		if earliest == "" || compareEpisodeString(episodeIndex, earliest) < 0 {
-			earliest = episodeIndex
-		}
-	}
-	return earliest
-}
-
 func extractionStateFromAllocator(unresolved []characters.GeneratedUnresolvedMention, allocator *characters.GeneratedCharacterIDAllocator) extractionGenerationState {
 	state := extractionGenerationState{
 		UnresolvedMentions: append([]characters.GeneratedUnresolvedMention{}, unresolved...),
@@ -657,10 +639,6 @@ func extractionStateFromAllocator(unresolved []characters.GeneratedUnresolvedMen
 		state.NextOrdinal = allocator.NextCharacterOrdinal()
 	}
 	return state
-}
-
-func compareEpisodeString(left string, right string) int {
-	return core.CompareEpisodeString(left, right)
 }
 
 func (r *Runtime) commit(novelID string, write func(*sql.Tx) error) error {

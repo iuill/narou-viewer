@@ -59,13 +59,6 @@ func (p characterProfile) displayName(upToEpisodeIndex string, order episodeorde
 	return p.CanonicalName.Text
 }
 
-func textValuePtr(value *textVersion, upToEpisodeIndex string) *string {
-	if value == nil || value.Text == "" || !episodeWithin(value.EpisodeIndex, upToEpisodeIndex) {
-		return nil
-	}
-	return &value.Text
-}
-
 func latestTextValuePtr(history []textVersion, fallback *textVersion, upToEpisodeIndex string, order episodeorder.Order) *string {
 	versions := append([]textVersion{}, history...)
 	versions = append(versions, derefTextVersion(fallback)...)

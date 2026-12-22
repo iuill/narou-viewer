@@ -19,10 +19,11 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/state/yamlfile"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 )
 
 func TestWorldMapBoundaryAndRoutes(t *testing.T) {
-	dir := newHTTPAPITestData(t)
+	dir := viewerfixture.New(t)
 	const secondEpisodeID = "987654321012345"
 	db, err := sql.Open("sqlite", filepath.Join(dir, "novel-fetcher", "library.sqlite"))
 	if err != nil {

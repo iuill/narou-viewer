@@ -133,10 +133,6 @@ func isNilWorkLister(workLister WorkLister) bool {
 	}
 }
 
-func (s *Service) Collect(ctx context.Context) (StorageUsage, error) {
-	return s.CollectWithProgress(ctx, nil)
-}
-
 func (s *Service) CollectWithProgress(ctx context.Context, report ProgressReporter) (StorageUsage, error) {
 	if ctx == nil {
 		ctx = context.Background()

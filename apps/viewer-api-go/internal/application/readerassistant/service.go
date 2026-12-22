@@ -102,7 +102,6 @@ func (s *Service) Respond(ctx context.Context, request Request, streamSink Strea
 }
 
 var ErrUnavailable = errReaderAssistantUnavailable
-var ErrContextTooLarge = errOpenRouterContextTooLarge
 
 var errReaderAssistantUnavailable = errors.New("読書AIはLLM連携が未設定のため利用できません。AI機能の設定でOpenRouter APIキーとモデルを設定してください。")
 var errOpenRouterContextTooLarge = errors.New("OpenRouter request exceeds model context length")
@@ -184,19 +183,8 @@ type readerAssistantEpisodeText struct {
 }
 
 type Context = readerAssistantContext
-type SearchHit = readerAssistantSearchHit
 type HitRegistry = readerAssistantHitRegistry
-type FullTextCandidate = readerAssistantFullTextCandidate
-type UsageInput = readerAssistantUsageInput
 type ToolResult = readerAssistantToolResult
-type EpisodeText = readerAssistantEpisodeText
-
-const (
-	MaxEpisodeRangeCount   = readerAssistantMaxEpisodeRangeCount
-	MaxFullTextQueryRunes  = readerAssistantMaxFullTextQueryRunes
-	MaxFullTextTerms       = readerAssistantMaxFullTextTerms
-	DefaultFullTextResults = readerAssistantDefaultFullTextResults
-)
 
 func (s *Service) readerAssistantResponse(ctx context.Context, novelID string, currentEpisodeIndex string, spoilerBoundaryEpisodeIndex string, readerPosition int, message string, history []map[string]string, streamSink StreamSink) (map[string]any, error) {
 	runID := "go-reader-" + strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -903,89 +891,6 @@ func mustJSON(value any) string {
 	return string(raw)
 }
 
-func (s *Service) readerAssistantToolContext(ctx context.Context, novelID string, novelTitle string, currentEpisodeIndex string, currentEpisodeRef map[string]any, currentExcerpt string, message string, tocEpisodes []library.TocEpisodeSummary, streamSink StreamSink) ([]map[string]any, []map[string]any, bool) {
-	requests := []map[string]any{}
-	results := []map[string]any{}
-	addTool := func(name string, arguments map[string]any, result map[string]any) bool {
-		requests = append(requests, map[string]any{"name": name, "arguments": arguments})
-		results = append(results, map[string]any{"name": name, "result": result})
-		if streamSink != nil {
-			if !streamSink(map[string]any{"type": "tool_call", "toolName": name, "message": readerAssistantToolCallMessage(name)}) {
-				return false
-			}
-			if !streamSink(map[string]any{"type": "tool_result", "toolName": name, "message": readerAssistantToolResultMessage(name)}) {
-				return false
-			}
-		}
-		return true
-	}
-
-	if !addTool("get_current_episode", map[string]any{}, map[string]any{
-		"novelTitle":     novelTitle,
-		"currentEpisode": currentEpisodeRef,
-		"excerpt":        truncateRunes(currentExcerpt, 700),
-		"scopeNote":      "現在話より先の本文は参照していません。",
-	}) {
-		return requests, results, false
-	}
-
-	if previous := s.previousEpisodeResult(ctx, novelID, novelTitle, currentEpisodeIndex, tocEpisodes); previous != nil {
-		if !addTool("get_previous_episode", map[string]any{}, previous) {
-			return requests, results, false
-		}
-	}
-
-	if loadResult := s.loadEpisodeResult(ctx, novelID, currentEpisodeIndex); loadResult != nil {
-		if !addTool("load_episode", map[string]any{"episodeIndex": currentEpisodeIndex}, loadResult) {
-			return requests, results, false
-		}
-	}
-
-	startNumber, endNumber := readerAssistantRangeAround(tocEpisodes, currentEpisodeIndex)
-	if rangeResult := s.loadEpisodeRangeResult(ctx, novelID, novelTitle, tocEpisodes, startNumber, endNumber); rangeResult != nil {
-		if !addTool("load_episode_range", map[string]any{
-			"startEpisodeNumber": startNumber,
-			"endEpisodeNumber":   endNumber,
-			"output":             "excerpt",
-		}, rangeResult) {
-			return requests, results, false
-		}
-	}
-
-	query := readerAssistantSearchQuery(message)
-	if query != "" {
-		if !addTool("search_episodes", map[string]any{
-			"query":              query,
-			"isRegex":            false,
-			"startEpisodeNumber": 1,
-			"endEpisodeNumber":   episodeNumberByIndex(tocEpisodes, currentEpisodeIndex),
-		}, s.searchEpisodesResult(ctx, novelID, query, tocEpisodes, currentEpisodeIndex)) {
-			return requests, results, false
-		}
-	}
-
-	if !addTool("list_characters", map[string]any{}, s.listCharactersResult(novelID, currentEpisodeIndex, tocEpisodes)) {
-		return requests, results, false
-	}
-
-	if !addTool("list_terms", map[string]any{}, s.listTermsResult(novelID, currentEpisodeIndex, tocEpisodes)) {
-		return requests, results, false
-	}
-
-	if summary := s.summarizeEpisodeRangeResult(ctx, novelID, tocEpisodes, startNumber, endNumber, "reader_resume", nil); summary != nil {
-		if !addTool("summarize_episode_range", map[string]any{
-			"startEpisodeNumber": startNumber,
-			"endEpisodeNumber":   endNumber,
-			"summaryPurpose":     "reader_resume",
-			"summaryFocus":       nil,
-		}, summary) {
-			return requests, results, false
-		}
-	}
-
-	return requests, results, true
-}
-
 func NormalizeHistory(value any) []map[string]string {
 	items, ok := value.([]any)
 	if !ok {
@@ -1135,24 +1040,6 @@ func (s *Service) loadEpisodeRangeResult(ctx context.Context, novelID string, no
 		"output":             "excerpt",
 		"episodes":           episodes,
 	}
-}
-
-func (s *Service) searchEpisodesResult(ctx context.Context, novelID string, query string, tocEpisodes []library.TocEpisodeSummary, maxEpisodeIndex string) map[string]any {
-	endNumber := episodeNumberByIndex(tocEpisodes, maxEpisodeIndex)
-	if endNumber == 0 {
-		return map[string]any{
-			"query":        query,
-			"matches":      []map[string]any{},
-			"error":        "current episode was not found in the table of contents.",
-			"output":       "excerpt",
-			"spoilerGuard": "closed",
-		}
-	}
-	startNumber := 1
-	if endNumber-startNumber+1 > 50 {
-		startNumber = endNumber - 49
-	}
-	return s.searchEpisodesResultInRange(ctx, novelID, query, tocEpisodes, startNumber, endNumber)
 }
 
 func (s *Service) searchEpisodesResultInRange(ctx context.Context, novelID string, query string, tocEpisodes []library.TocEpisodeSummary, startNumber int, endNumber int) map[string]any {
@@ -1553,18 +1440,6 @@ func episodeReference(episode *library.EpisodeResponse) map[string]any {
 		"chapter":      episode.Chapter,
 		"subchapter":   episode.Subchapter,
 	}
-}
-
-func readerAssistantRangeAround(tocEpisodes []library.TocEpisodeSummary, currentEpisodeIndex string) (int, int) {
-	currentNumber := episodeNumberByIndex(tocEpisodes, currentEpisodeIndex)
-	if currentNumber == 0 {
-		return 1, 1
-	}
-	start := currentNumber - 2
-	if start < 1 {
-		start = 1
-	}
-	return start, currentNumber
 }
 
 func newReaderAssistantHitRegistry() *readerAssistantHitRegistry {
@@ -2184,21 +2059,6 @@ func episodeNumberByIndex(tocEpisodes []library.TocEpisodeSummary, episodeIndex 
 	return 0
 }
 
-func readerAssistantSearchQuery(message string) string {
-	fields := strings.Fields(strings.TrimSpace(message))
-	best := ""
-	for _, field := range fields {
-		field = strings.Trim(field, "「」『』。、,.!?！？:：;；()（）[]【】")
-		if len([]rune(field)) > len([]rune(best)) && len([]rune(field)) <= 80 {
-			best = field
-		}
-	}
-	if len([]rune(best)) < 2 {
-		return ""
-	}
-	return best
-}
-
 func snippetAround(text string, position int, matchLength int, limit int) string {
 	runes := []rune(text)
 	if len(runes) == 0 {
@@ -2380,226 +2240,18 @@ func NewHitRegistry() *HitRegistry {
 	return newReaderAssistantHitRegistry()
 }
 
-func SearchQuery(message string) string {
-	return readerAssistantSearchQuery(message)
-}
-
-func SnippetAround(text string, position int, matchLength int, contextChars int) string {
-	return snippetAround(text, position, matchLength, contextChars)
-}
-
-func RuneOffsetForByteIndex(text string, byteIndex int) int {
-	return runeOffsetForByteIndex(text, byteIndex)
-}
-
-func UsageRequests(toolRequests []map[string]any, inputTokens int, outputTokens int) []ai.UsageRequest {
-	return readerAssistantUsageRequests(toolRequests, inputTokens, outputTokens)
-}
-
-func UsageRecentPreviousRange(currentNumber int, count int) map[string]any {
-	return readerAssistantUsageRecentPreviousRange(currentNumber, count)
-}
-
-func SanitizeSnapshotValue(value any) any {
-	return sanitizeReaderAssistantSnapshotValue(value)
-}
-
-func RangeAround(tocEpisodes []library.TocEpisodeSummary, episodeIndex string) (int, int) {
-	return readerAssistantRangeAround(tocEpisodes, episodeIndex)
-}
-
-func ResolveEpisodeRange(contextInfo Context, args map[string]any) (int, int, error) {
-	return resolveReaderAssistantEpisodeRange(contextInfo, args)
-}
-
-func EpisodeNumberArg(value any, minNumber int, maxNumber int) (int, error) {
-	return readerAssistantEpisodeNumberArg(value, minNumber, maxNumber)
-}
-
-func EpisodeVisible(contextInfo Context, episodeIndex string) bool {
-	return readerAssistantEpisodeVisible(contextInfo, episodeIndex)
-}
-
-func ToolResultMessage(name string) string {
-	return readerAssistantToolResultMessage(name)
-}
-
-func RecentPreviousScopeNote(contextInfo Context) string {
-	return readerAssistantRecentPreviousScopeNote(contextInfo)
-}
-
-func ToolRecovery(name string, err error) ToolResult {
-	return readerAssistantToolRecovery(name, err)
-}
-
-func FmtEpisodeRangeError(maxCount int) error {
-	return fmtEpisodeRangeError(maxCount)
-}
-
-func RecentPreviousEpisodeCount(message string) int {
-	return readerAssistantRecentPreviousEpisodeCount(message)
-}
-
-func MaxResultsArg(value any) (int, error) {
-	return readerAssistantMaxResultsArg(value)
-}
-
 func FullTextQueryArg(value string) (string, error) {
 	return readerAssistantFullTextQueryArg(value)
-}
-
-func ContextCharsArg(value any) (int, error) {
-	return readerAssistantContextCharsArg(value)
-}
-
-func HitIDsArg(value any) ([]string, error) {
-	return readerAssistantHitIDsArg(value)
-}
-
-func SearchTerms(query string) []string {
-	return readerAssistantSearchTerms(query)
-}
-
-func FindQueryPositions(text string, query string, terms []string, maxResults int) []int {
-	return readerAssistantFindQueryPositions(text, query, terms, maxResults)
-}
-
-func TitleScore(title string, query string, terms []string) float64 {
-	return readerAssistantTitleScore(title, query, terms)
-}
-
-func FullTextScore(text string, position int, query string, terms []string, titleScore float64) float64 {
-	return readerAssistantFullTextScore(text, position, query, terms, titleScore)
-}
-
-func CoverageFullTextCandidates(primary []FullTextCandidate, fallback []FullTextCandidate, bucketCount int) []FullTextCandidate {
-	return readerAssistantCoverageFullTextCandidates(primary, fallback, bucketCount)
-}
-
-func FullTextDistribution(candidates []FullTextCandidate) (int, any, any) {
-	return readerAssistantFullTextDistribution(candidates)
-}
-
-func MatchLengthAt(text string, position int, query string, terms []string) int {
-	return readerAssistantMatchLengthAt(text, position, query, terms)
-}
-
-func PassageRange(text string, position int, matchLength int, contextChars int) (int, int) {
-	return readerAssistantPassageRange(text, position, matchLength, contextChars)
-}
-
-func SubstringRunes(text string, start int, end int) string {
-	return substringRunes(text, start, end)
-}
-
-func ByteIndexForRuneOffset(text string, offset int) int {
-	return byteIndexForRuneOffset(text, offset)
-}
-
-func IntSliceContains(values []int, target int) bool {
-	return intSliceContains(values, target)
-}
-
-func StringValue(value *string) string {
-	return stringValue(value)
-}
-
-func ToolDefinitions() []ai.ToolDefinition {
-	return readerAssistantToolDefinitions()
-}
-
-func EpisodeReference(episode *library.EpisodeResponse) map[string]any {
-	return episodeReference(episode)
-}
-
-func EpisodeNumberByIndex(tocEpisodes []library.TocEpisodeSummary, episodeIndex string) int {
-	return episodeNumberByIndex(tocEpisodes, episodeIndex)
-}
-
-func ResolveSearchRange(contextInfo Context, args map[string]any) (int, int, error) {
-	return resolveReaderAssistantSearchRange(contextInfo, args)
-}
-
-func ResolveFullTextSearchRange(contextInfo Context, args map[string]any) (int, int, error) {
-	return resolveReaderAssistantFullTextSearchRange(contextInfo, args)
-}
-
-func BuildInput(contextInfo Context) string {
-	return buildReaderAssistantInput(contextInfo)
-}
-
-func BuildInstructions(contextInfo Context) string {
-	return buildReaderAssistantInstructions(contextInfo)
-}
-
-func DecodeToolArguments(raw string) map[string]any {
-	return decodeToolArguments(raw)
-}
-
-func MustJSON(value any) string {
-	return mustJSON(value)
-}
-
-func SummaryPurpose(value any) string {
-	return readerAssistantSummaryPurpose(value)
-}
-
-func SummaryFocus(value any) any {
-	return readerAssistantSummaryFocus(value)
-}
-
-func EstimateOpenRouterChatRequestTokens(messages []ai.ChatMessage, tools []ai.ToolDefinition, responseFormat any) int {
-	return estimateOpenRouterChatRequestTokens(messages, tools, responseFormat)
-}
-
-func ResolveOpenRouterMaxOutputTokens(ctx context.Context, apiKey string, modelID string, providerOrder []string, fallback int, promptTokens int) (int, error) {
-	return resolveOpenRouterMaxOutputTokens(ctx, apiKey, modelID, providerOrder, fallback, promptTokens)
-}
-
-func (s *Service) ToolContext(ctx context.Context, novelID string, novelTitle string, currentEpisodeIndex string, currentEpisodeRef map[string]any, currentExcerpt string, message string, tocEpisodes []library.TocEpisodeSummary, streamSink StreamSink) ([]map[string]any, []map[string]any, bool) {
-	return s.readerAssistantToolContext(ctx, novelID, novelTitle, currentEpisodeIndex, currentEpisodeRef, currentExcerpt, message, tocEpisodes, streamSink)
-}
-
-func (s *Service) PreviousEpisodeResult(ctx context.Context, novelID string, novelTitle string, currentEpisodeIndex string, tocEpisodes []library.TocEpisodeSummary) map[string]any {
-	return s.previousEpisodeResult(ctx, novelID, novelTitle, currentEpisodeIndex, tocEpisodes)
-}
-
-func (s *Service) LoadEpisodeRangeResult(ctx context.Context, novelID string, novelTitle string, tocEpisodes []library.TocEpisodeSummary, startNumber int, endNumber int) map[string]any {
-	return s.loadEpisodeRangeResult(ctx, novelID, novelTitle, tocEpisodes, startNumber, endNumber)
-}
-
-func (s *Service) Episode(ctx context.Context, novelID string, episodeIndex string) (*library.EpisodeResponse, error) {
-	return s.readerAssistantEpisode(ctx, novelID, episodeIndex)
 }
 
 func (s *Service) ResolveConfig() (*store.ResolvedAIGenerationConfig, error) {
 	return s.resolveReaderAssistantConfig()
 }
 
-func (s *Service) RecordUsage(input UsageInput) error {
-	return s.recordReaderAssistantUsage(input)
-}
-
 func (s *Service) SearchFullTextResult(ctx context.Context, contextInfo Context, query string, startNumber int, endNumber int, maxResults int) map[string]any {
 	return s.searchFullTextResult(ctx, contextInfo, query, startNumber, endNumber, maxResults)
 }
 
-func (s *Service) LoadPassagesResult(ctx context.Context, contextInfo Context, hitIDs []string, contextChars int) ToolResult {
-	return s.loadPassagesResult(ctx, contextInfo, hitIDs, contextChars)
-}
-
-func (s *Service) SearchEpisodesResult(ctx context.Context, novelID string, query string, tocEpisodes []library.TocEpisodeSummary, maxEpisodeIndex string) map[string]any {
-	return s.searchEpisodesResult(ctx, novelID, query, tocEpisodes, maxEpisodeIndex)
-}
-
 func (s *Service) ExecuteTool(ctx context.Context, contextInfo Context, name string, rawArguments string) ToolResult {
 	return s.executeReaderAssistantTool(ctx, contextInfo, name, rawArguments)
-}
-
-func (s *Service) EpisodeText(ctx context.Context, novelID string, episodeIndex string, registry *HitRegistry) *EpisodeText {
-	return s.readerAssistantEpisodeText(ctx, novelID, episodeIndex, registry)
-}
-
-func (s *Service) RunAgentLoop(ctx context.Context, assistantContext Context, config ai.OpenRouterConfig, streamSink StreamSink) (ai.ChatResult, []map[string]any, []map[string]any, error) {
-	return s.runReaderAssistantAgentLoop(ctx, assistantContext, config, streamSink)
 }
