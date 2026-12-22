@@ -6,8 +6,10 @@ import { useDialogBackdropDismiss } from "../../hooks/useDialogBackdropDismiss";
 import { memoAssetUrl } from "../memos/api";
 import { notifyEpisodeIllustrationChanged } from "../memos/illustrationEvents";
 import { generateIllustration, getIllustrationRecap, type Illustration, type IllustrationPlan, type IllustrationStyle, illustrationStyles, prepareIllustration } from "./api";
+import type { IllustrationTarget } from "./paragraph";
 
 export function IllustrationDialog({
+  getTarget,
   episodeIndex,
   novelId,
   onClose,
@@ -15,6 +17,7 @@ export function IllustrationDialog({
   previousEpisodeIndex,
   illustrations
 }: {
+  getTarget: () => IllustrationTarget | null;
   episodeIndex: string;
   novelId: string;
   onClose: () => void;
@@ -22,6 +25,7 @@ export function IllustrationDialog({
   previousEpisodeIndex: string | null;
   illustrations: Illustration[];
 }) {
+  const [target] = useState(getTarget);
   const inReaderWorkspace = useContext(ReaderPanelWorkspaceContext) !== null;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -84,7 +88,9 @@ export function IllustrationDialog({
     setError("");
     try {
       if (stage === "plan") {
-        const result = await prepareIllustration(novelId, episodeIndex, controller.signal, recap);
+        const position = recap ? null : target?.position;
+        if (position === undefined) return;
+        const result = await prepareIllustration(novelId, episodeIndex, controller.signal, position);
         if (!controller.signal.aborted) setPlan(result);
       } else if (plan) {
         const saved = await generateIllustration(novelId, episodeIndex, plan, style, controller.signal, recap);
@@ -111,7 +117,7 @@ export function IllustrationDialog({
     ? [...illustrations, generated]
     : illustrations;
   const preview = recap ? savedRecap : items.find((item) => item.memoId === previewId) ?? items[0];
-  const planNotice = recap ? "あらすじと挿絵案を作るため、前話の本文または抜粋だけを AI 生成設定の送信先に送ります。現在話の本文は送りません。" : "場面の提案には現在話と直前最大2話を使います。人物を描く場合は、容姿の手がかりとして、人物一覧にある容姿と、検索した以前の話の抜粋も AI 生成設定の送信先に送ることがあります。";
+  const planNotice = recap ? "あらすじと挿絵案を作るため、前話の本文または抜粋だけを AI 生成設定の送信先に送ります。現在話の本文は送りません。" : "この段落までの本文と直前最大2話の抜粋を AI 生成設定の送信先に送ります。前話までの人物一覧の容姿や、以前の話の検索抜粋も送ることがあります。";
 
   function close() {
     if (!pending.current) onClose();
@@ -134,7 +140,10 @@ export function IllustrationDialog({
           </fieldset>
         ) : null}
         <p className="reader-spoiler-boundary">
-          {recap ? "前話の内容だけを振り返ります。" : "挿絵にはこの話の後半の内容が含まれることがあります。"}
+          {recap ? "前話の内容だけを振り返ります。" : target
+            ? "このページで最初に見える段落の末尾までを使い、その直後に挿絵を入れます。"
+            : "本文の段落が見えるページで開くと、挿絵を作れます。"}
+          {!recap && target?.continues ? <strong> この段落は次のページに続きます。続きも挿絵案に使います。</strong> : null}
         </p>
         {error && (!preview || plan) ? <p role="alert">{error}</p> : null}
         {busy ? (
@@ -158,7 +167,7 @@ export function IllustrationDialog({
             <div className="reader-panel-card illustration-result">
               <img alt={recap ? "前話のAI挿絵" : "この話のAI挿絵"} src={memoAssetUrl(novelId, preview.assetId)} />
               {preview.scene ? <p>{preview.scene}</p> : null}
-              {!recap && generated ? <p role="status">作品メモに保存し、話のタイトル直後に追加しました。</p> : null}
+              {!recap && generated ? <p role="status">作品メモに保存し、対象の段落の直後に追加しました。</p> : null}
             </div>
             {!recap && items.length > 1 ? (
               <fieldset className="reader-actions illustration-thumbnails">
@@ -177,10 +186,10 @@ export function IllustrationDialog({
               </fieldset>
             ) : null}
             {recap ? <p>作品メモに保存済みです。削除は作品メモから行えます。</p> : null}
-            {busy || recap ? null : (
+            {busy || recap || !target ? null : (
               <>
-                <p>{planNotice}</p>
-                <p>作成済みの場面名も送って、別の場面を探します。テキスト生成にも料金がかかる場合があります。削除は作品メモから行えます。</p>
+                {recap || target ? <p>{planNotice}</p> : null}
+                <p>この段落までに保存した場面名も送って、別の場面を探します。テキスト生成にも料金がかかる場合があります。削除は作品メモから行えます。</p>
                 {error ? <p role="alert">{error}</p> : null}
                 <div className="reader-actions">
                   <button onClick={() => void run("plan")} type="button">別の場面を描く</button>
@@ -247,7 +256,7 @@ export function IllustrationDialog({
               <p id="illustration-recap-body-unavailable">前話の本文が未取得です。取得後に振り返りを作れます。</p>
             ) : (
               <>
-                <p>{planNotice}</p>
+                {recap || target ? <p>{planNotice}</p> : null}
                 <p>この操作では画像はまだ作りません。テキスト生成にも料金がかかる場合があります。</p>
               </>
             )}
@@ -256,7 +265,7 @@ export function IllustrationDialog({
                 aria-busy={busy === "plan"}
                 aria-describedby={recap && !previousEpisodeFetched ? "illustration-recap-body-unavailable" : undefined}
                 className="btn btn--primary"
-                disabled={!!busy || (recap && !previousEpisodeFetched)}
+                disabled={!!busy || (recap ? !previousEpisodeFetched : !target)}
                 onClick={() => void run("plan")}
                 type="button"
               >{recap ? "あらすじと挿絵案を作る" : "挿絵案を作る"}</button>

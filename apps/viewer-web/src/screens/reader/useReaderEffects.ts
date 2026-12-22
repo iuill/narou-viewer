@@ -10,6 +10,7 @@ import {
   normalizeVerticalReservePx,
 } from "../../features/reader/verticalPagination";
 import type { ReaderSyncConflict, ReaderSyncConflictResolutionState } from "../../hooks/useReaderState";
+import type { ReaderIllustration } from "../../readerDocument";
 import { scrollReaderPositionIntoView } from "../../readerPosition";
 import type { ReaderExperimentalFontWeight } from "../../readerExperimentalFonts";
 import type { ReadingMode } from "../../readerPreferences";
@@ -30,7 +31,7 @@ type UseReaderEffectsOptions = ReturnType<typeof useReaderPagingHelpers> & {
   debugPageOverflow: boolean;
   episode: EpisodeResponse | null;
   hasStableReaderEpisode: boolean;
-  illustrationUrls: string[];
+  illustrationUrls: ReaderIllustration[];
   isEpisodeLayoutReady: boolean;
   isEpisodeLoading: boolean;
   isReaderFullscreen: boolean;

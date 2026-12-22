@@ -66,6 +66,7 @@ func (s *Service) GetEpisode(ctx context.Context, novelID string, episodeIndex s
 	correctionSettings := readerCorrectionSettings(readerSettings)
 	responseETag := EpisodeResponseETag(episode.ContentEtag, correctionSettings)
 	episode.ReaderDocument = library.ApplyReaderCorrections(episode.ReaderDocument, correctionSettings)
+	episode.SourceContentEtag = episode.ContentEtag
 	episode.ContentEtag = responseETag
 	return EpisodeView{Episode: episode, ETag: responseETag}, nil
 }

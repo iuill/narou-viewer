@@ -20,7 +20,8 @@ export function useEpisodeIllustration(novelId: string | null, episodeIndex: str
             const items = illustrations ?? (assetId ? [{ assetId, memoId: assetId }] : emptyGallery);
             setResult((current) =>
               current?.key === key && current.items.length === items.length &&
-              current.items.every((item, i) => item.memoId === items[i].memoId && item.assetId === items[i].assetId && item.scene === items[i].scene)
+              current.items.every((item, i) => item.memoId === items[i].memoId && item.assetId === items[i].assetId && item.scene === items[i].scene &&
+                item.position?.afterBlock === items[i].position?.afterBlock && item.position?.contentEtag === items[i].position?.contentEtag)
                 ? current
                 : { key, items }
             );

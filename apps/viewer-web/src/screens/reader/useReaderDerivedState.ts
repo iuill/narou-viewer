@@ -80,7 +80,9 @@ export function useReaderDerivedState({
     screenMode === "reader" ? episode?.episodeIndex ?? null : null
   );
   const illustrationUrls = useMemo(
-    () => episode ? illustrations.map(({ assetId }) => memoAssetUrl(episode.novelId, assetId)) : [],
+    () => episode ? illustrations
+      .filter(({ position }) => !position || position.contentEtag === (episode.sourceContentEtag ?? episode.contentEtag))
+      .map(({ assetId, position }) => ({ url: memoAssetUrl(episode.novelId, assetId), afterBlock: position?.afterBlock })) : [],
     [episode, illustrations]
   );
   const renderedEpisodeHtml = useMemo(

@@ -32,7 +32,7 @@ describe("readerDocument", () => {
     );
   });
 
-  it("places all AI illustrations after the title without shifting saved text positions", () => {
+  it("places legacy AI illustrations after the title without shifting saved text positions", () => {
     const readerDocument: ReaderDocument = {
       version: 1,
       blocks: [
@@ -40,7 +40,7 @@ describe("readerDocument", () => {
         { type: "paragraph", section: "body", inlines: [{ type: "text", text: "旅人が立っていた。" }] }
       ]
     };
-    const html = renderReaderDocumentHtml(readerDocument, { illustrationUrls: ["/api/example.png", "/api/second.png"] });
+    const html = renderReaderDocumentHtml(readerDocument, { illustrationUrls: [{ url: "/api/example.png" }, { url: "/api/second.png" }] });
     expect(html).toContain('</h1><p class="reader-episode-illustration">');
     expect(html.indexOf("/api/example.png")).toBeLessThan(html.indexOf("/api/second.png"));
     expect(html.replace(/<p class="reader-episode-illustration">.*?<\/p>/g, "")).toBe(
@@ -67,7 +67,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument, { enableVisibilityFragments: true })).toBe(
-      '<section class="reader-section reader-section-body"><p><a><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="5"><span data-reader-visibility-fragment="text">危</span><span data-reader-visibility-fragment="text">険</span><span data-reader-visibility-fragment="text">リ</span><span data-reader-visibility-fragment="text">ン</span><span data-reader-visibility-fragment="text">ク</span></span></a></p></section>'
+      '<section class="reader-section reader-section-body"><p data-reader-block-index="0"><a><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="5"><span data-reader-visibility-fragment="text">危</span><span data-reader-visibility-fragment="text">険</span><span data-reader-visibility-fragment="text">リ</span><span data-reader-visibility-fragment="text">ン</span><span data-reader-visibility-fragment="text">ク</span></span></a></p></section>'
     );
   });
 
@@ -116,7 +116,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument, { enableVisibilityFragments: true })).toBe(
-      '<h1 class="reader-title"><span data-reader-pagination-fragment="title" data-reader-position-start="0" data-reader-position-end="2"><span data-reader-visibility-fragment="title">表</span><span data-reader-visibility-fragment="title">題</span></span></h1><section class="reader-section reader-section-body"><p><span data-reader-pagination-fragment="text" data-reader-position-start="2" data-reader-position-end="4"><span data-reader-visibility-fragment="text">本</span><span data-reader-visibility-fragment="text">文</span></span><span data-reader-pagination-fragment="tcy" class="reader-tcy" data-reader-position-start="4" data-reader-position-end="8"><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">0</span><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">6</span></span><ruby data-reader-pagination-fragment="ruby" data-reader-position-start="8" data-reader-position-end="9"><span data-reader-visibility-fragment="ruby">続</span><rt>つづ</rt></ruby></p></section><section class="reader-section reader-section-postscript"><div class="reader-html-fragment" data-reader-pagination-fragment="html" data-reader-position-start="9" data-reader-position-end="10"><blockquote>補足</blockquote></div></section>'
+      '<h1 class="reader-title"><span data-reader-pagination-fragment="title" data-reader-position-start="0" data-reader-position-end="2"><span data-reader-visibility-fragment="title">表</span><span data-reader-visibility-fragment="title">題</span></span></h1><section class="reader-section reader-section-body"><p data-reader-block-index="1"><span data-reader-pagination-fragment="text" data-reader-position-start="2" data-reader-position-end="4"><span data-reader-visibility-fragment="text">本</span><span data-reader-visibility-fragment="text">文</span></span><span data-reader-pagination-fragment="tcy" class="reader-tcy" data-reader-position-start="4" data-reader-position-end="8"><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">0</span><span data-reader-visibility-fragment="tcy">2</span><span data-reader-visibility-fragment="tcy">6</span></span><ruby data-reader-pagination-fragment="ruby" data-reader-position-start="8" data-reader-position-end="9"><span data-reader-visibility-fragment="ruby">続</span><rt>つづ</rt></ruby></p></section><section class="reader-section reader-section-postscript"><div class="reader-html-fragment" data-reader-pagination-fragment="html" data-reader-position-start="9" data-reader-position-end="10"><blockquote>補足</blockquote></div></section>'
     );
   });
 
@@ -155,7 +155,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument)).toBe(
-      '<section class="reader-section reader-section-body"><p><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="9">錬金術<span class="reader-dash-run">――――</span>2つ</span></p></section>'
+      '<section class="reader-section reader-section-body"><p data-reader-block-index="0"><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="9">錬金術<span class="reader-dash-run">――――</span>2つ</span></p></section>'
     );
   });
 
@@ -172,7 +172,7 @@ describe("readerDocument", () => {
     };
 
     expect(renderReaderDocumentHtml(readerDocument, { enableVisibilityFragments: true })).toBe(
-      '<section class="reader-section reader-section-body"><p><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="4"><span data-reader-visibility-fragment="text">A</span><span class="reader-dash-run"><span data-reader-visibility-fragment="text">―</span><span data-reader-visibility-fragment="text">―</span></span><span data-reader-visibility-fragment="text">B</span></span></p></section>'
+      '<section class="reader-section reader-section-body"><p data-reader-block-index="0"><span data-reader-pagination-fragment="text" data-reader-position-start="0" data-reader-position-end="4"><span data-reader-visibility-fragment="text">A</span><span class="reader-dash-run"><span data-reader-visibility-fragment="text">―</span><span data-reader-visibility-fragment="text">―</span></span><span data-reader-visibility-fragment="text">B</span></span></p></section>'
     );
   });
 

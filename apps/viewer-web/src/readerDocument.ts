@@ -15,9 +15,11 @@ type PositionCursor = {
   value: number;
 };
 
+export type ReaderIllustration = { url: string; afterBlock?: number };
+
 type RenderReaderDocumentOptions = {
   enableVisibilityFragments?: boolean;
-  illustrationUrls?: string[];
+  illustrationUrls?: ReaderIllustration[];
 };
 
 const SAFE_URL_SCHEMES = new Set(["http", "https", "mailto"]);
@@ -453,7 +455,7 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
     .join("");
 }
 
-function renderBlockHtml(block: ReaderBlock, cursor: PositionCursor, options: RenderReaderDocumentOptions): string {
+function renderBlockHtml(block: ReaderBlock, index: number, cursor: PositionCursor, options: RenderReaderDocumentOptions): string {
   const enableVisibilityFragments = options.enableVisibilityFragments === true;
 
   if (block.type === "meta") {
@@ -465,7 +467,7 @@ function renderBlockHtml(block: ReaderBlock, cursor: PositionCursor, options: Re
   }
 
   if (block.type === "paragraph") {
-    return `<p>${renderInlineTokens(block.inlines, cursor, options)}</p>`;
+    return `<p data-reader-block-index="${index}">${renderInlineTokens(block.inlines, cursor, options)}</p>`;
   }
 
   if (block.type === "image") {
@@ -516,27 +518,29 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
   };
 
   // Illustrations are local decoration, not part of the canonical reading-position stream.
-  const illustration = options.illustrationUrls?.map((url) => {
+  const images = new Map<number, string>();
+  for (const { url, afterBlock } of options.illustrationUrls ?? []) {
     const src = sanitizeUrl(url);
-    return src
-      ? `<p class="reader-episode-illustration"><img src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`
-      : "";
-  }).join("") ?? "";
+    if (!src) continue;
+    const index = afterBlock ?? -1;
+    const image = `<p class="reader-episode-illustration"><img src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`;
+    images.set(index, (images.get(index) ?? "") + image);
+  }
   const hasTitle = readerDocument.blocks.some((block) => block.type === "title");
-  let pendingIllustration = illustration;
+  let pendingIllustration = images.get(-1) ?? "";
   if (!hasTitle && pendingIllustration) {
     htmlParts.push(pendingIllustration);
     pendingIllustration = "";
   }
 
-  for (const block of readerDocument.blocks) {
+  for (const [index, block] of readerDocument.blocks.entries()) {
     const nextSection = "section" in block ? block.section : null;
     if (nextSection !== activeSection) {
       flushSection();
       activeSection = nextSection;
     }
 
-    const html = renderBlockHtml(block, cursor, options);
+    const html = renderBlockHtml(block, index, cursor, options) + (images.get(index) ?? "");
     if (html.length === 0) {
       continue;
     }

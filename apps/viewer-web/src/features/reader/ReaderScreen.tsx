@@ -3,6 +3,7 @@ import { VolumeEpisodes } from "./VolumeEpisodes";
 import { isTocEpisodeFetched } from "./tocEpisodeAvailability";
 import { useEffect, useRef, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
+import { getIllustrationTarget } from "../illustration/paragraph";
 import type { Illustration } from "../illustration/api";
 import { IllustrationDialog } from "../illustration/IllustrationDialog";
 import { WorldMapPanel } from "../world-map/WorldMapPanel";
@@ -1006,6 +1007,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
             episodeIndex={selectedEpisodeIndex}
             novelId={selectedNovelId}
             onClose={closeActiveReaderPanel}
+            getTarget={() => hasStableReaderEpisode && episode ? getIllustrationTarget(readerViewportRef.current, (episode.sourceContentEtag ?? episode.contentEtag), readingMode) : null}
             illustrations={illustrations}
             previousEpisodeFetched={isTocEpisodeFetched(previousTocEpisode)}
             previousEpisodeIndex={previousEpisodeIndex}

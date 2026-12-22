@@ -436,3 +436,64 @@ func TestNewIllustrationStylesOnlyChangeDrawingStyle(t *testing.T) {
 		}
 	}
 }
+
+type paragraphLibrary struct{ testLibrary }
+
+func (l *paragraphLibrary) GetEpisode(ctx context.Context, novel, episode string) (*library.EpisodeResponse, error) {
+	body, err := l.testLibrary.GetEpisode(ctx, novel, episode)
+	body.ContentEtag = "edition"
+	body.ReaderDocument.Blocks = append(body.ReaderDocument.Blocks,
+		library.ReaderBlock{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{{Type: "text", Text: "門を開いた"}}},
+		library.ReaderBlock{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{{Type: "text", Text: "未読の結末"}}},
+		library.ReaderBlock{Type: "paragraph", Section: "body"}, library.ReaderBlock{Type: "image", Section: "body"})
+	return body, err
+}
+
+func TestParagraphBoundaryAndPersistence(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s := &Service{library: &paragraphLibrary{}, dir: dir, usageDB: filepath.Join(dir, "ai_usage.sqlite")}
+	s.resolve = func() (*store.ResolvedAIGenerationConfig, error) {
+		return &store.ResolvedAIGenerationConfig{APIKey: "mock", ModelID: "text", ImageModel: "image"}, nil
+	}
+	calls := 0
+	s.chat = func(_ context.Context, _ ai.OpenRouterConfig, messages []ai.ChatMessage) (ai.ChatResult, error) {
+		calls++
+		text := messages[1].Content.(string)
+		if !strings.Contains(text, "場面4") || strings.Contains(text, "未読") || strings.Contains(text, "門を開いた") != (calls == 1) || len(messages) != 2 {
+			t.Fatalf("wrong scope: %v", messages)
+		}
+		return ai.ChatResult{Answer: `{"scene":"門","sceneEvidence":"門を開いた","prompt":"門","position":{"afterBlock":99}}`}, nil
+	}
+	imageCalls := 0
+	s.image = func(context.Context, ai.OpenRouterConfig, string, string) (ai.GeneratedImage, error) {
+		imageCalls++
+		return ai.GeneratedImage{Bytes: []byte("\x89PNG\r\n\x1a\nsynthetic")}, nil
+	}
+	for _, index := range []int{-1, 3, 4, 5} {
+		if _, err := s.PrepareAt(ctx, "novel", "4", memos.IllustrationPosition{AfterBlock: index, ContentEtag: "edition"}); !errors.Is(err, ErrPosition) {
+			t.Fatal(err)
+		}
+	}
+	pos := memos.IllustrationPosition{AfterBlock: 1, ContentEtag: "edition"}
+	plan, err := s.PrepareAt(ctx, "novel", "4", pos)
+	if err != nil || plan.Position == nil || *plan.Position != pos {
+		t.Fatal(plan, err)
+	}
+	plan.Position.ContentEtag = "stale"
+	if _, err = s.Generate(ctx, "novel", "4", ImageRequest{Plan: plan}); !errors.Is(err, ErrPosition) || imageCalls != 0 {
+		t.Fatal(err)
+	}
+	plan.Position.ContentEtag = "edition"
+	if _, err = s.Generate(ctx, "novel", "4", ImageRequest{Plan: plan}); err != nil {
+		t.Fatal(err)
+	}
+	gallery, err := s.Current(ctx, "novel", "4")
+	if err != nil || len(gallery.Illustrations) != 1 || gallery.Illustrations[0].Position == nil || *gallery.Illustrations[0].Position != pos {
+		t.Fatal(gallery, err)
+	}
+	pos.AfterBlock = 0
+	if _, err = s.PrepareAt(ctx, "novel", "4", pos); !errors.Is(err, ErrPlan) || calls != 2 {
+		t.Fatal(err)
+	}
+}

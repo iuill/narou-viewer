@@ -38,7 +38,12 @@ func (s *Service) enrichAppearances(ctx context.Context, novel, episode string, 
 	if len(plan.Characters) == 0 {
 		return
 	}
-	candidates := s.findAppearancePassages(ctx, novel, episode, scope, olderCount, plan.Characters)
+	// Profiles are episode snapshots and may include later paragraphs.
+	boundary := episode
+	if plan.Position != nil {
+		boundary = scope[len(scope)-2].EpisodeIndex
+	}
+	candidates := s.findAppearancePassages(ctx, novel, boundary, scope, olderCount, plan.Characters)
 	for i := range plan.Characters {
 		for _, entry := range candidates {
 			if plan.Characters[i].Name == entry.Name {

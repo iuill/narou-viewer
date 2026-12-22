@@ -2,7 +2,10 @@ import { requestJson } from "../../api/http";
 
 type Character = { name: string; appearance: string; evidence?: string; evidenceEpisodeNumber?: number; profileAppearance?: string };
 
+export type IllustrationPosition = { afterBlock: number; contentEtag: string };
+
 export type IllustrationPlan = {
+  position?: IllustrationPosition;
   imageModel?: string;
   summary?: string;
   sourceEpisodeIndex?: string;
@@ -23,7 +26,7 @@ export const illustrationStyles = {
 
 export type IllustrationStyle = keyof typeof illustrationStyles;
 
-export type Illustration = { assetId: string; memoId: string; scene?: string; summary?: string };
+export type Illustration = { position?: IllustrationPosition; assetId: string; memoId: string; scene?: string; summary?: string };
 
 type IllustrationGallery = { assetId?: string; illustrations?: Illustration[] };
 
@@ -48,10 +51,10 @@ export async function getIllustrationRecap(novelId: string, episodeIndex: string
   return result.assetId ? result : null;
 }
 
-export function prepareIllustration(novelId: string, episodeIndex: string, signal: AbortSignal, recap: boolean) {
+export function prepareIllustration(novelId: string, episodeIndex: string, signal: AbortSignal, position: IllustrationPosition | null) {
   return requestJson<IllustrationPlan>(
-    `${illustrationPath(novelId, episodeIndex)}${recap ? "/recap" : ""}/plan`,
-    { method: "POST", signal },
+    `${illustrationPath(novelId, episodeIndex)}/${position ? "paragraph" : "recap"}/plan`,
+    position ? { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify(position) } : { method: "POST", signal },
     "挿絵案を作れませんでした。"
   );
 }
@@ -63,7 +66,7 @@ export function generateIllustration(novelId: string, episodeIndex: string, plan
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        ...(recap ? { summary: plan.summary, sourceEpisodeIndex: plan.sourceEpisodeIndex } : {}),
+        ...(recap ? { summary: plan.summary, sourceEpisodeIndex: plan.sourceEpisodeIndex } : { position: plan.position }),
         scene: plan.scene,
         sceneKey: plan.sceneKey,
         prompt: plan.prompt,

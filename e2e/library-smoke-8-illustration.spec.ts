@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   clickReaderActionButton,
   findNovelIdByTitle,
+  goToNextReaderPage,
   readPageIndicator,
   readerControlsNarouTitle,
   setupLibrarySmokeSuite
@@ -11,18 +12,22 @@ setupLibrarySmokeSuite(test);
 test.use({ serviceWorkers: "block" });
 
 test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚ずつ削除できる", async ({ page, request }, testInfo) => {
+  let position: { afterBlock: number; contentEtag: string };
   const scenes = [
     { assetId: `${"a".repeat(64)}.png`, memoId: "memo_fixture_first", scene: "門で待つ旅人" },
     { assetId: `${"b".repeat(64)}.png`, memoId: "memo_fixture_second", scene: "夜の橋" }
   ];
-  let saved: typeof scenes = [];
+  let saved: Array<typeof scenes[number] & { position: typeof position }> = [];
   let imageRequests = 0;
   let planRequests = 0;
-  await page.route("**/episodes/2/illustration/plan", (route) => {
+  await page.route("**/episodes/2/illustration/paragraph/plan", (route) => {
+    position = route.request().postDataJSON();
+    expect(position.contentEtag).toBeTruthy();
+    expect(position.afterBlock).toBeGreaterThan(0);
     const index = planRequests++;
     return route.fulfill({
       json: {
-        scene: scenes[index].scene, prompt: index === 0 ? "静かな門" : "橋の遠景",
+        position, scene: scenes[index].scene, prompt: index === 0 ? "静かな門" : "橋の遠景",
         characters: index === 0 ? [{ name: "旅人", appearance: "青い外套", evidence: "青い外套を着た。", evidenceEpisodeNumber: 1, profileAppearance: "黒髪" }] : []
       }
     });
@@ -30,9 +35,9 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   await page.route("**/episodes/2/illustration", async (route) => {
     if (route.request().method() === "POST") {
       const index = imageRequests++;
-      const scene = scenes[index];
+      const scene = { ...scenes[index], position };
       expect(route.request().postDataJSON()).toMatchObject({
-        scene: scene.scene, stylePreset: index === 0 ? "watercolor" : "light_novel",
+        position, scene: scene.scene, stylePreset: index === 0 ? "watercolor" : "light_novel",
         characters: index === 0 ? [{ name: "旅人", appearance: "紺の外套" }] : []
       });
       saved = [...saved, scene];
@@ -82,6 +87,8 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("dialog", { name: "読書メニュー", exact: true })).toBeHidden();
   expect((await readPageIndicator(page)).current).toBe(current);
+  await goToNextReaderPage(page, testInfo.project.use.hasTouch === true);
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(current + 1);
   await clickReaderActionButton(page, "AI挿絵");
   expect(planRequests).toBe(0);
   await dialog.getByRole("button", { name: "挿絵案を作る" }).click();
@@ -109,6 +116,7 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
 
   const inlineImages = page.locator(".reader-episode-illustration img");
   await expect(inlineImages).toHaveCount(2);
+  await expect(page.locator(`[data-reader-block-index="${saved[0].position.afterBlock}"] + .reader-episode-illustration img`)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(0)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(1)).toHaveAttribute("src", new RegExp(scenes[1].assetId));
   await clickReaderActionButton(page, "作品メモ");
