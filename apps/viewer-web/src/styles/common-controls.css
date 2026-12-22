@@ -94,6 +94,7 @@
 .file-input:disabled,
 .reader-character-field :is(input, select):disabled,
 .reader-extraction-filter select:disabled,
+.epub-form :is(input:not([type="file"]), select):disabled,
 :is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
 .reader-fab:disabled {
   cursor: not-allowed;
@@ -121,6 +122,7 @@
   cursor: not-allowed;
 }
 
+.epub-form :is(input:not([type="file"]), select),
 .download-form-field :is(input, select),
 .library-filter-field input,
 .publication-form input,
@@ -138,6 +140,20 @@
   background: var(--surface-field);
   color: var(--text);
   font-size: var(--font-md);
+}
+
+/* WebKit paints a native button over the field color. Keep the native arrow in forced colors. */
+@media (forced-colors: none) {
+  :is(.epub-form, .download-form-field, .reader-settings-field, .reader-character-field, .reader-extraction-filter, .memo-editor) select:not([multiple], [size]) {
+    appearance: none;
+    padding-right: 2rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-position: right 17px center, right 12px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
 }
 
 :where(input, textarea)::placeholder {

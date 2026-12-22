@@ -1703,7 +1703,6 @@
   width: 100%;
   height: 2.5rem;
   min-height: 2.5rem;
-  padding: 0.55rem 0.8rem;
   writing-mode: horizontal-tb;
   text-orientation: mixed;
   line-height: 1.2;
@@ -1827,23 +1826,8 @@
 .reader-extraction-filter select {
   height: 2.35rem;
   min-height: 2.35rem;
-  padding: 0 0.7rem;
+  padding-block: 0;
   line-height: 2.35rem;
-}
-
-/* WebKit paints a native button over the field color. Keep the native arrow in forced colors. */
-@media (forced-colors: none) {
-  .reader-character-field select,
-  .reader-extraction-filter select {
-    appearance: none;
-    padding-right: 2rem;
-    background-image:
-      linear-gradient(45deg, transparent 50%, currentColor 50%),
-      linear-gradient(-45deg, transparent 50%, currentColor 50%);
-    background-position: right 17px center, right 12px center;
-    background-size: 5px 5px;
-    background-repeat: no-repeat;
-  }
 }
 
 .reader-character-job-items,
