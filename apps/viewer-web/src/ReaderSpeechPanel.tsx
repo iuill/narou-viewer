@@ -213,7 +213,7 @@ export function ReaderSpeechPanel({
           <div className="reader-settings-range-control">
             <button
               aria-label="読み上げ速度を下げる"
-              className="icon-btn reader-settings-step-button"
+              className="icon-btn icon-btn--step reader-settings-step-button"
               disabled={!isSpeechSupported || !speechEnabled || !canDecreaseSpeechRate}
               onClick={() => handleAdjustSpeechRate(-READER_SPEECH_RATE_STEP)}
               type="button"
@@ -232,7 +232,7 @@ export function ReaderSpeechPanel({
             />
             <button
               aria-label="読み上げ速度を上げる"
-              className="icon-btn reader-settings-step-button"
+              className="icon-btn icon-btn--step reader-settings-step-button"
               disabled={!isSpeechSupported || !speechEnabled || !canIncreaseSpeechRate}
               onClick={() => handleAdjustSpeechRate(READER_SPEECH_RATE_STEP)}
               type="button"

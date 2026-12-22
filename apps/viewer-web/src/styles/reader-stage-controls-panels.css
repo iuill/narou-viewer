@@ -1569,21 +1569,14 @@
 .reader-character-field input,
 .reader-character-field select {
   width: 100%;
-  height: 2.5rem;
-  min-height: 2.5rem;
   writing-mode: horizontal-tb;
   text-orientation: mixed;
-  line-height: 1.2;
 }
 
 .reader-character-field input {
+  line-height: 1.2;
   appearance: textfield;
   -webkit-appearance: textfield;
-}
-
-.reader-character-field select {
-  padding-block: 0;
-  line-height: 2.5rem;
 }
 
 .reader-character-actions {
@@ -1665,13 +1658,6 @@
 .reader-extraction-filter span {
   font-size: 0.78rem;
   color: var(--text-soft);
-}
-
-.reader-extraction-filter select {
-  height: 2.35rem;
-  min-height: 2.35rem;
-  padding-block: 0;
-  line-height: 2.35rem;
 }
 
 .reader-character-job-items,

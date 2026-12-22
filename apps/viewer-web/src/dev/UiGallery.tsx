@@ -94,7 +94,7 @@ function UiGallery() {
           <button className="btn" type="button">標準</button>
           <button className="btn btn--quiet" type="button">控えめ</button>
           <button className="btn btn--danger" type="button">削除</button>
-          <button className="icon-btn" aria-label="閉じる" type="button">×</button>
+          <button className="icon-btn icon-btn--close" aria-label="閉じる" type="button">×</button>
           <button className="btn" type="button" disabled>無効</button>
           <button className="btn" type="button" disabled aria-busy="true">保存中…</button>
         </div>
@@ -111,6 +111,13 @@ function UiGallery() {
               <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value}</button>
             )}
           </div>
+        </div>
+        <div className="gallery-row">
+          微調整
+          <button className="icon-btn icon-btn--step" type="button" aria-label="減らす">−</button>
+          <button className="icon-btn icon-btn--step" type="button" aria-label="増やす">+</button>
+          <button className="icon-btn icon-btn--step" type="button" aria-label="上へ">↑</button>
+          <button className="icon-btn icon-btn--step" type="button" aria-label="下へ">↓</button>
         </div>
         <ReaderSettingsSwitch checked={show} onChange={setShow} label="進捗を表示" />
       </section>

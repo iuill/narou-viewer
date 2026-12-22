@@ -260,7 +260,7 @@ export function ReaderSettingsPanel({
             <div className="reader-settings-range-control">
               <button
                 aria-label="文字サイズを小さくする"
-                className="icon-btn reader-settings-step-button"
+                className="icon-btn icon-btn--step reader-settings-step-button"
                 disabled={!canDecreaseFontSize}
                 onClick={() => handleAdjustFontSize(-READER_FONT_SIZE_STEP)}
                 type="button"
@@ -278,7 +278,7 @@ export function ReaderSettingsPanel({
               />
               <button
                 aria-label="文字サイズを大きくする"
-                className="icon-btn reader-settings-step-button"
+                className="icon-btn icon-btn--step reader-settings-step-button"
                 disabled={!canIncreaseFontSize}
                 onClick={() => handleAdjustFontSize(READER_FONT_SIZE_STEP)}
                 type="button"
@@ -292,7 +292,7 @@ export function ReaderSettingsPanel({
             <div className="reader-settings-range-control">
               <button
                 aria-label="文字間隔を狭くする"
-                className="icon-btn reader-settings-step-button"
+                className="icon-btn icon-btn--step reader-settings-step-button"
                 disabled={!canDecreaseLetterSpacing}
                 onClick={() => handleAdjustLetterSpacing(-READER_LETTER_SPACING_STEP)}
                 type="button"
@@ -310,7 +310,7 @@ export function ReaderSettingsPanel({
               />
               <button
                 aria-label="文字間隔を広くする"
-                className="icon-btn reader-settings-step-button"
+                className="icon-btn icon-btn--step reader-settings-step-button"
                 disabled={!canIncreaseLetterSpacing}
                 onClick={() => handleAdjustLetterSpacing(READER_LETTER_SPACING_STEP)}
                 type="button"

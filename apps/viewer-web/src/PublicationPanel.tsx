@@ -109,7 +109,7 @@ function EnlargedCover({ cover, onClose }: { cover: CoverPreview; onClose: () =>
   }, []);
   return createPortal(
     <dialog ref={dialog} aria-label="表紙の拡大表示" className="overlay overlay--dialog publication-cover-dialog" onClose={onClose} {...backdrop}>
-      <button type="button" className="icon-btn reader-panel-close" aria-label="表紙の拡大表示を閉じる" onClick={() => dialog.current?.close()}>×</button>
+      <button type="button" className="icon-btn icon-btn--close reader-panel-close" aria-label="表紙の拡大表示を閉じる" onClick={() => dialog.current?.close()}>×</button>
       <img src={cover.src} alt={cover.label} />
     </dialog>, document.body
   );

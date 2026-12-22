@@ -41,7 +41,7 @@ export function DisplayTitleEditor({ novel, onSave, disabled }: Props) {
           <form className="cover-refresh-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
             <h2>表示タイトルを編集</h2>
             <p>元のタイトル　{novel.title}</p>
-            <label>ライブラリの表示タイトル
+            <label className="cover-prompt-field">ライブラリの表示タイトル
               <textarea className="cover-prompt" rows={3} value={value} maxLength={500} disabled={disabled}
                 onChange={(event) => setValue(event.target.value.replace(/[\r\n]+/g, " "))} />
             </label>

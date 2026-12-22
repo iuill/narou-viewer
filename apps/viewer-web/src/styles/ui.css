@@ -119,6 +119,25 @@ button.icon-btn {
   font-size: 1.125rem;
 }
 
+/* Keep the entire button clickable, including the transparent outer edge. */
+.icon-btn.icon-btn--close,
+.icon-btn.icon-btn--step {
+  border: var(--icon-inset) solid transparent;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px var(--border-control);
+  outline-offset: calc(1px - var(--icon-inset));
+  line-height: 1;
+}
+
+.icon-btn--close {
+  --icon-inset: 2px;
+}
+
+button.icon-btn--step {
+  --icon-inset: 4px;
+  font-size: var(--font-md);
+}
+
 .icon-btn:hover:not(:disabled) {
   background-image: linear-gradient(var(--state-hover), var(--state-hover));
 }

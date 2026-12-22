@@ -39,6 +39,17 @@ test("ISBNなしで表紙を作成し、手動表紙を差し替えて解除で�
   await editTitle.click();
   const titleDialog = page.getByRole("dialog", { name: "表示タイトルを編集" });
   const name = titleDialog.getByLabel("ライブラリの表示タイトル");
+  await name.focus();
+  const labelClearance = await name.evaluate((field) => {
+    const label = field.closest("label");
+    if (!label?.firstChild) throw new Error("表示タイトルのラベルがありません");
+    const text = document.createRange();
+    text.selectNodeContents(label.firstChild);
+    const style = getComputedStyle(field);
+    return field.getBoundingClientRect().top - text.getBoundingClientRect().bottom
+      - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset);
+  });
+  expect(labelClearance).toBeGreaterThan(0);
   const sourceTitle = await name.inputValue();
   await name.fill("旅人の航海記");
   await titleDialog.getByRole("button", { name: "保存" }).click();

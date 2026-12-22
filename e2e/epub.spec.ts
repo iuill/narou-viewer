@@ -125,6 +125,15 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await scope.selectOption("volume");
     await expect(guide).toContainText(`シリーズの先頭から前編 ・ ${longTitle} - 第1章までを参照します。`);
+    await guide.getByRole("tab", { name: "地図", exact: true }).click();
+    await expect(scope).toHaveValue("volume");
+    const fits = await scope.evaluate((select) => {
+      const style = getComputedStyle(select);
+      const available = select.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const line = style.lineHeight === "normal" ? parseFloat(style.fontSize) : parseFloat(style.lineHeight);
+      return line <= available + 1;
+    });
+    expect(fits, "参照範囲の文字が選択欄の上下の余白内に収まる").toBe(true);
     await guide.getByRole("button", { name: "作品ガイドを閉じる", exact: true }).click();
     await clickReaderActionButton(page, "読書AI");
     const assistant = page.getByRole("dialog", { name: "読書AI", exact: true });

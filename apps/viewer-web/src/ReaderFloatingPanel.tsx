@@ -58,7 +58,7 @@ export const ReaderFloatingPanel = forwardRef<HTMLElement, Props>(function Reade
         </div>
         {onClose ? (
           <div className="reader-panel-header-actions">
-            <button aria-label={`${title}を閉じる`} className="icon-btn reader-overlay-panel-close reader-panel-close" onClick={onClose} ref={closeRef} type="button">
+            <button aria-label={`${title}を閉じる`} className="icon-btn icon-btn--close reader-overlay-panel-close reader-panel-close" onClick={onClose} ref={closeRef} type="button">
               ×
             </button>
           </div>

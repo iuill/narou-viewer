@@ -130,8 +130,8 @@ export function VolumeEditor({ workId, onSaved }: { workId: string; onSaved: () 
                         <strong>{i + 1}. {v.label} {v.title}</strong>
                         <small>{v.sourceName || "ファイル名の記録なし"}</small>
                       </button>
-                      <button type="button" className="btn" aria-label={`${v.title}を上へ`} disabled={busy || i === 0} onClick={() => move(v.id, i - 1)}>↑</button>
-                      <button type="button" className="btn" aria-label={`${v.title}を下へ`} disabled={busy || i === volumes.length - 1} onClick={() => move(v.id, i + 1)}>↓</button>
+                      <button type="button" className="icon-btn icon-btn--step" aria-label={`${v.title}を上へ`} disabled={busy || i === 0} onClick={() => move(v.id, i - 1)}>↑</button>
+                      <button type="button" className="icon-btn icon-btn--step" aria-label={`${v.title}を下へ`} disabled={busy || i === volumes.length - 1} onClick={() => move(v.id, i + 1)}>↓</button>
                     </div>
                     {editing === v.id && (
                       <fieldset disabled={busy} className="epub-form">

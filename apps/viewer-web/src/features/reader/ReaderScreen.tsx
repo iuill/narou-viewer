@@ -1086,7 +1086,7 @@ export function ReaderScreen(props: ReaderScreenModel) {
                 <p className="reader-next-episode-confirm-title">次の話へ進みますか？</p>
                 <button
                   aria-label="次の話への移動を閉じる"
-                  className="icon-btn reader-next-episode-confirm-close"
+                  className="icon-btn icon-btn--close reader-next-episode-confirm-close"
                   onClick={handleNextEpisodeConfirmationCloseClick}
                   type="button"
                 >
