@@ -7,6 +7,17 @@ setupLibrarySmokeSuite(test);
 test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, request }, info) => {
   test.skip(info.project.name !== "pc-xga", "共有ライブラリへの登録は PC で代表する");
   const series = `合成連作${Date.now()}`;
+  await page.route("**/api/ai-generation/settings", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), effectiveGenerationMode: "openrouter" } });
+  });
+  await page.route("**/reader-assistant/chat/stream", (route) => route.fulfill({
+    contentType: "application/x-ndjson",
+    body: JSON.stringify({ type: "result", response: {
+      answer: "合成の回答です。", maxEpisodeIndex: route.request().postDataJSON().spoilerBoundaryEpisodeIndex,
+      toolResults: [], toolRequests: [], runId: null
+    } }) + "\n"
+  }));
   try {
     await gotoLibrary(page);
     await page.getByRole("button", { name: "作品を追加" }).click();
@@ -79,6 +90,16 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await scope.selectOption("volume");
     await expect(guide).toContainText(`シリーズの先頭から1 ・ ${longTitle} - 第1章までを参照します。`);
+    await guide.getByRole("button", { name: "作品ガイドを閉じる", exact: true }).click();
+    await clickReaderActionButton(page, "読書AI");
+    const assistant = page.getByRole("dialog", { name: "読書AI", exact: true });
+    await assistant.getByLabel("読書AIへの質問").fill("合成の質問です。");
+    await assistant.locator(".reader-ai-submit-button").click();
+    await expect(assistant.getByText("合成の回答です。")).toBeVisible();
+    await expect(assistant.locator(".reader-ai-message-meta")).toHaveCount(2);
+    await expect(assistant.locator(".reader-ai-message-meta").first()).toContainText(longTitle);
+    const chat = assistant.locator(".reader-overlay-panel-body");
+    await expect.poll(() => chat.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   } finally {
     const novel = (await loadLibrary(request)).novels.find((item) => item.title === series);
     if (novel) {

@@ -543,12 +543,12 @@ function ReaderAiMessageArticle({
           <ReaderAiMessageIcon role={message.role} />
           <span>{message.role === "user" ? "あなた" : "読書AI"}</span>
         </span>
-        <span className="reader-ai-message-meta">
-          {message.spoilerBoundaryEpisodeIndex ? (
-            <span>参照上限 {volume ? volume.label(message.spoilerBoundaryEpisodeIndex) : `第${formatEpisodeOrderLabel(message.spoilerBoundaryEpisodeIndex)}話`}</span>
-          ) : null}
-          <time dateTime={message.createdAt}>{formatLogTime(message.createdAt)}</time>
-        </span>
+        {message.spoilerBoundaryEpisodeIndex ? (
+          <span className={volume ? "reader-ai-message-meta is-volume" : "reader-ai-message-meta"}>
+            参照上限 {volume ? volume.label(message.spoilerBoundaryEpisodeIndex) : `第${formatEpisodeOrderLabel(message.spoilerBoundaryEpisodeIndex)}話`}
+          </span>
+        ) : null}
+        <time dateTime={message.createdAt}>{formatLogTime(message.createdAt)}</time>
       </p>
       {message.role === "assistant" ? <ReaderAiAssistantText text={message.text} /> : <p>{message.text}</p>}
     </article>
