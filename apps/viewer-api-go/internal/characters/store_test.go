@@ -6,6 +6,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -697,12 +698,13 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 		NameHistory:                 []GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "2"}},
 		Aliases:                     []GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "2"}},
 	}
+	merge := GeneratedIdentityMergeEvent{
+		SourceCharacterID:     blackKnight.CharacterID,
+		TargetCharacterID:     alice.CharacterID,
+		EffectiveEpisodeIndex: "20",
+	}
 	if err := SaveGeneratedSummaryWithOptions(stateDir, novelID, "20", []GeneratedCharacter{blackKnight, alice}, nil, SaveGeneratedSummaryOptions{
-		IdentityMergeEvents: []GeneratedIdentityMergeEvent{{
-			SourceCharacterID:     "char_black_knight",
-			TargetCharacterID:     "char_alice",
-			EffectiveEpisodeIndex: "20",
-		}},
+		IdentityMergeEvents: []GeneratedIdentityMergeEvent{merge},
 	}); err != nil {
 		t.Fatalf("SaveGeneratedSummaryWithOptions returned error: %v", err)
 	}
@@ -727,10 +729,10 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 	if len(afterReveal.Characters) != 1 || len(afterReveal.Characters[0].Aliases) != 2 {
 		t.Fatalf("after reveal characters = %+v, want merged identity", afterReveal.Characters)
 	}
-	for cutoff, wantEvents := range map[string]int{"20": 0, "21": 1} {
+	for cutoff, wantEvents := range map[string][]GeneratedIdentityMergeEvent{"20": nil, "21": {merge}} {
 		seed, events, _, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, novelID, cutoff, nil)
-		if err != nil || !ok || len(seed) != 2 || len(events) != wantEvents {
-			t.Fatalf("before episode %s: want two identities and %d separate merge events, got seed=%+v events=%+v ok=%v err=%v", cutoff, wantEvents, seed, events, ok, err)
+		if err != nil || !ok || len(seed) != 2 || !slices.Equal(events, wantEvents) {
+			t.Fatalf("before episode %s: want two identities and events=%+v, got seed=%+v events=%+v ok=%v err=%v", cutoff, wantEvents, seed, events, ok, err)
 		}
 	}
 	mergedSeed, _, ok, err := LoadGeneratedCharacters(stateDir, novelID)
