@@ -74,6 +74,15 @@ func TestEPUBImport(t *testing.T) {
 	send("POST", path, commit, 404)
 	send("POST", stale, commit, 409)
 	send("POST", "", buf.String(), 409)
+	var listing struct{ Volumes []storage.Volume }
+	if json.Unmarshal([]byte(send("GET", "/volumes", "", 200)), &listing) != nil || len(listing.Volumes) != 1 {
+		t.Fatal("volume list")
+	}
+	v := listing.Volumes[0]
+	change, _ := json.Marshal(storage.VolumeChange{SiteWorkID: v.SiteWorkID, Series: v.Series, OriginalSeries: v.Series, Order: []int{v.ID}, Volumes: []storage.VolumeEdit{{ID: v.ID, Revision: v.Revision, Title: "改題"}}})
+	send("POST", "/volumes", "bad", 400)
+	send("POST", "/volumes", string(change), 200)
+	send("POST", "/volumes", string(change), 409)
 	app.importMu.Lock()
 	send("POST", "", "", 409)
 	app.importMu.Unlock()

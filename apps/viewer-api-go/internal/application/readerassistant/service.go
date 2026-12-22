@@ -679,6 +679,21 @@ func buildReaderAssistantInput(context readerAssistantContext) string {
 		"参照可能なネタバレ境界の episodeIndex: " + context.spoilerBoundaryEpisodeIndex(),
 		"現在位置の文字オフセット: " + strconv.Itoa(context.CurrentPosition),
 	}
+	// Only disclose volume ranges within the server-validated boundary.
+	for start, limit := 0, min(len(context.TocEpisodes), context.spoilerBoundaryEpisodeNumber()); start < limit; {
+		ep := context.TocEpisodes[start]
+		if ep.VolumeID == 0 {
+			break
+		}
+		end := start + 1
+		for end < limit && context.TocEpisodes[end].VolumeID == ep.VolumeID {
+			end++
+		}
+		if ep.Chapter != nil {
+			parts = append(parts, fmt.Sprintf("巻名 %q（目次の第%d話〜第%d話）", truncateRunes(*ep.Chapter, 100), start+1, end))
+		}
+		start = end
+	}
 	if note := readerAssistantRecentPreviousScopeNote(context); note != "" {
 		parts = append(parts, note)
 	}

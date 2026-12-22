@@ -13,6 +13,7 @@ type Props = {
   completedJobs: ExtractionJobSummary[];
   controllingJobId: string | null;
   data: TermsResponsePage | null;
+  volume?: import("./features/reader/SpoilerBoundaryControl").VolumeBoundary;
   boundaryEpisode?: import("./features/reader/episodeLabels").EpisodeLike;
   formatBoundaryLabel?: (episodeIndex: string) => string;
   defaultUpToEpisodeOrder: string | null;
@@ -52,6 +53,7 @@ export function ReaderTermListPanel({
   completedJobs,
   controllingJobId,
   data,
+  volume,
   boundaryEpisode,
   formatBoundaryLabel,
   defaultUpToEpisodeOrder,
@@ -88,6 +90,7 @@ export function ReaderTermListPanel({
         defaultUpToEpisodeOrder={defaultUpToEpisodeOrder}
         isClearing={isClearing}
         isSubmitting={isSubmitting}
+        volume={volume}
         includeCurrentEpisode={includeCurrentEpisode}
         onClear={onClear}
         onIncludeCurrentEpisodeChange={onIncludeCurrentEpisodeChange}

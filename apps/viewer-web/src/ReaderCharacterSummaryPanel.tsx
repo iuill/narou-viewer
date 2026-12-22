@@ -13,6 +13,7 @@ type CharacterSummaryResponsePageLike = Pick<
 >;
 
 type Props = {
+  volume?: import("./features/reader/SpoilerBoundaryControl").VolumeBoundary;
   boundaryEpisode?: import("./features/reader/episodeLabels").EpisodeLike;
   formatBoundaryLabel?: (episodeIndex: string) => string;
   defaultUpToEpisodeOrder: string | null;
@@ -47,6 +48,7 @@ const CHARACTER_CATEGORY_LABELS: Record<CharacterImportanceCategory, string> = {
 };
 const CHARACTER_CATEGORY_ORDER: CharacterImportanceCategory[] = ["main", "regular", "semi-regular"];
 export function ReaderCharacterSummaryPanel({
+  volume,
   boundaryEpisode,
   formatBoundaryLabel,
   defaultUpToEpisodeOrder,
@@ -91,6 +93,7 @@ export function ReaderCharacterSummaryPanel({
         defaultUpToEpisodeOrder={defaultUpToEpisodeOrder}
         isClearing={isClearing}
         isSubmitting={isSubmitting}
+        volume={volume}
         includeCurrentEpisode={includeCurrentEpisode}
         onClear={onClear}
         onIncludeCurrentEpisodeChange={onIncludeCurrentEpisodeChange}

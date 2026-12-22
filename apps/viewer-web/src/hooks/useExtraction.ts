@@ -52,6 +52,7 @@ const ACTIVE_EXTRACTION_POLL_INTERVAL_MS = 2000;
 const IDLE_EXTRACTION_POLL_INTERVAL_MS = 4000;
 
 type UseExtractionOptions = {
+  volumeBoundaryOrder?: number;
   currentTocEpisodeIndex: number;
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
   activeTab: ExtractionTab | null;
@@ -102,6 +103,7 @@ type ExtractionSelectionScope = {
 };
 
 export function useExtraction({
+  volumeBoundaryOrder,
   currentTocEpisodeIndex,
   formatEpisodeOrderLabel,
   activeTab,
@@ -144,13 +146,13 @@ export function useExtraction({
   }, [selectionScope]);
 
   const defaultUpToEpisodeOrder = useMemo(() => {
-    const episodeOrder = currentTocEpisodeIndex + (includeCurrentEpisode ? 1 : 0);
+    const episodeOrder = volumeBoundaryOrder ?? (currentTocEpisodeIndex + (includeCurrentEpisode ? 1 : 0));
     if (episodeOrder <= 0) {
       return null;
     }
 
     return String(episodeOrder);
-  }, [currentTocEpisodeIndex, includeCurrentEpisode]);
+  }, [currentTocEpisodeIndex, includeCurrentEpisode, volumeBoundaryOrder]);
   const requestedUpToEpisodeOrder = useMemo(() => {
     const requested = requestedUpToEpisodeIndex.trim();
     return requested.length > 0 && /^\d+$/.test(requested) ? requested : null;
@@ -238,8 +240,10 @@ export function useExtraction({
   } else if (!isLoading && visibleResponse?.status === "partial" && visibleResponse.processedUpToEpisodeIndex !== null && currentBoundary !== null) {
     const name = activeTab === "characters" ? "人物" : "用語";
     const label = (index: string) => formatBoundaryLabel(toc?.episodes.find((item) => item.episodeIndex === index), formatEpisodeOrderLabel(index));
-    notice = `${label(visibleResponse.processedUpToEpisodeIndex)}時点までの生成済み${name}一覧を表示しています。`
-      + `${label(currentBoundary)}時点まではまだ生成されていません。`;
+    notice = toc?.site === "epub"
+      ? `${name}一覧は${label(visibleResponse.processedUpToEpisodeIndex)}まで生成済みです。指定した範囲の途中までを表示しています。`
+      : `${label(visibleResponse.processedUpToEpisodeIndex)}時点までの生成済み${name}一覧を表示しています。`
+        + `${label(currentBoundary)}時点まではまだ生成されていません。`;
   }
 
   const canClear = selectedNovelId !== null && activeJobs.length === 0 &&

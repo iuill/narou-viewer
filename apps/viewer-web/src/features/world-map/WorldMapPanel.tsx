@@ -1,5 +1,5 @@
 import { AiSendConfirmation } from "../ai-generation/AiSendConfirmation";
-import { resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
+import { type VolumeBoundary, resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
 import { useEffect, useRef, useState } from "react";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
@@ -43,6 +43,7 @@ const relationLabels: Record<string, string> = {
 export function WorldMapPanel({
   novelId,
   episodeIndex,
+  volume,
   isFirstEpisode,
   includeCurrentEpisode,
   onIncludeCurrentEpisodeChange,
@@ -52,6 +53,7 @@ export function WorldMapPanel({
 }: {
   novelId: string;
   episodeIndex: string;
+  volume?: VolumeBoundary;
   isFirstEpisode: boolean;
   includeCurrentEpisode: boolean;
   onIncludeCurrentEpisodeChange: (include: boolean) => void;
@@ -106,18 +108,19 @@ export function WorldMapPanel({
     };
   }, [dirty, onDirtyChange]);
 
+  const volumeEnd = volume?.boundary ?? undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the attempt counter explicitly requests the same preview again.
   useEffect(() => {
     const controller = new AbortController();
     setPreview(null);
     setPreviewError("");
     if (isFirstEpisode && !includeCurrentEpisode) return;
-    void previewWorldMap(novelId, episodeIndex, includeCurrentEpisode, controller.signal).then(
+    void previewWorldMap(novelId, episodeIndex, includeCurrentEpisode, controller.signal, volumeEnd).then(
       (next) => { if (!controller.signal.aborted) setPreview(next); },
       (failure: unknown) => { if (!controller.signal.aborted) setPreviewError(message(failure)); }
     );
     return () => controller.abort();
-  }, [novelId, episodeIndex, includeCurrentEpisode, isFirstEpisode, previewAttempt]);
+  }, [novelId, episodeIndex, includeCurrentEpisode, isFirstEpisode, previewAttempt, volumeEnd]);
 
   const imageModel = preview?.imageModel;
   useEffect(() => {
@@ -337,6 +340,7 @@ export function WorldMapPanel({
       <section className="reader-panel-card memo-editor">
         <h3>地図用プロンプトを作る</h3>
         <SpoilerBoundaryControl
+          volume={volume}
           boundary={boundary}
           includeCurrentEpisode={includeCurrentEpisode}
           onChange={(include) => {

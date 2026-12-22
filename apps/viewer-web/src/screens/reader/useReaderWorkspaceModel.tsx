@@ -1,3 +1,5 @@
+import { resolveVolumeBoundary } from "../../features/reader/SpoilerBoundaryControl";
+import { formatBoundaryLabel } from "../../features/reader/episodeLabels";
 import { resolveReaderBottomButtons, type ReaderBottomButton } from "../../features/reader/bottomButtons";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClientUpdateRequiredEventDetail } from "../../api/contract";
@@ -111,10 +113,11 @@ export function useReaderWorkspaceModel({
   const [readerAiAssistantState, setReaderAiAssistantState] = useState<ReaderAiAssistantState>(() =>
     createEmptyReaderAiAssistantState()
   );
+  const [previousVolume, setPreviousVolume] = useState(false);
   const [spoilerIncludeCurrentEpisode, setSharedIncludeCurrentEpisode] = useState(false);
 
   useEffect(() => {
-    if (screenMode !== "reader") setSharedIncludeCurrentEpisode(false);
+    if (screenMode !== "reader") { setSharedIncludeCurrentEpisode(false); setPreviousVolume(false); }
   }, [screenMode]);
 
   const [readerNotice, setReaderNotice] = useAutoClearedNotice(2400);
@@ -446,6 +449,7 @@ export function useReaderWorkspaceModel({
   useEffect(() => {
     setReaderAiAssistantState(createEmptyReaderAiAssistantState());
     setSharedIncludeCurrentEpisode(false);
+    setPreviousVolume(false);
   }, [selectedNovelId]);
 
   useEffect(() => {
@@ -501,6 +505,13 @@ export function useReaderWorkspaceModel({
     setReaderNotice,
     setSelectedPosition: readerSessionCommands.updateSelectedPosition
   });
+  const volumeBoundary = resolveVolumeBoundary(
+    toc?.novelId === selectedNovelId ? toc.episodes : [], currentTocEpisodeIndex,
+    spoilerIncludeCurrentEpisode, previousVolume, setPreviousVolume, (index) => {
+      const episode = episodeDisplayLookup.get(index);
+      return formatBoundaryLabel(episode, String(episode?.order ?? index));
+    }
+  );
   const {
     activeJobs: characterSummaryActiveJobs,
     canClear: characterSummaryCanClear,
@@ -527,6 +538,7 @@ export function useReaderWorkspaceModel({
     setIncludeCurrentEpisode: setSpoilerIncludeCurrentEpisode,
     setRequestedUpToEpisodeIndex: setCharacterSummaryUpToEpisodeIndex
   } = useExtraction({
+    volumeBoundaryOrder: volumeBoundary?.order,
     currentTocEpisodeIndex,
     formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
     includeCurrentEpisode: spoilerIncludeCurrentEpisode,
@@ -746,6 +758,7 @@ export function useReaderWorkspaceModel({
     characterSummaryDefaultUpToEpisodeOrder,
     characterSummaryError,
     characterSummaryGenerationStrategy,
+    volumeBoundary,
     spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,

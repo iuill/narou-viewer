@@ -1,18 +1,29 @@
 import { book } from "./epub.fixture";
 import { expect, test } from "@playwright/test";
-import { gotoLibrary, loadLibrary, openNovelByTitle, setupLibrarySmokeSuite } from "./library-smoke.helpers";
+import { clickLibraryCardPrimaryAction, clickReaderActionButton, gotoLibrary, loadLibrary, setupLibrarySmokeSuite } from "./library-smoke.helpers";
 
 setupLibrarySmokeSuite(test);
 
 test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, request }, info) => {
   test.skip(info.project.name !== "pc-xga", "共有ライブラリへの登録は PC で代表する");
   const series = `合成連作${Date.now()}`;
+  await page.route("**/api/ai-generation/settings", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), effectiveGenerationMode: "openrouter" } });
+  });
+  await page.route("**/reader-assistant/chat/stream", (route) => route.fulfill({
+    contentType: "application/x-ndjson",
+    body: JSON.stringify({ type: "result", response: {
+      answer: "合成の回答です。", maxEpisodeIndex: route.request().postDataJSON().spoilerBoundaryEpisodeIndex,
+      toolResults: [], toolRequests: [], runId: null
+    } }) + "\n"
+  }));
   try {
     await gotoLibrary(page);
     await page.getByRole("button", { name: "作品を追加" }).click();
     await page.getByRole("button", { name: "EPUB を取り込む" }).click();
     const dialog = page.getByRole("dialog", { name: "EPUB の取り込み" });
-    await dialog.locator('input[type="file"]').setInputFiles([book(`${series}原題`, 1), book(`${series}原題`, 1), book(`${series}原題`, 2)]);
+    await dialog.locator('input[type="file"]').setInputFiles([book(`${series}原題`, 1), book(`${series}原題`, 1), book(`${series}原題`, 2), book(`${series}別作品`, 3)]);
     await expect(dialog.getByLabel("シリーズ名")).toHaveValue(`${series}原題`);
     await dialog.getByLabel("シリーズ名").fill(series);
     await dialog.getByText("この巻を保存").click();
@@ -21,13 +32,74 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect(dialog.getByLabel("巻の題名")).toHaveValue("合成第2巻");
     await expect(dialog.getByLabel("取り込み先").locator("option:checked")).toHaveText(series);
     await dialog.getByText("この巻を保存").click();
+    await expect(dialog.getByLabel("シリーズ名")).toHaveValue(`${series}別作品`);
+    await expect(dialog.getByLabel("取り込み先")).toHaveValue("");
+    await dialog.getByRole("button", { name: "閉じる" }).click();
     await expect(page.locator(".library-card").filter({ hasText: series })).toBeVisible();
-    const { toc } = await openNovelByTitle(page, request, series);
-    expect(toc.episodes.map((e) => e.title)).toEqual(["第1章", "第2章"]);
+    await gotoLibrary(page);
+    await page.getByRole("button", { name: "作品を追加" }).click();
+    await page.getByRole("button", { name: "EPUB を取り込む" }).click();
+    await dialog.locator('input[type="file"]').setInputFiles(book(series, 3));
+    await expect(dialog.getByRole("heading", { name: "同名のシリーズがあります" })).toBeFocused();
+    await expect(dialog.getByText("この巻を保存")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "既存のシリーズに取り込む" }).click();
+    await expect(dialog.getByLabel("取り込み先").locator("option:checked")).toHaveText(series);
+    await dialog.getByRole("button", { name: "閉じる" }).click();
+    await page.locator(".library-download-composer").getByRole("button", { name: "閉じる", exact: true }).click();
+    await clickLibraryCardPrimaryAction(page.locator(".library-card").filter({ hasText: series }));
+    await expect(page.getByRole("button", { name: /合成第2巻/ })).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".toc-item")).toHaveText([/第1章/]);
+    await page.getByRole("button", { name: "巻を管理" }).click();
+    const editor = page.getByRole("dialog", { name: "巻を管理" });
+    const first = editor.getByRole("button", { name: /volume1.epub/ });
+    const second = editor.getByRole("button", { name: /volume2.epub/ });
+    await editor.locator(".epub-grip").nth(1).dragTo(first);
+    await expect(second).toHaveText(/^1\./);
+    await editor.getByRole("button", { name: "合成第1巻を上へ" }).click();
+    await expect(first).toHaveText(/^1\./);
+    await first.click();
+    const longTitle = "合成の上巻 風の谷を越える長い旅の記録（SyntheticLongVolumeTitleForTesting）";
+    await editor.getByLabel("巻の題名").fill(longTitle);
+    await editor.getByRole("button", { name: "変更を保存", exact: true }).click();
+    await expect(editor).not.toBeVisible();
+    await expect(page.getByRole("button", { name: /合成の上巻/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".toc-item")).toHaveCount(1);
     await page.locator(".toc-item").first().click();
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[1１]です/);
     await page.getByRole("button", { name: "次の話へ進む" }).click();
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[2２]です/);
+    await page.route("**/characters?*", (route) => {
+      const index = new URL(route.request().url()).searchParams.get("upToEpisodeIndex");
+      return route.fulfill({ json: {
+        status: "ready", upToEpisodeIndex: index, processedUpToEpisodeIndex: index,
+        page: { totalCount: 1, filteredCount: 1, offset: 0, limit: 50 },
+        characters: [{
+          characterId: "synthetic", canonicalName: "合成の案内人", fullName: null, gender: null,
+          firstAppearanceEpisodeIndex: index, aliases: [], appearance: null, personality: null, summary: null,
+          importance: { category: "main", score: 0.8 }
+        }]
+      } });
+    });
+    await clickReaderActionButton(page, "作品ガイド");
+    const guide = page.getByRole("dialog", { name: "作品ガイド", exact: true });
+    const scope = guide.getByRole("combobox", { name: "参照範囲" });
+    await expect(scope.locator("option:checked")).toHaveText("前話まで（前の巻を含む）");
+    await expect(guide.getByLabel("生成対象話数（通算）")).toHaveValue("1");
+    await expect(guide.locator(".reader-extraction-list-summary")).toContainText(longTitle);
+    const body = guide.locator(".reader-story-guide-body");
+    await expect.poll(() => body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await scope.selectOption("volume");
+    await expect(guide).toContainText(`シリーズの先頭から1 ・ ${longTitle} - 第1章までを参照します。`);
+    await guide.getByRole("button", { name: "作品ガイドを閉じる", exact: true }).click();
+    await clickReaderActionButton(page, "読書AI");
+    const assistant = page.getByRole("dialog", { name: "読書AI", exact: true });
+    await assistant.getByLabel("読書AIへの質問").fill("合成の質問です。");
+    await assistant.locator(".reader-ai-submit-button").click();
+    await expect(assistant.getByText("合成の回答です。")).toBeVisible();
+    await expect(assistant.locator(".reader-ai-message-meta")).toHaveCount(2);
+    await expect(assistant.locator(".reader-ai-message-meta").first()).toContainText(longTitle);
+    const chat = assistant.locator(".reader-overlay-panel-body");
+    await expect.poll(() => chat.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   } finally {
     const novel = (await loadLibrary(request)).novels.find((item) => item.title === series);
     if (novel) {

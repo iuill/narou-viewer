@@ -2,18 +2,36 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
+type epubVolumeEdit struct {
+	ID       int    `json:"id"`
+	Revision int    `json:"revision"`
+	Label    string `json:"label"`
+	Title    string `json:"title"`
+	Date     string `json:"date"`
+}
+
 type epubCommit struct {
+	SourceName     string           `json:"sourceName"`
+	OriginalSeries string           `json:"originalSeries"`
+	Volumes        []epubVolumeEdit `json:"volumes,omitempty"`
+
+	VolumeID   int      `json:"volumeId"`
+	Revision   int      `json:"revision"`
+	Delete     bool     `json:"delete"`
 	SiteWorkID string   `json:"siteWorkId"`
 	Series     string   `json:"series"`
 	Title      string   `json:"title"`
@@ -53,10 +71,14 @@ func (s *Server) commitEPUB(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "入力を確認してください")
 		return
 	}
+	if c.Volumes != nil || c.Delete || c.VolumeID != 0 && (c.Position > len(c.Order) || c.Order[c.Position-1] != c.VolumeID) {
+		writeError(w, 400, "差し替える巻を確認してください")
+		return
+	}
 	if c.Position <= len(c.Order) {
 		s.epubMu.Lock()
 		defer s.epubMu.Unlock()
-		if !s.allowInsertion(w, r, c) {
+		if !s.allowVolumeChange(w, r, c, c.VolumeID != 0) {
 			return
 		}
 	}
@@ -87,7 +109,31 @@ func (s *Server) proxyEPUB(w http.ResponseWriter, r *http.Request, path string, 
 	io.Copy(w, resp.Body)
 }
 
-func (s *Server) allowInsertion(w http.ResponseWriter, r *http.Request, c epubCommit) bool {
+func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
+	s.proxyEPUB(w, r, "/volumes", nil)
+}
+func (s *Server) changeVolume(w http.ResponseWriter, r *http.Request) {
+	var c epubCommit
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !validVolumeChange(c) {
+		writeError(w, 400, "対象の巻を確認してください。最後の一巻は作品ごと削除してください")
+		return
+	}
+	s.epubMu.Lock()
+	defer s.epubMu.Unlock()
+	if !s.allowVolumeChange(w, r, c, false) {
+		return
+	}
+	payload, _ := json.Marshal(c)
+	s.proxyEPUB(w, r, "/volumes", bytes.NewReader(payload))
+}
+func validVolumeChange(c epubCommit) bool {
+	if c.Volumes != nil {
+		return len(c.Volumes) > 0 && len(c.Volumes) == len(c.Order) && c.VolumeID == 0 && !c.Delete
+	}
+	return c.Delete && c.VolumeID > 0 && len(c.Order) > 1 && slices.Contains(c.Order, c.VolumeID)
+}
+
+func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epubCommit, replace bool) bool {
 	novel := library.NovelID(library.Work{Site: "epub", SiteWorkID: c.SiteWorkID})
 	toc, err := s.library.GetToc(r.Context(), novel)
 	if err != nil || toc == nil {
@@ -102,6 +148,10 @@ func (s *Server) allowInsertion(w http.ResponseWriter, r *http.Request, c epubCo
 		writeError(w, 409, "巻順が変わりました。再度プレビューしてください")
 		return false
 	}
+	// Metadata-only edits preserve episode order, bodies and extraction hashes.
+	if c.Volumes != nil && slices.EqualFunc(ids, c.Volumes, func(id int, v epubVolumeEdit) bool { return id == v.ID }) {
+		return true
+	}
 	jobs, err := s.extractionJobQueue.List(r.Context(), novel)
 	if err != nil {
 		writeError(w, 409, "抽出状態を確認できません")
@@ -111,11 +161,26 @@ func (s *Server) allowInsertion(w http.ResponseWriter, r *http.Request, c epubCo
 	for _, job := range jobs.Jobs {
 		switch job.Status {
 		case "queued", "running", "pausing":
-			writeError(w, 409, "抽出中は巻を挿入できません")
+			writeError(w, 409, "抽出中は巻を変更できません")
 			return false
 		case "paused", "interrupted":
 			message = "停止中の抽出を再開できなくなる場合があります。"
 		}
+	}
+	if c.VolumeID != 0 || c.Volumes != nil {
+		switch {
+		case replace:
+			message += "巻を差し替えると元のファイルは削除されます。章数や題名が変わると読書位置・栞・メモがずれる場合があります。"
+		case c.Delete:
+			message += "元の EPUB・本文・画像を削除します。この巻の読書位置・栞・メモから本文を開けなくなります。"
+		default:
+			message += "巻順を変更すると、未読の章が既読範囲に入る場合があります。"
+		}
+		if !c.Confirm {
+			writeAPIError(w, 409, "EPUB_CONFIRM", message+"変更箇所以降の再抽出が必要になる場合があります。再抽出には料金がかかることがあります。", nil)
+			return false
+		}
+		return true
 	}
 	_, _, last, _, err := characters.LoadGeneratedCharacterState(s.stateDir(), novel)
 	if err != nil {
@@ -138,4 +203,49 @@ func (s *Server) allowInsertion(w http.ResponseWriter, r *http.Request, c epubCo
 		return false
 	}
 	return true
+}
+
+// A single batch lookup for all EPUB covers. A missing cover must never block reading.
+func (s *Server) addEPUBCovers(ctx context.Context, novels []library.NovelSummary) {
+	if !slices.ContainsFunc(novels, func(n library.NovelSummary) bool { return n.Site == "epub" && n.PublicationCoverImageURL == "" }) {
+		return
+	}
+	resp, err := s.fetcherClient.EPUB(ctx, "GET", "/volumes", nil)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	var result struct {
+		Volumes []struct {
+			ID, WorkID int
+			Cover      string
+		}
+	}
+	if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&result) != nil {
+		return
+	}
+	for i := range novels {
+		n := &novels[i]
+		if n.Site != "epub" || n.PublicationCoverImageURL != "" {
+			continue
+		}
+		var wanted int
+		if n.LastReadEpisodeIndex != nil {
+			index, _ := strconv.Atoi(*n.LastReadEpisodeIndex)
+			wanted = index / 10000
+		}
+		first := true
+		for _, v := range result.Volumes {
+			if strconv.Itoa(v.WorkID) != n.FetcherWorkID {
+				continue
+			}
+			if (first || wanted == v.ID) && strings.HasPrefix(v.Cover, "assets/volumes/") && !strings.Contains(v.Cover, "..") {
+				n.PublicationCoverImageURL = "/api/library/novels/" + n.NovelID + "/assets/" + v.Cover
+			}
+			first = false
+			if wanted == 0 || wanted == v.ID {
+				break
+			}
+		}
+	}
 }

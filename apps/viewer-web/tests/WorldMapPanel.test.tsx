@@ -98,7 +98,7 @@ describe("地図用プロンプト", () => {
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("ネタバレ境界を確認できていません"));
     expect(container.querySelector("textarea")).toBeNull();
     await act(async () => container.querySelector("input")?.click());
-    expect(api.previewWorldMap).toHaveBeenLastCalledWith("fixture", "3", true, expect.any(AbortSignal));
+    expect(api.previewWorldMap).toHaveBeenLastCalledWith("fixture", "3", true, expect.any(AbortSignal), undefined);
     expect(container.textContent).toContain("第3話まで");
     expect(container.textContent).toContain("用語抽出はまだありません");
     expect(container.textContent).not.toContain("境界未確認");
@@ -109,7 +109,7 @@ describe("地図用プロンプト", () => {
     api.startWorldMap.mockResolvedValue(running);
     api.getWorldMap.mockResolvedValue(ready);
     const { container, onOpenTerms } = await render();
-    expect(api.previewWorldMap).toHaveBeenCalledWith("fixture", "3", false, expect.any(AbortSignal));
+    expect(api.previewWorldMap).toHaveBeenCalledWith("fixture", "3", false, expect.any(AbortSignal), undefined);
     expect(container.textContent).toContain("第1話までの抽出済み用語と、第2話までの本文検索で生成できます。");
     expect(button(container, "地理情報とプロンプトを生成").disabled).toBe(false);
     await click(container, "用語タブを開く");

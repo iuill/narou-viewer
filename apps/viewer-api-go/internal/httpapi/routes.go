@@ -48,6 +48,8 @@ func (s *Server) registerFetcherRoutes() {
 }
 
 func (s *Server) registerLibraryRoutes() {
+	s.mux.HandleFunc("GET /api/library/epub-imports/volumes", s.listVolumes)
+	s.mux.HandleFunc("POST /api/library/epub-imports/volumes", s.changeVolume)
 	s.mux.HandleFunc("POST /api/library/epub-imports", s.previewEPUB)
 	s.mux.HandleFunc("POST /api/library/epub-imports/{id}/commit", s.commitEPUB)
 	s.mux.HandleFunc("DELETE /api/library/epub-imports/{id}", s.cancelEPUB)

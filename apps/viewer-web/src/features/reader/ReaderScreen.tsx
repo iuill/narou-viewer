@@ -1,3 +1,5 @@
+import type { VolumeBoundary } from "./SpoilerBoundaryControl";
+import { VolumeEpisodes } from "./VolumeEpisodes";
 import { isTocEpisodeFetched } from "./tocEpisodeAvailability";
 import { useEffect, useRef, useState } from "react";
 import type { EpisodeMemoImage } from "../memos/api";
@@ -82,6 +84,7 @@ export type ReaderScreenState = {
   characterSummaryError: string | null;
   characterSummaryNotice: string | null;
   characterSummaryGenerationStrategy: ExtractionGenerationStrategy;
+  volumeBoundary?: VolumeBoundary;
   spoilerIncludeCurrentEpisode: boolean;
   characterSummaryUpToEpisodeIndex: string;
   clientUpdateRequired: ApiClientUpdateRequiredEventDetail | null;
@@ -301,6 +304,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
     characterSummaryDefaultUpToEpisodeOrder,
     characterSummaryError,
     characterSummaryGenerationStrategy,
+    volumeBoundary,
     spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,
@@ -508,7 +512,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
   const previousEpisodeIndex = previousTocEpisode?.episodeIndex ?? null;
   const selectionIsCurrent = selection !== null && selection.episode === episode &&
     selection.page === displayedPageNumber && hasStableReaderEpisode;
-  const selectionBoundary = spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
+  const selectionBoundary = volumeBoundary ? volumeBoundary.boundary : spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
 
   useEffect(() => {
     if (isReaderSelectionOpen && !selectionIsCurrent) {
@@ -634,7 +638,8 @@ export function ReaderScreen(props: ReaderScreenProps) {
                   <>
                     <ListPaginationControls {...tocPagerProps} navRef={readerTocPagerTopRef} />
                     <div className="toc-list">
-                      {visibleTocEpisodes.map((tocEpisode: (typeof visibleTocEpisodes)[number]) => {
+                      <VolumeEpisodes key={toc.novelId} episodes={toc.episodes} visible={visibleTocEpisodes} current={selectedEpisodeIndex}>
+                      {(tocEpisode) => {
                         const isFetched = isTocEpisodeFetched(tocEpisode);
                         const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
 
@@ -656,11 +661,12 @@ export function ReaderScreen(props: ReaderScreenProps) {
                             <span className="reader-panel-list-item-meta reader-toc-index">
                               {formatEpisodeIndexLabel(tocEpisode.episodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
                             </span>
-                            <strong className="reader-panel-list-item-title">{buildEpisodeLabel(tocEpisode)}</strong>
+                            <strong className="reader-panel-list-item-title">{tocEpisode.volumeId ? tocEpisode.title : buildEpisodeLabel(tocEpisode)}</strong>
                             <span className="reader-panel-list-item-meta reader-toc-status">{statusLabel}</span>
                           </button>
                         );
-                      })}
+                      }}
+                      </VolumeEpisodes>
                     </div>
                     {tocPagination.totalPages > 1 ? (
                       <ListPaginationControls
@@ -886,6 +892,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}
+                volume={volumeBoundary}
                 includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 isLoading={isCharacterSummaryLoading}
                 isSubmitting={isCharacterSummarySubmitting}
@@ -914,6 +921,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
                 error={characterSummaryError}
                 formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
                 isClearing={isCharacterSummaryClearing}
+                volume={volumeBoundary}
                 includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 isLoading={isCharacterSummaryLoading}
                 isSubmitting={isCharacterSummarySubmitting}
@@ -931,6 +939,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
               <WorldMapPanel
                 episodeIndex={selectedEpisodeIndex}
                 isFirstEpisode={selectedTocEpisodePosition === 0}
+                volume={volumeBoundary}
                 includeCurrentEpisode={spoilerIncludeCurrentEpisode}
                 onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
                 key={selectedNovelId}
@@ -978,9 +987,11 @@ export function ReaderScreen(props: ReaderScreenProps) {
               assistantState={readerAiAssistantState}
               currentEpisodeIndex={selectedEpisodeIndex}
               previousEpisodeIndex={previousEpisodeIndex}
+              episodeOrder={(index) => episodeDisplayLookup.get(index)?.order}
               disabledReason={readerAiAssistantUnavailableMessage}
               formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
               getCurrentPosition={() => getCurrentReaderViewportPosition() ?? selectedPositionRef.current ?? 0}
+              volume={volumeBoundary}
               includeCurrentEpisode={spoilerIncludeCurrentEpisode}
               novelId={selectedNovelId}
               onAssistantStateChange={setReaderAiAssistantState}

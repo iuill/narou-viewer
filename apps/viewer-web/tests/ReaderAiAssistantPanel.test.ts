@@ -476,11 +476,16 @@ describe("ReaderAiAssistantPanel", () => {
           ...createEmptyReaderAiAssistantState(),
           draft: "それは誰？",
           messages: [
+            ...["2", undefined].flatMap((at) => (["user", "assistant"] as const).map((role) => ({
+              createdAt: "2026-05-10T00:00:01.000Z",
+              id: role + at, role, turnId: "outside-" + at, text: "参照範囲外", spoilerBoundaryEpisodeIndex: at
+            }))),
             {
               createdAt: "2026-05-10T00:00:00.000Z",
               id: "user-1",
               role: "user",
               text: "アリスって誰？",
+              spoilerBoundaryEpisodeIndex: "1",
               turnId: "turn-1"
             },
             {
@@ -488,6 +493,7 @@ describe("ReaderAiAssistantPanel", () => {
               id: "assistant-1",
               role: "assistant",
               text: "第一話時点では案内役です。",
+              spoilerBoundaryEpisodeIndex: "1",
               turnId: "turn-1"
             },
             {

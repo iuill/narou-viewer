@@ -99,6 +99,8 @@ func (a *App) Handler() http.Handler {
 		})
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v2/epub-imports/volumes", a.listVolumes)
+	mux.HandleFunc("POST /api/v2/epub-imports/volumes", a.withImportLock(a.changeVolume))
 	mux.HandleFunc("POST /api/v2/epub-imports", a.withImportLock(a.previewEPUB))
 	mux.HandleFunc("POST /api/v2/epub-imports/{id}/commit", a.withImportLock(a.commitEPUB))
 	mux.HandleFunc("DELETE /api/v2/epub-imports/{id}", a.withImportLock(a.cancelEPUB))

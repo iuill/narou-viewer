@@ -1,4 +1,4 @@
-import { resolveSpoilerBoundary, SpoilerBoundaryControl } from "./features/reader/SpoilerBoundaryControl";
+import { type VolumeBoundary, resolveSpoilerBoundary, SpoilerBoundaryControl } from "./features/reader/SpoilerBoundaryControl";
 import { Fragment, type FormEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { postReaderAiAssistantChatStream, readReaderAiAssistantStream } from "./features/reader/api";
 import type {
@@ -41,6 +41,8 @@ export type ReaderAiAssistantState = {
 type ReaderAiAssistantStateUpdater = (updater: (current: ReaderAiAssistantState) => ReaderAiAssistantState) => void;
 
 type Props = {
+  volume?: VolumeBoundary;
+  episodeOrder?: (index: string) => number | undefined;
   assistantState?: ReaderAiAssistantState;
   currentEpisodeIndex: string | null;
   previousEpisodeIndex?: string | null;
@@ -78,6 +80,8 @@ export function createEmptyReaderAiAssistantState(): ReaderAiAssistantState {
 }
 
 export function ReaderAiAssistantPanel({
+  volume,
+  episodeOrder,
   assistantState: controlledAssistantState,
   currentEpisodeIndex,
   previousEpisodeIndex = null,
@@ -96,7 +100,7 @@ export function ReaderAiAssistantPanel({
   const { draft, error, isSubmitting, lastResponse, messages, progressEvents } = assistantState;
   const [localIncludeCurrentEpisode, setLocalIncludeCurrentEpisode] = useState(false);
   const includeCurrentEpisode = controlledIncludeCurrentEpisode ?? localIncludeCurrentEpisode;
-  const spoilerBoundaryEpisodeIndex = includeCurrentEpisode ? currentEpisodeIndex : previousEpisodeIndex;
+  const spoilerBoundaryEpisodeIndex = volume ? volume.boundary : includeCurrentEpisode ? currentEpisodeIndex : previousEpisodeIndex;
   const boundary = resolveSpoilerBoundary(
     spoilerBoundaryEpisodeIndex ? formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex) : null,
     !includeCurrentEpisode && currentEpisodeIndex !== null && previousEpisodeIndex === null
@@ -227,6 +231,13 @@ export function ReaderAiAssistantPanel({
       turnId: requestId
     };
     const completedTurnIds = new Set(messages.filter((message) => message.role === "assistant").map((message) => message.turnId));
+    const order = episodeOrder ?? ((index: string) => Number(formatEpisodeOrderLabel(index)));
+    const limit = order(spoilerBoundaryEpisodeIndex);
+    // Drop the entire turn if its original boundary no longer exists or is ahead of the reader.
+    for (const message of messages) {
+      const at = message.spoilerBoundaryEpisodeIndex && order(message.spoilerBoundaryEpisodeIndex);
+      if (!at || !limit || at > limit) completedTurnIds.delete(message.turnId);
+    }
     const history: ReaderAiAssistantHistoryMessage[] = messages
       .filter((message) => completedTurnIds.has(message.turnId))
       .map(({ role, text }) => ({ role, text }));
@@ -399,11 +410,12 @@ export function ReaderAiAssistantPanel({
     >
       <div className="reader-ai-panel-body">
         <div className="reader-panel-chip-row">
-          <span className="reader-panel-chip">新規参照上限 第{spoilerBoundaryEpisodeIndex ? formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex) : "?"}話</span>
+          <span className="reader-panel-chip">新規参照上限 {volume && spoilerBoundaryEpisodeIndex ? volume.label(spoilerBoundaryEpisodeIndex) : `第${spoilerBoundaryEpisodeIndex ? formatEpisodeOrderLabel(spoilerBoundaryEpisodeIndex) : "?"}話`}</span>
           <span className="reader-panel-chip">{disabledReason ? "LLM未設定" : lastResponse ? "AI応答" : "待機中"}</span>
         </div>
 
         <SpoilerBoundaryControl
+          volume={volume}
           boundary={boundary}
           disabled={isSubmitting}
           includeCurrentEpisode={includeCurrentEpisode}
@@ -453,6 +465,7 @@ export function ReaderAiAssistantPanel({
                 .filter((message) => message.role === "user")
                 .map((message) => (
                   <ReaderAiMessageArticle
+                    volume={volume}
                     formatEpisodeOrderLabel={formatEpisodeOrderLabel}
                     key={message.id}
                     message={message}
@@ -468,6 +481,7 @@ export function ReaderAiAssistantPanel({
                 .filter((message) => message.role === "assistant")
                 .map((message) => (
                   <ReaderAiMessageArticle
+                    volume={volume}
                     formatEpisodeOrderLabel={formatEpisodeOrderLabel}
                     key={message.id}
                     message={message}
@@ -514,10 +528,12 @@ export function isReaderAiSubmitShortcut(event: Pick<KeyboardEvent<HTMLTextAreaE
 }
 
 function ReaderAiMessageArticle({
+  volume,
   formatEpisodeOrderLabel,
   message
 }: {
   formatEpisodeOrderLabel: (episodeIndex: string) => string;
+  volume?: VolumeBoundary;
   message: ReaderAiAssistantMessage;
 }) {
   return (
@@ -527,12 +543,12 @@ function ReaderAiMessageArticle({
           <ReaderAiMessageIcon role={message.role} />
           <span>{message.role === "user" ? "あなた" : "読書AI"}</span>
         </span>
-        <span className="reader-ai-message-meta">
-          {message.spoilerBoundaryEpisodeIndex ? (
-            <span>参照上限 第{formatEpisodeOrderLabel(message.spoilerBoundaryEpisodeIndex)}話</span>
-          ) : null}
-          <time dateTime={message.createdAt}>{formatLogTime(message.createdAt)}</time>
-        </span>
+        {message.spoilerBoundaryEpisodeIndex ? (
+          <span className={volume ? "reader-ai-message-meta is-volume" : "reader-ai-message-meta"}>
+            参照上限 {volume ? volume.label(message.spoilerBoundaryEpisodeIndex) : `第${formatEpisodeOrderLabel(message.spoilerBoundaryEpisodeIndex)}話`}
+          </span>
+        ) : null}
+        <time dateTime={message.createdAt}>{formatLogTime(message.createdAt)}</time>
       </p>
       {message.role === "assistant" ? <ReaderAiAssistantText text={message.text} /> : <p>{message.text}</p>}
     </article>

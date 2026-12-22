@@ -266,6 +266,7 @@ export function useLibraryShellModel({
               pendingBookmarkId: readerBookmarks.pendingBookmarkId,
               preferFriendlyEpisodeLabels: readerToc.preferFriendlyEpisodeLabels,
               selectedEpisodeIndex: readerToc.selectedEpisodeIndex,
+              onVolumesChanged: fetcher.handleVolumesChanged,
               toc: readerToc.toc,
               tocPagination: readerToc.tocPagination,
               tocStoryText: readerToc.tocStoryText,
