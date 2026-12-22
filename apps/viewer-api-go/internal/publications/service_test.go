@@ -76,6 +76,7 @@ func TestServicePutEntryISBNUsesNDLThenGoogleBooksCover(t *testing.T) {
 	defer googleServer.Close()
 
 	t.Setenv("NDL_SEARCH_API_BASE_URL", ndlServer.URL)
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "1")
 	t.Setenv("GOOGLE_BOOKS_API_BASE_URL", googleServer.URL)
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "test-google-books-key")
@@ -129,6 +130,7 @@ func TestServicePutEntryDisabled(t *testing.T) {
 }
 
 func TestServicePutEntryDisabledPreservesAndVisibleRestoresEntry(t *testing.T) {
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "0")
 	service := NewService(filepath.Join(t.TempDir(), "state"))
@@ -158,6 +160,7 @@ func TestServicePutEntryDisabledPreservesAndVisibleRestoresEntry(t *testing.T) {
 }
 
 func TestServiceCreateEntryUpdatesSameKindISBN(t *testing.T) {
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "0")
 	service := NewService(filepath.Join(t.TempDir(), "state"))
@@ -190,6 +193,7 @@ func TestServiceCreateEntryUpdatesSameKindISBN(t *testing.T) {
 }
 
 func TestServicePutEntryISBNMergesSameKindISBN(t *testing.T) {
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "0")
 	service := NewService(filepath.Join(t.TempDir(), "state"))
@@ -270,6 +274,7 @@ func TestServicePutEntryISBNFallsBackWhenProvidersFail(t *testing.T) {
 	}))
 	defer server.Close()
 	t.Setenv("NDL_SEARCH_API_BASE_URL", server.URL)
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "1")
 	t.Setenv("GOOGLE_BOOKS_API_BASE_URL", server.URL)
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "test-google-books-key")
@@ -316,6 +321,7 @@ func TestServicePutEntryISBNWarnsWhenGoogleBooksHasNoCover(t *testing.T) {
 		}`)
 	}))
 	defer googleServer.Close()
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "0")
 	t.Setenv("GOOGLE_BOOKS_API_BASE_URL", googleServer.URL)
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "test-google-books-key")
@@ -664,8 +670,8 @@ func TestGoogleBooksLookupHandlesNoMatchAndHTTPError(t *testing.T) {
 
 func TestGoogleBooksEnabled(t *testing.T) {
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "")
-	if !GoogleBooksEnabled() {
-		t.Fatal("Google Books should be enabled by default")
+	if GoogleBooksEnabled() {
+		t.Fatal("Google Books should be disabled by default")
 	}
 	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "false")
 	if GoogleBooksEnabled() {
@@ -739,10 +745,12 @@ func TestNDLLookupAndParser(t *testing.T) {
 }
 
 func TestNDLEnabledAndErrors(t *testing.T) {
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "")
 	if !NDLSearchEnabled() {
 		t.Fatal("NDL should be enabled by default")
 	}
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "0")
 	if NDLSearchEnabled() {
 		t.Fatal("NDL should honor disabled env")

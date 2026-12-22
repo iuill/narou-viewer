@@ -26,6 +26,8 @@ services:
     command: sleep infinity
     environment:
       VIEWER_API_DATA_DIR: /workspace/data
+      PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED: ${PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED:-1}
+      PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED: ${PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED:-0}
       VIEWER_DEV_HOST: 0.0.0.0
       NOVEL_FETCHER_API_BASE_URL: http://novel-fetcher:33006
       GOCACHE: /go/.cache/go-build-shared

@@ -19,6 +19,32 @@
   gap: 12px;
 }
 
+.toc-panel > .panel-header {
+  flex-wrap: wrap;
+}
+
+.toc-panel > .panel-header p {
+  margin-top: var(--space-1);
+}
+
+.toc-panel-header-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.toc-panel-header-actions .summary-action-button {
+  flex: none;
+  min-height: 44px;
+}
+
+.toc-panel-header-actions .display-title-edit {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+}
+
 .library-header-buttons {
   display: inline-flex;
   align-items: center;
@@ -592,7 +618,8 @@
   }
 }
 
-.epub-dialog {
+.epub-dialog,
+.cover-refresh-dialog {
   width: min(32rem, calc(100vw - 32px));
   max-height: 88dvh;
   padding: 16px;
@@ -604,6 +631,7 @@
   text-align: left;
 }
 
+.cover-refresh-form,
 .epub-form,
 .epub-form label {
   display: grid;
@@ -612,14 +640,17 @@
   font-size: 0.875rem;
 }
 
+.cover-refresh-form,
 .epub-form {
   gap: 16px;
 }
 
+.cover-refresh-form :is(h2, p),
 .epub-form :is(h2, p) {
   margin: 0;
 }
 
+.cover-refresh-form button,
 .epub-form :is(input, select, button, summary) {
   min-width: 0;
   width: 100%;
@@ -639,6 +670,7 @@
   background: var(--surface-panel);
 }
 
+.cover-refresh-actions,
 .epub-actions {
   display: flex;
   gap: 8px;

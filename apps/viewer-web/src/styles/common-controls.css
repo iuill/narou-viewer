@@ -127,6 +127,7 @@
 .download-form-field :is(input, select),
 .library-filter-field input,
 .publication-form input,
+.cover-template-fields select,
 .reader-search-row input,
 .reader-settings-field select,
 .reader-settings-replacement-row input,
@@ -145,7 +146,7 @@
 
 /* WebKit paints a native button over the field color. Keep the native arrow in forced colors. */
 @media (forced-colors: none) {
-  :is(.epub-form, .download-form-field, .reader-settings-field, .reader-character-field, .reader-extraction-filter, .memo-editor) select:not([multiple], [size]) {
+  :is(.epub-form, .cover-template-fields, .download-form-field, .reader-settings-field, .reader-character-field, .reader-extraction-filter, .memo-editor) select:not([multiple], [size]) {
     appearance: none;
     padding-right: 2rem;
     background-image:

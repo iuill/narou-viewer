@@ -117,6 +117,8 @@ describe("frontend utility modules", () => {
       }
     ];
 
+    const renamed = { ...novels[0], displayTitle: "夜の列車" };
+    expect(filterNovelsByQuery([renamed], "夜の列車 銀河")).toEqual([renamed]);
     expect(filterNovelsByQuery(novels, "銀河")).toEqual([novels[0]]);
     expect(filterNovelsByQuery(novels, "田中 カクヨム")).toEqual([novels[0]]);
     expect(filterNovelsByQuery(novels, "なろう 佐藤")).toEqual([novels[1]]);

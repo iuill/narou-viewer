@@ -86,6 +86,24 @@ func (r *Repository) putEntryDeleting(novelID string, entry Entry, deleteEntryID
 	if err != nil {
 		return NovelPublications{}, err
 	}
+	// ISBN lookups and visibility changes must not discard a manual cover.
+	for _, old := range findNovel(doc, novelID).Entries {
+		if old.ID == entry.ID {
+			entry.ManualCoverID = old.ManualCoverID
+		}
+	}
+	if deleteEntryID != "" {
+		if removed, found := findEntry(findNovel(doc, novelID).Entries, deleteEntryID); found && removed.ManualCoverID != "" {
+			if entry.ManualCoverID != "" {
+				return NovelPublications{}, ErrInvalidEntry
+			}
+			entry.ManualCoverID = removed.ManualCoverID
+		}
+	}
+	return r.putEntryLocked(doc, novelID, entry, deleteEntryID)
+}
+
+func (r *Repository) putEntryLocked(doc document, novelID string, entry Entry, deleteEntryID string) (NovelPublications, error) {
 	novelID = strings.TrimSpace(novelID)
 	index := -1
 	for i := range doc.Novels {
@@ -104,7 +122,8 @@ func (r *Repository) putEntryDeleting(novelID string, entry Entry, deleteEntryID
 		entry.ID = string(entry.Kind)
 	}
 	deleteEntryID = strings.TrimSpace(deleteEntryID)
-	entries := normalizeEntries(doc.Novels[index].Entries)
+	before := doc.Novels[index].Entries
+	entries := normalizeEntries(before)
 	replaced := false
 	nextEntries := entries[:0]
 	for _, currentEntry := range entries {
@@ -130,6 +149,7 @@ func (r *Repository) putEntryDeleting(novelID string, entry Entry, deleteEntryID
 	if err := r.writeLocked(doc); err != nil {
 		return NovelPublications{}, err
 	}
+	r.removeOldCovers(before, doc.Novels[index].Entries)
 	return normalizeNovelPublications(doc.Novels[index], novelID), nil
 }
 
@@ -141,6 +161,10 @@ func (r *Repository) DeleteEntry(novelID string, entryID string) (NovelPublicati
 	if err != nil {
 		return NovelPublications{}, err
 	}
+	return r.deleteEntryLocked(doc, novelID, entryID)
+}
+
+func (r *Repository) deleteEntryLocked(doc document, novelID string, entryID string) (NovelPublications, error) {
 	novelID = strings.TrimSpace(novelID)
 	entryID = strings.TrimSpace(entryID)
 	index := -1
@@ -154,7 +178,8 @@ func (r *Repository) DeleteEntry(novelID string, entryID string) (NovelPublicati
 		return normalizeNovelPublications(NovelPublications{}, novelID), nil
 	}
 
-	entries := normalizeEntries(doc.Novels[index].Entries)
+	before := doc.Novels[index].Entries
+	entries := normalizeEntries(before)
 	nextEntries := entries[:0]
 	for _, entry := range entries {
 		if entry.ID == entryID {
@@ -169,10 +194,15 @@ func (r *Repository) DeleteEntry(novelID string, entryID string) (NovelPublicati
 	if err := r.writeLocked(doc); err != nil {
 		return NovelPublications{}, err
 	}
+	r.removeOldCovers(before, doc.Novels[index].Entries)
 	return normalizeNovelPublications(doc.Novels[index], novelID), nil
 }
 
 func (r *Repository) PutDisplayCoverEntryID(novelID string, entryID string) (NovelPublications, error) {
+	return r.updateDisplay(novelID, func(novel *NovelPublications) { novel.DisplayCoverEntryID = strings.TrimSpace(entryID) })
+}
+
+func (r *Repository) updateDisplay(novelID string, change func(*NovelPublications)) (NovelPublications, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -181,7 +211,7 @@ func (r *Repository) PutDisplayCoverEntryID(novelID string, entryID string) (Nov
 		return NovelPublications{}, err
 	}
 	novelID = strings.TrimSpace(novelID)
-	entryID = strings.TrimSpace(entryID)
+
 	index := -1
 	for i := range doc.Novels {
 		if doc.Novels[i].NovelID == novelID {
@@ -193,9 +223,8 @@ func (r *Repository) PutDisplayCoverEntryID(novelID string, entryID string) (Nov
 		doc.Novels = append(doc.Novels, NovelPublications{NovelID: novelID})
 		index = len(doc.Novels) - 1
 	}
-	doc.Novels[index].DisplayCoverEntryID = entryID
-	doc.Novels[index].Entries = normalizeEntries(doc.Novels[index].Entries)
-	doc.Novels[index].DisplayCoverEntryID = normalizeDisplayCoverEntryID(entryID, doc.Novels[index].Entries)
+	change(&doc.Novels[index])
+	doc.Novels[index] = normalizeNovelPublications(doc.Novels[index], novelID)
 	if err := r.writeLocked(doc); err != nil {
 		return NovelPublications{}, err
 	}
@@ -221,22 +250,25 @@ func (r *Repository) PruneNovel(novelID string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	var removed []Entry
 	nextNovels := doc.Novels[:0]
 	deleted := 0
 	for _, novel := range doc.Novels {
 		if novel.NovelID == novelID {
+			removed = append(removed, novel.Entries...)
 			deleted += len(normalizeEntries(novel.Entries))
 			continue
 		}
 		nextNovels = append(nextNovels, novel)
 	}
-	if deleted == 0 {
+	if len(nextNovels) == len(doc.Novels) {
 		return 0, nil
 	}
 	doc.Novels = nextNovels
 	if err := r.writeLocked(doc); err != nil {
 		return 0, err
 	}
+	r.removeOldCovers(removed, nil)
 	return deleted, nil
 }
 
@@ -338,7 +370,7 @@ func normalizeDisplayCoverEntryID(entryID string, entries []Entry) string {
 		return ""
 	}
 	for _, entry := range entries {
-		if entry.ID == entryID && entry.Status != EntryStatusDisabled && entry.ImageURL != "" {
+		if entry.ID == entryID && entry.Status != EntryStatusDisabled && (entry.ImageURL != "" || validCoverID(entry.ManualCoverID)) {
 			return entryID
 		}
 	}

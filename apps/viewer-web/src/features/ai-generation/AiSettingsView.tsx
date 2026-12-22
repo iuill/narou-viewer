@@ -179,7 +179,7 @@ export function AiSettingsView({
             <div className="panel-header compact library-queue-header">
               <div>
                 <h3>Google Books APIキー</h3>
-                <p>ISBN 登録時の表紙画像と補助書誌の取得に使います。</p>
+                <p>サーバーで Google Books を有効にすると、Open Library で表紙を取得できない場合に使います。</p>
               </div>
             </div>
             <label className="download-form-field">

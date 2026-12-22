@@ -9,6 +9,7 @@ const (
 	FeatureWorldMapImage            = "world_map_image"
 	FeatureEpisodeIllustrationPlan  = "episode_illustration_plan"
 	FeatureEpisodeIllustrationImage = "episode_illustration_image"
+	FeaturePublicationCover         = "publication_cover_image"
 )
 
 func normalizeUsageFeature(feature string) string {

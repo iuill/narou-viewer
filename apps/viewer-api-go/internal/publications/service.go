@@ -16,6 +16,7 @@ type Service struct {
 	repository *Repository
 	ndl        *NDLClient
 	google     *GoogleBooksClient
+	covers     *coverCache
 	now        func() time.Time
 }
 
@@ -26,6 +27,7 @@ func NewService(stateDir string) *Service {
 		repository: NewRepository(stateDir),
 		ndl:        NewNDLClientFromEnv(),
 		google:     NewGoogleBooksClientFromEnv(),
+		covers:     newCoverCache(),
 		now:        time.Now,
 	}
 }
@@ -41,7 +43,8 @@ func (s *Service) Get(novelID string) (NovelPublications, error) {
 	if s == nil || s.repository == nil {
 		return normalizeNovelPublications(NovelPublications{}, novelID), nil
 	}
-	return s.repository.Get(novelID)
+	n, err := s.repository.Get(novelID)
+	return ForDisplay(n), err
 }
 
 func (s *Service) ListByNovelIDs(novelIDs []string) (map[string]NovelPublications, error) {
@@ -55,7 +58,11 @@ func (s *Service) ListByNovelIDs(novelIDs []string) (map[string]NovelPublication
 		}
 		return result, nil
 	}
-	return s.repository.ListByNovelIDs(novelIDs)
+	states, err := s.repository.ListByNovelIDs(novelIDs)
+	for id, n := range states {
+		states[id] = ForDisplay(n)
+	}
+	return states, err
 }
 
 func (s *Service) CreateEntry(ctx context.Context, novelID string, input EntryInput) (NovelPublications, error) {
@@ -78,7 +85,7 @@ func (s *Service) CreateEntryWithGoogleBooksAPIKeyResolver(ctx context.Context, 
 	if isbn13 == "" {
 		return NovelPublications{}, ErrInvalidISBN13
 	}
-	current, err := s.Get(novelID)
+	current, err := s.repository.Get(novelID)
 	if err != nil {
 		return NovelPublications{}, err
 	}
@@ -103,7 +110,7 @@ func (s *Service) PutEntryWithGoogleBooksAPIKeyResolver(ctx context.Context, nov
 	if entryID == "" {
 		return NovelPublications{}, ErrInvalidEntry
 	}
-	current, err := s.Get(novelID)
+	current, err := s.repository.Get(novelID)
 	if err != nil {
 		return NovelPublications{}, err
 	}
@@ -139,6 +146,9 @@ func (s *Service) PutEntryWithGoogleBooksAPIKeyResolver(ctx context.Context, nov
 		if entry.ISBN13 != "" {
 			entry.Status = EntryStatusManual
 			entry.Override = OverrideModeISBN
+		} else if validCoverID(entry.ManualCoverID) {
+			entry.Status = EntryStatusManual
+			entry.Override = OverrideModeNone
 		} else {
 			entry.Status = EntryStatusUnknown
 			entry.Override = OverrideModeNone
@@ -161,17 +171,21 @@ func (s *Service) PutEntryWithGoogleBooksAPIKeyResolver(ctx context.Context, nov
 	}
 }
 
+func (s *Service) SetDisplayTitle(novelID, title string) (NovelPublications, error) {
+	return s.repository.updateDisplay(novelID, func(novel *NovelPublications) { novel.DisplayTitle = strings.TrimSpace(title) })
+}
+
 func (s *Service) SetDisplayCover(novelID string, input DisplayCoverInput) (NovelPublications, error) {
 	entryID := strings.TrimSpace(input.EntryID)
 	if entryID == "" {
 		return s.repository.PutDisplayCoverEntryID(novelID, "")
 	}
-	current, err := s.Get(novelID)
+	current, err := s.repository.Get(novelID)
 	if err != nil {
 		return NovelPublications{}, err
 	}
 	for _, entry := range current.Entries {
-		if entry.ID == entryID && entry.Status != EntryStatusDisabled && entry.ImageURL != "" {
+		if entry.ID == entryID && entry.Status != EntryStatusDisabled && (entry.ImageURL != "" || validCoverID(entry.ManualCoverID)) {
 			return s.repository.PutDisplayCoverEntryID(novelID, entryID)
 		}
 	}
@@ -204,7 +218,21 @@ func (s *Service) putISBNEntryDeleting(ctx context.Context, novelID string, entr
 			entry.Warnings = append(entry.Warnings, "ndl_lookup_failed")
 		}
 	}
-	if GoogleBooksEnabled() && s.google != nil {
+	var coverWarning string
+	if OpenLibraryEnabled() && s.covers != nil {
+		_, err := s.covers.get(ctx, isbn13)
+		switch {
+		case ctx.Err() != nil:
+			return NovelPublications{}, ctx.Err()
+		case err == nil:
+			setOpenLibraryCover(&entry)
+		case errors.Is(err, ErrCoverMissing):
+			coverWarning = "open_library_cover_missing"
+		default:
+			coverWarning = "open_library_lookup_failed"
+		}
+	}
+	if entry.ImageURL == "" && GoogleBooksEnabled() && s.google != nil {
 		googleBooksAPIKey, err := resolveGoogleBooksAPIKey(googleBooksAPIKeyResolver)
 		if err != nil {
 			return NovelPublications{}, err
@@ -228,6 +256,9 @@ func (s *Service) putISBNEntryDeleting(ctx context.Context, novelID string, entr
 				entry.Warnings = append(entry.Warnings, "google_books_lookup_failed")
 			}
 		}
+	}
+	if entry.ImageURL == "" && coverWarning != "" {
+		entry.Warnings = append(entry.Warnings, coverWarning)
 	}
 	if strings.TrimSpace(deleteEntryID) != "" {
 		return s.repository.PutEntryDeleting(novelID, entry, deleteEntryID)
@@ -254,7 +285,7 @@ func resolveGoogleBooksAPIKey(resolver GoogleBooksAPIKeyResolver) (string, error
 
 func (s *Service) nextEntryID(novelID string, kind Kind, isbn13 string) string {
 	base := string(kind) + "-" + isbn13
-	current, err := s.Get(novelID)
+	current, err := s.repository.Get(novelID)
 	if err != nil {
 		return base
 	}

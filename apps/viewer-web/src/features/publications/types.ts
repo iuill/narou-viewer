@@ -28,6 +28,7 @@ export type PublicationEntry = {
 export type NovelPublicationsResponse = {
   novelId: string;
   displayCoverEntryId?: string;
+  displayTitle?: string;
   entries: PublicationEntry[];
 };
 

@@ -91,7 +91,7 @@ func writeIllustrationResult(w http.ResponseWriter, result any, err error) {
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, illustration.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
-	case errors.Is(err, illustration.ErrPosition), errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText), errors.Is(err, illustration.ErrNoPrevious), errors.Is(err, illustration.ErrPreviousText):
+	case errors.Is(err, illustration.ErrCoverText), errors.Is(err, illustration.ErrPosition), errors.Is(err, illustration.ErrDraft), errors.Is(err, illustration.ErrStyle), errors.Is(err, illustration.ErrMemoLimit), errors.Is(err, illustration.ErrNoText), errors.Is(err, illustration.ErrNoPrevious), errors.Is(err, illustration.ErrPreviousText):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, illustration.ErrPlan), errors.Is(err, illustration.ErrImage):
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -99,4 +99,34 @@ func writeIllustrationResult(w http.ResponseWriter, result any, err error) {
 		log.Print("episode illustration: processing failed")
 		writeError(w, http.StatusInternalServerError, "挿絵の処理に失敗しました。")
 	}
+}
+
+func (s *Server) handleCoverPreview(w http.ResponseWriter, r *http.Request, novelID string) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !methodOnly(w, r, http.MethodPost) || !s.ensureNovelExists(w, r, novelID) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	input, ok := decodeJSONOrBadRequest[struct {
+		Prompt     string `json:"prompt"`
+		UseOpening bool   `json:"useOpening"`
+	}](w, r)
+	if !ok {
+		return
+	}
+	extendStreamingWriteDeadline(w)
+	ctx, cancel := context.WithTimeout(r.Context(), 240*time.Second)
+	defer cancel()
+	result, err := s.illustration.GenerateCover(ctx, novelID, input.Prompt, input.UseOpening)
+	if err != nil {
+		if errors.Is(err, illustration.ErrDraft) {
+			writeError(w, http.StatusUnprocessableEntity, "説明は2,000文字以内で入力してください。冒頭の本文を使わない場合は説明が必要です。")
+			return
+		}
+		writeIllustrationResult(w, nil, err)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", result.MIME)
+	w.Write(result.Bytes)
 }

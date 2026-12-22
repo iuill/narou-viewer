@@ -72,8 +72,16 @@ func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 		s.handleToc(w, r, novelID)
 	case "publications":
 		s.handlePublications(w, r, novelID)
+	case "publications/cover-preview":
+		s.handleCoverPreview(w, r, novelID)
+	case "publications/manual-cover":
+		s.handleManualCover(w, r, novelID)
+	case "publications/cover":
+		s.handlePublicationCover(w, r, novelID)
 	case "publications/entries":
 		s.handlePublicationEntries(w, r, novelID)
+	case "publications/display-title":
+		s.handlePublicationDisplayTitle(w, r, novelID)
 	case "publications/display-cover":
 		s.handlePublicationDisplayCover(w, r, novelID)
 	default:

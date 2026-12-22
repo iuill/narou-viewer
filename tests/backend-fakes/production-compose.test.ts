@@ -96,6 +96,7 @@ describe("viewer-web production Nginx", () => {
 
     expect(libraryImport).toContain("client_max_body_size 4m;");
     expect(memoAssets).toContain("client_max_body_size 11m;");
+    expect(locationBody(`\n${apiLocation}`, "~ ^/api/library/novels/[^/]+/publications/manual-cover$", "    ")).toContain("client_max_body_size 8m;");
     expect(libraryImport).toContain("proxy_pass http://$viewer_api_upstream;");
     expect(memoAssets).toContain("proxy_pass http://$viewer_api_upstream;");
   });

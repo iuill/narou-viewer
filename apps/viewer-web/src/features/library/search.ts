@@ -3,7 +3,7 @@ function normalizeSearchText(value: string): string {
 }
 
 export function filterNovelsByQuery<
-  TNovel extends { title: string; author: string; siteName: string; tocUrl: string | null }
+  TNovel extends { title: string; displayTitle?: string; author: string; siteName: string; tocUrl: string | null }
 >(novels: TNovel[], query: string): TNovel[] {
   const keywords = normalizeSearchText(query)
     .split(" ")
@@ -14,7 +14,7 @@ export function filterNovelsByQuery<
   }
 
   return novels.filter((novel) => {
-    const haystack = normalizeSearchText([novel.title, novel.author, novel.siteName, novel.tocUrl ?? ""].join(" "));
+    const haystack = normalizeSearchText([novel.title, novel.displayTitle ?? "", novel.author, novel.siteName, novel.tocUrl ?? ""].join(" "));
     return keywords.every((keyword) => haystack.includes(keyword));
   });
 }
