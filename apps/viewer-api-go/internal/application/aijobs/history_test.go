@@ -2,6 +2,9 @@ package aijobs
 
 import (
 	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,5 +56,42 @@ func TestUnavailableTOCAndDeletedNovel(t *testing.T) {
 	jobs := combine(nil, nil, []ai.UsageRun{run, run}, nil, func(string) *library.TocResponse { calls++; return nil })
 	if calls != 1 || len(jobs) != 2 || jobs[0].TargetEpisodeNumber != 0 || *jobs[0].NovelTitle != "保存した題名" {
 		t.Fatalf("fallback: %+v", jobs)
+	}
+}
+
+// Check declared fields as well as the JSON examples above. An optional field
+// can be absent from every fixture yet expose data when populated in production.
+func TestHistoryPublicFields(t *testing.T) {
+	for _, tc := range []struct {
+		typ  reflect.Type
+		keys string
+	}{
+		{reflect.TypeFor[Entry](), `
+ kind novelId novelTitle novelAuthor jobId requestedUpToEpisodeIndex
+ targetEpisodeNumber loadedEpisodeCount profileId profileLabel generationMode
+ generationStrategy modelId status progress progressStage stageProgress
+ stageDurationsMs currentBatchIndex batchCount completedBatchCount
+ generatedCharacterCount generatedTermCount activeWorkers createdAt
+ startedAt finishedAt errorMessage`},
+		{reflect.TypeFor[extraction.ActiveWorker](), "workerIndex batchIndex startEpisodeIndex endEpisodeIndex phase"},
+		{reflect.TypeFor[extraction.StageProgress](), "completed total"},
+	} {
+		var got []string
+		for _, field := range reflect.VisibleFields(tc.typ) {
+			key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			if !field.IsExported() || key == "-" || field.Anonymous && key == "" {
+				continue
+			}
+			if key == "" {
+				key = field.Name
+			}
+			got = append(got, key)
+		}
+		want := strings.Fields(tc.keys)
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: review the fields exposed by AI history\ngot  %v\nwant %v", tc.typ, got, want)
+		}
 	}
 }
