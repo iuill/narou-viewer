@@ -1035,7 +1035,7 @@ func (s *Server) handlePlaygroundStream(w http.ResponseWriter, r *http.Request) 
 	_ = writeStreamEvent(playgroundStatusEvent("preparing", "入力を確認しました。", 10, 1))
 	_ = writeStreamEvent(playgroundStatusEvent("loadingEpisodes", "本文データを読み込んでいます。", 35, 2))
 	var preview appextraction.PromptPreview
-	preparedPreview, err := s.extractionRuntime().PreparePreview(r.Context(), novelID, upToEpisodeIndex, options.ResolvedConfig)
+	preparedPreview, err := s.extraction.PreparePreview(r.Context(), novelID, upToEpisodeIndex, options.ResolvedConfig)
 	if err == nil {
 		options.SummaryInputs = &preparedPreview.Inputs
 		preview = preparedPreview.Preview
@@ -1085,7 +1085,7 @@ func (s *Server) handlePlaygroundStream(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) extractionResult(ctx context.Context, novelID string, upToEpisodeIndex string, options extractionRequestOptions) (appextraction.Result, error) {
-	return s.extractionRuntime().Result(ctx, novelID, upToEpisodeIndex, options)
+	return s.extraction.Result(ctx, novelID, upToEpisodeIndex, options)
 }
 
 func extractionPlaygroundErrorMessage(err error) string {

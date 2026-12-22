@@ -60,7 +60,7 @@ func (s *Server) handleStorageUsage(w http.ResponseWriter, r *http.Request) {
 	progress := s.ensureStorageUsageProgress()
 	requestID := storageUsageProgressRequestID(r)
 	runID := progress.start(requestID)
-	usage, err := storageusage.New(s.dataDir, s.library).CollectWithProgress(r.Context(), func(progressUpdate storageusage.Progress) {
+	usage, err := s.storageUsage.CollectWithProgress(r.Context(), func(progressUpdate storageusage.Progress) {
 		progress.update(runID, progressUpdate)
 	})
 	if err != nil {

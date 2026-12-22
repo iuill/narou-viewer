@@ -35,7 +35,7 @@ func TestEpisodeReferenceRoutesUseLibraryEpisodeAndServeOnlyRaster(t *testing.T)
 	defer sidecar.Close()
 	tmp := t.TempDir()
 	client := fetcher.NewClient(sidecar.URL)
-	handler := NewServerWithDependencies(ServerDependencies{
+	handler := newTestHTTPServer(ServerDependencies{
 		DataDir: tmp, Library: library.NewServiceWithFetcher(filepath.Join(tmp, "novel-fetcher"), client), FetcherClient: client,
 	})
 	kakuyomu := library.NovelID(library.Work{Site: "kakuyomu", SiteWorkID: "100"})

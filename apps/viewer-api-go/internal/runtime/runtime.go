@@ -11,12 +11,15 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/extractionjobs"
 	"narou-viewer/apps/viewer-api-go/internal/application/extractionruntime"
 	"narou-viewer/apps/viewer-api-go/internal/application/fetchercommands"
+	"narou-viewer/apps/viewer-api-go/internal/application/illustration"
 	"narou-viewer/apps/viewer-api-go/internal/application/libraryview"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/application/removedstate"
+	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	"narou-viewer/apps/viewer-api-go/internal/config"
 	extractdomain "narou-viewer/apps/viewer-api-go/internal/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
@@ -24,6 +27,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/httpapi"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
+	"narou-viewer/apps/viewer-api-go/internal/storageusage"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
@@ -62,12 +66,13 @@ func NewHandler(dataDir string, allowedOrigins []string) HandlerResult {
 	).WithRemovedNovelStateCleaner(removedstate.NewServiceWithReaderSearchCache(stateStore, stateDir, usageDBPath, textCache))
 	libraryViewService := libraryview.NewService(libraryService, stateStore, publicationService)
 	readerViewService := readerview.NewServiceWithTextCache(libraryService, stateStore, textCache)
-	readerAssistantService := readerassistant.NewService(readertools.NewService(readertools.Dependencies{
+	tools := readertools.NewService(readertools.Dependencies{
 		Library:   libraryService,
 		Settings:  stateStore,
 		StateDir:  stateDir,
 		TextCache: textCache,
-	}), usageDBPath)
+	})
+	readerAssistantService := readerassistant.NewService(tools, usageDBPath)
 	extractionRuntime := extractionruntime.NewRuntime(extractionruntime.RuntimeDependencies{
 		StateDir:    stateDir,
 		UsageDBPath: usageDBPath,
@@ -79,14 +84,20 @@ func NewHandler(dataDir string, allowedOrigins []string) HandlerResult {
 	characterJobCoordinator := appextraction.NewJobCoordinator(stateDir, extractionRuntime.ProcessJob)
 	joinedInitErr := errors.Join(initErr, usageInitErr, publicationInitErr, extractionResultInitErr, extractionInitErr)
 	handler := httpapi.NewServerWithDependencies(httpapi.ServerDependencies{
-		DataDir:                  dataDir,
-		Library:                  libraryService,
-		Publications:             publicationService,
-		StateStore:               stateStore,
-		FetcherClient:            fetcherClient,
-		FetcherCommand:           fetcherCommands,
-		LibraryView:              libraryViewService,
-		ReaderAssistant:          readerAssistantService,
+		DataDir:         dataDir,
+		Library:         libraryService,
+		Publications:    publicationService,
+		StateStore:      stateStore,
+		FetcherClient:   fetcherClient,
+		FetcherCommand:  fetcherCommands,
+		LibraryView:     libraryViewService,
+		ReaderAssistant: readerAssistantService,
+		ReaderProofread: readerproofread.NewService(readerproofread.Dependencies{
+			Library: libraryService, Settings: stateStore, StateDir: stateDir, UsageDBPath: usageDBPath,
+		}),
+		Illustration:             illustration.New(libraryService, tools, stateDir, usageDBPath),
+		WorldMap:                 worldmap.NewService(libraryService, tools, stateDir, usageDBPath),
+		StorageUsage:             storageusage.New(dataDir, libraryService),
 		ReaderView:               readerViewService,
 		Extraction:               extractionRuntime,
 		ExtractionQueue:          extractionJobsService,

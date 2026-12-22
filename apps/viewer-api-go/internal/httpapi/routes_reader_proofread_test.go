@@ -45,7 +45,7 @@ func TestReaderAIProofreadRoutes(t *testing.T) {
 			return ai.ChatResult{Answer: string(answer)}, nil
 		},
 	})
-	handler := NewServerWithDependencies(ServerDependencies{DataDir: t.TempDir(), ReaderProofread: service})
+	handler := newTestHTTPServer(ServerDependencies{DataDir: t.TempDir(), ReaderProofread: service})
 	path := "/api/library/novels/novel-a/episodes/1/ai-proofread"
 
 	get := httptest.NewRecorder()
