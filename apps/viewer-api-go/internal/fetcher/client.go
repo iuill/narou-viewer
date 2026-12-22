@@ -83,8 +83,6 @@ type TaskSummaryResponse struct {
 	CanceledCount    int           `json:"canceledCount"`
 	PausedCount      int           `json:"pausedCount"`
 	InterruptedCount int           `json:"interruptedCount"`
-	ConvertCurrent   *TaskPayload  `json:"convertCurrent"`
-	ConvertQueued    []TaskPayload `json:"convertQueued"`
 }
 
 var taskPayloadCanonicalKeys = map[string]string{
@@ -118,22 +116,18 @@ var taskPayloadCanonicalKeys = map[string]string{
 }
 
 type DownloadResponse struct {
-	Targets              []string `json:"targets"`
-	Force                bool     `json:"force"`
-	ConvertAfterDownload bool     `json:"convertAfterDownload"`
-	Mail                 bool     `json:"mail"`
-	TaskIDs              []string `json:"taskIds"`
-	Message              string   `json:"message"`
+	Targets []string `json:"targets"`
+	Force   bool     `json:"force"`
+	TaskIDs []string `json:"taskIds"`
+	Message string   `json:"message"`
 }
 
 type UpdateResponse struct {
-	IDs                []string `json:"ids"`
-	ForceRedownload    bool     `json:"forceRedownload"`
-	IncludeFrozen      bool     `json:"includeFrozen"`
-	ConvertAfterUpdate bool     `json:"convertAfterUpdate"`
-	SkipUnchanged      bool     `json:"skipUnchanged"`
-	TaskIDs            []string `json:"taskIds"`
-	Message            string   `json:"message"`
+	IDs             []string `json:"ids"`
+	ForceRedownload bool     `json:"forceRedownload"`
+	SkipUnchanged   bool     `json:"skipUnchanged"`
+	TaskIDs         []string `json:"taskIds"`
+	Message         string   `json:"message"`
 }
 
 type ResumeResponse struct {
@@ -250,25 +244,19 @@ type taskSummaryData struct {
 	CanceledCount    IntValue      `json:"canceled_count"`
 	PausedCount      IntValue      `json:"paused_count"`
 	InterruptedCount IntValue      `json:"interrupted_count"`
-	ConvertCurrent   *TaskPayload  `json:"convert_current"`
-	ConvertQueued    []TaskPayload `json:"convert_queued"`
 }
 
 type downloadData struct {
-	Targets              StringList `json:"targets"`
-	Force                *bool      `json:"force"`
-	ConvertAfterDownload *bool      `json:"convert_after_download"`
-	Mail                 *bool      `json:"mail"`
-	TaskIDs              StringList `json:"task_ids"`
+	Targets StringList `json:"targets"`
+	Force   *bool      `json:"force"`
+	TaskIDs StringList `json:"task_ids"`
 }
 
 type updateData struct {
-	IDs                StringList `json:"ids"`
-	ForceRedownload    *bool      `json:"force_redownload"`
-	IncludeFrozen      *bool      `json:"include_frozen"`
-	ConvertAfterUpdate *bool      `json:"convert_after_update"`
-	SkipUnchanged      *bool      `json:"skip_unchanged"`
-	TaskIDs            StringList `json:"task_ids"`
+	IDs             StringList `json:"ids"`
+	ForceRedownload *bool      `json:"force_redownload"`
+	SkipUnchanged   *bool      `json:"skip_unchanged"`
+	TaskIDs         StringList `json:"task_ids"`
 }
 
 type resumeData struct {
@@ -291,18 +279,14 @@ type cancelTaskData struct {
 }
 
 type downloadRequest struct {
-	Targets              []string `json:"targets"`
-	Force                bool     `json:"force"`
-	ConvertAfterDownload bool     `json:"convert_after_download"`
-	Mail                 bool     `json:"mail"`
+	Targets []string `json:"targets"`
+	Force   bool     `json:"force"`
 }
 
 type updateRequest struct {
-	IDs                []int `json:"ids"`
-	ForceRedownload    bool  `json:"force_redownload"`
-	IncludeFrozen      bool  `json:"include_frozen"`
-	ConvertAfterUpdate bool  `json:"convert_after_update"`
-	SkipUnchanged      bool  `json:"skip_unchanged"`
+	IDs             []int `json:"ids"`
+	ForceRedownload bool  `json:"force_redownload"`
+	SkipUnchanged   bool  `json:"skip_unchanged"`
 }
 
 type resumeRequest struct {
@@ -442,17 +426,13 @@ func (c *Client) TasksSummary(ctx context.Context) (TaskSummaryResponse, error) 
 		CanceledCount:    int(payload.CanceledCount),
 		PausedCount:      int(payload.PausedCount),
 		InterruptedCount: int(payload.InterruptedCount),
-		ConvertCurrent:   taskPointer(payload.ConvertCurrent),
-		ConvertQueued:    taskList(payload.ConvertQueued),
 	}, nil
 }
 
-func (c *Client) Download(ctx context.Context, targets []string, force bool, convertAfterDownload bool, mail bool) (DownloadResponse, error) {
+func (c *Client) Download(ctx context.Context, targets []string, force bool) (DownloadResponse, error) {
 	data, message, err := postData[downloadData](c, ctx, "/api/v2/novels/download", downloadRequest{
-		Targets:              targets,
-		Force:                force,
-		ConvertAfterDownload: convertAfterDownload,
-		Mail:                 mail,
+		Targets: targets,
+		Force:   force,
 	})
 	if err != nil {
 		return DownloadResponse{}, err
@@ -462,34 +442,28 @@ func (c *Client) Download(ctx context.Context, targets []string, force bool, con
 		responseTargets = targets
 	}
 	return DownloadResponse{
-		Targets:              responseTargets,
-		Force:                boolPointerValue(data.Force, force),
-		ConvertAfterDownload: boolPointerValue(data.ConvertAfterDownload, convertAfterDownload),
-		Mail:                 boolPointerValue(data.Mail, mail),
-		TaskIDs:              []string(data.TaskIDs),
-		Message:              message,
+		Targets: responseTargets,
+		Force:   boolPointerValue(data.Force, force),
+		TaskIDs: []string(data.TaskIDs),
+		Message: message,
 	}, nil
 }
 
-func (c *Client) Update(ctx context.Context, ids []int, forceRedownload bool, includeFrozen bool, convertAfterUpdate bool, skipUnchanged bool) (UpdateResponse, error) {
+func (c *Client) Update(ctx context.Context, ids []int, forceRedownload bool, skipUnchanged bool) (UpdateResponse, error) {
 	data, message, err := postData[updateData](c, ctx, "/api/v2/novels/update", updateRequest{
-		IDs:                ids,
-		ForceRedownload:    forceRedownload,
-		IncludeFrozen:      includeFrozen,
-		ConvertAfterUpdate: convertAfterUpdate,
-		SkipUnchanged:      skipUnchanged,
+		IDs:             ids,
+		ForceRedownload: forceRedownload,
+		SkipUnchanged:   skipUnchanged,
 	})
 	if err != nil {
 		return UpdateResponse{}, err
 	}
 	return UpdateResponse{
-		IDs:                []string(data.IDs),
-		ForceRedownload:    boolPointerValue(data.ForceRedownload, forceRedownload),
-		IncludeFrozen:      boolPointerValue(data.IncludeFrozen, includeFrozen),
-		ConvertAfterUpdate: boolPointerValue(data.ConvertAfterUpdate, convertAfterUpdate),
-		SkipUnchanged:      boolPointerValue(data.SkipUnchanged, skipUnchanged),
-		TaskIDs:            []string(data.TaskIDs),
-		Message:            message,
+		IDs:             []string(data.IDs),
+		ForceRedownload: boolPointerValue(data.ForceRedownload, forceRedownload),
+		SkipUnchanged:   boolPointerValue(data.SkipUnchanged, skipUnchanged),
+		TaskIDs:         []string(data.TaskIDs),
+		Message:         message,
 	}, nil
 }
 

@@ -44,8 +44,6 @@ export type FetcherTaskSummary = {
   canceledCount: number;
   pausedCount: number;
   interruptedCount: number;
-  convertCurrent: FetcherTask | null;
-  convertQueued: FetcherTask[];
   available?: boolean;
   degraded?: boolean;
 };
@@ -276,8 +274,6 @@ export function toFetcherTaskSummary(value: FetcherTaskSummaryResponse): Fetcher
     canceledCount: normalizeInteger(value.canceledCount) ?? 0,
     pausedCount: normalizeInteger(value.pausedCount) ?? 0,
     interruptedCount: normalizeInteger(value.interruptedCount) ?? 0,
-    convertCurrent: normalizeTask(value.convertCurrent),
-    convertQueued: normalizeTaskArray(value.convertQueued),
     available: value.available,
     degraded: value.degraded,
   };
@@ -310,7 +306,7 @@ export function getFetcherRunningTasks(summary: FetcherTaskSummary | null): Fetc
     return [];
   }
 
-  return summary.convertCurrent ? [...summary.running, summary.convertCurrent] : summary.running;
+  return summary.running;
 }
 
 export function getFetcherActiveTasks(summary: FetcherTaskSummary | null): FetcherTask[] {
@@ -322,7 +318,7 @@ export function getFetcherQueuedTasks(summary: FetcherTaskSummary | null): Fetch
     return [];
   }
 
-  return [...summary.queued, ...summary.convertQueued];
+  return summary.queued;
 }
 
 export function getFetcherResumableTaskEntries(summary: FetcherTaskSummary | null): FetcherTaskListEntry[] {
@@ -417,8 +413,6 @@ export function getFetcherTaskTypeLabel(type: string): string {
       return "追加";
     case "update":
       return "更新";
-    case "convert":
-      return "変換";
     case "remove":
       return "削除";
     case "resume":

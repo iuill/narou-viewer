@@ -12,19 +12,15 @@ import (
 )
 
 type fetcherDownloadRequest struct {
-	Targets              []string `json:"targets"`
-	Force                bool     `json:"force"`
-	ConvertAfterDownload bool     `json:"convertAfterDownload"`
-	Mail                 bool     `json:"mail"`
+	Targets []string `json:"targets"`
+	Force   bool     `json:"force"`
 }
 
 type fetcherNovelIDsRequest struct {
-	NovelIDs           []string `json:"novelIds"`
-	ForceRedownload    *bool    `json:"forceRedownload"`
-	IncludeFrozen      *bool    `json:"includeFrozen"`
-	ConvertAfterUpdate *bool    `json:"convertAfterUpdate"`
-	SkipUnchanged      *bool    `json:"skipUnchanged"`
-	WithFiles          *bool    `json:"withFiles"`
+	NovelIDs        []string `json:"novelIds"`
+	ForceRedownload *bool    `json:"forceRedownload"`
+	SkipUnchanged   *bool    `json:"skipUnchanged"`
+	WithFiles       *bool    `json:"withFiles"`
 }
 
 func (s *Server) handleFetcherStatus(w http.ResponseWriter, r *http.Request) {
@@ -77,9 +73,7 @@ func (s *Server) handleFetcherDownload(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		targetStrings,
 		fetchercommands.DownloadOptions{
-			Force:                body.Force,
-			ConvertAfterDownload: body.ConvertAfterDownload,
-			Mail:                 body.Mail,
+			Force: body.Force,
 		},
 	)
 	if err != nil {
@@ -111,10 +105,8 @@ func (s *Server) handleFetcherNovelIDsAction(w http.ResponseWriter, r *http.Requ
 			r.Context(),
 			normalizedNovelIDs,
 			fetchercommands.UpdateOptions{
-				ForceRedownload:    boolPointerValue(body.ForceRedownload, false),
-				IncludeFrozen:      boolPointerValue(body.IncludeFrozen, false),
-				ConvertAfterUpdate: boolPointerValue(body.ConvertAfterUpdate, false),
-				SkipUnchanged:      boolPointerValue(body.SkipUnchanged, true),
+				ForceRedownload: boolPointerValue(body.ForceRedownload, false),
+				SkipUnchanged:   boolPointerValue(body.SkipUnchanged, true),
 			},
 		)
 	case "resume":
@@ -238,8 +230,6 @@ func statusTaskSummaryShape() map[string]any {
 		"canceledCount":    0,
 		"pausedCount":      0,
 		"interruptedCount": 0,
-		"convertCurrent":   nil,
-		"convertQueued":    []any{},
 		"available":        false,
 		"degraded":         true,
 	}

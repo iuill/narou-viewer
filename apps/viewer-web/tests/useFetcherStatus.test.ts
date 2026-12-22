@@ -75,8 +75,6 @@ function createStatus(overrides: Partial<FetcherStatusSnapshot> = {}): FetcherSt
       recentFailed: [],
       completedCount: 0,
       failedCount: 0,
-      convertCurrent: null,
-      convertQueued: []
     },
     error: null,
     didUpdate: true,
@@ -154,8 +152,6 @@ describe("useFetcherStatus", () => {
             recentFailed: [],
             completedCount: 0,
             failedCount: 0,
-            convertCurrent: null,
-            convertQueued: []
           }
         })
       )
@@ -174,8 +170,6 @@ describe("useFetcherStatus", () => {
             recentFailed: [],
             completedCount: 1,
             failedCount: 0,
-            convertCurrent: null,
-            convertQueued: []
           }
         })
       );
@@ -249,8 +243,6 @@ describe("useFetcherStatus", () => {
             recentFailed: [],
             completedCount: 0,
             failedCount: 0,
-            convertCurrent: null,
-            convertQueued: []
           }
         })
       );

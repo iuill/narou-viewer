@@ -15,10 +15,8 @@ import (
 
 func (a *App) handleDownloadNovels(writer http.ResponseWriter, request *http.Request) {
 	var body struct {
-		Targets              []string `json:"targets"`
-		Force                bool     `json:"force"`
-		ConvertAfterDownload bool     `json:"convert_after_download"`
-		Mail                 bool     `json:"mail"`
+		Targets []string `json:"targets"`
+		Force   bool     `json:"force"`
 	}
 	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
 		writeError(writer, http.StatusBadRequest, "invalid JSON body")
@@ -28,14 +26,6 @@ func (a *App) handleDownloadNovels(writer http.ResponseWriter, request *http.Req
 	targets := normalizeDownloadTargets(body.Targets)
 	if len(targets) == 0 {
 		writeError(writer, http.StatusBadRequest, "targets must be a non-empty string array")
-		return
-	}
-	if body.ConvertAfterDownload {
-		writeError(writer, http.StatusNotImplemented, "convert_after_download is not supported by novel-fetcher")
-		return
-	}
-	if body.Mail {
-		writeError(writer, http.StatusNotImplemented, "mail is not supported by novel-fetcher")
 		return
 	}
 
@@ -59,21 +49,17 @@ func (a *App) handleDownloadNovels(writer http.ResponseWriter, request *http.Req
 	}
 
 	writeEnvelope(writer, http.StatusAccepted, map[string]any{
-		"targets":                targets,
-		"force":                  body.Force,
-		"convert_after_download": body.ConvertAfterDownload,
-		"mail":                   body.Mail,
-		"task_ids":               taskqueue.TaskIDs(tasks),
+		"targets":  targets,
+		"force":    body.Force,
+		"task_ids": taskqueue.TaskIDs(tasks),
 	}, "Download queued")
 }
 
 func (a *App) handleUpdateNovels(writer http.ResponseWriter, request *http.Request) {
 	var body struct {
-		IDs                []int `json:"ids"`
-		ForceRedownload    bool  `json:"force_redownload"`
-		IncludeFrozen      bool  `json:"include_frozen"`
-		ConvertAfterUpdate bool  `json:"convert_after_update"`
-		SkipUnchanged      *bool `json:"skip_unchanged"`
+		IDs             []int `json:"ids"`
+		ForceRedownload bool  `json:"force_redownload"`
+		SkipUnchanged   *bool `json:"skip_unchanged"`
 	}
 	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
 		writeError(writer, http.StatusBadRequest, "invalid JSON body")
@@ -81,14 +67,6 @@ func (a *App) handleUpdateNovels(writer http.ResponseWriter, request *http.Reque
 	}
 	if len(body.IDs) == 0 {
 		writeError(writer, http.StatusBadRequest, "ids must be a non-empty array")
-		return
-	}
-	if body.IncludeFrozen {
-		writeError(writer, http.StatusNotImplemented, "include_frozen is not supported by novel-fetcher")
-		return
-	}
-	if body.ConvertAfterUpdate {
-		writeError(writer, http.StatusNotImplemented, "convert_after_update is not supported by novel-fetcher")
 		return
 	}
 
@@ -118,12 +96,10 @@ func (a *App) handleUpdateNovels(writer http.ResponseWriter, request *http.Reque
 	}
 
 	writeEnvelope(writer, http.StatusAccepted, map[string]any{
-		"ids":                  taskqueue.IntIDsToStrings(body.IDs),
-		"force_redownload":     body.ForceRedownload,
-		"include_frozen":       body.IncludeFrozen,
-		"convert_after_update": body.ConvertAfterUpdate,
-		"skip_unchanged":       skipUnchanged,
-		"task_ids":             taskqueue.TaskIDs(tasks),
+		"ids":              taskqueue.IntIDsToStrings(body.IDs),
+		"force_redownload": body.ForceRedownload,
+		"skip_unchanged":   skipUnchanged,
+		"task_ids":         taskqueue.TaskIDs(tasks),
 	}, "Update queued")
 }
 

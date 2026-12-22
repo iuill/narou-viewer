@@ -29,8 +29,8 @@ func (e MissingNovelsError) Error() string {
 }
 
 type Client interface {
-	Download(ctx context.Context, targets []string, force bool, convertAfterDownload bool, mail bool) (fetcher.DownloadResponse, error)
-	Update(ctx context.Context, ids []int, forceRedownload bool, includeFrozen bool, convertAfterUpdate bool, skipUnchanged bool) (fetcher.UpdateResponse, error)
+	Download(ctx context.Context, targets []string, force bool) (fetcher.DownloadResponse, error)
+	Update(ctx context.Context, ids []int, forceRedownload bool, skipUnchanged bool) (fetcher.UpdateResponse, error)
 	Resume(ctx context.Context, ids []int) (fetcher.ResumeResponse, error)
 	Remove(ctx context.Context, ids []string, withFiles bool) (fetcher.RemoveResponse, error)
 	CancelTask(ctx context.Context, taskID string) (fetcher.CancelTaskResponse, error)
@@ -53,37 +53,29 @@ type Service struct {
 }
 
 type DownloadOptions struct {
-	Force                bool
-	ConvertAfterDownload bool
-	Mail                 bool
+	Force bool
 }
 
 type UpdateOptions struct {
-	ForceRedownload    bool
-	IncludeFrozen      bool
-	ConvertAfterUpdate bool
-	SkipUnchanged      bool
+	ForceRedownload bool
+	SkipUnchanged   bool
 }
 
 type DownloadResult struct {
-	Targets              []string `json:"targets"`
-	Force                bool     `json:"force"`
-	ConvertAfterDownload bool     `json:"convertAfterDownload"`
-	Mail                 bool     `json:"mail"`
-	TaskIDs              []string `json:"taskIds"`
-	Message              string   `json:"message"`
+	Targets []string `json:"targets"`
+	Force   bool     `json:"force"`
+	TaskIDs []string `json:"taskIds"`
+	Message string   `json:"message"`
 }
 
 type UpdateResult struct {
-	IDs                []string `json:"ids"`
-	NovelIDs           []string `json:"novelIds"`
-	FetcherWorkIDs     []string `json:"fetcherWorkIds"`
-	ForceRedownload    bool     `json:"forceRedownload"`
-	IncludeFrozen      bool     `json:"includeFrozen"`
-	ConvertAfterUpdate bool     `json:"convertAfterUpdate"`
-	SkipUnchanged      bool     `json:"skipUnchanged"`
-	TaskIDs            []string `json:"taskIds"`
-	Message            string   `json:"message"`
+	IDs             []string `json:"ids"`
+	NovelIDs        []string `json:"novelIds"`
+	FetcherWorkIDs  []string `json:"fetcherWorkIds"`
+	ForceRedownload bool     `json:"forceRedownload"`
+	SkipUnchanged   bool     `json:"skipUnchanged"`
+	TaskIDs         []string `json:"taskIds"`
+	Message         string   `json:"message"`
 }
 
 type ResumeResult struct {
@@ -126,17 +118,15 @@ func (s *Service) WithRemovedNovelStateCleaner(cleaner RemovedNovelStateCleaner)
 }
 
 func (s *Service) Download(ctx context.Context, targets []string, options DownloadOptions) (DownloadResult, error) {
-	result, err := s.client.Download(ctx, targets, options.Force, options.ConvertAfterDownload, options.Mail)
+	result, err := s.client.Download(ctx, targets, options.Force)
 	if err != nil {
 		return DownloadResult{}, err
 	}
 	return DownloadResult{
-		Targets:              result.Targets,
-		Force:                result.Force,
-		ConvertAfterDownload: result.ConvertAfterDownload,
-		Mail:                 result.Mail,
-		TaskIDs:              result.TaskIDs,
-		Message:              messageOrFallback(result.Message, "Download started"),
+		Targets: result.Targets,
+		Force:   result.Force,
+		TaskIDs: result.TaskIDs,
+		Message: messageOrFallback(result.Message, "Download started"),
 	}, nil
 }
 
@@ -153,23 +143,19 @@ func (s *Service) Update(ctx context.Context, novelIDs []string, options UpdateO
 		ctx,
 		updateIDs,
 		options.ForceRedownload,
-		options.IncludeFrozen,
-		options.ConvertAfterUpdate,
 		options.SkipUnchanged,
 	)
 	if err != nil {
 		return UpdateResult{}, err
 	}
 	return UpdateResult{
-		IDs:                result.IDs,
-		NovelIDs:           append([]string{}, novelIDs...),
-		FetcherWorkIDs:     workIDs.asStrings(),
-		ForceRedownload:    result.ForceRedownload,
-		IncludeFrozen:      result.IncludeFrozen,
-		ConvertAfterUpdate: result.ConvertAfterUpdate,
-		SkipUnchanged:      result.SkipUnchanged,
-		TaskIDs:            result.TaskIDs,
-		Message:            messageOrFallback(result.Message, "Update started"),
+		IDs:             result.IDs,
+		NovelIDs:        append([]string{}, novelIDs...),
+		FetcherWorkIDs:  workIDs.asStrings(),
+		ForceRedownload: result.ForceRedownload,
+		SkipUnchanged:   result.SkipUnchanged,
+		TaskIDs:         result.TaskIDs,
+		Message:         messageOrFallback(result.Message, "Update started"),
 	}, nil
 }
 

@@ -31,8 +31,6 @@ const EMPTY_FETCHER_TASK_SUMMARY: FetcherTaskSummary = {
   canceledCount: 0,
   pausedCount: 0,
   interruptedCount: 0,
-  convertCurrent: null,
-  convertQueued: []
 };
 
 function hasActiveFetcherWork(queue: FetcherQueueResponse | null, tasks: FetcherTaskSummary): boolean {
@@ -40,9 +38,7 @@ function hasActiveFetcherWork(queue: FetcherQueueResponse | null, tasks: Fetcher
     (queue?.running ?? false) ||
     (queue?.total ?? 0) > 0 ||
     tasks.running.length > 0 ||
-    tasks.queued.length > 0 ||
-    tasks.convertCurrent !== null ||
-    tasks.convertQueued.length > 0
+    tasks.queued.length > 0
   );
 }
 
