@@ -315,7 +315,7 @@ export function WorldMapPanel({
       const saved = await adoptWorldMapCandidate(novelId, session.sessionId, adoption, target, includePlaces);
       updateMemo(saved);
       setAdoption("");
-      setAdoptionNotice(`「${displayMemoTitle(saved.title)}」に追加しました。`);
+      setAdoptionNotice(`「${displayMemoTitle(timeline.titleFor(saved))}」に追加しました。`);
     } catch (failure) {
       if (failure instanceof ApiResponseError && failure.code === "MEMO_VERSION_CONFLICT") {
         const current = (failure.details as { current?: Memo } | null)?.current;
@@ -472,7 +472,7 @@ export function WorldMapPanel({
                 追加先
                 <select disabled={!memos} value={targetMemoId} onChange={(event) => setTargetMemoId(event.target.value)}>
                   <option value="">新規メモ</option>
-                  {targets?.map((item) => <option value={item.id} key={item.id}>{displayMemoTitle(item.title)}</option>)}
+                  {targets?.map((item) => <option value={item.id} key={item.id}>{displayMemoTitle(timeline.titleFor(item))}</option>)}
                 </select>
               </label>
               <label><span><input type="checkbox" checked={includePlaces} onChange={(event) => setIncludePlaces(event.target.checked)} /> 地名一覧も追加する</span></label>

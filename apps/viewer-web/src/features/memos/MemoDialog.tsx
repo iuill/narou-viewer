@@ -73,6 +73,7 @@ export function MemoDialog({
   const current = initialBoundary ?? lastReadEpisodeIndex ?? null;
   const timeline = useMemo(() => memoTimeline(episodes, current), [episodes, current]);
   const boundary = draft.visibleFromEpisodeIndex;
+  const editorTitle = memo && draft.title === memo.title ? timeline.titleFor(memo) : draft.title;
   const boundaryOptions = useMemo(() => view === "edit" && Array.from(timeline.entries, ([index, entry]) => (
     <option key={index} value={index}>{entry.label}{index === current ? "（現在）" : ""}</option>
   )), [timeline, current, view]);
@@ -301,7 +302,7 @@ export function MemoDialog({
   async function remove(expected: Memo) {
     const notice = expected.source?.kind === "episode_illustration" ? "本文の挿絵も消えます。"
       : expected.source?.kind === "episode_recap" ? "AI挿絵パネルの前話の振り返りも消えます。" : "";
-    if (!window.confirm(`「${displayMemoTitle(expected.title)}」を削除しますか？${notice}`)) return;
+    if (!window.confirm(`「${displayMemoTitle(timeline.titleFor(expected))}」を削除しますか？${notice}`)) return;
     setBusy("delete");
     setError("");
     try {
@@ -429,7 +430,7 @@ export function MemoDialog({
                 {boundaryOptions}
               </select>
             </label>
-            <label>タイトル<input disabled={busy === "upload"} value={draft.title} onChange={(event) => {
+            <label>タイトル<input disabled={busy === "upload"} value={editorTitle} onChange={(event) => {
               setDraft({ ...draft, title: event.target.value }); setError("");
             }} /></label>
             <div className="reader-actions">
@@ -500,7 +501,7 @@ export function MemoDialog({
         ) : null}
         {view === "detail" || (view === "edit" && preview) ? (
           <article className="reader-panel-card">
-            <h3>{displayMemoTitle(draft.title)}</h3>
+            <h3>{displayMemoTitle(editorTitle)}</h3>
             {(memo?.source?.kind === "episode_illustration" || memo?.source?.kind === "episode_recap") && memo.source.episodeIndex !== null ? (
               <a
                 className="reader-panel-link"

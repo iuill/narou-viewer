@@ -25,7 +25,7 @@ export function MemoList({ items, timeline, disabled, append, onSelect }: {
     return (
       <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
         <button className="reader-panel-link" type="button" disabled={disabled} onClick={() => onSelect(item)}>
-          {displayMemoTitle(item.title)}{append ? "に追記" : ""}
+          {displayMemoTitle(timeline.titleFor(item))}{append ? "に追記" : ""}
         </button>
       </div>
     );

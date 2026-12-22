@@ -301,6 +301,25 @@ describe("作品メモ", () => {
     expect(container.querySelector("article")?.textContent).toContain("本文");
   });
 
+  it.each([["episode_illustration", "AI挿絵"], ["episode_recap", "振り返り"]])(
+    "%s の自動タイトルは表示開始とは別に、出典の現在の巻見出しと通算話数で表示する",
+    async (kind, label) => {
+      const scene = "山道の夜明け";
+      const source = { kind, episodeIndex: "10001", scene };
+      const original = { ...first, title: `第9話の${label} — ${scene}`, visibleFromEpisodeIndex: "90001", source };
+      const edited = { ...second, title: `第9話の${label} — 手動で変更`, source };
+      const container = await render([original, edited], undefined, vi.fn(), undefined, "90001");
+      const title = `${label} — ${scene}（通算第3話・2 ・ 到着）`;
+      expect(container.textContent).toContain(edited.title);
+      await click(container, title);
+      expect(container.querySelector("h3")?.textContent).toBe(title);
+      await click(container, "編集");
+      expect(container.querySelector("input")?.value).toBe(title);
+      expect(container.querySelector("select")?.value).toBe("90001");
+      expect(api.writeMemo).not.toHaveBeenCalled();
+    }
+  );
+
   it("空白だけのタイトルは無題と表示し、編集欄では空白を保持する", async () => {
     const title = " \u3000 ";
     const container = await render([{ ...first, title }, second]);
