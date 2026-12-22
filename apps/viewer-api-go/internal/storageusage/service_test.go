@@ -3,11 +3,13 @@ package storageusage
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
@@ -212,6 +214,22 @@ func TestCollectIgnoresTypedNilWorkLister(t *testing.T) {
 
 	if novel := findNovelByTitle(usage, "n1234"); novel == nil {
 		t.Fatalf("typed nil lister should allow directory fallback: %+v", usage.Novels)
+	}
+}
+
+func TestCollectFallsBackOnFetcherTimeoutOnly(t *testing.T) {
+	dataDir := t.TempDir()
+	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "body")
+	lister := &stubWorkLister{err: fmt.Errorf("reading response: %w", context.DeadlineExceeded)}
+	service := New(dataDir, lister)
+	usage, err := service.Collect(t.Context())
+	if err != nil || len(usage.Warnings) != 1 || findNovelByTitle(usage, "n1234") == nil {
+		t.Fatalf("expected directory fallback after client timeout: %+v, %v", usage, err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), -time.Second)
+	defer cancel()
+	if _, err := service.Collect(ctx); !errors.Is(err, context.DeadlineExceeded) || lister.calls != 1 {
+		t.Fatalf("caller deadline should stop collection: err=%v calls=%d", err, lister.calls)
 	}
 }
 
