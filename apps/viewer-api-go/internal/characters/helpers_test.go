@@ -6,23 +6,12 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 )
 
-func episodeWithin(value string, upToEpisodeIndex string) bool {
-	return value != "" && compareEpisodeIndex(value, upToEpisodeIndex) <= 0
-}
-
 func buildEpisodePositionMap(episodeIndexes []string) map[string]int {
 	return episodeorder.FromIDs(episodeIndexes)
 }
 
 func totalEpisodesConsidered(_ []string, upToEpisodeIndex string, episodePositionMap map[string]int) int {
 	return episodePosition(upToEpisodeIndex, episodePositionMap)
-}
-
-func textValuePtr(value *textVersion, upToEpisodeIndex string) *string {
-	if value == nil || value.Text == "" || !episodeWithin(value.EpisodeIndex, upToEpisodeIndex) {
-		return nil
-	}
-	return &value.Text
 }
 
 func readProfiles(tx *sql.Tx) (profilesDocument, bool, error) {

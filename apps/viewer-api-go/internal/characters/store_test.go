@@ -727,6 +727,12 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 	if len(afterReveal.Characters) != 1 || len(afterReveal.Characters[0].Aliases) != 2 {
 		t.Fatalf("after reveal characters = %+v, want merged identity", afterReveal.Characters)
 	}
+	for cutoff, wantEvents := range map[string]int{"20": 0, "21": 1} {
+		seed, events, _, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, novelID, cutoff, nil)
+		if err != nil || !ok || len(seed) != 2 || len(events) != wantEvents {
+			t.Fatalf("before episode %s: want two identities and %d separate merge events, got seed=%+v events=%+v ok=%v err=%v", cutoff, wantEvents, seed, events, ok, err)
+		}
+	}
 	mergedSeed, _, ok, err := LoadGeneratedCharacters(stateDir, novelID)
 	if err != nil || !ok || len(mergedSeed) != 1 {
 		t.Fatalf("LoadGeneratedCharacters after reveal = %+v ok=%v err=%v", mergedSeed, ok, err)
@@ -1087,7 +1093,7 @@ func writeFile(t *testing.T, path string, content string) {
 }
 
 func TestCharacterHelpersCoverEmptyAndComparisonCases(t *testing.T) {
-	if latestHistoryText(nil, "1", nil) != nil || textValuePtr(&textVersion{}, "1") != nil {
+	if latestHistoryText(nil, "1", nil) != nil || latestTextValuePtr(nil, &textVersion{EpisodeIndex: "1"}, "1", nil) != nil {
 		t.Fatal("empty history and text versions should return nil")
 	}
 	classifications := buildImportanceClassifications([]characterProfile{
@@ -1111,8 +1117,12 @@ func TestCharacterHelpersCoverEmptyAndComparisonCases(t *testing.T) {
 	if got := classifications["bob"].(map[string]any); got["category"] != "semi-regular" || got["score"] != 0.292 {
 		t.Fatalf("unexpected fallback importance: %+v", got)
 	}
-	if !episodeWithin("1", "1") || episodeWithin("2", "1") {
-		t.Fatal("episodeWithin returned unexpected result")
+	name := &textVersion{Text: "アリス", EpisodeIndex: "2"}
+	if got := latestTextValuePtr(nil, name, "1", nil); got != nil {
+		t.Fatal("a later name should not be visible before its episode")
+	}
+	if got := latestTextValuePtr(nil, name, "2", nil); got == nil || *got != name.Text {
+		t.Fatal("a name should be visible from its own episode")
 	}
 	if importanceOrder(map[string]any{"category": "regular"}) != 1 || importanceOrder(nil) != 3 {
 		t.Fatal("importanceOrder returned unexpected result")
