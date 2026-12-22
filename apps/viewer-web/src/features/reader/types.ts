@@ -143,7 +143,7 @@ export type ReaderAiAssistantStreamEvent =
 
 export type ReaderSectionRole = "introduction" | "body" | "postscript";
 
-type ReaderInlineStyle = { emphasis?: "sesame" | "dot"; bold?: boolean; underline?: boolean };
+type ReaderInlineStyle = { emphasis?: "sesame" | "dot" | "sesame-open" | "dot-open"; bold?: boolean; underline?: boolean };
 
 export type ReaderInlineToken =
   | ({ type: "text"; text: string; gaijiSrc?: string; footnote?: string } & ReaderInlineStyle)

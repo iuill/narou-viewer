@@ -8,7 +8,7 @@ export function book(series: string, number: number) {
     "book.opf": `<package version="3.0"><metadata><title>合成第${number}巻</title><meta property="belongs-to-collection">${series}</meta></metadata>
       <manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>`,
     "star.png": Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAF/gL+3cRZ5wAAAABJRU5ErkJggg==", "base64"),
-    "a.xhtml": `<html><body><h1>第${number}章</h1><p>これは複数巻の読書操作を確認するための合成本文です。巻番号は${number}です。</p><p><span class="em-sesame">星印</span><b>の</b><img class="gaiji" src="star.png" alt="星"/><u>説明</u><a role="doc-noteref" href="#note">注</a>です。</p><aside id="note">合成の脚注文です。</aside><audio/></body></html>`
+    "a.xhtml": `<html><body><h1>第${number}章</h1><p>これは複数巻の読書操作を確認するための合成本文です。巻番号は${number}です。</p><p><span class="em-sesame">星印</span><b>の</b><img class="gaiji" src="star.png" alt="星"/><u>説明</u><a role="doc-noteref" href="#note">注</a>です。</p><hr/><p role="doc-footnote"><a id="note">※</a>合成の脚注文です。</p><div><img src="star.png" alt="地図"/><br/>地図の説明</div><audio/></body></html>`
   });
   const records: Buffer[] = [];
   const directory: Buffer[] = [];

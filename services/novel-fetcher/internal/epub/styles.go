@@ -14,7 +14,7 @@ func (s *splitter) loadStyles(head *node) {
 			break
 		}
 		if n.tag == "style" {
-			s.styles = append(s.styles, parseStyles(n.text()))
+			s.styles = append(s.styles, s.parseStyles(n.text()))
 		}
 		if n.tag != "link" || !slices.Contains(strings.Fields(n.attr("rel")), "stylesheet") {
 			continue
@@ -31,7 +31,7 @@ func (s *splitter) loadStyles(head *node) {
 				s.err = err
 				return
 			}
-			s.css[file] = parseStyles(string(data))
+			s.css[file] = s.parseStyles(string(data))
 		}
 		s.styles = append(s.styles, s.css[file])
 	}
@@ -39,6 +39,7 @@ func (s *splitter) loadStyles(head *node) {
 
 // Read only known declarations. Never forward book styles or load URLs from CSS.
 var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+var cssDirective = regexp.MustCompile(`(?i)@(charset|import)\b[^;{}]*;`)
 var classRule = regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
 var classSelector = regexp.MustCompile(`^(?:[a-zA-Z][\w-]*)?(?:\.[\w-]+)?$`)
 var indentClass = regexp.MustCompile(`^(?:jisage|indent|m-start|start)-[1-9]`)
@@ -86,6 +87,9 @@ func declarations(css string) bookStyle {
 			default:
 				style.mark = "sesame"
 			}
+			if style.mark != "none" && slices.Contains(fields, "open") {
+				style.mark += "-open"
+			}
 		case "font-weight":
 			style.weight = value
 		case "text-decoration", "text-decoration-line":
@@ -102,9 +106,16 @@ func declarations(css string) bookStyle {
 	return style
 }
 
-func parseStyles(css string) styleSheet {
+func (s *splitter) parseStyles(css string) styleSheet {
+	css = cssComment.ReplaceAllString(strings.TrimPrefix(css, "\uFEFF"), "")
+	css = cssDirective.ReplaceAllStringFunc(css, func(directive string) string {
+		if strings.HasPrefix(strings.ToLower(directive), "@import") {
+			s.warn("CSS の @import 先の書式は反映されません")
+		}
+		return ""
+	})
 	styles := styleSheet{}
-	for _, rule := range classRule.FindAllStringSubmatch(cssComment.ReplaceAllString(css, ""), -1) {
+	for _, rule := range classRule.FindAllStringSubmatch(css, -1) {
 		value := declarations(rule[2])
 		if value == (bookStyle{}) {
 			continue
@@ -136,6 +147,10 @@ func (s *splitter) styleFor(n *node) bookStyle {
 		switch class {
 		case "sesame", "em-sesame", "bouten", "boten", "emphasis":
 			style.mark = "sesame"
+		case "em-sesame-open":
+			style.mark = "sesame-open"
+		case "em-dot-open", "em-circle-open":
+			style.mark = "dot-open"
 		case "em-dot", "em-circle":
 			style.mark = "dot"
 		case "bold", "futoji", "font-weight-bold":
@@ -180,7 +195,7 @@ func (s *splitter) styleFor(n *node) bookStyle {
 
 func (s bookStyle) classes() string {
 	var classes []string
-	if s.mark == "sesame" || s.mark == "dot" {
+	if s.mark != "" && s.mark != "none" {
 		classes = append(classes, "reader-em-"+s.mark)
 	}
 	switch s.weight {

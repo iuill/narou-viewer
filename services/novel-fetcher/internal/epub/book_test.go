@@ -291,3 +291,36 @@ func TestDecorationsAndLayoutWarnings(t *testing.T) {
 		t.Fatal(b.Warnings)
 	}
 }
+
+func TestInlineStyleInheritanceAndSceneBreak(t *testing.T) {
+	f := fixture()
+	f["O/style.css"] = `@charset "UTF-8"; @import url("more.css"); .heavy {font-weight:bold}`
+	f["O/b.xhtml"] = `<html><head><link rel="stylesheet" href="style.css"/></head><body><div class="heavy"><p>前<span style="font-weight: normal">通常</span>後</p><hr/><p><img src="../pic.bin"/></p></div><p><span class="em-sesame-open">白</span><span style="text-emphasis:open circle">丸</span>` + prose + `</p></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := b.Episodes[0].HTML
+	for _, value := range []string{`<span class="reader-bold">前</span>通常<span class="reader-bold">後</span>`, `</p><hr class="reader-scene-break"><p><img src="`, `class="reader-em-sesame-open">白`, `class="reader-em-dot-open">丸`} {
+		if !strings.Contains(body, value) {
+			t.Fatal(body)
+		}
+	}
+	if len(b.Warnings) != 1 || !strings.Contains(b.Warnings[0], "@import") {
+		t.Fatal(b.Warnings)
+	}
+}
+
+func TestNoteParagraphAnchor(t *testing.T) {
+	f := fixture()
+	f["O/b.xhtml"] = `<html><body><p>` + prose + `<a role="doc-noteref" href="a.xhtml#n">※1</a><a role="doc-noteref" href="a.xhtml#m">※2</a></p></body></html>`
+	f["O/a.xhtml"] = `<html><body><p role="doc-footnote"><a id="n">※1</a>　説明一</p><p role="doc-footnote"><span id="m"/>説明二</p></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := b.Episodes[0].HTML
+	if !strings.Contains(body, `title="※1　説明一"`) || !strings.Contains(body, `title="説明二"`) || strings.Count(body, "説明") != 2 {
+		t.Fatal(body)
+	}
+}

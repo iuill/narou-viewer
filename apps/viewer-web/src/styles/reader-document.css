@@ -221,10 +221,15 @@ img.reader-speech-chunk-debug {
   vertical-align: top;
 }
 
-.reader-prose p:has(> img.reader-inline-image),
+.reader-prose p:has(> img.reader-inline-image[data-reader-pagination-fragment="image"]),
 .reader-prose p:has(> a > img.reader-inline-image) {
   font-size: 0;
   line-height: 0;
+}
+
+/* Keep adjacent illustrations in distinct pagination columns. */
+.reader-prose.vertical .reader-html-fragment:has(img) {
+  margin-block: 0.5rem;
 }
 
 .reader-prose.vertical img {
@@ -458,6 +463,25 @@ img.reader-speech-chunk-debug {
 .reader-prose .reader-em-dot {
   -webkit-text-emphasis: filled dot;
   text-emphasis: filled dot;
+}
+
+.reader-prose .reader-em-sesame-open {
+  -webkit-text-emphasis: open sesame;
+  text-emphasis: open sesame;
+}
+
+.reader-prose .reader-em-dot-open {
+  -webkit-text-emphasis: open circle;
+  text-emphasis: open circle;
+}
+
+.reader-prose .reader-scene-break {
+  border: 0;
+  border-block-start: 1px solid currentColor;
+  inline-size: 45%;
+  margin-inline: auto;
+  margin-block: 1em;
+  opacity: 0.65;
 }
 
 .reader-prose rt {

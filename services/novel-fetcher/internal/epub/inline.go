@@ -72,7 +72,15 @@ func (s *splitter) indexNotes(files []string, bodies map[string]*node, xhtml map
 	s.notes = map[*node]string{}
 	remaining := 8 << 20
 	for _, file := range targets {
+		paragraphs := map[*node]*node{}
 		bodies[file].walk(func(n *node) {
+			if n.tag == "p" || n.tag == "li" {
+				for _, child := range n.children {
+					if child.attr("id") != "" && (child.tag == "a" || len(child.children) == 0) {
+						paragraphs[child] = n
+					}
+				}
+			}
 			if n.tag == "" || s.err != nil {
 				return
 			}
@@ -82,6 +90,9 @@ func (s *splitter) indexNotes(files []string, bodies map[string]*node, xhtml map
 				return
 			}
 			delete(refs, key)
+			if parent := paragraphs[n]; parent != nil {
+				n = parent
+			}
 			text := html.EscapeString(noteText(n))
 			if text == "" {
 				return

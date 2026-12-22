@@ -317,7 +317,7 @@ func parseReaderInlineNodes(nodes []*readerHTMLNode) ([]ReaderInline, bool) {
 			}
 			continue
 		}
-		if node.name == "img" {
+		if node.name == "img" && readerNodeAttr(node, "class") == "reader-gaiji" {
 			src := readerNodeAttr(node, "src")
 			if strings.HasPrefix(src, "/api/library/novels/") && strings.Contains(src, "/assets/assets/volumes/") {
 				alt := readerNodeAttr(node, "alt")
@@ -391,7 +391,7 @@ func parseReaderInlineNodes(nodes []*readerHTMLNode) ([]ReaderInline, bool) {
 						continue
 					}
 					switch class {
-					case "reader-em-sesame", "reader-em-dot":
+					case "reader-em-sesame", "reader-em-dot", "reader-em-sesame-open", "reader-em-dot-open":
 						if t.Emphasis == "" {
 							childTokens[i].Emphasis = strings.TrimPrefix(class, "reader-em-")
 						}

@@ -258,7 +258,7 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 		s.file = name
 		s.loadStyles(heads[name])
 		s.start(titles[target{name, ""}])
-		s.visit(body)
+		s.visit(body, bookStyle{})
 		if s.err != nil {
 			return nil, s.err
 		}

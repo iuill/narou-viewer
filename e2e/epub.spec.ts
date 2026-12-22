@@ -71,6 +71,9 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect(page.locator(".reader-bold")).toHaveText("の");
     await expect(page.locator(".reader-underline")).toHaveText("説明");
     await expect(page.locator(".reader-gaiji")).toHaveJSProperty("naturalWidth", 1);
+    await expect(page.locator(".reader-scene-break")).toBeVisible();
+    await expect(page.locator('img[alt="地図"]')).not.toHaveClass(/reader-gaiji/);
+    await expect(page.locator(".reader-html-fragment p").filter({ hasText: "地図の説明" })).toBeVisible();
     await page.locator(".reader-noteref").click();
     const note = page.getByRole("dialog", { name: "脚注" });
     await expect(note).toContainText("合成の脚注文です。");

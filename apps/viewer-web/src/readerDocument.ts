@@ -414,7 +414,9 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
   return tokens
     .map((token) => {
       const classes = [];
-      if ("emphasis" in token && (token.emphasis === "dot" || token.emphasis === "sesame")) classes.push(`reader-em-${token.emphasis}`);
+      if ("emphasis" in token && token.emphasis && ["dot", "sesame", "dot-open", "sesame-open"].includes(token.emphasis)) {
+        classes.push(`reader-em-${token.emphasis}`);
+      }
       if ("bold" in token && token.bold) classes.push("reader-bold");
       if ("underline" in token && token.underline) classes.push("reader-underline");
       const decoration = classes.join(" ") || undefined;

@@ -114,7 +114,7 @@ func (s *splitter) image(n *node) {
 	s.paragraph.WriteString(`<img src="` + src + `" alt="` + alt + `"` + class + `>`)
 }
 
-func (s *splitter) visit(n *node) {
+func (s *splitter) visit(n *node, inherited bookStyle) {
 	if s.err != nil {
 		return
 	}
@@ -125,7 +125,11 @@ func (s *splitter) visit(n *node) {
 	case "style", "nav", "rp":
 		return
 	case "":
-		s.paragraph.WriteString(html.EscapeString(n.data))
+		text := html.EscapeString(n.data)
+		if class := inherited.classes(); class != "" && strings.TrimSpace(n.data) != "" {
+			text = `<span class="` + class + `">` + text + "</span>"
+		}
+		s.paragraph.WriteString(text)
 		s.chars += utf8.RuneCountInString(strings.TrimSpace(n.data))
 		return
 	}
@@ -140,7 +144,7 @@ func (s *splitter) visit(n *node) {
 		}
 		return
 	}
-	style := s.styleFor(n)
+	inherited.apply(s.styleFor(n))
 	switch n.tag {
 	case "a":
 		if noteRef(n) {
@@ -174,6 +178,10 @@ func (s *splitter) visit(n *node) {
 	case "img", "image":
 		s.image(n)
 		return
+	case "hr":
+		s.flush()
+		s.content.WriteString(`<hr class="reader-scene-break">`)
+		return
 	case "br":
 		s.paragraph.WriteString("<br>")
 		return
@@ -205,9 +213,11 @@ func (s *splitter) visit(n *node) {
 		s.flush()
 		defer s.flush()
 	}
-	switch n.tag {
-	case "span", "em", "strong", "b", "u", "ruby", "p":
-		if class := style.classes(); class != "" {
+	// Keep ruby and tcy atomic. Other styles are emitted on text leaves so
+	// descendants can reset inherited styles and illustrations stay unwrapped.
+	if open != "" {
+		if class := inherited.classes(); class != "" {
+			inherited = bookStyle{}
 			open = `<span class="` + class + `">` + open
 			close += "</span>"
 		}
@@ -217,7 +227,7 @@ func (s *splitter) visit(n *node) {
 	}
 	s.paragraph.WriteString(open)
 	for _, child := range n.children {
-		s.visit(child)
+		s.visit(child, inherited)
 	}
 	s.paragraph.WriteString(close)
 	if close != "" {
