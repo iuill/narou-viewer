@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
@@ -772,7 +773,7 @@ func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, co
 	raw, _ := json.MarshalIndent(payload, "", "  ")
 	userPrompt := string(raw)
 	responseFormat := parallelIdentityClusterResponseFormat()
-	promptTokens := estimateOpenRouterChatRequestTokens([]ai.ChatMessage{
+	promptTokens := airuntime.EstimateOpenRouterChatRequestTokens([]ai.ChatMessage{
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}, nil, responseFormat)
@@ -780,7 +781,7 @@ func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, co
 		timing.limit(&timing.promptLimits, "prompt_limit", len(candidates))
 		return nil, ai.UsageRequest{}, fmt.Errorf("%w for one-shot identity resolution: estimated prompt tokens %d exceeds limit %d; use serial or reduce target episodes.", errParallelIdentityOneShotTooLarge, promptTokens, maxTokens)
 	}
-	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.1)
+	maxTokens, temperature, err := airuntime.ResolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.1, errOpenRouterContextTooLarge)
 	if err != nil {
 		if errors.Is(err, errOpenRouterContextTooLarge) {
 			timing.limit(&timing.contextLimits, "model_context_limit", len(candidates))
@@ -801,17 +802,11 @@ func (r *Runtime) resolveParallelIdentityClustersRequest(ctx context.Context, co
 	var decoded struct {
 		Clusters []parallelIdentityCluster `json:"clusters"`
 	}
-	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, ai.OpenRouterConfig{
-		APIKey:            config.APIKey,
-		ModelID:           config.ModelID,
-		ProviderOrder:     config.ProviderOrder,
-		AllowFallbacks:    config.AllowFallbacks,
-		RequireParameters: config.RequireParameters,
-		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       temperature,
-		MaxTokens:         maxTokens,
-		ResponseFormat:    responseFormat,
-	}, []ai.ChatMessage{
+	requestConfig := airuntime.ChatConfig(config)
+	requestConfig.MaxTokens = maxTokens
+	requestConfig.Temperature = temperature
+	requestConfig.ResponseFormat = responseFormat
+	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, requestConfig, []ai.ChatMessage{
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}, func(result ai.ChatResult) error {
@@ -1100,26 +1095,20 @@ func (r *Runtime) discoverParallelIdentityNamesForBatch(ctx context.Context, con
 	}
 	raw, _ := json.MarshalIndent(payload, "", "  ")
 	userPrompt := string(raw)
-	promptTokens := estimateOpenRouterChatRequestTokens([]ai.ChatMessage{
+	promptTokens := airuntime.EstimateOpenRouterChatRequestTokens([]ai.ChatMessage{
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}, nil, responseFormat)
-	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, 2048, promptTokens, 0.1)
+	maxTokens, temperature, err := airuntime.ResolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, 2048, promptTokens, 0.1, errOpenRouterContextTooLarge)
 	if err != nil {
 		return nil, ai.UsageRequest{}, err
 	}
 	var normalized []parallelIdentityDiscoveredName
-	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, ai.OpenRouterConfig{
-		APIKey:            config.APIKey,
-		ModelID:           config.ModelID,
-		ProviderOrder:     config.ProviderOrder,
-		AllowFallbacks:    config.AllowFallbacks,
-		RequireParameters: config.RequireParameters,
-		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       temperature,
-		MaxTokens:         maxTokens,
-		ResponseFormat:    responseFormat,
-	}, []ai.ChatMessage{
+	requestConfig := airuntime.ChatConfig(config)
+	requestConfig.MaxTokens = maxTokens
+	requestConfig.Temperature = temperature
+	requestConfig.ResponseFormat = responseFormat
+	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, requestConfig, []ai.ChatMessage{
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}, func(result ai.ChatResult) error {
@@ -1320,7 +1309,7 @@ func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, 
 	raw, _ := json.MarshalIndent(payload, "", "  ")
 	userPrompt := string(raw)
 	responseFormat := parallelIdentityCorrectionResponseFormat()
-	promptTokens := estimateOpenRouterChatRequestTokens([]ai.ChatMessage{
+	promptTokens := airuntime.EstimateOpenRouterChatRequestTokens([]ai.ChatMessage{
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}, nil, responseFormat)
@@ -1328,7 +1317,7 @@ func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, 
 		timing.limit(&timing.promptLimits, "prompt_limit", len(generated))
 		return nil, ai.UsageRequest{}, fmt.Errorf("%w for one-shot correction: estimated prompt tokens %d exceeds limit %d; use serial or reduce target episodes.", errParallelIdentityOneShotTooLarge, promptTokens, maxTokens)
 	}
-	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.1)
+	maxTokens, temperature, err := airuntime.ResolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.1, errOpenRouterContextTooLarge)
 	if err != nil {
 		if errors.Is(err, errOpenRouterContextTooLarge) {
 			timing.limit(&timing.contextLimits, "model_context_limit", len(generated))
@@ -1346,17 +1335,11 @@ func (r *Runtime) correctParallelIdentityCharactersRequest(ctx context.Context, 
 	var decoded struct {
 		Characters []parallelIdentityCorrection `json:"characters"`
 	}
-	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, ai.OpenRouterConfig{
-		APIKey:            config.APIKey,
-		ModelID:           config.ModelID,
-		ProviderOrder:     config.ProviderOrder,
-		AllowFallbacks:    config.AllowFallbacks,
-		RequireParameters: config.RequireParameters,
-		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       temperature,
-		MaxTokens:         maxTokens,
-		ResponseFormat:    responseFormat,
-	}, []ai.ChatMessage{
+	requestConfig := airuntime.ChatConfig(config)
+	requestConfig.MaxTokens = maxTokens
+	requestConfig.Temperature = temperature
+	requestConfig.ResponseFormat = responseFormat
+	result, outputAttempts, err := generateOpenRouterChatWithOutputRetry(ctx, requestConfig, []ai.ChatMessage{
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}, func(result ai.ChatResult) error {

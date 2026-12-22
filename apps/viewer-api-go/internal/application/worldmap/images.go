@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/novelstate"
@@ -86,7 +87,7 @@ func (s *Service) StartImages(workerCtx context.Context, novelID, id string, cou
 	if config == nil {
 		return Session{}, ErrImageModel
 	}
-	batch := imageBatch{count: count, version: version, model: ai.OpenRouterConfig{APIKey: config.APIKey, ModelID: config.ImageModel}}
+	batch := imageBatch{count: count, version: version, model: airuntime.ImageConfig(config)}
 	if err := batch.validate(); err != nil {
 		return Session{}, err
 	}

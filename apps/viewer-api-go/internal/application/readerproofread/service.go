@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
 	"narou-viewer/apps/viewer-api-go/internal/fsatomic"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -198,12 +199,9 @@ func (s *Service) generateOnce(ctx context.Context, novelID string, episodeIndex
 	if err != nil {
 		return Response{}, err
 	}
-	openRouterConfig := ai.OpenRouterConfig{
-		APIKey: config.APIKey, ModelID: config.ModelID, ProviderOrder: config.ProviderOrder,
-		AllowFallbacks: config.AllowFallbacks, RequireParameters: config.RequireParameters,
-		ReasoningEffort: config.ReasoningEffort, MaxTokens: 12000,
-		ResponseFormat: proofreadResponseFormat(),
-	}
+	openRouterConfig := airuntime.ChatConfig(config)
+	openRouterConfig.MaxTokens = 12000
+	openRouterConfig.ResponseFormat = proofreadResponseFormat()
 	started := time.Now()
 	messages := []ai.ChatMessage{
 		{Role: "system", Content: proofreadInstructions()},
@@ -701,28 +699,24 @@ func (s *Service) recordUsage(started time.Time, novelID string, episodeIndex st
 	}
 	modelID, profileID, profileLabel := config.ModelID, config.ProfileID, config.ProfileLabel
 	feature, workflow, runID := ai.FeatureReaderProofread, "reader_proofread", fmt.Sprintf("reader-proofread-%d", started.UnixNano())
-	answerChars, inputTokens, outputTokens, totalTokens := 0, 0, 0, 0
-	totalCost := 0.0
+	answerChars := 0
+	var usage ai.ChatResult
 	requests := make([]ai.UsageRequest, 0, len(results))
 	for index, result := range results {
 		answerChars += len([]rune(result.Answer))
-		inputTokens += result.InputTokens
-		outputTokens += result.OutputTokens
-		totalTokens += result.TotalTokens
-		totalCost += result.Cost
+		usage.AddUsage(result)
 		requests = append(requests, ai.UsageRequest{
 			RequestIndex: index, Kind: "reader_proofread", InputTokens: result.InputTokens,
 			OutputTokens: result.OutputTokens, TotalTokens: result.TotalTokens, Cost: result.Cost,
 		})
 	}
-	if err := ai.SaveUsageRun(s.usageDBPath, ai.UsageRun{
+	if err := airuntime.SaveUsage(s.usageDBPath, ai.UsageRun{
 		RunID: runID, Feature: feature, WorkflowName: workflow, Status: status,
 		StartedAt: started.UTC().Format(time.RFC3339Nano), FinishedAt: now.UTC().Format(time.RFC3339Nano),
 		ElapsedMs: int(now.Sub(started).Milliseconds()), NovelID: &novelID, CurrentEpisodeIndex: &episodeIndex,
 		ModelID: &modelID, ProfileID: &profileID, ProfileLabel: &profileLabel, GenerationMode: "remote",
-		AnswerChars: answerChars, RequestCount: len(results), InputTokens: inputTokens,
-		OutputTokens: outputTokens, TotalTokens: totalTokens, TotalCost: totalCost, ErrorMessage: errorMessage, Requests: requests,
-	}); err != nil {
+		AnswerChars: answerChars, RequestCount: len(results), ErrorMessage: errorMessage, Requests: requests,
+	}, usage); err != nil {
 		log.Printf("viewer-api-go: failed to save reader proofread usage: %v", err)
 	}
 }

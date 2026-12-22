@@ -1,4 +1,4 @@
-package readerassistant
+package readertools
 
 import (
 	"errors"
@@ -28,9 +28,9 @@ func knowledgeLookupParameters(description string) map[string]any {
 	}, "required": []string{"name"}, "additionalProperties": false}
 }
 
-func (s *Service) executeKnowledgeTool(scope readerAssistantContext, tool string, args map[string]any) readerAssistantToolResult {
+func (s *Service) executeKnowledgeTool(scope Context, tool string, args map[string]any) ToolResult {
 	lookup := tool == "lookup_character" || tool == "lookup_term"
-	boundary := scope.spoilerBoundaryEpisodeIndex()
+	boundary := scope.BoundaryIndex()
 	var result map[string]any
 	if lookup {
 		text, ok := args["name"].(string)
@@ -57,7 +57,7 @@ func (s *Service) executeKnowledgeTool(scope readerAssistantContext, tool string
 			result = s.listTermsResult(scope.NovelID, boundary, scope.TocEpisodes)
 		}
 	}
-	return readerAssistantToolResult{Name: tool, Result: result}
+	return ToolResult{Name: tool, Result: result}
 }
 
 func (s *Service) listCharactersResult(novelID, boundary string, toc []library.TocEpisodeSummary) map[string]any {

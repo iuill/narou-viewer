@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
-	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/store"
@@ -211,7 +211,7 @@ func TestAppearanceEnrichmentUsesScopedProfileAndOlderBodyWithoutChangingScene(t
 			} else {
 				lib.texts["4"] = "リオは灰色の髪を結んだ。"
 			}
-			s := New(lib, readerassistant.NewService(readerassistant.Dependencies{Library: lib, StateDir: dir}), dir, filepath.Join(dir, "usage.sqlite"))
+			s := New(lib, readertools.NewService(readertools.Dependencies{Library: lib, StateDir: dir}), dir, filepath.Join(dir, "usage.sqlite"))
 			s.resolve = func() (*store.ResolvedAIGenerationConfig, error) {
 				return &store.ResolvedAIGenerationConfig{APIKey: "mock-key", ModelID: "text-model", ImageModel: "image-model"}, nil
 			}
@@ -354,7 +354,7 @@ func TestRecapUsesPreviousEpisodeOnlyAndSavesSeparately(t *testing.T) {
 		}
 		return ai.ChatResult{Answer: answer}, nil
 	}
-	s.search = func(context.Context, readerassistant.Context, string, int, int, int) map[string]any {
+	s.search = func(context.Context, readertools.Context, string, int, int, int) map[string]any {
 		t.Fatal("recap must not look up earlier character information")
 		return nil
 	}

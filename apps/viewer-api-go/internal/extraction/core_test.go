@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"narou-viewer/apps/viewer-api-go/internal/ai"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/terms"
@@ -287,7 +288,7 @@ func TestExtractionHistoryHelpers(t *testing.T) {
 	if got := PositiveEnvInt("EXTRACTION_TEST_INT", 7); got != 11 {
 		t.Fatalf("positive env int should be used, got %d", got)
 	}
-	if EstimateTokenCount("") != 0 || EstimateTokenCount("abc") <= 0 {
+	if ai.EstimateTokenCount("") != 0 || ai.EstimateTokenCount("abc") <= 0 {
 		t.Fatal("token estimate should ignore blank text and count non-empty text")
 	}
 	if CompareEpisodeString("10", "2") <= 0 || CompareEpisodeString("same", "same") != 0 || CompareEpisodeString("alpha", "beta") >= 0 {

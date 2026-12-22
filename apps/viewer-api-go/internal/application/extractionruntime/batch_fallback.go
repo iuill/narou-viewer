@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
 )
 
 type extractionBatchAttempt struct {
@@ -130,7 +131,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 	go func() {
 		completed <- completedAttempt{0, attempt(retryCtx, main, mainMessages, "extraction_batch_retry")}
 	}()
-	promptTokens := estimateOpenRouterChatRequestTokens(messages, nil, schemaFormat)
+	promptTokens := airuntime.EstimateOpenRouterChatRequestTokens(messages, nil, schemaFormat)
 	for slot, modelID := range fallbackModels {
 		if modelID == "" {
 			continue
@@ -142,7 +143,7 @@ func (r *Runtime) generateExtractionBatchWithFallback(
 				APIKey: main.APIKey, ModelID: modelID, AllowFallbacks: true,
 				ResponseFormat: schemaFormat,
 			}
-			maxTokens, temperature, err := resolveOpenRouterGenerationOptions(retryCtx, fallback.APIKey, fallback.ModelID, nil, extractionDefaultMaxTokens, promptTokens, 0.2)
+			maxTokens, temperature, err := airuntime.ResolveOpenRouterGenerationOptions(retryCtx, fallback.APIKey, fallback.ModelID, nil, extractionDefaultMaxTokens, promptTokens, 0.2, errOpenRouterContextTooLarge)
 			if err == nil && maxTokens < extractionMinimumCompletionTokens {
 				err = errOpenRouterContextTooLarge
 			}

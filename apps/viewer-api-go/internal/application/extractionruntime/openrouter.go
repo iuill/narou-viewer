@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
@@ -54,7 +55,7 @@ func (r *Runtime) batchFitsContextForFocus(ctx context.Context, config *store.Re
 	promptTokens := prepared.PromptTokens
 	r.log("context_fit_token_estimate", stageStartedAt, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "batch", batch.BatchIndex, "promptTokens", promptTokens)
 	stageStartedAt = time.Now()
-	maxTokens, err := resolveOpenRouterMaxOutputTokens(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens)
+	maxTokens, err := airuntime.ResolveOpenRouterMaxOutputTokens(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, errOpenRouterContextTooLarge)
 	status := "ok"
 	if err != nil {
 		status = "error"
@@ -85,7 +86,7 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 	promptTokens := prepared.PromptTokens
 	r.log("batch_token_estimate", stageStartedAt, "novelId", novelID, "upToEpisodeIndex", upToEpisodeIndex, "batch", batch.BatchIndex, "promptTokens", promptTokens)
 	stageStartedAt = time.Now()
-	maxTokens, temperature, err := resolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.2)
+	maxTokens, temperature, err := airuntime.ResolveOpenRouterGenerationOptions(ctx, config.APIKey, config.ModelID, config.ProviderOrder, extractionDefaultMaxTokens, promptTokens, 0.2, errOpenRouterContextTooLarge)
 	status := "ok"
 	if err != nil {
 		status = "error"
@@ -102,17 +103,10 @@ func (r *Runtime) generateOpenRouterBatchForFocus(ctx context.Context, config *s
 	if len(batch.EpisodeIndexes) > 0 {
 		fallbackEpisodeIndex = batch.EpisodeIndexes[len(batch.EpisodeIndexes)-1]
 	}
-	requestConfig := ai.OpenRouterConfig{
-		APIKey:            config.APIKey,
-		ModelID:           config.ModelID,
-		ProviderOrder:     config.ProviderOrder,
-		AllowFallbacks:    config.AllowFallbacks,
-		RequireParameters: config.RequireParameters,
-		ReasoningEffort:   config.ReasoningEffort,
-		Temperature:       temperature,
-		MaxTokens:         maxTokens,
-		ResponseFormat:    prepared.ResponseFormat,
-	}
+	requestConfig := airuntime.ChatConfig(config)
+	requestConfig.MaxTokens = maxTokens
+	requestConfig.Temperature = temperature
+	requestConfig.ResponseFormat = prepared.ResponseFormat
 	decode := func(result ai.ChatResult) (extractionDelta, error) {
 		normalizedAnswer, scalarErr := normalizeExtractionEpisodeIndexScalars([]byte(result.Answer), fallbackEpisodeIndex, prepared.ModelToActualEpisodeIndex)
 		if scalarErr != nil {
@@ -470,7 +464,7 @@ func prepareExtractionRequest(config *store.ResolvedAIGenerationConfig, novelID 
 	return preparedExtractionRequest{
 		Messages:                  messages,
 		ResponseFormat:            responseFormat,
-		PromptTokens:              estimateOpenRouterChatRequestTokens(messages, nil, responseFormat),
+		PromptTokens:              airuntime.EstimateOpenRouterChatRequestTokens(messages, nil, responseFormat),
 		ModelToActualEpisodeIndex: modelToActualEpisodeIndex,
 	}
 }
@@ -536,7 +530,7 @@ func extractionBatchWithModelEpisodeReferences(batch extractionBatch, upToEpisod
 func extractionUsageRequestForBatch(index int, batch extractionBatch) ai.UsageRequest {
 	inputTokens := 0
 	for _, chunk := range batch.Chunks {
-		inputTokens += estimateTokenCount(chunk.Text)
+		inputTokens += ai.EstimateTokenCount(chunk.Text)
 	}
 	return ai.UsageRequest{
 		RequestIndex: index,

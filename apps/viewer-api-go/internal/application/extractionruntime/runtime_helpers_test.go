@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
+	"narou-viewer/apps/viewer-api-go/internal/application/airuntime"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	core "narou-viewer/apps/viewer-api-go/internal/extraction"
@@ -26,12 +27,12 @@ func TestRuntimeHelperCoverage(t *testing.T) {
 		t.Fatalf("FormatTimingFields = %q", got)
 	}
 
-	tokens := estimateChatMessagesTokenCount([]ai.ChatMessage{
+	tokens := airuntime.EstimateChatMessagesTokenCount([]ai.ChatMessage{
 		{Role: "system", Content: "alpha beta"},
 		{Role: "user", Content: "gamma"},
 	})
 	if tokens <= 0 {
-		t.Fatalf("estimateChatMessagesTokenCount = %d", tokens)
+		t.Fatalf("airuntime.EstimateChatMessagesTokenCount = %d", tokens)
 	}
 
 	inline := core.RenderInlineTokens([]library.ReaderInline{

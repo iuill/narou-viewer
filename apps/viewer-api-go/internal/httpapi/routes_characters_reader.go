@@ -17,6 +17,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/extractionjobs"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
@@ -233,7 +234,7 @@ func (s *Server) handleNovelSearch(w http.ResponseWriter, r *http.Request, novel
 		"endEpisodeNumber":   len(toc.Episodes),
 		"maxResults":         novelSearchMaxResults,
 	})
-	result := s.readerAssistant.ExecuteTool(r.Context(), readerassistant.Context{
+	result := s.readerAssistant.Tools.ExecuteTool(r.Context(), readertools.Context{
 		NovelID:                      novelID,
 		NovelTitle:                   toc.Title,
 		CurrentEpisodeIndex:          lastEpisodeIndex,
@@ -822,7 +823,7 @@ func (s *Server) handleReaderAssistantChat(w http.ResponseWriter, r *http.Reques
 		ReaderPosition:              readerPosition,
 		Message:                     message,
 		History:                     history,
-	}, readerassistant.StreamSink(writeStreamEvent))
+	}, readertools.StreamSink(writeStreamEvent))
 	if err != nil {
 		if r.Context().Err() != nil {
 			return
