@@ -9,6 +9,7 @@ import { generateIllustration, getIllustrationRecap, type Illustration, type Ill
 import type { IllustrationTarget } from "./paragraph";
 
 export function IllustrationDialog({
+  sourceContentEtag,
   getTarget,
   episodeIndex,
   novelId,
@@ -17,6 +18,7 @@ export function IllustrationDialog({
   previousEpisodeIndex,
   illustrations
 }: {
+  sourceContentEtag: string | undefined;
   getTarget: () => IllustrationTarget | null;
   episodeIndex: string;
   novelId: string;
@@ -167,7 +169,9 @@ export function IllustrationDialog({
             <div className="reader-panel-card illustration-result">
               <img alt={recap ? "前話のAI挿絵" : "この話のAI挿絵"} src={memoAssetUrl(novelId, preview.assetId)} />
               {preview.scene ? <p>{preview.scene}</p> : null}
-              {!recap && generated ? <p role="status">作品メモに保存し、対象の段落の直後に追加しました。</p> : null}
+              {!recap && preview.position && sourceContentEtag && preview.position.contentEtag !== sourceContentEtag ? (
+                <p role="status">本文の版が異なるため、この挿絵は本文中に表示していません。作品メモとこのパネルで確認できます。</p>
+              ) : !recap && generated?.memoId === preview.memoId ? <p role="status">作品メモに保存し、対象の段落の直後に追加しました。</p> : null}
             </div>
             {!recap && items.length > 1 ? (
               <fieldset className="reader-actions illustration-thumbnails">
@@ -188,7 +192,7 @@ export function IllustrationDialog({
             {recap ? <p>作品メモに保存済みです。削除は作品メモから行えます。</p> : null}
             {busy || recap || !target ? null : (
               <>
-                {recap || target ? <p>{planNotice}</p> : null}
+                <p>{planNotice}</p>
                 <p>この段落までに保存した場面名も送って、別の場面を探します。テキスト生成にも料金がかかる場合があります。削除は作品メモから行えます。</p>
                 {error ? <p role="alert">{error}</p> : null}
                 <div className="reader-actions">

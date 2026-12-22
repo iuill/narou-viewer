@@ -3,7 +3,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Illustration } from "../src/features/illustration/api";
-import { illustrationContentEtag } from "../src/features/illustration/paragraph";
 import { IllustrationDialog } from "../src/features/illustration/IllustrationDialog";
 import { episodeIllustrationChangedEvent } from "../src/features/memos/illustrationEvents";
 
@@ -36,7 +35,7 @@ async function render(illustrations: Illustration[] = [], previousEpisodeIndex: 
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
   await act(async () => root?.render(
-    <IllustrationDialog getTarget={() => ({ position, continues: true })} novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} previousEpisodeIndex={previousEpisodeIndex} previousEpisodeFetched={previousEpisodeFetched} />
+    <IllustrationDialog sourceContentEtag={position.contentEtag} getTarget={() => ({ position, continues: true })} novelId="fixture" episodeIndex="3" onClose={onClose} illustrations={illustrations} previousEpisodeIndex={previousEpisodeIndex} previousEpisodeFetched={previousEpisodeFetched} />
   ));
   return {
     container,
@@ -71,12 +70,14 @@ afterEach(async () => {
 });
 
 describe("AI挿絵の確認", () => {
-  it("旧キャッシュでは補正用の接尾辞だけを除き、新しい応答では原文の版を優先する", () => {
-    const contentEtag = "fixture-reader-corrections-q1h1p1a1t0d0";
-    expect(illustrationContentEtag({ contentEtag })).toBe("fixture");
-    expect(illustrationContentEtag({ contentEtag: contentEtag + "-r0123456789abcdef" })).toBe("fixture");
-    expect(illustrationContentEtag({ contentEtag, sourceContentEtag: "original" })).toBe("original");
-    expect(illustrationContentEtag({ contentEtag: contentEtag + "-unknown" })).toBe(contentEtag + "-unknown");
+  it("本文の版が異なる挿絵を選んだときだけ非表示の理由を伝える", async () => {
+    const { container } = await render([
+      { assetId: "old.png", memoId: "old", scene: "門", position: { ...position, contentEtag: "old" } },
+      { assetId: "new.png", memoId: "new", scene: "橋", position }
+    ]);
+    expect(container.textContent).toContain("本文の版が異なるため");
+    await click(container, "橋");
+    expect(container.textContent).not.toContain("本文の版が異なるため");
   });
 
   it("保存済みの画像を再表示するだけでは生成せず、閉じられる", async () => {

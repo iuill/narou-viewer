@@ -1722,17 +1722,23 @@ func TestServerRoutesCoverContractLikePaths(t *testing.T) {
 	if episode["title"] != "Episode 1" {
 		t.Fatalf("unexpected episode: %+v", episode)
 	}
-	if episode["contentEtag"] != "hash-1-reader-corrections-q1h1p1a1t0d0" {
+	if episode["contentEtag"] != "hash-1-reader-v2-corrections-q1h1p1a1t0d0" {
 		t.Fatalf("episode response etag should include reader correction settings: %+v", episode)
 	}
 	etagResponse := httptest.NewRecorder()
 	etagRequest := httptest.NewRequest(http.MethodGet, "/api/library/novels/"+novelID+"/episodes/"+episodeIndex, nil)
+	oldCache := httptest.NewRecorder()
 	etagRequest.Header.Set("If-None-Match", `"hash-1-reader-corrections-q1h1p1a1t0d0"`)
+	handler.ServeHTTP(oldCache, etagRequest)
+	if oldCache.Code != http.StatusOK || !strings.Contains(oldCache.Body.String(), `"sourceContentEtag":"body-v1:`) {
+		t.Fatal("old cached episode was not refreshed with the body version")
+	}
+	etagRequest.Header.Set("If-None-Match", `"hash-1-reader-v2-corrections-q1h1p1a1t0d0"`)
 	handler.ServeHTTP(etagResponse, etagRequest)
 	if etagResponse.Code != http.StatusNotModified {
 		t.Fatalf("expected 304 for matching etag, got %d body=%s", etagResponse.Code, etagResponse.Body.String())
 	}
-	if etagResponse.Header().Get("ETag") != `"hash-1-reader-corrections-q1h1p1a1t0d0"` {
+	if etagResponse.Header().Get("ETag") != `"hash-1-reader-v2-corrections-q1h1p1a1t0d0"` {
 		t.Fatalf("304 response should include etag, got %q", etagResponse.Header().Get("ETag"))
 	}
 	staleEtagResponse := httptest.NewRecorder()
@@ -1755,7 +1761,7 @@ func TestServerRoutesCoverContractLikePaths(t *testing.T) {
 		t.Fatalf("partial novel reader settings update should preserve omitted fields: %+v", partialUpdatedReaderSettings)
 	}
 	correctedEpisode := requestJSON(t, handler, http.MethodGet, "/api/library/novels/"+novelID+"/episodes/"+episodeIndex, nil, http.StatusOK)
-	if correctedEpisode["contentEtag"] != "hash-1-reader-corrections-q0h1p1a1t0d0" {
+	if correctedEpisode["contentEtag"] != "hash-1-reader-v2-corrections-q0h1p1a1t0d0" {
 		t.Fatalf("corrected episode should include correction etag key: %+v", correctedEpisode)
 	}
 	halfwidthUpdatedReaderSettings := requestJSON(t, handler, http.MethodPut, "/api/library/novels/"+novelID+"/reader-settings", map[string]any{
@@ -1766,7 +1772,7 @@ func TestServerRoutesCoverContractLikePaths(t *testing.T) {
 		t.Fatalf("halfwidth partial update should preserve omitted fields: %+v", halfwidthUpdatedReaderSettings)
 	}
 	halfwidthDisabledEpisode := requestJSON(t, handler, http.MethodGet, "/api/library/novels/"+novelID+"/episodes/"+episodeIndex, nil, http.StatusOK)
-	if halfwidthDisabledEpisode["contentEtag"] != "hash-1-reader-corrections-q0h1p1a0t0d0" {
+	if halfwidthDisabledEpisode["contentEtag"] != "hash-1-reader-v2-corrections-q0h1p1a0t0d0" {
 		t.Fatalf("halfwidth disabled episode should include a0 correction etag key: %+v", halfwidthDisabledEpisode)
 	}
 	customUpdatedReaderSettings := requestJSON(t, handler, http.MethodPut, "/api/library/novels/"+novelID+"/reader-settings", map[string]any{
@@ -1782,7 +1788,7 @@ func TestServerRoutesCoverContractLikePaths(t *testing.T) {
 	}
 	customCorrectedEpisode := requestJSON(t, handler, http.MethodGet, "/api/library/novels/"+novelID+"/episodes/"+episodeIndex, nil, http.StatusOK)
 	customETag, _ := customCorrectedEpisode["contentEtag"].(string)
-	if !strings.HasPrefix(customETag, "hash-1-reader-corrections-q0h1p1a0t0d0-r") {
+	if !strings.HasPrefix(customETag, "hash-1-reader-v2-corrections-q0h1p1a0t0d0-r") {
 		t.Fatalf("custom replacement hash should be included in episode ETag: %+v", customCorrectedEpisode)
 	}
 	requestJSON(t, handler, http.MethodPut, "/api/library/novels/"+novelID+"/reader-settings", map[string]any{

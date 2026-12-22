@@ -20,12 +20,11 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   let saved: Array<typeof scenes[number] & { position: typeof position }> = [];
   let imageRequests = 0;
   let planRequests = 0;
-  // Simulate a cached episode from before sourceContentEtag was added.
   let sourceEtag = "";
   await page.route("**/episodes/2", async (route) => {
     const response = await route.fetch();
-    const { sourceContentEtag, ...cached } = await response.json();
-    sourceEtag = sourceContentEtag;
+    const cached = await response.json();
+    sourceEtag = cached.sourceContentEtag;
     // A single paragraph spanning pages with explicit line breaks, as in some EPUBs.
     const blocks = cached.readerDocument.blocks;
     const body = blocks.filter((block: { type: string; section: string }) => block.type === "paragraph" && block.section === "body");

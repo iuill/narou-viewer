@@ -1,11 +1,6 @@
 import { getReaderVisiblePositionRange } from "../../readerPosition";
 import type { IllustrationPosition } from "./api";
 
-// Older cached responses have only the display ETag from EpisodeResponseETag.
-export function illustrationContentEtag(episode: { sourceContentEtag?: string; contentEtag: string }): string {
-  return episode.sourceContentEtag ?? episode.contentEtag.replace(/-reader-corrections-q[01]h[01]p[01]a[01]t[01]d[01](?:-r[0-9a-f]{16})?$/, "");
-}
-
 export type IllustrationTarget = {
   position: IllustrationPosition;
   continues: boolean;

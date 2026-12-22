@@ -67,7 +67,7 @@ func TestGetEpisodeAppliesReaderCorrectionsAndResponseETag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetEpisode returned error: %v", err)
 	}
-	if view.ETag != "content-etag-reader-corrections-q1h1p1a1t0d0" || view.Episode.ContentEtag != view.ETag {
+	if view.ETag != "content-etag-reader-v2-corrections-q1h1p1a1t0d0" || view.Episode.ContentEtag != view.ETag {
 		t.Fatalf("reader correction ETag should be reflected: %+v", view)
 	}
 }
@@ -94,7 +94,7 @@ func TestGetEpisodeAppliesCustomReplacementsAndVariesResponseETag(t *testing.T) 
 	if got := view.Episode.ReaderDocument.Blocks[0].Inlines[0].Text; got != "ここ最近" {
 		t.Fatalf("custom replacement was not applied: %q", got)
 	}
-	if view.ETag == "content-etag-reader-corrections-q0h0p0a0t0d0" || !strings.HasPrefix(view.ETag, "content-etag-reader-corrections-q0h0p0a0t0d0-r") {
+	if view.ETag == "content-etag-reader-v2-corrections-q0h0p0a0t0d0" || !strings.HasPrefix(view.ETag, "content-etag-reader-v2-corrections-q0h0p0a0t0d0-r") {
 		t.Fatalf("custom replacement hash should be reflected in ETag: %q", view.ETag)
 	}
 	other := EpisodeResponseETag("content-etag", library.ReaderCorrectionSettings{CustomReplacements: []library.ReaderReplacementRule{{From: "ココ最近", To: "近ごろ"}}})
@@ -214,4 +214,36 @@ func TestNilServiceReturnsZeroValues(t *testing.T) {
 
 func boolPtr(value bool) *bool {
 	return &value
+}
+
+func TestIllustrationVersionTracksOnlyOriginalBodyAndIndices(t *testing.T) {
+	version := func(raw, text, postscript string, shift bool) string {
+		blocks := []library.ReaderBlock{
+			{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{{Type: "text", Text: text}}},
+			{Type: "paragraph", Section: "postscript", Inlines: []library.ReaderInline{{Type: "text", Text: postscript}}},
+		}
+		if shift {
+			blocks = append([]library.ReaderBlock{{Type: "title"}}, blocks...)
+		}
+		state := &fakeState{settings: store.NovelReaderSettings{
+			Correction: store.NovelReaderCorrection{
+				CustomReplacements: []store.NovelReaderReplacementRule{{From: "原文", To: "補正"}},
+			},
+		}}
+		service := NewService(fakeLibrary{episode: &library.EpisodeResponse{
+			ContentEtag: raw, ReaderDocument: library.ReaderDocument{Blocks: blocks},
+		}}, state)
+		view, err := service.GetEpisode(context.Background(), "novel-1", "1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return view.Episode.SourceContentEtag
+	}
+	original := version("first", "原文", "後書き", false)
+	if original == "" || original != version("refetched", "原文", "変更", false) {
+		t.Fatal("refetch or postscript invalidated position")
+	}
+	if original == version("first", "補正", "後書き", false) || original == version("first", "原文", "後書き", true) {
+		t.Fatal("changed original or shifted block retained position")
+	}
 }

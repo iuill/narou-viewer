@@ -498,17 +498,19 @@ func TestParagraphBoundaryAndPersistence(t *testing.T) {
 		imageCalls++
 		return ai.GeneratedImage{Bytes: []byte("\x89PNG\r\n\x1a\nsynthetic")}, nil
 	}
+	body, _ := s.library.GetEpisode(ctx, "novel", "4")
+	edition := library.IllustrationContentETag(body.ReaderDocument)
 	for _, index := range []int{-1, 3, 4, 5} {
-		if _, err := s.PrepareAt(ctx, "novel", "4", memos.IllustrationPosition{AfterBlock: index, ContentEtag: "edition"}); !errors.Is(err, ErrPosition) {
+		if _, err := s.PrepareAt(ctx, "novel", "4", memos.IllustrationPosition{AfterBlock: index, ContentEtag: edition}); !errors.Is(err, ErrPosition) {
 			t.Fatal(err)
 		}
 	}
 	for _, br := range []int{-1, 2, 4} {
-		if _, err := s.PrepareAt(ctx, "novel", "4", memos.IllustrationPosition{AfterBlock: 1, BeforeBreak: br, ContentEtag: "edition"}); !errors.Is(err, ErrPosition) {
+		if _, err := s.PrepareAt(ctx, "novel", "4", memos.IllustrationPosition{AfterBlock: 1, BeforeBreak: br, ContentEtag: edition}); !errors.Is(err, ErrPosition) {
 			t.Fatal(br, err)
 		}
 	}
-	pos := memos.IllustrationPosition{AfterBlock: 1, BeforeBreak: 3, ContentEtag: "edition"}
+	pos := memos.IllustrationPosition{AfterBlock: 1, BeforeBreak: 3, ContentEtag: edition}
 	plan, err := s.PrepareAt(ctx, "novel", "4", pos)
 	if err != nil || plan.Position == nil || *plan.Position != pos {
 		t.Fatal(plan, err)
@@ -517,7 +519,7 @@ func TestParagraphBoundaryAndPersistence(t *testing.T) {
 	if _, err = s.Generate(ctx, "novel", "4", ImageRequest{Plan: plan}); !errors.Is(err, ErrPosition) || imageCalls != 0 {
 		t.Fatal(err)
 	}
-	plan.Position.ContentEtag = "edition"
+	plan.Position.ContentEtag = edition
 	if _, err = s.Generate(ctx, "novel", "4", ImageRequest{Plan: plan}); err != nil {
 		t.Fatal(err)
 	}
@@ -528,5 +530,23 @@ func TestParagraphBoundaryAndPersistence(t *testing.T) {
 	pos.BeforeBreak = 1
 	if _, err = s.PrepareAt(ctx, "novel", "4", pos); !errors.Is(err, ErrPlan) || calls != 2 {
 		t.Fatal(err)
+	}
+}
+
+func TestDuplicateSceneRequiresSameBodyVersion(t *testing.T) {
+	plan := Plan{Scene: "門", SceneKey: "key", Position: &memos.IllustrationPosition{ContentEtag: "current"}}
+	for _, source := range []*memos.Source{{Scene: "門"}, {SceneKey: "key"}} {
+		saved := []memos.Memo{{Source: source}}
+		if alreadyIllustrated(saved, plan) {
+			t.Fatal("unpositioned scene blocked plan")
+		}
+		source.Position = &memos.IllustrationPosition{ContentEtag: "old"}
+		if alreadyIllustrated(saved, plan) {
+			t.Fatal("old scene blocked plan")
+		}
+		source.Position.ContentEtag = "current"
+		if !alreadyIllustrated(saved, plan) {
+			t.Fatal("missed duplicate")
+		}
 	}
 }

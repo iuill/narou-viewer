@@ -165,6 +165,9 @@ func savedScenes(items []memos.Memo, episode string) []memos.Memo {
 func alreadyIllustrated(saved []memos.Memo, plan Plan) bool {
 	scene := normalizeEvidenceText(plan.Scene)
 	return slices.ContainsFunc(saved, func(memo memos.Memo) bool {
+		if plan.Position != nil && (memo.Source.Position == nil || memo.Source.Position.ContentEtag != plan.Position.ContentEtag) {
+			return false
+		}
 		return (plan.SceneKey != "" && memo.Source.SceneKey == plan.SceneKey) ||
 			(scene != "" && normalizeEvidenceText(memo.Source.Scene) == scene)
 	})
@@ -228,7 +231,7 @@ func (s *Service) PrepareAt(ctx context.Context, novel, episode string, position
 // contain breaks too, so count them in the same reading order as the reader.
 func paragraphPrefix(body *library.EpisodeResponse, position *memos.IllustrationPosition) (library.ReaderBlock, bool) {
 	i := position.AfterBlock
-	if body == nil || position.ContentEtag == "" || position.ContentEtag != body.ContentEtag || i < 0 || i >= len(body.ReaderDocument.Blocks) {
+	if body == nil || position.ContentEtag == "" || position.ContentEtag != library.IllustrationContentETag(body.ReaderDocument) || i < 0 || i >= len(body.ReaderDocument.Blocks) {
 		return library.ReaderBlock{}, false
 	}
 	block := body.ReaderDocument.Blocks[i]
@@ -393,6 +396,7 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 	} else {
 		plan.Summary = ""
 	}
+	plan.Position = position
 	if parseErr == nil && alreadyIllustrated(saved, plan) {
 		parseErr = ErrExists
 	}
@@ -403,7 +407,6 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 	if parseErr != nil {
 		return Plan{}, parseErr
 	}
-	plan.Position = position
 	if !recap && (position == nil || len(scope) > 1) {
 		s.enrichAppearances(ctx, novel, target, scope, recentStart, textConfig, &plan)
 	}

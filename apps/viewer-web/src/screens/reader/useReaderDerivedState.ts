@@ -1,7 +1,6 @@
 import { isTocEpisodeFetched } from "../../features/reader/tocEpisodeAvailability";
 import { useCallback, useMemo } from "react";
 import { memoAssetUrl } from "../../features/memos/api";
-import { illustrationContentEtag } from "../../features/illustration/paragraph";
 import { useEpisodeIllustration } from "../../features/illustration/useEpisodeIllustration";
 import type { NovelSummary } from "../../features/library/types";
 import { paginateItems } from "../../features/library/pagination";
@@ -82,7 +81,7 @@ export function useReaderDerivedState({
   );
   const illustrationUrls = useMemo(
     () => episode ? illustrations
-      .filter(({ position }) => !position || position.contentEtag === illustrationContentEtag(episode))
+      .filter(({ position }) => !position || position.contentEtag === episode.sourceContentEtag)
       .map(({ assetId, memoId, position }) => ({ memoId, url: memoAssetUrl(episode.novelId, assetId), afterBlock: position?.afterBlock, beforeBreak: position?.beforeBreak })) : [],
     [episode, illustrations]
   );
