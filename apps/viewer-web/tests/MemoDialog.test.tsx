@@ -1,6 +1,6 @@
 import { JSDOM } from "jsdom";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiResponseError } from "../src/api/errors";
 import { MemoDialog } from "../src/features/memos/MemoDialog";
@@ -44,6 +44,7 @@ async function render(
   api.listMemos.mockResolvedValue({ memos });
   const container = browser.window.document.getElementById("root");
   if (!container) throw new Error("Missing test container");
+  const { createRoot } = await import("react-dom/client");
   root = createRoot(container);
   const episodes = [
     { episodeIndex: "90001", title: "出発", volumeId: 9, chapter: "1 ・ 旅立ち" },
@@ -314,7 +315,19 @@ describe("作品メモ", () => {
       await click(container, title);
       expect(container.querySelector("h3")?.textContent).toBe(title);
       await click(container, "編集");
-      expect(container.querySelector("input")?.value).toBe(title);
+      const input = container.querySelector("input");
+      expect(input?.value).toBe(title);
+      const save = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "保存");
+      const enterTitle = async (value: string) => {
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, value);
+          input?.dispatchEvent(new window.InputEvent("input", { bubbles: true }));
+        });
+      };
+      await enterTitle(title + "追記");
+      expect(save?.disabled).toBe(false);
+      await enterTitle(title);
+      expect(save?.disabled).toBe(true);
       expect(container.querySelector("select")?.value).toBe("90001");
       expect(api.writeMemo).not.toHaveBeenCalled();
     }

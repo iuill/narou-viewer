@@ -73,7 +73,8 @@ export function MemoDialog({
   const current = initialBoundary ?? lastReadEpisodeIndex ?? null;
   const timeline = useMemo(() => memoTimeline(episodes, current), [episodes, current]);
   const boundary = draft.visibleFromEpisodeIndex;
-  const editorTitle = memo && draft.title === memo.title ? timeline.titleFor(memo) : draft.title;
+  const savedDisplayTitle = memo ? timeline.titleFor(memo) : "";
+  const editorTitle = memo && draft.title === memo.title ? savedDisplayTitle : draft.title;
   const boundaryOptions = useMemo(() => view === "edit" && Array.from(timeline.entries, ([index, entry]) => (
     <option key={index} value={index}>{entry.label}{index === current ? "（現在）" : ""}</option>
   )), [timeline, current, view]);
@@ -431,7 +432,9 @@ export function MemoDialog({
               </select>
             </label>
             <label>タイトル<input disabled={busy === "upload"} value={editorTitle} onChange={(event) => {
-              setDraft({ ...draft, title: event.target.value }); setError("");
+              const value = event.currentTarget.value;
+              setDraft({ ...draft, title: memo && value === savedDisplayTitle ? memo.title : value });
+              setError("");
             }} /></label>
             <div className="reader-actions">
               <button aria-pressed={!preview} disabled={busy === "upload"} onClick={() => setPreview(false)} type="button">編集</button>
