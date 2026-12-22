@@ -36,6 +36,9 @@ func TestEPUBVolumes(t *testing.T) {
 		}
 		return key
 	}
+	c.SourceName = "../invalid.epub"
+	save("a", ErrInvalidEPUB)
+	c.SourceName = "試験.epub"
 	c.Date = "invalid"
 	save("a", ErrInvalidEPUB)
 	c.Date = ""
@@ -134,7 +137,11 @@ func TestEPUBVolumes(t *testing.T) {
 	c.Revision = 2
 	book.Episodes[1].Title = "改訂後"
 	book.Cover = "a.jpg"
+	c.SourceName = "改訂.epub"
 	save("d", nil)
+	if rows, err := s.Volumes(); err != nil || rows[0].SourceName != "改訂.epub" {
+		t.Fatal("replacement name", err)
+	}
 	replaced, err := s.ListEpisodes(work.ID)
 	if err != nil || replaced[0].BodyPath != reordered[0].BodyPath || replaced[0].ContentHash != reordered[0].ContentHash || replaced[1].ContentHash == reordered[1].ContentHash || replaced[1].EpisodeID != reordered[1].EpisodeID {
 		t.Fatal("replacement", err)
@@ -154,6 +161,26 @@ func TestEPUBVolumes(t *testing.T) {
 	}
 	change.Order = []int{3}
 	update(ErrInvalidEPUB)
+	change = VolumeChange{SiteWorkID: c.SiteWorkID, Order: []int{1, 2}, Series: "改名", OriginalSeries: "試験", Volumes: []VolumeEdit{{ID: 2, Revision: 1, Title: "先頭"}, {ID: 1, Revision: 2, Title: "末尾"}}}
+	update(ErrChangedEPUB)
+	change.Volumes[1].ID = 2
+	update(ErrInvalidEPUB)
+	change.Volumes[1].ID = 1
+	change.Volumes[1].Revision = 1
+	change.Volumes[1].Date = "invalid"
+	update(ErrInvalidEPUB)
+	change.Volumes[1].Date = ""
+	update(nil)
+	rows, err := s.Volumes()
+	if err != nil || rows[0].ID != 2 || rows[0].Title != "先頭" || rows[1].Revision != 2 || rows[1].Series != "改名" || rows[1].SourceName != "試験.epub" {
+		t.Fatal("series edit", err)
+	}
+	change.Order = []int{2, 1}
+	update(ErrChangedEPUB)
+	change.OriginalSeries = "改名"
+	change.Volumes[0].Revision = 2
+	change.Volumes[1].Revision = 2
+	update(nil)
 	if err = s.RemoveWork(work.ID, true); err != nil {
 		t.Fatal(err)
 	}

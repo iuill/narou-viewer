@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { ApiResponseError } from "../src/api/errors";
 import { mutateJson, requestJson } from "../src/api/http";
-import { EpubImport } from "../src/features/library/EpubImport";
+import { EpubImport, filenameFields } from "../src/features/library/EpubImport";
 
 vi.mock("../src/api/http", () => ({ requestJson: vi.fn(), mutateJson: vi.fn(), apiFetch: vi.fn() }));
 
@@ -15,6 +15,16 @@ function required<T>(value: T | null | undefined): T {
   if (!value) throw new Error("要素が見つかりません");
   return value;
 }
+
+it.each([
+  ["星の航路 第１２巻.epub", "星の航路", "１２"],
+  ["星の航路（上）.EPUB", "星の航路", "上"],
+  ["旅路_03.epub", "旅路", "03"],
+  ["星の航路 Vol. 1.5.epub", "星の航路", "1.5"],
+  ["短編集.epub", "短編集", ""]
+])("元のファイル名 %s から巻の候補を作る", (file, title, label) => {
+  expect(filenameFields(file)).toEqual({ title, label });
+});
 
 it.each([true, false])("途中挿入の警告後に確定または末尾への変更を選べる（挿入 %s）", async (insert) => {
   const { window } = new JSDOM("<div id='root'></div>");
@@ -43,6 +53,23 @@ it.each([true, false])("途中挿入の警告後に確定または末尾への�
     const input = required(dialog.querySelector("input"));
     Object.defineProperty(input, "files", { value: [new window.File(["test"], "test.epub")] });
     await act(async () => { input.dispatchEvent(new window.Event("change", { bubbles: true })); });
+    const click = async (name: string) => {
+      await act(async () => required(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent?.includes(name))).click());
+    };
+    expect(required(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')).disabled).toBe(true);
+    await click("ファイル名から");
+    expect(required(dialog.querySelector<HTMLInputElement>('[name="title"]')).value).toBe("test");
+    await click("EPUB 情報から");
+    expect(required(dialog.querySelector<HTMLInputElement>('[name="title"]')).value).toBe("序編");
+    if (!insert) {
+      await click("別のシリーズとして作成");
+      expect(required(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')).disabled).toBe(false);
+      const select = required(dialog.querySelector("select"));
+      await act(async () => {
+        select.value = "existing";
+        select.dispatchEvent(new window.Event("change", { bubbles: true }));
+      });
+    } else await click("連作 に取り込む");
     expect(required(dialog.querySelectorAll("select")[1]).value).toBe("0");
     const submit = () => act(async () => required(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')).click());
     await submit();
@@ -55,7 +82,7 @@ it.each([true, false])("途中挿入の警告後に確定または末尾への�
     await submit();
     expect(mutateJson).toHaveBeenLastCalledWith(
       "/api/library/epub-imports/test/commit",
-      expect.objectContaining({ siteWorkId: "existing", order: [2], position: insert ? 1 : 2, confirm: insert, kinds: ["body"] }),
+      expect.objectContaining({ sourceName: "test.epub", siteWorkId: "existing", order: [2], position: insert ? 1 : 2, confirm: insert, kinds: ["body"] }),
       expect.any(String)
     );
     expect(imported).toHaveBeenCalledWith(1);
@@ -75,7 +102,7 @@ it.each([true, false])("巻の削除または並べ替えは確認後にだけ�
   const container = required(window.document.querySelector("div"));
   const root = createRoot(container);
   const saved = vi.fn();
-  const volumes = [3, 1, 2].map((id) => ({ workId: 4, siteWorkId: "series", id, title: "巻" + id, label: "番号" + id, revision: 2 }));
+  const volumes = [3, 1, 2].map((id) => ({ workId: 4, siteWorkId: "series", series: "連作", date: "", sourceName: id+".epub", id, title: "巻" + id, label: "番号" + id, revision: 2 }));
   vi.mocked(requestJson).mockResolvedValueOnce({ volumes });
   vi.mocked(mutateJson)
     .mockRejectedValueOnce(new ApiResponseError("変更に注意", 409, "EPUB_CONFIRM", null, null, false))
@@ -83,28 +110,23 @@ it.each([true, false])("巻の削除または並べ替えは確認後にだけ�
   async function click(label: string) {
     await act(async () => required(Array.from(container.querySelectorAll("button")).find((b) => b.textContent === label)).click());
   }
-  async function select(target: string, value: string) {
-    const input = required(container.querySelector<HTMLSelectElement>(target));
-    await act(async () => {
-      input.value = value;
-      input.dispatchEvent(new window.Event("change", { bubbles: true }));
-    });
-  }
   try {
     await act(async () => root.render(<VolumeEditor workId="4" onSaved={saved} />));
     const dialog = required(container.querySelector("dialog"));
     dialog.showModal = vi.fn();
     dialog.close = vi.fn();
     await click("巻を管理");
-    await select("select", "1");
+    await act(async () => required(container.querySelectorAll("li button")[3] as HTMLButtonElement).click());
     if (remove) await click("この巻を削除…");
-    else await select('[name="position"]', "1");
+    else await act(async () => required(container.querySelector<HTMLButtonElement>('[aria-label="巻1を上へ"]')).click());
     await click(remove ? "削除内容を確認" : "変更を保存");
     expect(container.textContent).toContain("変更に注意");
     expect(saved).not.toHaveBeenCalled();
     await click(remove ? "削除を確定" : "変更を確定");
     expect(mutateJson).toHaveBeenLastCalledWith("/api/library/epub-imports/volumes",
-      expect.objectContaining({ volumeId: 1, revision: 2, order: [3,1,2], position: remove ? 2 : 1, delete: remove, confirm: true }),
+      expect.objectContaining({ order: [3,1,2], confirm: true, ...(remove
+        ? { volumeId: 1, revision: 2, position: 2, delete: true }
+        : { volumes: [1,3,2].map((id) => expect.objectContaining({ id, revision: 2 })) }) }),
       expect.any(String));
     expect(saved).toHaveBeenCalledOnce();
   } finally {

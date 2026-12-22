@@ -90,6 +90,10 @@ func TestEPUBInsertionGuard(t *testing.T) {
 	}
 	requestJSON(t, h, "POST", path, selection, 409)
 	change.Delete = false
+	batch := epubCommit{SiteWorkID: "test", Series: "改名", Order: []int{2}, Volumes: []epubVolumeEdit{{ID: 2, Title: "新しい題名"}}}
+	requestJSON(t, h, "POST", base+"/volumes", batch, 200)
+	batch.Volumes[0].ID = 3
+	requestJSON(t, h, "POST", base+"/volumes", batch, 409)
 	change.Title = "新しい題名"
 	requestJSON(t, h, "POST", base+"/volumes", change, 200)
 	requestJSON(t, h, "POST", path, change, 409)

@@ -16,7 +16,19 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/library"
 )
 
+type epubVolumeEdit struct {
+	ID       int    `json:"id"`
+	Revision int    `json:"revision"`
+	Label    string `json:"label"`
+	Title    string `json:"title"`
+	Date     string `json:"date"`
+}
+
 type epubCommit struct {
+	SourceName     string           `json:"sourceName"`
+	OriginalSeries string           `json:"originalSeries"`
+	Volumes        []epubVolumeEdit `json:"volumes,omitempty"`
+
 	VolumeID   int      `json:"volumeId"`
 	Revision   int      `json:"revision"`
 	Delete     bool     `json:"delete"`
@@ -59,7 +71,7 @@ func (s *Server) commitEPUB(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "入力を確認してください")
 		return
 	}
-	if c.Delete || c.VolumeID != 0 && (c.Position > len(c.Order) || c.Order[c.Position-1] != c.VolumeID) {
+	if c.Volumes != nil || c.Delete || c.VolumeID != 0 && (c.Position > len(c.Order) || c.Order[c.Position-1] != c.VolumeID) {
 		writeError(w, 400, "差し替える巻を確認してください")
 		return
 	}
@@ -102,7 +114,7 @@ func (s *Server) listVolumes(w http.ResponseWriter, r *http.Request) {
 }
 func (s *Server) changeVolume(w http.ResponseWriter, r *http.Request) {
 	var c epubCommit
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || c.VolumeID <= 0 || c.Position < 1 || c.Position > len(c.Order) || !slices.Contains(c.Order, c.VolumeID) || c.Delete && len(c.Order) == 1 {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&c) != nil || !validVolumeChange(c) {
 		writeError(w, 400, "対象の巻を確認してください。最後の一巻は作品ごと削除してください")
 		return
 	}
@@ -113,6 +125,15 @@ func (s *Server) changeVolume(w http.ResponseWriter, r *http.Request) {
 	}
 	payload, _ := json.Marshal(c)
 	s.proxyEPUB(w, r, "/volumes", bytes.NewReader(payload))
+}
+func validVolumeChange(c epubCommit) bool {
+	if c.Volumes != nil {
+		return len(c.Volumes) > 0 && len(c.Volumes) == len(c.Order) && c.VolumeID == 0 && !c.Delete
+	}
+	if c.VolumeID <= 0 || c.Position < 1 || c.Position > len(c.Order) || !slices.Contains(c.Order, c.VolumeID) || c.Delete && len(c.Order) == 1 {
+		return false
+	}
+	return true
 }
 
 func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epubCommit, replace bool) bool {
@@ -131,6 +152,9 @@ func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epu
 		return false
 	}
 	// Metadata-only edits preserve episode order, bodies and extraction hashes.
+	if c.Volumes != nil && slices.EqualFunc(ids, c.Volumes, func(id int, v epubVolumeEdit) bool { return id == v.ID }) {
+		return true
+	}
 	if c.VolumeID != 0 && !replace && !c.Delete && ids[c.Position-1] == c.VolumeID {
 		return true
 	}
@@ -149,8 +173,7 @@ func (s *Server) allowVolumeChange(w http.ResponseWriter, r *http.Request, c epu
 			message = "停止中の抽出を再開できなくなる場合があります。"
 		}
 	}
-	if c.VolumeID != 0 {
-
+	if c.VolumeID != 0 || c.Volumes != nil {
 		switch {
 		case replace:
 			message += "巻を差し替えると元のファイルは削除されます。章数や題名が変わると読書位置・栞・メモがずれる場合があります。"

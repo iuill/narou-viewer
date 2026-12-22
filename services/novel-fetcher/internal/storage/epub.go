@@ -22,6 +22,7 @@ import (
 )
 
 type Volume struct {
+	SourceName string `json:"sourceName"`
 	WorkID     int    `json:"workId"`
 	Revision   int    `json:"revision"`
 	Identifier string `json:"identifier"`
@@ -35,6 +36,7 @@ type Volume struct {
 }
 
 type EPUBSelection struct {
+	SourceName string   `json:"sourceName"`
 	VolumeID   int      `json:"volumeId"`
 	Revision   int      `json:"revision"`
 	SiteWorkID string   `json:"siteWorkId"`
@@ -54,7 +56,7 @@ var (
 )
 
 func (s *Store) Volumes() ([]Volume, error) {
-	rows, err := s.db.Query(`SELECT w.id,v.revision,v.source_identifier,v.cover_path,v.id,w.site_work_id,w.title,v.label,v.title,v.released_on FROM volumes v JOIN works w ON w.id=v.work_id ORDER BY w.id,v.position`)
+	rows, err := s.db.Query(`SELECT v.source_name,w.id,v.revision,v.source_identifier,v.cover_path,v.id,w.site_work_id,w.title,v.label,v.title,v.released_on FROM volumes v JOIN works w ON w.id=v.work_id ORDER BY w.id,v.position`)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +64,7 @@ func (s *Store) Volumes() ([]Volume, error) {
 	result := []Volume{}
 	for rows.Next() {
 		var v Volume
-		if err := rows.Scan(&v.WorkID, &v.Revision, &v.Identifier, &v.Cover, &v.ID, &v.SiteWorkID, &v.Series, &v.Label, &v.Title, &v.Date); err != nil {
+		if err := rows.Scan(&v.SourceName, &v.WorkID, &v.Revision, &v.Identifier, &v.Cover, &v.ID, &v.SiteWorkID, &v.Series, &v.Label, &v.Title, &v.Date); err != nil {
 			return nil, err
 		}
 		result = append(result, v)
@@ -73,6 +75,9 @@ func (s *Store) Volumes() ([]Volume, error) {
 func (s *Store) ImportDir() string { return filepath.Join(s.rootDir, "epub-imports") }
 
 func (c EPUBSelection) valid(b *epub.Book) bool {
+	if len(c.SourceName) > 1024 || strings.ContainsAny(c.SourceName, "/\\\x00\r\n") {
+		return false
+	}
 	if strings.TrimSpace(c.Title) == "" || (c.SiteWorkID == "" && strings.TrimSpace(c.Series) == "") || len(c.Title)+len(c.Series)+len(c.Label) > 4096 || len(c.Kinds) != len(b.Episodes) || c.Position < 1 || c.Position > len(c.Order)+1 {
 		return false
 	}
@@ -213,7 +218,7 @@ func (s *Store) CommitEPUB(ctx context.Context, f *os.File, b *epub.Book, c EPUB
 	if b.Cover != "" {
 		cover = assets + "/" + b.Cover
 	}
-	if _, err = tx.Exec("UPDATE volumes SET source_path=?,cover_path=? WHERE id=?", dir+"/"+source, cover, id); err != nil {
+	if _, err = tx.Exec("UPDATE volumes SET source_path=?,cover_path=?,source_name=? WHERE id=?", dir+"/"+source, cover, c.SourceName, id); err != nil {
 		return "", err
 	}
 	for name, data := range b.Images {

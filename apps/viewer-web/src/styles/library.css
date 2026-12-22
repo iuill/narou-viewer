@@ -647,3 +647,50 @@
 .epub-actions .btn {
   padding-inline: 6px;
 }
+
+.epub-volumes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.epub-volumes [data-target="true"] {
+  outline: 2px solid var(--text);
+  border-radius: 12px;
+}
+
+.epub-volume-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  align-items: center;
+  gap: 6px;
+}
+
+.epub-volume-row .btn {
+  padding: 8px;
+  height: auto;
+}
+
+.epub-volume-row .btn:first-child {
+  display: grid;
+  justify-items: start;
+  justify-content: stretch;
+  text-align: left;
+  white-space: normal;
+  cursor: grab;
+  gap: 4px;
+}
+
+.epub-volume-row small {
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.epub-form fieldset {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  margin: 8px 0;
+  padding: 12px;
+}

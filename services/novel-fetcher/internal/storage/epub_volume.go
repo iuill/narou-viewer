@@ -40,7 +40,35 @@ func volumeSuffix(tx *sql.Tx, work int, dir string, id, revision int) (string, e
 	return suffix, nil
 }
 
+type VolumeEdit struct {
+	ID       int    `json:"id"`
+	Revision int    `json:"revision"`
+	Label    string `json:"label"`
+	Title    string `json:"title"`
+	Date     string `json:"date"`
+}
+
+func (v VolumeEdit) valid() bool {
+	if strings.TrimSpace(v.Title) == "" || len(v.Title)+len(v.Label) > 4096 {
+		return false
+	}
+	_, err := time.Parse(time.DateOnly, v.Date)
+	return v.Date == "" || err == nil
+}
+
+func (v VolumeEdit) save(tx *sql.Tx) error {
+	if _, err := tx.Exec("UPDATE volumes SET title=?,label=?,released_on=?,revision=revision+1 WHERE id=?", v.Title, v.Label, v.Date, v.ID); err != nil {
+		return err
+	}
+	_, err := tx.Exec("UPDATE episodes SET chapter=?,published_at=? WHERE volume_id=?", volumeHeading(v.Label, v.Title), v.Date, v.ID)
+	return err
+}
+
 type VolumeChange struct {
+	Series         string       `json:"series"`
+	OriginalSeries string       `json:"originalSeries"`
+	Volumes        []VolumeEdit `json:"volumes,omitempty"`
+
 	SiteWorkID string `json:"siteWorkId"`
 	VolumeID   int    `json:"volumeId"`
 	Revision   int    `json:"revision"`
@@ -53,17 +81,16 @@ type VolumeChange struct {
 }
 
 func (s *Store) ChangeVolume(ctx context.Context, c VolumeChange) error {
+	if c.Volumes != nil {
+		return s.editSeries(ctx, c)
+	}
 	i := slices.Index(c.Order, c.VolumeID)
 	if i < 0 || c.Position < 1 || c.Position > len(c.Order) || c.Delete && len(c.Order) == 1 {
 		return ErrInvalidEPUB
 	}
-	if !c.Delete {
-		if strings.TrimSpace(c.Title) == "" || len(c.Title)+len(c.Label) > 4096 {
-			return ErrInvalidEPUB
-		}
-		if _, err := time.Parse(time.DateOnly, c.Date); c.Date != "" && err != nil {
-			return ErrInvalidEPUB
-		}
+	edit := VolumeEdit{ID: c.VolumeID, Title: c.Title, Label: c.Label, Date: c.Date}
+	if !c.Delete && !edit.valid() {
+		return ErrInvalidEPUB
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -92,10 +119,7 @@ func (s *Store) ChangeVolume(ctx context.Context, c VolumeChange) error {
 		}
 	} else {
 		order = slices.Insert(order, c.Position-1, c.VolumeID)
-		if _, err = tx.Exec("UPDATE volumes SET title=?,label=?,released_on=?,revision=revision+1 WHERE id=?", c.Title, c.Label, c.Date, c.VolumeID); err != nil {
-			return err
-		}
-		if _, err = tx.Exec("UPDATE episodes SET chapter=?,published_at=? WHERE volume_id=?", volumeHeading(c.Label, c.Title), c.Date, c.VolumeID); err != nil {
+		if err = edit.save(tx); err != nil {
 			return err
 		}
 	}
@@ -116,6 +140,58 @@ func (s *Store) ChangeVolume(ctx context.Context, c VolumeChange) error {
 		}
 	}
 	return nil
+}
+
+// Verify the entire snapshot before committing a series edit, including the
+// revisions of volumes moved across other volumes by a drag operation.
+func (s *Store) editSeries(ctx context.Context, c VolumeChange) error {
+	name := strings.TrimSpace(c.Series)
+	if name == "" || len(name) > 4096 || len(c.Volumes) == 0 || len(c.Order) != len(c.Volumes) || c.Delete || c.VolumeID != 0 {
+		return ErrInvalidEPUB
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var work int
+	if err = tx.QueryRow("SELECT id FROM works WHERE site='epub' AND site_work_id=? AND title=?", c.SiteWorkID, c.OriginalSeries).Scan(&work); err != nil {
+		return ErrChangedEPUB
+	}
+	if err = ensureOrder(tx, work, c.Order); err != nil {
+		return err
+	}
+	remaining := make(map[int]bool, len(c.Order))
+	for _, id := range c.Order {
+		remaining[id] = true
+	}
+	for pos, v := range c.Volumes {
+		if !remaining[v.ID] || !v.valid() {
+			return ErrInvalidEPUB
+		}
+		delete(remaining, v.ID)
+		var title, label, date string
+		if err = tx.QueryRow("SELECT title,label,released_on FROM volumes WHERE id=? AND work_id=? AND revision=?", v.ID, work, v.Revision).Scan(&title, &label, &date); err != nil {
+			return ErrChangedEPUB
+		}
+		if title != v.Title || label != v.Label || date != v.Date {
+			if err = v.save(tx); err != nil {
+				return err
+			}
+		}
+		if c.Order[pos] != v.ID {
+			if _, err = tx.Exec("UPDATE volumes SET position=? WHERE id=?", pos+1, v.ID); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err = tx.Exec("UPDATE works SET title=? WHERE id=?", name, work); err != nil {
+		return err
+	}
+	if err = finishVolumeUpdate(tx, work, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 type oldEpisode struct{ path, stamp, kind string }
