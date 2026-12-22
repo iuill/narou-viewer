@@ -321,7 +321,7 @@ function appendHtmlDashRunFragmentsToDom(
   }
 }
 
-function renderHtmlFallbackDashRuns(html: string): string {
+function renderHtmlFallback(html: string): string {
   const ownerDocument = typeof document === "undefined" ? null : document;
   if (!ownerDocument) {
     return html;
@@ -329,6 +329,16 @@ function renderHtmlFallbackDashRuns(html: string): string {
 
   const template = ownerDocument.createElement("template");
   template.innerHTML = html;
+  // Illustrated paragraphs arrive as sanitized HTML instead of inline tokens.
+  for (const note of template.content.querySelectorAll<HTMLElement>("span.reader-note[title]")) {
+    const button = ownerDocument.createElement("button");
+    button.type = "button";
+    button.className = "reader-noteref";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.dataset.readerNote = note.title;
+    button.textContent = note.textContent;
+    note.replaceWith(button);
+  }
   const dashRunSpans = collectHtmlDashRunSpans(template.content);
   const showText = ownerDocument.defaultView?.NodeFilter?.SHOW_TEXT ?? 4;
   const walker = ownerDocument.createTreeWalker(template.content, showText);
@@ -413,11 +423,25 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
 
   return tokens
     .map((token) => {
+      const classes = [];
+      if ("emphasis" in token && token.emphasis && ["dot", "sesame", "dot-open", "sesame-open"].includes(token.emphasis)) {
+        classes.push(`reader-em-${token.emphasis}`);
+      }
+      if ("bold" in token && token.bold) classes.push("reader-bold");
+      if ("underline" in token && token.underline) classes.push("reader-underline");
+      const decoration = classes.join(" ") || undefined;
       if (token.type === "text") {
+        let content = renderVisibilityFragments("text", token.text, enableVisibilityFragments);
+        const src = sanitizeUrl(token.gaijiSrc);
+        if (src?.startsWith("/api/library/novels/")) {
+          content = `<img class="reader-gaiji" src="${escapeAttribute(src)}" alt="${escapeAttribute(token.text)}">`;
+        } else if (token.footnote) {
+          content = `<button type="button" class="reader-noteref" aria-haspopup="dialog" data-reader-note="${escapeAttribute(token.footnote)}">${content}</button>`;
+        }
         return renderPaginationFragment(
           "text",
-          renderVisibilityFragments("text", token.text, enableVisibilityFragments),
-          undefined,
+          content,
+          decoration,
           advancePosition(cursor, countGraphemes(token.text))
         );
       }
@@ -434,14 +458,15 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
         }
         const range = advancePosition(cursor, countGraphemes(token.text));
         const positionAttributes = range ? renderPositionAttributes(range.start, range.end) : "";
-        return `<ruby data-reader-pagination-fragment="ruby"${positionAttributes}>${renderVisibilityFragments("ruby", token.text, enableVisibilityFragments)}<rt>${escapeHtml(token.ruby)}</rt></ruby>`;
+        const mark = decoration ? ` class="${decoration}"` : "";
+        return `<ruby data-reader-pagination-fragment="ruby"${mark}${positionAttributes}>${renderVisibilityFragments("ruby", token.text, enableVisibilityFragments)}<rt>${escapeHtml(token.ruby)}</rt></ruby>`;
       }
 
       if (token.type === "tcy") {
         return renderPaginationFragment(
           "tcy",
           renderVisibilityFragments("tcy", token.text, enableVisibilityFragments),
-          "reader-tcy",
+          decoration ? `reader-tcy ${decoration}` : "reader-tcy",
           advancePosition(cursor, countGraphemes(token.text))
         );
       }
@@ -494,7 +519,7 @@ function renderBlockHtml(block: ReaderBlock, cursor: PositionCursor, options: Re
 
   const range = advancePosition(cursor, 1);
   const positionAttributes = range ? renderPositionAttributes(range.start, range.end) : "";
-  return `<div class="reader-html-fragment" data-reader-pagination-fragment="html"${positionAttributes}>${renderHtmlFallbackDashRuns(block.html)}</div>`;
+  return `<div class="reader-html-fragment" data-reader-pagination-fragment="html"${positionAttributes}>${renderHtmlFallback(block.html)}</div>`;
 }
 
 export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options: RenderReaderDocumentOptions = {}): string {

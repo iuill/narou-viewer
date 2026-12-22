@@ -24,6 +24,8 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await page.getByRole("button", { name: "EPUB を取り込む" }).click();
     const dialog = page.getByRole("dialog", { name: "EPUB の取り込み" });
     await dialog.locator('input[type="file"]').setInputFiles([book(`${series}原題`, 1), book(`${series}原題`, 1), book(`${series}原題`, 2), book(`${series}別作品`, 3)]);
+    await expect(dialog.getByLabel("取り込み時の注意")).toContainText("外字指定のない画像");
+    await expect(dialog.getByLabel("取り込み時の注意")).toContainText("「audio」の内容は省略します（1件・最初は a.xhtml）");
     await expect(dialog.getByLabel("シリーズ名")).toHaveValue(`${series}原題`);
     await dialog.getByLabel("シリーズ名").fill(series);
     await dialog.getByText("この巻を保存").click();
@@ -66,6 +68,22 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect(page.locator(".toc-item")).toHaveCount(1);
     await page.locator(".toc-item").first().click();
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[1１]です/);
+    await expect(page.locator(".reader-em-sesame")).toHaveText("星印");
+    await expect(page.locator(".reader-bold")).toHaveText("の");
+    await expect(page.locator(".reader-underline")).toHaveText("説明");
+    await expect(page.locator(".reader-gaiji")).toHaveJSProperty("naturalWidth", 1);
+    await expect(page.locator(".reader-scene-break")).toBeVisible();
+    await expect(page.locator('img[alt="地図"]')).not.toHaveClass(/reader-gaiji/);
+    await expect(page.locator(".reader-html-fragment p").filter({ hasText: "地図の説明" })).toBeVisible();
+    await expect(page.locator("ruby > rt")).toHaveText("そら");
+    await page.getByRole("button", { name: "注", exact: true }).click();
+    const note = page.getByRole("dialog", { name: "脚注" });
+    await expect(note).toContainText("合成の脚注文です。");
+    await note.getByRole("button", { name: "閉じる" }).click();
+    await expect(note).not.toBeVisible();
+    await page.getByRole("button", { name: "図注", exact: true }).click();
+    await expect(note).toContainText("地図の補足です。");
+    await note.getByRole("button", { name: "閉じる" }).click();
     await page.getByRole("button", { name: "次の話へ進む" }).click();
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[2２]です/);
     await page.route("**/characters?*", (route) => {

@@ -87,6 +87,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
   const fileFields = filenameFields(sourceName);
 
   function choose(id: string) {
+    if (promptFirst && dialog.current) dialog.current.scrollTop = 0;
     setKey(id);
     setDestination("chosen");
     setConfirmation("");
@@ -100,6 +101,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
   async function load(files: File[]) {
     const [file, ...rest] = files;
     if (!file) return;
+    if (dialog.current) dialog.current.scrollTop = 0;
     setRemaining(rest);
     setKey("");
     setError("");
@@ -267,9 +269,19 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
               <p>
                 {book.author} ・ {book.episodes.length} 章{remaining.length ? ` ・ この後に ${remaining.length} 冊` : ""}
               </p>
-              {book.warnings?.map((warning) => (
-                <p key={warning}>{warning}</p>
-              ))}
+              {book.warnings && book.warnings.length > 0 && (
+                <section className="epub-warnings" aria-label="取り込み時の注意" role="status">
+                  <h3><span aria-hidden="true">⚠</span> 一部の表示が原本と異なります</h3>
+                  <ul>{book.warnings.slice(0, 2).map((warning) => <li key={warning}>{warning}</li>)}</ul>
+                  {book.warnings.length > 2 && (
+                    <details key={preview.importId}>
+                      <summary>ほか {book.warnings.length - 2} 種類の注意点</summary>
+                      <ul>{book.warnings.slice(2).map((warning) => <li key={warning}>{warning}</li>)}</ul>
+                    </details>
+                  )}
+                  <p>このまま取り込めます。</p>
+                </section>
+              )}
               <label>
                 取り込み先
                 <select
