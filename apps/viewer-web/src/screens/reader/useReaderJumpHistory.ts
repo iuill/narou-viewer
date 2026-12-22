@@ -6,6 +6,7 @@ type Options = {
   novelId: string | null;
   episodeIndex: EpisodeIndex | null;
   hasStableEpisode: boolean;
+  initialIllustrationMemoId?: string;
   error: string | null;
   getViewportPosition: () => number | null;
   openEpisode: (episodeIndex: EpisodeIndex, position: number | null) => boolean;
@@ -14,18 +15,22 @@ type Options = {
 };
 
 export function useReaderJumpHistory({
-  novelId, episodeIndex, hasStableEpisode, error, getViewportPosition, openEpisode, selectedPosition, setNotice
+  novelId, episodeIndex, initialIllustrationMemoId, hasStableEpisode, error, getViewportPosition, openEpisode, selectedPosition, setNotice
 }: Options) {
+  const [illustrationJump, setIllustrationJump] = useState(() =>
+    initialIllustrationMemoId ? { novelId, episodeIndex, memoId: initialIllustrationMemoId } : null
+  );
   const pending = useRef<{ novelId: string; from: ReaderJumpLocation; to: EpisodeIndex } | null>(null);
   const writes = useRef(Promise.resolve());
   const [jumpRevision, setJumpRevision] = useState(0);
 
-  const jumpToEpisode = useCallback((to: EpisodeIndex, position = 0) => {
+  const jumpToEpisode = useCallback((to: EpisodeIndex, position = 0, memoId?: string) => {
     const fromPosition = hasStableEpisode ? getViewportPosition() ?? selectedPosition ?? 0 : null;
-    if (fromPosition !== null && to === episodeIndex && position === fromPosition) return true;
+    if (!memoId && !illustrationJump && fromPosition !== null && to === episodeIndex && position === fromPosition) return true;
 
     if (!openEpisode(to, position)) return false;
 
+    setIllustrationJump(memoId ? { novelId, episodeIndex: to, memoId } : null);
     const previousJump = pending.current;
     if (novelId !== null && episodeIndex !== null && fromPosition !== null) {
       pending.current = { novelId, from: { episodeIndex, position: fromPosition }, to };
@@ -37,7 +42,17 @@ export function useReaderJumpHistory({
     }
     setJumpRevision((current) => current + 1);
     return true;
-  }, [episodeIndex, getViewportPosition, hasStableEpisode, novelId, openEpisode, selectedPosition]);
+  }, [episodeIndex, getViewportPosition, hasStableEpisode, illustrationJump, novelId, openEpisode, selectedPosition]);
+
+  const illustrationMemoId = selectedPosition === 0 && illustrationJump?.novelId === novelId && illustrationJump.episodeIndex === episodeIndex
+    ? illustrationJump.memoId : undefined;
+  useEffect(() => {
+    if (!illustrationMemoId || error) setIllustrationJump(null);
+  }, [illustrationMemoId, error]);
+  const finishIllustrationJump = useCallback((samePage: boolean) => {
+    if (samePage && pending.current?.from.episodeIndex === episodeIndex) pending.current = null;
+    setIllustrationJump(null);
+  }, [episodeIndex]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a same-episode jump must commit even if the selected episode did not change.
   useEffect(() => {
@@ -47,19 +62,19 @@ export function useReaderJumpHistory({
       pending.current = null;
       return;
     }
-    if (!hasStableEpisode) return;
+    if (!hasStableEpisode || illustrationMemoId) return;
 
     pending.current = null;
     // Keep this client's writes in jump order, even on a slow connection.
     writes.current = writes.current
       .then(() => appendReaderJumpHistory(jump.novelId, jump.from))
       .catch(() => setNotice("移動しましたが、移動履歴を保存できませんでした。"));
-  }, [episodeIndex, error, hasStableEpisode, jumpRevision, novelId, setNotice]);
+  }, [episodeIndex, error, hasStableEpisode, illustrationMemoId, jumpRevision, novelId, setNotice]);
 
   const loadJumpHistory = useCallback(async (id: string, signal: AbortSignal) => {
     await writes.current;
     return fetchReaderJumpHistory(id, signal);
   }, []);
 
-  return { jumpToEpisode, jumpRevision, loadJumpHistory };
+  return { jumpToEpisode, jumpRevision, loadJumpHistory, illustrationMemoId, finishIllustrationJump };
 }

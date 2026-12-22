@@ -15,7 +15,7 @@ type PositionCursor = {
   value: number;
 };
 
-export type ReaderIllustration = { url: string; afterBlock?: number; beforeBreak?: number };
+export type ReaderIllustration = { url: string; memoId?: string; afterBlock?: number; beforeBreak?: number };
 
 type RenderReaderDocumentOptions = {
   enableVisibilityFragments?: boolean;
@@ -582,11 +582,12 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
   // Illustrations are local decoration, not part of the canonical reading-position stream.
   const images = new Map<number, string>();
   const inlineImages = new Map<number, Map<number, string>>();
-  for (const { url, afterBlock, beforeBreak } of options.illustrationUrls ?? []) {
+  for (const { url, memoId, afterBlock, beforeBreak } of options.illustrationUrls ?? []) {
     const src = sanitizeUrl(url);
     if (!src) continue;
     const index = afterBlock ?? -1;
-    const image = `<p class="reader-episode-illustration"><img src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`;
+    const memo = memoId ? ` data-illustration-memo="${escapeAttribute(memoId)}"` : "";
+    const image = `<p class="reader-episode-illustration"><img${memo} src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`;
     if (beforeBreak && index >= 0) {
       const byBreak = inlineImages.get(index) ?? new Map<number, string>();
       byBreak.set(beforeBreak, (byBreak.get(beforeBreak) ?? "") + image);

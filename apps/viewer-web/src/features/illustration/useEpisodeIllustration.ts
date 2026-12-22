@@ -29,7 +29,8 @@ export function useEpisodeIllustration(novelId: string | null, episodeIndex: str
           }
         },
         () => {
-          // Illustration lookup must never interrupt normal reading (including offline).
+          // Finish a pending memo jump even offline, without dropping an already loaded gallery.
+          if (!signal.aborted) setResult((current) => current?.key === key ? current : { key, items: emptyGallery });
         }
       );
     };
@@ -43,5 +44,5 @@ export function useEpisodeIllustration(novelId: string | null, episodeIndex: str
     };
   }, [episodeIndex, key, novelId]);
 
-  return result?.key === key ? result.items : emptyGallery;
+  return { illustrations: result?.key === key ? result.items : emptyGallery, illustrationsLoaded: result?.key === key };
 }

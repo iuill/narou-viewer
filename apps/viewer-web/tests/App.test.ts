@@ -4522,7 +4522,7 @@ describe("App", () => {
     await clickReaderMenuAction(container, "作品メモ", dom);
     await waitFor(() => container.textContent?.includes("挿絵のメモ") === true);
     await click(getButtonByText(container, "挿絵のメモ"), dom);
-    const source = container.querySelector<HTMLAnchorElement>('a[href="/?novelId=n1&episode=10"]');
+    const source = container.querySelector<HTMLAnchorElement>('a[href="/?novelId=n1&episode=10&pos=0"]');
     expect(source?.textContent?.trim()).toBe("元の話を開く");
     if (source) await click(source, dom, { cancelable: true });
     await waitFor(() => container.textContent?.includes("本文10です。") === true && history.length === 1);

@@ -40,6 +40,7 @@ import { useReaderScreenModel } from "./useReaderScreenModel";
 type ScreenMode = "library" | "reader";
 
 type InitialReaderSelection = {
+  illustrationMemoId?: string;
   episodeIndex: EpisodeIndex | null;
   position: number | null;
   screenMode: ScreenMode;
@@ -358,6 +359,7 @@ export function useReaderWorkspaceModel({
     readerSyncConflictEpisodeLabel,
     renderedEpisodeHtml,
     illustrations,
+    illustrationsLoaded,
     illustrationUrls,
     savedReadingStateKey,
     selectedTocPage,
@@ -559,7 +561,8 @@ export function useReaderWorkspaceModel({
     else void handleOpenCharacterSummary();
   }
 
-  const { jumpToEpisode, jumpRevision, loadJumpHistory } = useReaderJumpHistory({
+  const { jumpToEpisode, jumpRevision, loadJumpHistory, illustrationMemoId, finishIllustrationJump } = useReaderJumpHistory({
+    initialIllustrationMemoId: initialSelection.illustrationMemoId,
     novelId: selectedNovelId,
     episodeIndex: selectedEpisodeIndex,
     hasStableEpisode: hasStableReaderEpisode,
@@ -603,6 +606,9 @@ export function useReaderWorkspaceModel({
   });
 
   useReaderEffects({
+    illustrationMemoId,
+    finishIllustrationJump,
+    illustrationsLoaded,
     jumpRevision,
     appliedReaderStateAutoSaveGuardRef,
     clearVerticalPageVisibility,

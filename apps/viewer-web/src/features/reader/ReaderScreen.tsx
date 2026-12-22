@@ -229,7 +229,7 @@ export type ReaderScreenCommands = {
   handleViewportTouchCancel: () => void;
   handleViewportTouchEnd: (event: ReactTouchEvent<HTMLDivElement>) => void;
   handleViewportTouchStart: (event: ReactTouchEvent<HTMLDivElement>) => void;
-  jumpToEpisode: (episodeIndex: EpisodeIndex, position?: number) => boolean;
+  jumpToEpisode: (episodeIndex: EpisodeIndex, position?: number, illustrationMemoId?: string) => boolean;
   loadJumpHistory: (novelId: string, signal: AbortSignal) => Promise<ReaderJumpEntry[]>;
   readerSessionCommands: ReaderStateCommands;
   setCharacterSummaryGenerationStrategy: Dispatch<SetStateAction<ExtractionGenerationStrategy>>;

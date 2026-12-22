@@ -55,6 +55,7 @@ export function useReaderRouteSync({
     }
 
     params.delete("line");
+    params.delete("illustrationMemoId");
 
     if (screenMode === "reader" && selectedPosition !== null) {
       params.set("pos", String(selectedPosition));

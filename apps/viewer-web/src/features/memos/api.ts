@@ -1,3 +1,4 @@
+import type { IllustrationPosition } from "../illustration/api";
 import { apiFetch, readApiResponse, requestJson } from "../../api/http";
 
 const MEMO_ASSET_MAX_MIB = 10;
@@ -10,7 +11,7 @@ export type Memo = {
   createdAt: string;
   updatedAt: string;
   version: number;
-  source?: { kind: string; episodeIndex: string | null; scene?: string; summary?: string };
+  source?: { kind: string; episodeIndex: string | null; position?: IllustrationPosition; scene?: string; summary?: string };
 };
 
 export type MemoList = { memos: Memo[]; memoCount: number; assetCount: number };

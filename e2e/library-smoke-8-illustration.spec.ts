@@ -66,9 +66,9 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
     body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a2T8AAAAASUVORK5CYII=", "base64")
   }));
   await page.route("**/memos", (route) => route.fulfill({ json: {
-    memos: saved.map(({ memoId, scene, assetId }) => ({
+    memos: saved.map(({ memoId, scene, assetId, position }) => ({
       id: memoId, title: `第2話のAI挿絵 — ${scene}`, body: `![AI挿絵](memo-asset:${assetId})`, updatedAt: "2025-01-01T00:00:00Z",
-      version: 1, source: { kind: "episode_illustration", episodeIndex: "2" }
+      version: 1, source: { kind: "episode_illustration", episodeIndex: "2", position }
     })),
     memoCount: saved.length,
     assetCount: saved.length
@@ -104,6 +104,9 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   expect((await readPageIndicator(page)).current).toBe(current);
   await goToNextReaderPage(page, testInfo.project.use.hasTouch === true);
   await expect.poll(async () => (await readPageIndicator(page)).current).toBe(current + 1);
+  // A small image at the start of page two can reflow onto page one on desktop.
+  await goToNextReaderPage(page, testInfo.project.use.hasTouch === true);
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(current + 2);
   await clickReaderActionButton(page, "AI挿絵");
   expect(planRequests).toBe(0);
   await dialog.getByRole("button", { name: "挿絵案を作る" }).click();
@@ -135,8 +138,30 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   await expect(page.locator(`[data-reader-block-index="${saved[0].position.afterBlock}"] + .reader-episode-illustration img`)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(0)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(1)).toHaveAttribute("src", new RegExp(scenes[1].assetId));
+  // Return to the start first, so a no-op cannot pass the memo jump check.
+  await page.goto(`/?${new URLSearchParams({ novelId, episode: "2", pos: "0" })}`);
+  await expect(inlineImages).toHaveCount(2);
+  await expect(page.locator(".reader-loading-overlay")).toBeHidden();
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBe(1);
+  await expect(inlineImages.nth(1)).not.toBeInViewport();
   await clickReaderActionButton(page, "作品メモ");
   const memo = page.getByRole("dialog", { name: "作品メモ" });
+  await memo.getByRole("button", { name: `第2話のAI挿絵 — ${scenes[1].scene}`, exact: true }).click();
+  const sourceLink = memo.getByRole("link", { name: "元の話を開く" });
+  const href = await sourceLink.getAttribute("href");
+  expect(href).toContain("illustrationMemoId=memo_fixture_second");
+  await sourceLink.click();
+  await expect(memo).toBeHidden();
+  await expect(inlineImages.nth(1)).toBeVisible();
+  await expect(inlineImages.nth(1)).toBeInViewport();
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBeGreaterThan(1);
+  if (!href) throw new Error("元の話へのリンクがありません");
+  await page.goto(href);
+  await expect(page.locator(".reader-loading-overlay")).toBeHidden();
+  await expect(inlineImages.nth(1)).toBeVisible();
+  await expect(inlineImages.nth(1)).toBeInViewport();
+  await expect.poll(async () => (await readPageIndicator(page)).current).toBeGreaterThan(1);
+  await clickReaderActionButton(page, "作品メモ");
   const remove = async (scene: string) => {
     await memo.getByRole("button", { name: `第2話のAI挿絵 — ${scene}`, exact: true }).click();
     await expect(memo.getByRole("img", { name: "AI挿絵" })).toBeVisible();
