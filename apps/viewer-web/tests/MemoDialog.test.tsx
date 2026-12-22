@@ -28,7 +28,8 @@ async function render(
   memos = [first, second],
   episodeImage?: EpisodeMemoImage,
   onClose = vi.fn(),
-  referenceEpisode?: { index: string; label: string }
+  referenceEpisode?: { index: string; label: string },
+  lastReadEpisodeIndex?: string
 ) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
@@ -44,7 +45,12 @@ async function render(
   const container = browser.window.document.getElementById("root");
   if (!container) throw new Error("Missing test container");
   root = createRoot(container);
-  await act(async () => root?.render(<MemoDialog novelId="fixture" onClose={onClose} episodeImage={episodeImage} referenceEpisode={referenceEpisode} />));
+  const episodes = [
+    { episodeIndex: "90001", title: "出発", volumeId: 9 },
+    { episodeIndex: "10001", title: "到着", volumeId: 1 },
+    { episodeIndex: "10002", title: "結末", volumeId: 1 }
+  ];
+  await act(async () => root?.render(<MemoDialog episodes={episodes} lastReadEpisodeIndex={lastReadEpisodeIndex} novelId="fixture" onClose={onClose} episodeImage={episodeImage} referenceEpisode={referenceEpisode} />));
   return container;
 }
 
@@ -82,6 +88,48 @@ afterEach(async () => {
 
 describe("作品メモ", () => {
   const episodeImage = { episodeIndex: "1", imageUrl: "/api/library/novels/fixture/assets/assets/episodes/1/synthetic.png", caption: "第1話より" };
+
+  it("ライブラリでは最終読書位置より先を巻ごとに畳み、削除済みと出典のみのメモを区別する", async () => {
+    const container = await render([
+      { ...first, source: { kind: "episode_asset", episodeIndex: "10002" } },
+      { ...second, visibleFromEpisodeIndex: "10001" },
+      { ...second, id: "later", title: "最後", visibleFromEpisodeIndex: "10002" },
+      { ...second, id: "lost", title: "旧巻", visibleFromEpisodeIndex: "3" }
+    ], undefined, vi.fn(), undefined, "90001");
+    expect(container.textContent).toContain("最初");
+    expect(container.textContent).not.toMatch(/次|最後|旧巻/);
+    await click(container, "▸ 第2巻のメモ 2件");
+    expect(container.textContent).toContain("最後");
+    await click(container, "▸ 対象の話が見つからないメモ 1件");
+    expect(container.textContent).toContain("旧巻");
+  });
+
+  it("本文からの新規作成は現在話が初期値で、表示開始だけでも解除して保存できる", async () => {
+    api.listEpisodeReferences.mockResolvedValue([]);
+    const container = await render([{ ...first, visibleFromEpisodeIndex: "90001" }], undefined, vi.fn(), { index: "90001", label: "第1話" });
+    await click(container, "新規メモ");
+    expect(container.querySelector("select")?.value).toBe("90001");
+    expect(api.writeMemo).not.toHaveBeenCalled();
+    await click(container, "一覧へ");
+    await click(container, "最初");
+    await click(container, "編集");
+    const select = container.querySelector("select");
+    if (!select) throw new Error("表示開始の選択欄なし");
+    await act(async () => {
+      select.value = "";
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    api.writeMemo.mockResolvedValueOnce({ ...first, version: 2 });
+    await click(container, "保存");
+    expect(api.writeMemo.mock.calls[0][1].visibleFromEpisodeIndex).toBeUndefined();
+  });
+
+  it("画像の追記先でも未読メモを隠す", async () => {
+    const container = await render([{ ...first, visibleFromEpisodeIndex: "10002" }], { ...episodeImage, episodeIndex: "90001" });
+    expect(container.textContent).not.toContain("最初");
+    await click(container, "▸ 第2巻のメモ 1件");
+    expect(container.textContent).toContain("最初に追記");
+  });
 
   it("外で押し始め、外で終わったクリックだけで閉じる", async () => {
     const onClose = vi.fn();
@@ -133,7 +181,7 @@ describe("作品メモ", () => {
     api.writeMemo.mockResolvedValueOnce({ ...first, body, title: "" });
     await click(container, "保存");
     expect(api.writeMemo).toHaveBeenCalledWith("fixture", {
-      title: "", body, source: { kind: "episode_asset", episodeIndex }
+      title: "", body, visibleFromEpisodeIndex: episodeIndex, source: { kind: "episode_asset", episodeIndex }
     }, null);
   });
 

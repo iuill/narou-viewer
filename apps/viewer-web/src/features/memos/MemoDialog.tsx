@@ -13,7 +13,8 @@ import {
 } from "./api";
 import { calculateImageViewerWidth, type ImageViewerState } from "../reader/imageViewer";
 import { MemoMarkdown } from "./MemoMarkdown";
-import { displayMemoTitle, sortMemos, type MemoSortOrder } from "./model";
+import { MemoList } from "./MemoList";
+import { displayMemoTitle, memoTimeline, type MemoEpisode, sortMemos, type MemoSortOrder } from "./model";
 
 const emptyDraft = { title: "", body: "" };
 
@@ -27,12 +28,16 @@ type PendingImage = { kind: "episode"; image: EpisodeMemoImage } | ReferenceImag
 type ReferencePreview = { image: ImageViewerState; attachment: ReferenceImage };
 
 export function MemoDialog({
+  episodes,
+  lastReadEpisodeIndex,
   novelId,
   onClose,
   onJumpToEpisode,
   episodeImage,
   referenceEpisode
 }: {
+  episodes?: readonly MemoEpisode[];
+  lastReadEpisodeIndex?: string | null;
   novelId: string;
   onClose: () => void;
   onJumpToEpisode?: (episodeIndex: string) => boolean;
@@ -64,6 +69,13 @@ export function MemoDialog({
   const viewer = useReaderImageViewer();
   const [references, setReferences] = useState<{ index: string; items: EpisodeReference[]; failed?: boolean } | null>(null);
   const referenceIndex = referenceEpisode?.index;
+  const initialBoundary = episodeImage?.episodeIndex ?? referenceIndex;
+  const current = initialBoundary ?? lastReadEpisodeIndex ?? null;
+  const timeline = useMemo(() => memoTimeline(episodes ?? [], current), [episodes, current]);
+  const boundary = draft.visibleFromEpisodeIndex;
+  const boundaryOptions = useMemo(() => view === "edit" && Array.from(timeline.entries, ([index, entry]) => (
+    <option key={index} value={index}>{entry.label}{index === current ? "（現在）" : ""}</option>
+  )), [timeline, current, view]);
   const activeReferences = references && references.index === referenceIndex ? references : null;
   const referencePreviews = useRef(new Map<string, ReferencePreview>());
   const previewRequest = useRef<AbortController | null>(null);
@@ -96,7 +108,8 @@ export function MemoDialog({
     };
   }, [novelId, referenceIndex]);
 
-  const dirty = view === "edit" && (draft.title !== (memo?.title ?? "") || draft.body !== (memo?.body ?? ""));
+  const dirty = view === "edit" && (draft.title !== (memo?.title ?? "") || draft.body !== (memo?.body ?? "") ||
+    (memo !== null && boundary !== memo.visibleFromEpisodeIndex));
 
   useEffect(() => {
     const element = dialog.current;
@@ -135,7 +148,9 @@ export function MemoDialog({
 
   function select(next: Memo | null, nextView: typeof view) {
     setMemo(next);
-    setDraft(next ? { title: next.title, body: next.body } : emptyDraft);
+    setDraft(next
+      ? { title: next.title, body: next.body, visibleFromEpisodeIndex: next.visibleFromEpisodeIndex }
+      : { ...emptyDraft, visibleFromEpisodeIndex: initialBoundary });
     setView(nextView);
     setPreview(false);
     setConflict(null);
@@ -156,7 +171,7 @@ export function MemoDialog({
       setMemos((current) => expected
         ? (current ?? []).map((item) => item.id === result.id ? result : item)
         : [...(current ?? []), result]);
-      setDraft((current) => current === input ? { title: result.title, body: result.body } : current);
+      setDraft((current) => current === input ? { title: result.title, body: result.body, visibleFromEpisodeIndex: result.visibleFromEpisodeIndex } : current);
     } catch (failure) {
       const latest = conflictMemo(failure);
       if (latest) setConflict(latest);
@@ -187,6 +202,7 @@ export function MemoDialog({
       const image = `![](memo-asset:${assetId})\n\n${caption}`;
       select(target, "edit");
       setDraft({
+        visibleFromEpisodeIndex: target ? target.visibleFromEpisodeIndex : initialBoundary,
         title: target?.title ?? (pendingImage.kind === "reference" ? pendingImage.title : ""),
         body: target?.body ? `${target.body}\n\n${image}` : image,
         source
@@ -343,18 +359,8 @@ export function MemoDialog({
               ) : null}
             </div>
             {busy ? <p role="status">画像を取り込み中…</p> : null}
-            {sortedMemos.map((item) => (
-              <div className="reader-panel-card reader-panel-card--compact" key={item.id}>
-                <button
-                  className="reader-panel-link"
-                  disabled={!!busy}
-                  type="button"
-                  onClick={() => void pasteImage(item)}
-                >
-                  {displayMemoTitle(item.title)}に追記
-                </button>
-              </div>
-            ))}
+            <MemoList key={current} items={sortedMemos} hiddenGroup={timeline.hiddenGroup} disabled={!!busy}
+              append onSelect={(item) => void pasteImage(item)} />
           </>
         ) : view === "list" ? (
           <>
@@ -394,13 +400,8 @@ export function MemoDialog({
                 </select>
               </label>
             ) : null}
-            {sortedMemos.map((item) => (
-              <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
-                <button className="reader-panel-link" type="button" disabled={locked} onClick={() => select(item, "detail")}>
-                  {displayMemoTitle(item.title)}
-                </button>
-              </div>
-            ))}
+            <MemoList key={current} items={sortedMemos} hiddenGroup={timeline.hiddenGroup} disabled={locked}
+              onSelect={(item) => select(item, "detail")} />
           </>
         ) : (
           <div className="reader-actions">
@@ -418,6 +419,16 @@ export function MemoDialog({
         )}
         {view === "edit" ? (
           <div className="memo-editor">
+            <label>表示開始
+              <select disabled={busy === "upload"} value={boundary ?? ""} onChange={(event) => {
+                setDraft({ ...draft, visibleFromEpisodeIndex: event.currentTarget.value || undefined });
+                setError("");
+              }}>
+                <option value="">常に表示</option>
+                {boundary && !timeline.entries.has(boundary) && <option value={boundary}>対象の話が見つかりません</option>}
+                {boundaryOptions}
+              </select>
+            </label>
             <label>タイトル<input disabled={busy === "upload"} value={draft.title} onChange={(event) => {
               setDraft({ ...draft, title: event.target.value }); setError("");
             }} /></label>

@@ -3,6 +3,7 @@ import { apiFetch, readApiResponse, requestJson } from "../../api/http";
 const MEMO_ASSET_MAX_MIB = 10;
 
 export type Memo = {
+  visibleFromEpisodeIndex?: string;
   id: string;
   title: string;
   body: string;
@@ -13,7 +14,7 @@ export type Memo = {
 };
 
 export type MemoList = { memos: Memo[]; memoCount: number; assetCount: number };
-export type MemoDraft = Pick<Memo, "title" | "body"> & {
+export type MemoDraft = Pick<Memo, "title" | "body" | "visibleFromEpisodeIndex"> & {
   source?: { kind: "episode_asset"; episodeIndex: string };
 };
 export type EpisodeMemoImage = { episodeIndex: string; imageUrl: string; caption: string };
@@ -36,7 +37,7 @@ export function writeMemo(novelId: string, draft: MemoDraft, memo: Memo | null, 
     {
       method,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: draft.title, body: draft.body, expectedVersion: memo?.version, source: memo ? undefined : draft.source })
+      body: JSON.stringify({ title: draft.title, body: draft.body, visibleFromEpisodeIndex: draft.visibleFromEpisodeIndex ?? null, expectedVersion: memo?.version, source: memo ? undefined : draft.source })
     },
     "作品メモの保存に失敗しました。"
   );

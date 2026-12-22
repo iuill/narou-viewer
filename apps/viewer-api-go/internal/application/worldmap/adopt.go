@@ -95,14 +95,15 @@ func (s *Service) Adopt(ctx context.Context, novelID, id, candidate string, inpu
 				return &MemoConflict{Current: memo}
 			}
 		} else {
-			if len(items) >= memos.MaxMemos {
+			if db.MemoLimitReached() {
 				return ErrMemoLimit
 			}
 			if doc.Boundary == "" || strings.Trim(doc.Boundary, "0123456789") != "" {
 				return os.ErrNotExist
 			}
 			memo = memos.Memo{
-				ID: "memo_" + rand.Text(), Title: fmt.Sprintf("ワールドマップ（第%d話時点）", doc.BoundaryNumber), CreatedAt: now,
+				VisibleFromEpisodeIndex: doc.Boundary,
+				ID:                      "memo_" + rand.Text(), Title: fmt.Sprintf("ワールドマップ（第%d話時点）", doc.BoundaryNumber), CreatedAt: now,
 				Source: &memos.Source{Kind: "world_map", EpisodeIndex: &doc.Boundary, BoundaryEpisodeNumber: doc.BoundaryNumber},
 			}
 		}

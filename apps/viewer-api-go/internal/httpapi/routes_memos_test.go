@@ -222,3 +222,32 @@ func TestMemoEpisodeImageCopy(t *testing.T) {
 		t.Fatalf("copy after removing original: %d %q", res.Code, res.Body.String())
 	}
 }
+
+func TestMemoVisibilityUpdates(t *testing.T) {
+	dir := newHTTPAPITestData(t)
+	state := store.New(dir)
+	if err := state.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	path := "/api/library/novels/" + library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"}) + "/memos"
+	for _, bad := range []any{"", "-2", 5, "abc", strings.Repeat("1", 65)} {
+		requestJSON(t, handler, http.MethodPost, path, map[string]any{"visibleFromEpisodeIndex": bad}, 422)
+	}
+	const field = "visibleFromEpisodeIndex"
+	const episode = "9223372036854775808"
+	created := requestJSON(t, handler, http.MethodPost, path, map[string]any{field: episode}, 201)
+	entry := path + "/" + created["id"].(string)
+	updated := requestJSON(t, handler, http.MethodPut, entry, map[string]any{"title": "編集", "expectedVersion": 1}, 200)
+	if created[field] != episode || updated[field] != episode {
+		t.Fatal(updated)
+	}
+	changed := requestJSON(t, handler, http.MethodPut, entry, map[string]any{field: "2", "expectedVersion": 2}, 200)
+	if changed[field] != "2" {
+		t.Fatal(changed)
+	}
+	cleared := requestJSON(t, handler, http.MethodPut, entry, map[string]any{field: nil, "expectedVersion": 3}, 200)
+	if _, ok := cleared[field]; ok {
+		t.Fatal(cleared)
+	}
+}
