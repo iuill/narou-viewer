@@ -296,7 +296,15 @@ img.reader-speech-chunk-debug {
   height: 60px;
 }
 
+.reader-loading-logo::before {
+  content: "";
+  position: absolute;
+  inset: -14px -22px -8px;
+  background: radial-gradient(ellipse, var(--accent-soft) 22%, transparent 70%);
+}
+
 .reader-loading-book {
+  position: relative;
   width: 68px;
   height: 48px;
   color: color-mix(in srgb, var(--accent) 78%, var(--text));
@@ -304,7 +312,6 @@ img.reader-speech-chunk-debug {
 }
 
 .reader-loading-page {
-  fill: color-mix(in srgb, var(--reader-panel-surface) 88%, white);
   stroke: currentColor;
   stroke-linejoin: round;
 }
@@ -312,7 +319,7 @@ img.reader-speech-chunk-debug {
 .reader-loading-lines {
   fill: none;
   stroke: currentColor;
-  stroke-opacity: 0.66;
+  stroke-opacity: 0.82;
   stroke-linecap: round;
 }
 
@@ -333,7 +340,7 @@ img.reader-speech-chunk-debug {
   left: 0;
   width: 42%;
   border-radius: inherit;
-  background: color-mix(in srgb, var(--accent) 76%, var(--text) 24%);
+  background: linear-gradient(90deg, transparent, var(--accent-strong), transparent);
   animation: reader-loading-line-sweep 1.5s ease-in-out infinite;
 }
 
