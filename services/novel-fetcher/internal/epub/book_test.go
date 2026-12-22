@@ -58,7 +58,7 @@ func TestPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Series != "全集" || b.Label != "2.2.1" || b.Author != "著者不明" || len(b.Images) != 1 || len(b.Warnings) != 2 || len(b.Episodes) != 2 {
+	if b.Series != "全集" || b.Label != "2.2.1" || b.Author != "著者不明" || len(b.Images) != 1 || len(b.Warnings) != 3 || len(b.Episodes) != 2 {
 		t.Fatal("metadata or split")
 	}
 	first, last := b.Episodes[0], b.Episodes[1]
@@ -322,5 +322,21 @@ func TestNoteParagraphAnchor(t *testing.T) {
 	body := b.Episodes[0].HTML
 	if !strings.Contains(body, `title="※1　説明一"`) || !strings.Contains(body, `title="説明二"`) || strings.Count(body, "説明") != 2 {
 		t.Fatal(body)
+	}
+}
+
+func TestGaijiVariantsAndStyledRuby(t *testing.T) {
+	f := fixture()
+	f["O/b.xhtml"] = `<html><head><style>rt {font-weight:bold}</style></head><body><p>` + prose + `<ruby>星<rt>ほし</rt></ruby><img src="../pic.bin" class="small gaiji-line" alt="星"/></p><p>前<img src="../pic.bin" alt="未判定"/>後</p><p><img src="../pic.bin"/></p></body></html>`
+	b, err := parseFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := b.Episodes[0].HTML
+	if !strings.Contains(body, `<ruby>星<rt>ほし</rt></ruby>`) || strings.Count(body, "reader-gaiji") != 1 || !strings.Contains(body, `alt="星" class="reader-gaiji"`) {
+		t.Fatal(body)
+	}
+	if len(b.Warnings) != 1 || !strings.Contains(b.Warnings[0], "外字指定") || !strings.Contains(b.Warnings[0], "1件・最初は b.xhtml") {
+		t.Fatal(b.Warnings)
 	}
 }

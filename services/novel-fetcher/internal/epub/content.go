@@ -27,6 +27,7 @@ type splitter struct {
 	pendingTitle        string
 	paragraph, content  strings.Builder
 	chars, count, total int
+	illustrations       int
 	err                 error
 	images              map[string]string
 }
@@ -46,6 +47,12 @@ func kind(title string) string {
 func (s *splitter) flush() {
 	p := strings.TrimSpace(s.paragraph.String())
 	s.paragraph.Reset()
+	if s.chars > 0 {
+		for range s.illustrations {
+			s.warn("文字と同じ段落にある外字指定のない画像は、挿絵として表示します")
+		}
+	}
+	s.illustrations = 0
 	if p != "" {
 		sceneBreak := strings.Trim(p, "＊*◇◆　 ") == ""
 		if s.count > 0 && (s.count+s.chars > 15000 || (sceneBreak && s.count >= 12000)) {
@@ -106,10 +113,13 @@ func (s *splitter) image(n *node) {
 	}
 	class := ""
 	for _, c := range strings.Fields(n.attr("class")) {
-		if c == "gaiji" || c == "gaiji-image" || c == "inline-gaiji" || c == "glyph" {
+		if strings.HasPrefix(c, "gaiji") || c == "inline-gaiji" || c == "glyph" {
 			class = ` class="reader-gaiji"`
 			break
 		}
+	}
+	if class == "" {
+		s.illustrations++
 	}
 	s.paragraph.WriteString(`<img src="` + src + `" alt="` + alt + `"` + class + `>`)
 }
@@ -186,6 +196,10 @@ func (s *splitter) visit(n *node, inherited bookStyle) {
 		s.paragraph.WriteString("<br>")
 		return
 	case "ruby", "rt":
+		// The reader recognizes only direct rt children of ruby.
+		if n.tag == "rt" {
+			inherited = bookStyle{}
+		}
 		open = "<" + n.tag + ">"
 		close = "</" + n.tag + ">"
 	case "span", "em", "strong":

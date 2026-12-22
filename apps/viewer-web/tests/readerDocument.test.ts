@@ -31,6 +31,19 @@ describe("readerDocument", () => {
     expect(doc.querySelector("p > span:last-child")?.dataset.readerPositionStart).toBe("3");
   });
 
+  it("挿絵の説明にある脚注も本文と同じボタンで開き、注釈を HTML として扱わない", () => {
+    installDom();
+    const html = renderReaderDocumentHtml({ version: 1, blocks: [{
+      type: "html", section: "body", plainText: "図一 注",
+      html: '<p><img src="/map.png">図一 <span class="reader-note" title="説明 &lt;img&gt;">注</span></p>'
+    }] });
+    const doc = new JSDOM(html).window.document;
+    const button = doc.querySelector("button.reader-noteref");
+    expect(button?.getAttribute("data-reader-note")).toBe("説明 <img>");
+    expect(button?.textContent).toBe("注");
+    expect(doc.querySelectorAll("img")).toHaveLength(1);
+  });
+
   it("renders readerDocument images without anchor wrappers and preserves original metadata", () => {
     const readerDocument: ReaderDocument = {
       version: 1,

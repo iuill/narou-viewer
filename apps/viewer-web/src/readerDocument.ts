@@ -321,7 +321,7 @@ function appendHtmlDashRunFragmentsToDom(
   }
 }
 
-function renderHtmlFallbackDashRuns(html: string): string {
+function renderHtmlFallback(html: string): string {
   const ownerDocument = typeof document === "undefined" ? null : document;
   if (!ownerDocument) {
     return html;
@@ -329,6 +329,16 @@ function renderHtmlFallbackDashRuns(html: string): string {
 
   const template = ownerDocument.createElement("template");
   template.innerHTML = html;
+  // Illustrated paragraphs arrive as sanitized HTML instead of inline tokens.
+  for (const note of template.content.querySelectorAll<HTMLElement>("span.reader-note[title]")) {
+    const button = ownerDocument.createElement("button");
+    button.type = "button";
+    button.className = "reader-noteref";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.dataset.readerNote = note.title;
+    button.textContent = note.textContent;
+    note.replaceWith(button);
+  }
   const dashRunSpans = collectHtmlDashRunSpans(template.content);
   const showText = ownerDocument.defaultView?.NodeFilter?.SHOW_TEXT ?? 4;
   const walker = ownerDocument.createTreeWalker(template.content, showText);
@@ -509,7 +519,7 @@ function renderBlockHtml(block: ReaderBlock, cursor: PositionCursor, options: Re
 
   const range = advancePosition(cursor, 1);
   const positionAttributes = range ? renderPositionAttributes(range.start, range.end) : "";
-  return `<div class="reader-html-fragment" data-reader-pagination-fragment="html"${positionAttributes}>${renderHtmlFallbackDashRuns(block.html)}</div>`;
+  return `<div class="reader-html-fragment" data-reader-pagination-fragment="html"${positionAttributes}>${renderHtmlFallback(block.html)}</div>`;
 }
 
 export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options: RenderReaderDocumentOptions = {}): string {
