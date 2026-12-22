@@ -170,6 +170,7 @@ func TestGenerateOpenRouterChatFallsBackWhenNoStrictSchemaEndpointExists(t *test
 			}
 			w.WriteHeader(http.StatusNotFound)
 			_ = json.NewEncoder(w).Encode(map[string]any{
+				"usage": map[string]any{"cost": 0.125},
 				"error": map[string]any{"message": "No endpoints found that can handle the requested parameters."},
 			})
 			return
@@ -185,7 +186,7 @@ func TestGenerateOpenRouterChatFallsBackWhenNoStrictSchemaEndpointExists(t *test
 		if _, ok := body["provider"]; ok {
 			t.Fatalf("fallback should preserve disabled parameter requirement: %+v", body)
 		}
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"characters\":[]}"}}]}`))
+		_, _ = w.Write([]byte(`{"usage":{"cost":0.25},"choices":[{"message":{"content":"{\"characters\":[]}"}}]}`))
 	}))
 	defer server.Close()
 	t.Setenv("OPENROUTER_API_BASE_URL", server.URL)
@@ -207,7 +208,7 @@ func TestGenerateOpenRouterChatFallsBackWhenNoStrictSchemaEndpointExists(t *test
 			},
 		},
 	}, []ChatMessage{{Role: "user", Content: "JSON"}})
-	if err != nil || result.Answer != `{"characters":[]}` || requestCount != 2 {
+	if err != nil || result.Answer != `{"characters":[]}` || requestCount != 2 || !result.CostReported || result.Cost != 0.375 {
 		t.Fatalf("strict endpoint fallback failed: count=%d result=%+v err=%v", requestCount, result, err)
 	}
 }

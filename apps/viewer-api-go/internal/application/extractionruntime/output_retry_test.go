@@ -188,7 +188,7 @@ func TestGenerateOpenRouterBatchAddsContractCorrectionOnRetry(t *testing.T) {
 		}
 		if err := json.NewEncoder(w).Encode(map[string]any{
 			"choices": []map[string]any{{"message": map[string]any{"content": content}}},
-			"usage":   map[string]any{"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18},
+			"usage":   map[string]any{"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18, "cost": 0.125},
 		}); err != nil {
 			t.Fatalf("encode OpenRouter response: %v", err)
 		}
@@ -199,7 +199,7 @@ func TestGenerateOpenRouterBatchAddsContractCorrectionOnRetry(t *testing.T) {
 	batch := extractionBatch{BatchIndex: 1, BatchCount: 1, EpisodeIndexes: []string{"20"}, Chunks: []extractionChunk{{EpisodeIndex: "20", Text: "合成本文"}}}
 
 	result, err := runtime.generateOpenRouterBatch(context.Background(), &store.ResolvedAIGenerationConfig{APIKey: "sk-test", ModelID: "model"}, "novel-1", "20", nil, nil, batch)
-	if err != nil || len(result.Delta.UnresolvedMentions) != 1 {
+	if result.Usage.Cost != 0.25 || err != nil || len(result.Delta.UnresolvedMentions) != 1 {
 		t.Fatalf("corrected retry should succeed: result=%+v err=%v", result, err)
 	}
 }
