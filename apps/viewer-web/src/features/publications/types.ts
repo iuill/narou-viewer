@@ -17,6 +17,7 @@ export type PublicationEntry = {
   detailUrl?: string;
   source?: string;
   sourceUrl?: string;
+  isManualCover?: boolean;
   coverSource?: string;
   coverSourceUrl?: string;
   checkedAt?: string;
@@ -28,6 +29,7 @@ export type PublicationEntry = {
 export type NovelPublicationsResponse = {
   novelId: string;
   displayCoverEntryId?: string;
+  displayTitle?: string;
   entries: PublicationEntry[];
 };
 

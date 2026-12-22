@@ -1,3 +1,4 @@
+import { CoverRefresh } from "./features/publications/CoverRefresh";
 import { EpubImport } from "./features/library/EpubImport";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import {
@@ -113,6 +114,7 @@ type Props = {
   onToggleDownloadComposer: () => void;
   onDownloadTargetChange: (value: string) => void;
   onDownloadForceChange: (checked: boolean) => void;
+  onCoversUpdated?: () => void;
   onEpubImported?: (count: number) => void;
   onCloseDownloadComposer: () => void;
   onDownloadSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
@@ -168,6 +170,7 @@ export function LibraryPanel({
   onDownloadTargetChange,
   onDownloadForceChange,
   onCloseDownloadComposer,
+  onCoversUpdated,
   onEpubImported,
   onDownloadSubmit,
   onExportLibrary = () => {},
@@ -306,7 +309,7 @@ export function LibraryPanel({
           {googleBooksCoverNovels.map((novel) => (
             <li key={`${novel.novelId}-${novel.publicationCoverKind ?? "book"}`}>
               <span>
-                {novel.title}（{formatPublicationKindLabel(novel.publicationCoverKind)}）
+                {novel.displayTitle || novel.title}（{formatPublicationKindLabel(novel.publicationCoverKind)}）
               </span>
               <a href={novel.publicationCoverSourceUrl} rel="noreferrer" target="_blank">
                 Google Books で見る
@@ -419,6 +422,7 @@ export function LibraryPanel({
                   }}
                 >
                   <StorageUsagePopover selectedNovelId={selectedNovelId} />
+                  <CoverRefresh onUpdated={onCoversUpdated} />
                   <button
                     aria-label="ライブラリを書き出す"
                     className={`library-export-button ${isLibraryExporting ? "is-exporting" : ""}`}
@@ -574,7 +578,7 @@ export function LibraryPanel({
                 {updatableNovels.map((novel) => (
                   <article className="library-maintenance-row" key={novel.novelId}>
                     <div>
-                      <strong>{novel.title}</strong>
+                      <strong>{novel.displayTitle || novel.title}</strong>
                       <span>追加話や目次の変更を確認します。既存話は変更がない限りスキップします。</span>
                     </div>
                     <button
@@ -603,7 +607,7 @@ export function LibraryPanel({
                 {resumableNovels.map((novel) => (
                   <article className="library-maintenance-row" key={novel.novelId}>
                     <div>
-                      <strong>{novel.title}</strong>
+                      <strong>{novel.displayTitle || novel.title}</strong>
                       <span>{formatFetchStatusDetail(novel)}</span>
                     </div>
                     <button
@@ -671,7 +675,7 @@ export function LibraryPanel({
               const cardTextContents = (
                 <>
                   <span className="library-card-title-row">
-                    <strong>{novel.title}</strong>
+                    <strong>{novel.displayTitle || novel.title}</strong>
                     <span className="library-site">{novel.siteName}</span>
                   </span>
                   <span className="library-card-author">{novel.author || "著者未設定"}</span>
@@ -707,7 +711,7 @@ export function LibraryPanel({
               );
               const coverSourceLink = hasGoogleBooksCover ? (
                 <a
-                  aria-label={`${novel.title} ${formatPublicationKindLabel(novel.publicationCoverKind)}を Google Books で見る`}
+                  aria-label={`${novel.displayTitle || novel.title} ${formatPublicationKindLabel(novel.publicationCoverKind)}を Google Books で見る`}
                   className="library-card-cover-source-link"
                   href={novel.publicationCoverSourceUrl}
                   onClick={(event) => event.stopPropagation()}
@@ -768,7 +772,7 @@ export function LibraryPanel({
                   <div className="library-card-actions">
                     {onOpenNovelPublications ? (
                       <button
-                        aria-label={`${novel.title} の書籍情報を開く`}
+                        aria-label={`${novel.displayTitle || novel.title} の書籍情報を開く`}
                         className="summary-link-button library-card-publication-button"
                         onClick={() => onOpenNovelPublications(novel.novelId)}
                         type="button"
@@ -778,7 +782,7 @@ export function LibraryPanel({
                     ) : null}
                     {novel.resumeEpisodeId ? (
                       <button
-                        aria-label={`${novel.title} の未取得話を再開`}
+                        aria-label={`${novel.displayTitle || novel.title} の未取得話を再開`}
                         className="summary-link-button"
                         disabled={resumingNovelIds.has(novel.novelId)}
                         onClick={() => void onResumeNovel(novel.novelId)}

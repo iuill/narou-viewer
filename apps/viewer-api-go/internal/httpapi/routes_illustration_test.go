@@ -269,3 +269,28 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 		t.Fatal("deleted memo left an illustration in the reader")
 	}
 }
+
+func TestCoverPreviewTimeoutHints(t *testing.T) {
+	dir := newHTTPAPITestData(t)
+	state := store.New(dir)
+	if err := state.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	h := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	id := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	for _, tc := range []struct{ body, hint string }{
+		{`{"prompt":"空","useOpening":true}`, "オフにして背景の説明"},
+		{`{"prompt":"空","useOpening":false}`, "速い画像生成モデル"},
+	} {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/library/novels/"+id+"/publications/cover-preview", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		setTestAPIContractHeaders(req)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusGatewayTimeout || !strings.Contains(w.Body.String(), tc.hint) {
+			t.Fatalf("request %s: %d %s", tc.body, w.Code, w.Body.String())
+		}
+	}
+}

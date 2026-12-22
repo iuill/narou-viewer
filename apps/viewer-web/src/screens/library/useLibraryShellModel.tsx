@@ -167,6 +167,7 @@ export function useLibraryShellModel({
         mobileHomeTab: isMobileLibraryViewport ? (mobileHomeTab === "download" ? "download" : "library") : undefined,
         novelsCount,
         onClearLibraryFilter,
+        onCoversUpdated: novelPublications.reloadCovers,
         onEpubImported: fetcher.handleEpubImported,
         onCloseDownloadComposer: () => {
           fetcher.setIsDownloadComposerOpen(false);
@@ -243,6 +244,8 @@ export function useLibraryShellModel({
                   const entry = novelPublications.entries.find((candidate) => candidate.id === entryId);
                   return novelPublications.saveEntry(entryId, { kind: entry?.kind, mode: "isbn", isbn13 });
                 },
+                onSaveCover: novelPublications.saveCover,
+                onSaveDisplayTitle: novelPublications.saveDisplayTitle,
                 onSetDisplayCover: (entryId) => novelPublications.setDisplayCover({ entryId }),
                 savingEntryId: novelPublications.savingEntryId
               },

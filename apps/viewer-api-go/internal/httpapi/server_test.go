@@ -907,6 +907,7 @@ novels:
 }
 
 func TestLibraryNovelsExposePublicationCover(t *testing.T) {
+	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "1")
 	dataDir := newHTTPAPITestData(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
@@ -5526,7 +5527,7 @@ func TestServerAIGenerationRuntimeStatusServiceBranches(t *testing.T) {
 
 func TestServerGoogleBooksRuntimeStatusService(t *testing.T) {
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
-	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "")
+	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "1")
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "")
 	dataDir := newHTTPAPITestData(t)
 	stateStore := store.New(dataDir)

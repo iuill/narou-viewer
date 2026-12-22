@@ -112,6 +112,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `viewer-api`
   - ブラウザ向け BFF/API として、作品一覧、目次、本文、栞、既読位置、AI 生成、ストレージ使用量を提供する。
   - `state/*.yaml`、`state/*.sqlite` を管理し、取得 sidecar の内部 API を呼び出す。
+  - 書籍情報の Open Library 表紙は viewer-api が登録済み ISBN から取得し、期限付きでプロセスのメモリに保持する。画像は共有データやバックアップに含めない。
   - HTTP request / response の整形、入力検証、ETag、streaming response を担当し、複数 domain に跨る処理は application service に分ける。
 - `novel-fetcher`
   - 小説サイトからの取得、更新、削除、保存データの索引を担当する。
@@ -148,7 +149,9 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `state/reader_preferences.yaml`
 - `state/novel_reader_settings.yaml`
 - `state/ai_generation_settings.yaml`
-- `state/publications.yaml`
+- `state/publications.yaml` と `state/publication_covers/`
+  - ライブラリの表示タイトルは作品ごとの任意の `display_title` として保存する。取得元のタイトルは更新しない。
+  - 手動・定型・AI 表紙の詳細画像と一覧用サムネイルを viewer-api が保存する。書籍情報と一緒にバックアップ・復元する。
 - `state/novel_memos/*.yaml` と `state/novel_memo_assets/<novelId>/`
   - 作品メモと添付画像の正本。作品単位で保存し、作品削除後に pruning する。
 - `state/world_map_sessions/<novelId>/<sessionId>/`

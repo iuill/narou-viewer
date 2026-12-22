@@ -25,6 +25,8 @@ const (
 )
 
 type Entry struct {
+	IsManualCover  bool         `json:"isManualCover,omitempty" yaml:"-"`
+	ManualCoverID  string       `json:"-" yaml:"manual_cover_id,omitempty"`
 	ID             string       `json:"id" yaml:"id,omitempty"`
 	Kind           Kind         `json:"kind" yaml:"kind"`
 	Status         EntryStatus  `json:"status" yaml:"status"`
@@ -49,6 +51,7 @@ type Entry struct {
 
 type NovelPublications struct {
 	NovelID             string  `json:"novelId" yaml:"novel_id"`
+	DisplayTitle        string  `json:"displayTitle,omitempty" yaml:"display_title,omitempty"`
 	DisplayCoverEntryID string  `json:"displayCoverEntryId,omitempty" yaml:"display_cover_entry_id,omitempty"`
 	Entries             []Entry `json:"entries" yaml:"entries"`
 }

@@ -20,6 +20,7 @@ type NovelSummary struct {
 	TotalEpisodes              int     `json:"totalEpisodes"`
 	SavedEpisodes              int     `json:"savedEpisodes,omitempty"`
 	FetchStatus                string  `json:"fetchStatus,omitempty"`
+	DisplayTitle               string  `json:"displayTitle,omitempty"`
 	PublicationCoverImageURL   string  `json:"publicationCoverImageUrl,omitempty"`
 	PublicationCoverKind       string  `json:"publicationCoverKind,omitempty"`
 	PublicationCoverSource     string  `json:"publicationCoverSource,omitempty"`

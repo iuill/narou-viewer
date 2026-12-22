@@ -34,7 +34,7 @@ func NewGoogleBooksClientFromEnv() *GoogleBooksClient {
 
 func GoogleBooksEnabled() bool {
 	value := strings.TrimSpace(os.Getenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED"))
-	return value != "0" && !strings.EqualFold(value, "false")
+	return value == "1" || strings.EqualFold(value, "true")
 }
 
 func GoogleBooksAPIKeyConfigured() bool {

@@ -158,7 +158,7 @@ path は `data/` からの相対 path を表す。
 | `VA-PREFERENCES` | `state/reader_preferences.yaml` | viewer-api / 実装済み | 利用者正本 | 元設定は再構築不能。既定値へ戻すことは可能 | 対象外 | 利用者設定 |
 | `VA-NOVEL-SETTINGS` | `state/novel_reader_settings.yaml` | viewer-api / 実装済み | 利用者正本 | 元設定は再構築不能 | 作品単位で削除 | 利用者設定 |
 | `VA-AI-SETTINGS` | `state/ai_generation_settings.yaml` | viewer-api / 実装済み | 設定正本 | profile / model は再構築不能。credential 復号には同じ passphrase が必要 | 対象外 | credentials、provider / model 設定 |
-| `VA-PUBLICATIONS` | `state/publications.yaml` | viewer-api / 実装済み | 利用者・補完 metadata 正本 | override や選択状態は再構築不能 | 作品単位で削除 | 外部 publication metadata |
+| `VA-PUBLICATIONS` | `state/publications.yaml` と `state/publication_covers/` | viewer-api / 実装済み | 利用者・補完 metadata（任意の `display_title` を含む）と手動表紙の正本 | 手動表紙・選択状態は再構築不能。両方を同時に復元 | 作品単位で削除 | 外部 publication metadata |
 | `VA-EXTRACTION-RESULTS` | `state/extraction_results/<novelId>.sqlite` | viewer-api / 実装済み | AI 生成結果と処理済み公開境界の正本 | 再生成は有償・非決定的。stable ID や名寄せ履歴を失う | 作品単位で削除 | model output、作品由来情報 |
 | `VA-NOVEL-MEMOS` | `state/novel_memos/*.yaml` | viewer-api / 実装済み | 利用者のメモの正本 | 再生成不能 | 作品単位で削除 | 作品由来情報、利用者の記述 |
 | `VA-NOVEL-MEMO-ASSETS` | `state/novel_memo_assets/<novelId>/` | viewer-api / 実装済み | メモ添付画像の正本 | 再生成不能 | 作品単位で削除、参照されない画像は猶予後に掃除 | 第三者作品の画像を含み得る |

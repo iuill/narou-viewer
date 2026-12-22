@@ -169,10 +169,10 @@ func (s *Service) populateNovelStateSummaryWithState(ctx context.Context, novel 
 	if len(bookmarks) > 0 {
 		novel.LatestBookmarkEpisodeIndex = &bookmarks[0].EpisodeIndex
 	}
-	return s.populateNovelPublicationCover(novel, publicationState)
+	return s.populateNovelPublicationDisplay(novel, publicationState)
 }
 
-func (s *Service) populateNovelPublicationCover(novel *library.NovelSummary, publicationState *publications.NovelPublications) error {
+func (s *Service) populateNovelPublicationDisplay(novel *library.NovelSummary, publicationState *publications.NovelPublications) error {
 	if s == nil || s.publication == nil || novel == nil {
 		return nil
 	}
@@ -185,6 +185,7 @@ func (s *Service) populateNovelPublicationCover(novel *library.NovelSummary, pub
 		state = nextState
 		publicationState = &state
 	}
+	novel.DisplayTitle = publicationState.DisplayTitle
 	if publicationState.DisplayCoverEntryID != "" {
 		for _, entry := range publicationState.Entries {
 			if entry.ID != publicationState.DisplayCoverEntryID || entry.Status == publications.EntryStatusDisabled || entry.ImageURL == "" {
@@ -207,7 +208,7 @@ func (s *Service) populateNovelPublicationCover(novel *library.NovelSummary, pub
 }
 
 func setPublicationCover(novel *library.NovelSummary, entry publications.Entry) {
-	novel.PublicationCoverImageURL = entry.ImageURL
+	novel.PublicationCoverImageURL = entry.ListCoverURL()
 	novel.PublicationCoverKind = string(entry.Kind)
 	novel.PublicationCoverSource = entry.CoverSource
 	novel.PublicationCoverSourceURL = entry.CoverSourceURL

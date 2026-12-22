@@ -1,10 +1,14 @@
 package httpapi
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -13,6 +17,7 @@ import (
 )
 
 func TestPublicationRoutes(t *testing.T) {
+	t.Setenv("PUBLICATION_PROVIDER_GOOGLE_BOOKS_ENABLED", "1")
 	ndlServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("isbn") != "9784040000008" {
 			t.Fatalf("unexpected NDL request: %s", r.URL.RawQuery)
@@ -56,6 +61,7 @@ func TestPublicationRoutes(t *testing.T) {
 	}))
 	defer googleServer.Close()
 	t.Setenv("NDL_SEARCH_API_BASE_URL", ndlServer.URL)
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("GOOGLE_BOOKS_API_BASE_URL", googleServer.URL)
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "")
 	t.Setenv("AI_GENERATION_SETTINGS_MASTER_PASSPHRASE", "test-passphrase")
@@ -116,6 +122,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenProviderDisabled(t *testing
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer googleServer.Close()
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("GOOGLE_BOOKS_API_BASE_URL", googleServer.URL)
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "0")
@@ -177,6 +184,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenUpdateDoesNotLookupISBN(t *
 		}`)
 	}))
 	defer googleServer.Close()
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
 	t.Setenv("GOOGLE_BOOKS_API_BASE_URL", googleServer.URL)
 	t.Setenv("GOOGLE_BOOKS_API_KEY", "")
 	t.Setenv("PUBLICATION_PROVIDER_NDL_ENABLED", "0")
@@ -222,6 +230,7 @@ func TestPublicationRouteSkipsSavedGoogleBooksKeyWhenUpdateDoesNotLookupISBN(t *
 }
 
 func TestPublicationRoutesRejectInvalidInput(t *testing.T) {
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "1")
 	dataDir := newHTTPAPITestData(t)
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
@@ -240,6 +249,13 @@ func TestPublicationRoutesRejectInvalidInput(t *testing.T) {
 		"isbn13": "9784040000001",
 	}, http.StatusBadRequest)
 	requestJSON(t, handler, http.MethodGet, "/api/library/novels/missing/publications", nil, http.StatusNotFound)
+	candidates := requestJSON(t, handler, http.MethodGet, "/api/library/publication-covers", nil, http.StatusOK)
+	if len(candidates["isbns"].([]any)) != 0 {
+		t.Fatal(candidates)
+	}
+	requestJSON(t, handler, http.MethodPost, "/api/library/publication-covers", map[string]any{"isbn13": "9784040000008"}, http.StatusNotFound)
+	t.Setenv("PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED", "0")
+	requestJSON(t, handler, http.MethodGet, "/api/library/publication-covers", nil, http.StatusConflict)
 	requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/publications", map[string]any{}, http.StatusMethodNotAllowed)
 	requestJSON(t, handler, http.MethodGet, "/api/library/novels/"+novelID+"/publications/entries/novel", nil, http.StatusMethodNotAllowed)
 }
@@ -261,4 +277,72 @@ func findOptionalJSONEntryByISBN(entries []any, isbn13 string) map[string]any {
 		}
 	}
 	return nil
+}
+
+func TestManualCoverHTTP(t *testing.T) {
+	dir := newHTTPAPITestData(t)
+	state := store.New(dir)
+	if err := state.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	h := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	id := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
+	base := "/api/library/novels/" + id + "/publications/"
+	path := base + "manual-cover"
+	requestJSONRaw(t, h, "PUT", path+"?kind=novel", "bad image", 400)
+	requestJSON(t, h, "POST", base+"cover-preview", map[string]string{"prompt": ""}, 422)
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 256, 384))); err != nil {
+		t.Fatal(err)
+	}
+	n := requestJSONRaw(t, h, "PUT", path+"?kind=novel", b.String(), 200)
+	e := n["entries"].([]any)[0].(map[string]any)
+	full := e["imageUrl"].(string)
+	novels := requestJSON(t, h, "GET", "/api/library/novels", nil, 200)["novels"].([]any)
+	thumb := novels[0].(map[string]any)["publicationCoverImageUrl"].(string)
+	if e["isManualCover"] != true || !strings.HasPrefix(full, path+"?id=") || thumb != full+"&size=thumbnail" {
+		t.Fatal(full, thumb)
+	}
+	for _, url := range []string{thumb, full} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		if w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" {
+			t.Fatal(w.Code)
+		}
+	}
+	requestJSON(t, h, "DELETE", path+"?entryId="+e["id"].(string), nil, 200)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", full, nil))
+	if w.Code != 404 {
+		t.Fatal(w.Code)
+	}
+}
+
+func TestLibraryDisplayTitle(t *testing.T) {
+	dir := newHTTPAPITestData(t)
+	state := store.New(dir)
+	if err := state.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	h := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	id := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
+	path := "/api/library/novels/" + id + "/publications/display-title"
+	get := func() map[string]any {
+		return requestJSON(t, h, "GET", "/api/library/novels", nil, 200)["novels"].([]any)[0].(map[string]any)
+	}
+	original := get()["title"]
+	requestJSON(t, h, "PUT", path, map[string]string{"displayTitle": "  星の航海記  "}, 200)
+	requestJSON(t, h, "PUT", path, map[string]string{}, 400)
+	requestJSON(t, h, "PUT", path, map[string]string{"displayTitle": "改行\n不可"}, 400)
+	usage := requestJSON(t, h, "GET", "/api/system/storage", nil, 200)
+	if novels := usage["novels"].([]any); len(novels) == 0 || novels[0].(map[string]any)["title"] != "星の航海記" {
+		t.Fatal(usage)
+	}
+	if n := get(); n["title"] != original || n["displayTitle"] != "星の航海記" {
+		t.Fatal(n)
+	}
+	requestJSON(t, h, "PUT", path, map[string]string{"displayTitle": ""}, 200)
+	if n := get(); n["title"] != original || n["displayTitle"] != nil {
+		t.Fatal(n)
+	}
 }

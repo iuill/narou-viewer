@@ -5,6 +5,7 @@ export const aiUsageFeatureGroups = [
   { id: "extraction", label: "人物・用語の抽出", features: ["extraction"] },
   { id: "proofread", label: "AI校正", features: ["reader_proofread"] },
   { id: "map", label: "地図", features: ["world_map_spec", "world_map_prompt", "world_map_image"] },
+  { id: "cover", label: "AI表紙", features: ["publication_cover_image"] },
   { id: "illustration", label: "AI挿絵", features: ["episode_illustration_plan", "episode_illustration_image"] }
 ] as const;
 

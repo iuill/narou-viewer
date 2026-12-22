@@ -225,4 +225,29 @@ describe("useNovelPublications", () => {
       root.unmount();
     });
   });
+
+  it("表示タイトルと手動表紙を保存し、一括更新後に書籍情報を再取得する", async () => {
+    installDom();
+    const onSaved = vi.fn();
+    const request = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      jsonResponse({ novelId: "n1", entries: [], displayTitle: typeof init?.body === "string" ? JSON.parse(init.body).displayTitle : undefined })
+    );
+    vi.stubGlobal("fetch", request);
+    let latest: HookResult;
+    let root: Root;
+    await act(async () => {
+      root = renderHookHarness({ novelId: "n1", onError: vi.fn(), onSaved, onRender: result => { latest = result; } });
+    });
+    await act(async () => { await latest.saveDisplayTitle("旅"); });
+    expect(latest.data?.displayTitle).toBe("旅");
+    const image = new Blob(["fixture"], { type: "image/png" });
+    await act(async () => { await latest.saveCover("novel", "", image); });
+    expect(request).toHaveBeenLastCalledWith(expect.stringContaining("manual-cover?kind=novel&entryId="), expect.objectContaining({ method: "PUT", body: image }));
+    await act(async () => { await latest.saveCover("comic", "c1", null); });
+    expect(request).toHaveBeenLastCalledWith(expect.stringContaining("manual-cover?kind=comic&entryId=c1"), expect.objectContaining({ method: "DELETE" }));
+    await act(async () => { latest.reloadCovers(); });
+    expect(request.mock.calls.at(-1)?.[0]).toBe("/api/library/novels/n1/publications");
+    expect(onSaved).toHaveBeenCalledTimes(4);
+    act(() => root.unmount());
+  });
 });

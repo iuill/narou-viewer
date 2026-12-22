@@ -5,6 +5,7 @@ export type NovelSummary = {
   novelId: string;
   fetcherWorkId: string;
   title: string;
+  displayTitle?: string;
   author: string;
   site?: string;
   siteName: string;

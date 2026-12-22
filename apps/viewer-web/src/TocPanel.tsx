@@ -1,5 +1,6 @@
 import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
+import { DisplayTitleEditor } from "./features/library/DisplayTitleEditor";
 import { VolumeEditor } from "./features/library/VolumeEditor";
 import { VolumeEpisodes } from "./features/reader/VolumeEpisodes";
 import { useEffect, useRef, useState } from "react";
@@ -23,7 +24,7 @@ type Pagination = {
 
 type CurrentNovel = Pick<
   NovelSummary,
-  "novelId" | "title" | "author" | "fetcherWorkId" | "fetchStatus" | "savedEpisodes" | "totalEpisodes" | "resumeEpisodeId" | "lastReadEpisodeIndex"
+  "novelId" | "title" | "displayTitle" | "author" | "fetcherWorkId" | "fetchStatus" | "savedEpisodes" | "totalEpisodes" | "resumeEpisodeId" | "lastReadEpisodeIndex"
 >;
 
 type TocSection = "episodes" | "publications" | "bookmarks";
@@ -43,6 +44,8 @@ type Props = {
     onClear: (entry: PublicationEntry) => void | Promise<void>;
     onDisable: (entry: PublicationEntry) => void | Promise<void>;
     onRedisplay: (entry: PublicationEntry) => void | Promise<void>;
+    onSaveDisplayTitle?: (title: string) => Promise<boolean>;
+    onSaveCover?: import("./features/publications/ManualCoverDialog").SaveCover;
     onSetDisplayCover: (entryId: string) => void | Promise<void>;
   };
   toc: TocResponse | null;
@@ -152,7 +155,7 @@ export function TocPanel({
       {currentNovelId && memoNovelId === currentNovelId ? <MemoDialog episodes={toc?.novelId === currentNovelId ? toc.episodes : undefined} lastReadEpisodeIndex={lastReadEpisodeIndex} key={currentNovelId} novelId={currentNovelId} onClose={() => setMemoNovelId(null)} /> : null}
       <div className="panel-header">
         <div>
-          <h2>{currentNovel?.title ?? "目次"}</h2>
+          <h2>{currentNovel?.displayTitle || currentNovel?.title || "目次"}</h2>
           <p>{currentNovel?.author || "著者未設定"}</p>
         </div>
         <div className="panel-header-actions toc-panel-header-actions">
@@ -160,6 +163,10 @@ export function TocPanel({
             <button className="toc-back-button" onClick={onBackToLibrary} type="button">
               ライブラリへ
             </button>
+          ) : null}
+          {currentNovel && publicationProps.onSaveDisplayTitle ? (
+            <DisplayTitleEditor key={currentNovel.novelId} novel={currentNovel} onSave={publicationProps.onSaveDisplayTitle}
+              disabled={publicationProps.isLoading || publicationProps.savingEntryId !== null} />
           ) : null}
           {currentNovelId ? <button className="summary-action-button" type="button" onClick={() => setMemoNovelId(currentNovelId)}>作品メモ</button> : null}
           {isNovelLoading ? <p>loading...</p> : null}
@@ -361,7 +368,7 @@ export function TocPanel({
 
           {activeSection === "publications" ? (
             <div aria-labelledby="toc-section-tab-publications" id="toc-section-publications" role="tabpanel">
-              <PublicationPanel key={currentNovelId} {...publicationProps} />
+              <PublicationPanel novel={currentNovel ?? undefined} key={currentNovelId} {...publicationProps} />
             </div>
           ) : null}
 

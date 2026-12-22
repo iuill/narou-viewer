@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { useDialogBackdropDismiss } from "./hooks/useDialogBackdropDismiss";
+import { ManualCoverDialog, type SaveCover } from "./features/publications/ManualCoverDialog";
 import { normalizeISBN13 } from "./features/publications/isbn";
 import type { PublicationEntry, PublicationKind } from "./features/publications/types";
 import { formatDate } from "./shared/date";
 
 type Props = {
+  novel?: { novelId: string; title: string; displayTitle?: string; author?: string };
   displayCoverEntryId: string;
   entries: PublicationEntry[];
   isLoading: boolean;
@@ -13,6 +17,7 @@ type Props = {
   onClear: (entry: PublicationEntry) => void | Promise<void>;
   onDisable: (entry: PublicationEntry) => void | Promise<void>;
   onRedisplay: (entry: PublicationEntry) => void | Promise<void>;
+  onSaveCover?: SaveCover;
   onSetDisplayCover: (entryId: string) => void | Promise<void>;
 };
 
@@ -58,6 +63,12 @@ function formatWarningMessages(entry: PublicationEntry): string[] {
   if (warnings.has("ndl_lookup_failed")) {
     messages.push("NDLサーチから書誌情報を取得できませんでした。");
   }
+  if (warnings.has("open_library_cover_missing")) {
+    messages.push("Open Library に表紙画像がありません。");
+  }
+  if (warnings.has("open_library_lookup_failed")) {
+    messages.push("Open Library から表紙画像を取得できませんでした。");
+  }
   if (warnings.has("google_books_lookup_failed")) {
     messages.push("Google Books から表紙画像を取得できませんでした。");
   }
@@ -67,8 +78,8 @@ function formatWarningMessages(entry: PublicationEntry): string[] {
   if (warnings.has("google_books_cover_missing")) {
     messages.push("Google Books に書誌はありますが、表紙画像は提供されていません。");
   }
-  const knownWarningCount = messages.length;
-  if ((entry.warnings?.length ?? 0) > knownWarningCount) {
+  warnings.delete("google_books_cover_disabled");
+  if (warnings.size > messages.length) {
     messages.push("一部の書籍情報を取得できませんでした。");
   }
   return messages;
@@ -88,7 +99,24 @@ function resolveFallbackDisplayCoverEntryId(entries: PublicationEntry[]): string
   return "";
 }
 
+type CoverPreview = { src: string; label: string };
+
+function EnlargedCover({ cover, onClose }: { cover: CoverPreview; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const backdrop = useDialogBackdropDismiss(() => dialog.current?.close());
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return createPortal(
+    <dialog ref={dialog} aria-label="表紙の拡大表示" className="publication-cover-dialog" onClose={onClose} {...backdrop}>
+      <button type="button" className="reader-panel-close" aria-label="表紙の拡大表示を閉じる" onClick={() => dialog.current?.close()}>×</button>
+      <img src={cover.src} alt={cover.label} />
+    </dialog>, document.body
+  );
+}
+
 export function PublicationPanel({
+  novel,
   displayCoverEntryId,
   entries,
   isLoading,
@@ -98,8 +126,11 @@ export function PublicationPanel({
   onClear,
   onDisable,
   onRedisplay,
+  onSaveCover,
   onSetDisplayCover
 }: Props) {
+  const [preview, setPreview] = useState<CoverPreview | null>(null);
+  const [coverTarget, setCoverTarget] = useState<{ kind: PublicationKind; entry?: PublicationEntry } | null>(null);
   const [isbnDrafts, setIsbnDrafts] = useState<Record<string, string>>({});
   const [isbnErrors, setIsbnErrors] = useState<Record<string, string>>({});
   const [addedEdition, setAddedEdition] = useState<{ kind: PublicationKind; isbn13: string } | null>(null);
@@ -151,9 +182,13 @@ export function PublicationPanel({
 
   return (
     <section className="publication-block">
+      {preview ? <EnlargedCover cover={preview} onClose={() => setPreview(null)} /> : null}
+      {coverTarget && onSaveCover ? (
+        <ManualCoverDialog novel={novel} {...coverTarget} onSave={onSaveCover} onClose={() => setCoverTarget(null)} />
+      ) : null}
       <div className="panel-header compact">
         <h3>書籍情報</h3>
-        <p>{isLoading ? "確認中" : "ISBN 登録で表紙を取得"}</p>
+        <p>{isLoading ? "確認中" : "ISBNで取得・表紙を手動登録"}</p>
       </div>
       <div className="publication-list">
         {publicationKinds.map(({ kind, label, addLabel }) => {
@@ -174,21 +209,24 @@ export function PublicationPanel({
                 const normalizedDraft = validateISBNDraft(draft);
                 const isInvalidDraft = draft.trim().length > 0 && normalizedDraft === "";
                 const warningMessages = formatWarningMessages(entry);
-                const title = entry.title || entry.isbn13 || "未登録";
+                const title = entry.title || entry.isbn13 || (entry.isManualCover ? "手動表紙" : "未登録");
                 const isDisabled = entry.status === "disabled";
                 const visibleEntry = entry.status !== "unknown" && !isDisabled ? entry : null;
-                const shouldShowCover = Boolean(visibleEntry?.imageUrl);
                 const isDisplayCover = displayCoverEntryId !== "" && displayCoverEntryId === entry.id;
                 const isFallbackDisplayCover = fallbackDisplayCoverEntryId === entry.id;
                 const labelWithIndex = kindEntries.length > 1 ? `${kindLabel(kind)} ${index + 1}` : kindLabel(kind);
+                const cover = visibleEntry?.imageUrl ? { src: visibleEntry.imageUrl, label: `${labelWithIndex}「${title}」の表紙` } : null;
                 return (
-                  <article className={`publication-card ${shouldShowCover ? "has-cover" : ""}`} key={entry.id}>
+                  <article className={`publication-card ${cover ? "has-cover" : ""}`} key={entry.id}>
                     <div
-                      aria-hidden="true"
                       className="publication-cover"
                       ref={addedEdition?.kind === kind && addedEdition.isbn13 === entry.isbn13 ? addedCoverRef : undefined}
                     >
-                      {shouldShowCover && entry.imageUrl ? <img alt="" src={entry.imageUrl} /> : <span>{labelWithIndex}</span>}
+                      {cover ? (
+                        <button type="button" aria-label={`${cover.label}を拡大`} aria-haspopup="dialog" onClick={() => setPreview(cover)}>
+                          <img alt="" src={cover.src} />
+                        </button>
+                      ) : <span aria-hidden="true">{labelWithIndex}</span>}
                     </div>
                     <div className="publication-body">
                       <div className="publication-heading">
@@ -244,8 +282,19 @@ export function PublicationPanel({
                           ) : null}
                         </p>
                       ) : null}
+                      {visibleEntry?.warnings?.includes("google_books_cover_disabled") ? (
+                        <p className="publication-provider-note">
+                          Google Books が無効のため表紙を表示できません。「管理」→「表紙を一括更新」で Open Library に収録されている表紙に差し替えられます。
+                        </p>
+                      ) : null}
                       {visibleEntry && warningMessages.length > 0 ? (
                         <p className="publication-warning">ISBN は保存しました。{warningMessages.join(" ")}</p>
+                      ) : null}
+                      {visibleEntry && onSaveCover ? (
+                        <button className="summary-link-button publication-display-cover-button" type="button" disabled={!!savingEntryId}
+                          onClick={() => setCoverTarget({ kind, entry })}>
+                          {entry.isManualCover ? "手動表紙を編集" : "表紙を手動登録"}
+                        </button>
                       ) : null}
                       {visibleEntry?.imageUrl ? (
                         <button
@@ -317,6 +366,10 @@ export function PublicationPanel({
                   {savingEntryId === createKey ? "追加中..." : addLabel}
                 </button>
               </form>
+              {onSaveCover ? (
+                <button className="summary-link-button publication-display-cover-button" type="button" disabled={!!savingEntryId || isLoading}
+                  onClick={() => setCoverTarget({ kind })}>{label}の表紙だけ追加</button>
+              ) : null}
               {isbnErrors[createKey] ? <p className="publication-form-error">{isbnErrors[createKey]}</p> : null}
             </section>
           );

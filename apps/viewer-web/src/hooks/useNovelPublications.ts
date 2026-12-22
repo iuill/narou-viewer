@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPublicationEntry, fetchNovelPublications, putPublicationDisplayCover, putPublicationEntry } from "../features/publications/api";
+import type { SaveCover } from "../features/publications/ManualCoverDialog";
+import { putDisplayTitle, saveManualCover, createPublicationEntry, fetchNovelPublications, putPublicationDisplayCover, putPublicationEntry } from "../features/publications/api";
 import type {
   NovelPublicationsResponse,
   PublicationDisplayCoverRequest,
@@ -14,6 +15,9 @@ type UseNovelPublicationsOptions = {
 };
 
 type UseNovelPublicationsResult = {
+  saveCover: SaveCover;
+  saveDisplayTitle: (title: string) => Promise<boolean>;
+  reloadCovers: () => void;
   data: NovelPublicationsResponse | null;
   displayCoverEntryId: string;
   entries: PublicationEntry[];
@@ -29,11 +33,13 @@ function toErrorMessage(error: unknown): string {
 }
 
 export function useNovelPublications({ novelId, onError, onSaved }: UseNovelPublicationsOptions): UseNovelPublicationsResult {
+  const [revision, setRevision] = useState(0);
   const [data, setData] = useState<NovelPublicationsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [savingEntryId, setSavingEntryId] = useState<string | null>(null);
   const activeNovelIdRef = useRef<string | null>(novelId);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 一括更新後は同じ作品でも revision ごとに書籍情報を再取得する。
   useEffect(() => {
     activeNovelIdRef.current = novelId;
     if (!novelId) {
@@ -64,7 +70,7 @@ export function useNovelPublications({ novelId, onError, onSaved }: UseNovelPubl
     return () => {
       cancelled = true;
     };
-  }, [novelId, onError]);
+  }, [novelId, onError, revision]);
 
   const runMutation = useCallback(
     async (savingId: string, mutate: (activeNovelId: string) => Promise<NovelPublicationsResponse>) => {
@@ -118,6 +124,9 @@ export function useNovelPublications({ novelId, onError, onSaved }: UseNovelPubl
   const entries = useMemo(() => data?.entries ?? [], [data]);
 
   return {
+    saveDisplayTitle: (title) => runMutation("display-title", (id) => putDisplayTitle(id, title)),
+    saveCover: (kind, entryId, image) => runMutation(entryId || `manual-${kind}`, (id) => saveManualCover(id, kind, entryId, image)),
+    reloadCovers: () => { setRevision((value) => value + 1); onSaved?.(); },
     data,
     displayCoverEntryId: data?.displayCoverEntryId ?? "",
     entries,

@@ -554,3 +554,91 @@ func TestDuplicateSceneRequiresSameBodyVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestCoverOnlySendsExplicitPrompt(t *testing.T) {
+	calls := 0
+	s := &Service{usageDB: filepath.Join(t.TempDir(), "usage.sqlite"), resolve: func() (*store.ResolvedAIGenerationConfig, error) {
+		return &store.ResolvedAIGenerationConfig{APIKey: "mock-key", ModelID: "text", ImageModel: "image"}, nil
+	},
+		image: func(_ context.Context, c ai.OpenRouterConfig, prompt, aspect string) (ai.GeneratedImage, error) {
+			calls++
+			if c.ModelID != "image" || prompt != coverComposition+"night sky" || !strings.Contains(prompt, "上部35%") || aspect != "2:3" {
+				t.Fatal(prompt, aspect)
+			}
+			if calls > 1 {
+				return ai.GeneratedImage{}, errors.New("failure")
+			}
+			return ai.GeneratedImage{Bytes: []byte("preview")}, nil
+		}}
+	if _, err := s.GenerateCover(t.Context(), "novel", " ", false); !errors.Is(err, ErrDraft) {
+		t.Fatal(err)
+	}
+	s.active.Store("novel", true)
+	if _, err := s.GenerateCover(t.Context(), "novel", "night sky", false); !errors.Is(err, ErrBusy) {
+		t.Fatal(err)
+	}
+	s.active.Delete("novel")
+	result, err := s.GenerateCover(t.Context(), "novel", "night sky", false)
+	if err != nil || string(result.Bytes) != "preview" || calls != 1 {
+		t.Fatal(result, err)
+	}
+	if _, err := s.GenerateCover(t.Context(), "novel", "night sky", false); !errors.Is(err, ErrImage) || calls != 2 {
+		t.Fatal(err, calls)
+	}
+	usage, ok, err := ai.LoadUsage(s.usageDB)
+	if err != nil || !ok || usage.ByFeature[ai.FeaturePublicationCover].RunCount != 2 {
+		t.Fatal(usage, err)
+	}
+}
+
+func TestCoverOpening(t *testing.T) {
+	lib := &testLibrary{tocIndexes: []string{"2", "4", "7", "8", "11", "12"}, texts: map[string]string{"2": strings.Repeat("風", 5000)}}
+	s := &Service{library: lib, usageDB: filepath.Join(t.TempDir(), "usage.sqlite"), resolve: func() (*store.ResolvedAIGenerationConfig, error) {
+		return &store.ResolvedAIGenerationConfig{APIKey: "mock-key", ModelID: "text", ImageModel: "image"}, nil
+	}}
+	preferences := ""
+	s.chat = func(ctx context.Context, c ai.OpenRouterConfig, m []ai.ChatMessage) (ai.ChatResult, error) {
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 45*time.Second {
+			t.Fatal("no time reserved for image generation")
+		}
+		var input struct {
+			Episodes    [][]string `json:"episodes"`
+			Preferences string     `json:"preferences"`
+		}
+		if err := json.Unmarshal([]byte(m[1].Content.(string)), &input); err != nil {
+			t.Fatal(err)
+		}
+		if c.ModelID != "text" || input.Preferences != preferences || len(input.Episodes) != 5 ||
+			strings.Count(strings.Join(input.Episodes[0], ""), "風") != 4000 ||
+			!strings.Contains(strings.Join(input.Episodes[4], ""), "場面11") {
+			t.Fatal("wrong opening scope")
+		}
+		return ai.ChatResult{Answer: "森の門"}, nil
+	}
+	images := 0
+	s.image = func(_ context.Context, c ai.OpenRouterConfig, prompt, aspect string) (ai.GeneratedImage, error) {
+		images++
+		if !strings.HasPrefix(prompt, coverComposition+"森の門") || strings.Contains(prompt, "場面") || aspect != "2:3" ||
+			(preferences == "" && strings.Contains(prompt, "追加指定")) || (preferences != "" && !strings.HasSuffix(prompt, preferences)) {
+			t.Fatal(prompt)
+		}
+		return ai.GeneratedImage{}, nil
+	}
+	if _, err := s.GenerateCover(t.Context(), "novel", "", true); err != nil || !slices.Equal(lib.loaded, lib.tocIndexes[:5]) || images != 1 {
+		t.Fatal(err, lib.loaded)
+	}
+	preferences = "アニメ風、明るめの配色"
+	if _, err := s.GenerateCover(t.Context(), "novel", preferences, true); err != nil || images != 2 {
+		t.Fatal(err, images)
+	}
+	s.chat = func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error) {
+		return ai.ChatResult{}, nil
+	}
+	if _, err := s.GenerateCover(t.Context(), "novel", "", true); !errors.Is(err, ErrPlan) || images != 2 {
+		t.Fatal(err)
+	}
+	lib.tocIndexes = []string{}
+	if _, err := s.GenerateCover(t.Context(), "novel", "", true); !errors.Is(err, ErrCoverText) || images != 2 {
+		t.Fatal(err)
+	}
+}
