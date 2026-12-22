@@ -2,30 +2,32 @@ package httpapi
 
 import (
 	"errors"
-	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
-	"narou-viewer/apps/viewer-api-go/internal/application/extractionjobs"
-	"narou-viewer/apps/viewer-api-go/internal/application/extractionruntime"
-	"narou-viewer/apps/viewer-api-go/internal/application/illustration"
-	"narou-viewer/apps/viewer-api-go/internal/application/libraryview"
-	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
-	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
-	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
-	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
-	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
-	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
-	"narou-viewer/apps/viewer-api-go/internal/storageusage"
 	"net/http"
 	"os"
 	"path/filepath"
 
+	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/application/extractionjobs"
+	"narou-viewer/apps/viewer-api-go/internal/application/extractionruntime"
 	"narou-viewer/apps/viewer-api-go/internal/application/fetchercommands"
+	"narou-viewer/apps/viewer-api-go/internal/application/illustration"
+	"narou-viewer/apps/viewer-api-go/internal/application/libraryview"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
 	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/application/removedstate"
+	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	"narou-viewer/apps/viewer-api-go/internal/config"
+	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
+	"narou-viewer/apps/viewer-api-go/internal/fetchertest"
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
+	"narou-viewer/apps/viewer-api-go/internal/storageusage"
 	"narou-viewer/apps/viewer-api-go/internal/store"
+	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 )
 
 func newTestServerWithDataDir(dataDir string) (http.Handler, error) {
@@ -34,7 +36,7 @@ func newTestServerWithDataDir(dataDir string) (http.Handler, error) {
 	publicationService := publications.NewService(filepath.Join(dataDir, "state"))
 	publicationInitErr := publicationService.Ensure()
 	characterInitErr := extractiontest.EnsureLegacyDirs(filepath.Join(dataDir, "state"))
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
+	libraryService := viewerfixture.Library(dataDir)
 	joinedErr := errors.Join(initErr, publicationInitErr, characterInitErr)
 	handler := newTestServerWithDependencies(dataDir, libraryService, publicationService, stateStore, joinedErr)
 	return handler, joinedErr
@@ -42,12 +44,12 @@ func newTestServerWithDataDir(dataDir string) (http.Handler, error) {
 
 func newTestServerWithStore(stateStore *store.Store) http.Handler {
 	dataDir := filepath.Clean("../../data")
-	return newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	return newTestServerWithLibraryAndStore(dataDir, library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), fetchertest.Library{}), stateStore)
 }
 
 func newTestServerWithAllowedOrigins(stateStore *store.Store, allowedOrigins []string) http.Handler {
 	dataDir := filepath.Clean("../../data")
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
+	libraryService := library.NewServiceWithFetcher(filepath.Join(dataDir, "novel-fetcher"), fetchertest.Library{})
 	fetcherClient := fetcher.NewClient(config.FetcherAPIBaseURL())
 	return newTestHTTPServer(ServerDependencies{
 		DataDir:        dataDir,

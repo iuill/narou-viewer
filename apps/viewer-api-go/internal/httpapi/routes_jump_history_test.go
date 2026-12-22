@@ -3,17 +3,15 @@ package httpapi
 import (
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"testing"
 
-	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 	"narou-viewer/apps/viewer-api-go/internal/viewerfixture"
 )
 
 func TestReaderJumpHistoryPersistsLatestTenPerNovel(t *testing.T) {
 	dataDir := viewerfixture.New(t)
-	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
+	libraryService := viewerfixture.Library(dataDir)
 	state := store.New(dataDir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)

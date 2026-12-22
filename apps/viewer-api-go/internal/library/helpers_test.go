@@ -2,45 +2,13 @@ package library
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
-)
 
-func TestServiceHandlesMissingLibraryAndNilClose(t *testing.T) {
-	missing := filepath.Join(t.TempDir(), "missing")
-	if _, err := Open(missing); err == nil {
-		t.Fatal("Open should fail when library.sqlite is missing")
-	}
-	service := NewService(missing)
-	if works, err := service.ListWorks(); err != nil || len(works) != 0 {
-		t.Fatalf("missing service should return empty works without error: works=%+v err=%v", works, err)
-	}
-	status := service.RuntimeStatus(context.Background())
-	if status.Status != RuntimeStatusWarn {
-		t.Fatalf("missing service should report warn, got %+v", status)
-	}
-	if err := os.MkdirAll(missing, 0o755); err != nil {
-		t.Fatalf("mkdir missing root: %v", err)
-	}
-	fixtureRoot := setupLibraryFixture(t)
-	rawDB, err := os.ReadFile(filepath.Join(fixtureRoot, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("read fixture db: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(missing, "library.sqlite"), rawDB, 0o644); err != nil {
-		t.Fatalf("write late db: %v", err)
-	}
-	if works, err := service.ListWorks(); err != nil || len(works) != 1 {
-		t.Fatalf("service should reopen a late-created library db: works=%+v err=%v", works, err)
-	}
-	if err := (*Service)(nil).Close(); err != nil {
-		t.Fatalf("nil Close returned error: %v", err)
-	}
-}
+	"narou-viewer/apps/viewer-api-go/internal/fetcher"
+	"narou-viewer/apps/viewer-api-go/internal/fetchertest"
+)
 
 func TestLibraryHelpersNormalizeAndRender(t *testing.T) {
 	if id := NovelID(Work{ID: 42}); id == "" {
@@ -101,13 +69,8 @@ func TestLibraryHelpersNormalizeAndRender(t *testing.T) {
 }
 
 func TestServiceReturnsNilForMissingAndInvalidEpisodeDocuments(t *testing.T) {
-	rootDir := setupLibraryFixture(t)
-	service, err := Open(rootDir)
-	if err != nil {
-		t.Fatalf("Open returned error: %v", err)
-	}
-	defer service.Close()
-
+	rootDir, reader := setupLibraryFixture(t)
+	service := NewServiceWithFetcher(rootDir, reader)
 	novelID := NovelID(Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab"})
 	if toc, err := service.GetToc(context.Background(), "missing"); err != nil || toc != nil {
 		t.Fatalf("missing toc should be nil without error, toc=%+v err=%v", toc, err)
@@ -119,65 +82,46 @@ func TestServiceReturnsNilForMissingAndInvalidEpisodeDocuments(t *testing.T) {
 		t.Fatalf("missing episode should be nil without error, episode=%+v err=%v", episode, err)
 	}
 
-	badPath := filepath.Join(rootDir, "works/syosetu/n1234ab/episodes/1.json")
-	if err := os.WriteFile(badPath, []byte("{"), 0o644); err != nil {
-		t.Fatalf("write bad episode json: %v", err)
+	payload := reader.Payloads["1:1"]
+	delete(reader.Payloads, "1:1")
+	if body, err := service.GetEpisode(t.Context(), novelID, "1"); err != nil || body != nil {
+		t.Fatalf("missing body: %+v, %v", body, err)
 	}
+	payload.Canonical = []byte("{")
+	reader.Payloads["1:1"] = payload
 	if _, err := service.GetEpisode(context.Background(), novelID, "1"); err == nil {
 		t.Fatal("bad episode json should return error")
 	}
-	if _, err := service.ReadEpisodeDocument(Episode{BodyPath: "../library.sqlite"}); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("escaped episode body path should be treated as missing, got %v", err)
-	}
-	outsideEpisode := filepath.Join(t.TempDir(), "outside.json")
-	if err := os.WriteFile(outsideEpisode, []byte(`{}`), 0o644); err != nil {
-		t.Fatalf("write outside episode: %v", err)
-	}
-	if _, err := service.ReadEpisodeDocument(Episode{BodyPath: outsideEpisode}); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("absolute episode body path should be treated as missing, got %v", err)
-	}
-	outsideDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(outsideDir, "secret.json"), []byte(`{}`), 0o644); err != nil {
-		t.Fatalf("write outside symlink target: %v", err)
-	}
-	escapeDir := filepath.Join(rootDir, "escape")
-	if err := os.Symlink(outsideDir, escapeDir); err != nil {
-		t.Skipf("symlink is not available: %v", err)
-	}
-	if _, err := service.ReadEpisodeDocument(Episode{BodyPath: "escape/secret.json"}); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("symlink escaped episode body path should be treated as missing, got %v", err)
-	}
 }
 
-func TestLibraryServiceWithMissingDatabaseReturnsEmptyResults(t *testing.T) {
-	service := &Service{rootDir: t.TempDir()}
+func TestLibraryServiceWithEmptyFetcher(t *testing.T) {
+	service := NewServiceWithFetcher(t.TempDir(), fetchertest.Library{})
+	if status := service.RuntimeStatus(t.Context()); status.Status != RuntimeStatusWarn {
+		t.Fatalf("empty library should warn: %+v", status)
+	}
 	if list, err := service.ListNovels(context.Background()); err != nil || len(list.Novels) != 0 {
-		t.Fatalf("nil db ListNovels should be empty, list=%+v err=%v", list, err)
+		t.Fatalf("empty library ListNovels should be empty, list=%+v err=%v", list, err)
 	}
 	if toc, err := service.GetToc(context.Background(), "missing"); err != nil || toc != nil {
-		t.Fatalf("nil db GetToc should return nil, toc=%+v err=%v", toc, err)
+		t.Fatalf("empty library GetToc should return nil, toc=%+v err=%v", toc, err)
 	}
 	if episode, err := service.GetEpisode(context.Background(), "missing", "1"); err != nil || episode != nil {
-		t.Fatalf("nil db GetEpisode should return nil, episode=%+v err=%v", episode, err)
+		t.Fatalf("empty library GetEpisode should return nil, episode=%+v err=%v", episode, err)
 	}
 	if asset, err := service.GetAsset(context.Background(), "missing", "assets/pic.png"); err != nil || asset != nil {
-		t.Fatalf("nil db GetAsset should return nil, asset=%+v err=%v", asset, err)
+		t.Fatalf("empty library GetAsset should return nil, asset=%+v err=%v", asset, err)
 	}
 	if _, found, err := service.FindEpisode(1, "1"); err != nil || found {
-		t.Fatalf("nil db FindEpisode should not find anything, found=%v err=%v", found, err)
+		t.Fatalf("empty library FindEpisode should not find anything, found=%v err=%v", found, err)
 	}
-	if episodes, err := service.ListEpisodes(1); err != nil || len(episodes) != 0 {
-		t.Fatalf("nil db ListEpisodes should be empty, episodes=%+v err=%v", episodes, err)
+	if episodes, err := service.listEpisodes(t.Context(), 1); err != nil || len(episodes) != 0 {
+		t.Fatalf("empty library ListEpisodes should be empty, episodes=%+v err=%v", episodes, err)
 	}
 }
 
 func TestLibraryServiceErrorAndAssetBranches(t *testing.T) {
-	rootDir := setupLibraryFixture(t)
-	service, err := Open(rootDir)
-	if err != nil {
-		t.Fatalf("Open returned error: %v", err)
-	}
-	defer service.Close()
+	rootDir, reader := setupLibraryFixture(t)
+	service := NewServiceWithFetcher(rootDir, reader)
 	novelID := NovelID(Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab"})
 	if asset, err := service.GetAsset(context.Background(), novelID, "not-assets/pic.jpg"); err != nil || asset != nil {
 		t.Fatalf("non asset path should return nil, asset=%+v err=%v", asset, err)
@@ -185,110 +129,20 @@ func TestLibraryServiceErrorAndAssetBranches(t *testing.T) {
 	if asset, err := service.GetAsset(context.Background(), novelID, "assets/episodes/1"); err != nil || asset != nil {
 		t.Fatalf("asset directory should return nil, asset=%+v err=%v", asset, err)
 	}
-	if got := NewService(rootDir); got.db == nil {
-		t.Fatal("NewService should open existing library")
+	unavailable := errors.New("sidecar unavailable")
+	badService := NewServiceWithFetcher(rootDir, fetchertest.Library{ListWorksErr: unavailable})
+	if _, err := badService.ListWorksContext(t.Context()); !errors.Is(err, unavailable) {
+		t.Fatalf("ListWorksContext error: %v", err)
 	}
-
-	badRoot := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(badRoot, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("open bad sqlite: %v", err)
-	}
-	if _, err := db.Exec(`CREATE TABLE unrelated (id INTEGER)`); err != nil {
-		t.Fatalf("create bad schema: %v", err)
-	}
-	db.Close()
-	badService, err := Open(badRoot)
-	if err != nil {
-		t.Fatalf("Open bad schema returned error: %v", err)
-	}
-	defer badService.Close()
-	if _, err := badService.ListWorks(); err == nil {
-		t.Fatal("bad schema ListWorks should return error")
-	}
-	if status := badService.RuntimeStatus(context.Background()); status.Status != RuntimeStatusError {
-		t.Fatalf("bad schema RuntimeStatus should be error, got %+v", status)
-	}
-}
-
-func TestRuntimeStatusWarnsForEmptyLibrary(t *testing.T) {
-	rootDir := t.TempDir()
-	db, err := sql.Open("sqlite", filepath.Join(rootDir, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	execSQL(t, db, `
-		CREATE TABLE works (
-			id INTEGER PRIMARY KEY,
-			site TEXT NOT NULL,
-			site_name TEXT NOT NULL,
-			site_work_id TEXT NOT NULL,
-			source_url TEXT NOT NULL,
-			title TEXT NOT NULL,
-			author TEXT NOT NULL,
-			story TEXT NOT NULL,
-			directory TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			fetch_status TEXT NOT NULL,
-			last_fetch_error TEXT NOT NULL,
-			last_failed_episode_id TEXT NOT NULL,
-			resume_episode_id TEXT NOT NULL,
-			expected_episode_count INTEGER NOT NULL
-		);
-		CREATE TABLE episodes (
-			work_id INTEGER NOT NULL,
-			episode_id TEXT NOT NULL,
-			site_episode_id TEXT NOT NULL,
-			source_url TEXT NOT NULL,
-			sort_order INTEGER NOT NULL,
-			display_index TEXT NOT NULL,
-			title TEXT NOT NULL,
-			chapter TEXT NOT NULL,
-			subchapter TEXT NOT NULL,
-			published_at TEXT NOT NULL,
-			updated_at TEXT NOT NULL,
-			body_path TEXT NOT NULL,
-			raw_path TEXT NOT NULL,
-			content_hash TEXT NOT NULL,
-			fetched_at TEXT NOT NULL,
-			body_status TEXT NOT NULL,
-			last_fetch_error TEXT NOT NULL
-		);
-	`)
-	db.Close()
-
-	service, err := Open(rootDir)
-	if err != nil {
-		t.Fatalf("Open returned error: %v", err)
-	}
-	defer service.Close()
-	status := service.RuntimeStatus(context.Background())
-	if status.Status != RuntimeStatusWarn {
-		t.Fatalf("empty library should warn, got %+v", status)
+	if status := badService.RuntimeStatus(t.Context()); status.Status != RuntimeStatusError {
+		t.Fatalf("unavailable library should report error: %+v", status)
 	}
 }
 
 func TestListNovelsSortsAndUsesSummaryFallbacks(t *testing.T) {
-	rootDir := setupLibraryFixture(t)
-	db, err := sql.Open("sqlite", filepath.Join(rootDir, "library.sqlite"))
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	execSQL(t, db, `
-		INSERT INTO works (
-			id, site, site_name, site_work_id, source_url, title, author, story, directory, fetched_at,
-			fetch_status, expected_episode_count
-		) VALUES (
-			2, 'kakuyomu', '', 'k1', '', '', '', '', 'works/kakuyomu/k1', '2026-06-03T12:00:00Z',
-			'', 0
-		)
-	`)
-	db.Close()
-	service, err := Open(rootDir)
-	if err != nil {
-		t.Fatalf("Open returned error: %v", err)
-	}
-	defer service.Close()
+	rootDir, reader := setupLibraryFixture(t)
+	reader.Works = append(reader.Works, fetcher.LibraryWork{ID: 2, Site: "kakuyomu", SiteWorkID: "k1", FetchedAt: "2026-06-03T12:00:00Z"})
+	service := NewServiceWithFetcher(rootDir, reader)
 	list, err := service.ListNovels(context.Background())
 	if err != nil {
 		t.Fatalf("ListNovels returned error: %v", err)
@@ -298,5 +152,19 @@ func TestListNovelsSortsAndUsesSummaryFallbacks(t *testing.T) {
 	}
 	if list.Novels[0].FetcherWorkID != "2" || list.Novels[0].Title != "Work 2" || list.Novels[0].SiteName != "novel-fetcher" {
 		t.Fatalf("fallback summary was not used for newest work: %+v", list.Novels[0])
+	}
+}
+
+func TestServiceWithoutReaderReturnsEmptyLibrary(t *testing.T) {
+	for _, service := range []*Service{nil, {}} {
+		if works, err := service.ListWorksContext(t.Context()); err != nil || len(works) != 0 {
+			t.Fatalf("works: %+v, %v", works, err)
+		}
+		if episodes, err := service.ListEpisodeIndices(t.Context(), 1); err != nil || len(episodes) != 0 {
+			t.Fatalf("episodes: %+v, %v", episodes, err)
+		}
+		if tocs, err := service.GetTocsByFetcherWorkIDs(t.Context(), []string{"1"}); err != nil || len(tocs) != 0 {
+			t.Fatalf("TOCs: %+v, %v", tocs, err)
+		}
 	}
 }

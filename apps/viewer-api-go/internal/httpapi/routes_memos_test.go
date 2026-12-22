@@ -24,7 +24,7 @@ func TestMemoRoutesVersionsOrderAndAssets(t *testing.T) {
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(filepath.Join(dataDir, "novel-fetcher")), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, viewerfixture.Library(dataDir), stateStore)
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	prefix := "/api/library/novels/" + novelID
@@ -147,7 +147,7 @@ func TestMemoSourceEpisodeID(t *testing.T) {
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	handler := newTestServerWithLibraryAndStore(dir, viewerfixture.Library(dir), state)
 	novel := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	path := "/api/library/novels/" + novel + "/memos"
 	for _, test := range []struct{ input, want string }{
@@ -178,22 +178,19 @@ func TestMemoEpisodeImageCopy(t *testing.T) {
 	dataDir := viewerfixture.New(t)
 	libraryRoot := filepath.Join(dataDir, "novel-fetcher")
 	workRoot := filepath.Join(libraryRoot, "works", "syosetu", "n1234")
-	episodeBody := filepath.Join(workRoot, "episodes", "1.json")
 	asset := filepath.Join(workRoot, "assets", "episodes", "1", "fixture image.png")
 	png := "\x89PNG\r\n\x1a\n"
 	writeHTTPFixtureFile(t, asset, png)
-	body, err := os.ReadFile(episodeBody)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeHTTPFixtureFile(t, episodeBody, strings.Replace(string(body),
+	reader := viewerfixture.Reader()
+	payload := reader.Payloads["1:1"]
+	payload.Canonical = []byte(strings.Replace(string(payload.Canonical),
 		`"blocks": [`, `"blocks": [{"type":"image","section":"body","src":"../assets/episodes/1/fixture image.png"},`, 1))
-
+	reader.Payloads["1:1"] = payload
 	stateStore := store.New(dataDir)
 	if err := stateStore.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dataDir, library.NewService(libraryRoot), stateStore)
+	handler := newTestServerWithLibraryAndStore(dataDir, library.NewServiceWithFetcher(libraryRoot, reader), stateStore)
 	novelID := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	path := "/api/library/novels/" + novelID + "/memo-assets"
 	source := "/api/library/novels/" + novelID + "/assets/assets/episodes/1/"
@@ -230,7 +227,7 @@ func TestMemoVisibilityUpdates(t *testing.T) {
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	handler := newTestServerWithLibraryAndStore(dir, viewerfixture.Library(dir), state)
 	path := "/api/library/novels/" + library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"}) + "/memos"
 	for _, bad := range []any{"", "-2", 5, "abc", strings.Repeat("1", 65)} {
 		requestJSON(t, handler, http.MethodPost, path, map[string]any{"visibleFromEpisodeIndex": bad}, 422)

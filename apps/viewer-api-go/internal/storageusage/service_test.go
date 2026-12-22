@@ -2,7 +2,6 @@ package storageusage
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,20 +10,19 @@ import (
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/library"
-
-	_ "modernc.org/sqlite"
 )
 
 func TestCollectClassifiesNovelDataCacheAndOtherStorage(t *testing.T) {
 	dataDir := t.TempDir()
-	createLibrarySQLite(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
+	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"), "metadata")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "episode-json")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "raw", "episodes", "1.html"), "raw-html")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "assets", "episodes", "1", "pic.jpg"), "jpg")
 	writeFile(t, filepath.Join(dataDir, "state", "reader_search.sqlite"), "reader-cache")
 	writeFile(t, filepath.Join(dataDir, "state", "bookmarks.yaml"), "state")
 
-	usage, err := New(dataDir).Collect(nil)
+	work := library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234", Title: "Fixture Novel"}
+	usage, err := New(dataDir, &stubWorkLister{works: []library.Work{work}}).Collect(nil)
 	if err != nil {
 		t.Fatalf("Collect returned error: %v", err)
 	}
@@ -35,7 +33,7 @@ func TestCollectClassifiesNovelDataCacheAndOtherStorage(t *testing.T) {
 	if got := categoryBytes(usage, CategoryCache); got != int64(len("raw-html")+len("reader-cache")) {
 		t.Fatalf("cache bytes = %d", got)
 	}
-	if got := categoryBytes(usage, CategoryOther); got <= int64(len("state")) {
+	if got := categoryBytes(usage, CategoryOther); got != int64(len("state")+len("metadata")) {
 		t.Fatalf("other bytes should include state and sqlite metadata, got %d", got)
 	}
 	if usage.TotalBytes != categoryBytes(usage, CategoryNovelData)+categoryBytes(usage, CategoryCache)+categoryBytes(usage, CategoryOther) {
@@ -55,7 +53,7 @@ func TestCollectClassifiesNovelDataCacheAndOtherStorage(t *testing.T) {
 
 func TestCollectExcludesLegacyDataDirectoriesFromAllTotals(t *testing.T) {
 	dataDir := t.TempDir()
-	createLibrarySQLite(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
+	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"), "metadata")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "episode-json")
 
 	service := New(dataDir)
@@ -83,7 +81,7 @@ func TestCollectExcludesLegacyDataDirectoriesFromAllTotals(t *testing.T) {
 
 func TestCollectReportsRoughNovelProgress(t *testing.T) {
 	dataDir := t.TempDir()
-	createLibrarySQLite(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
+	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"), "metadata")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "episode-json")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "raw", "episodes", "1.html"), "raw-html")
 	writeFile(t, filepath.Join(dataDir, "小説データ", "小説家になろう", "n9999 Legacy", "本文", "1.txt"), "legacy-body")
@@ -150,7 +148,7 @@ func TestCollectFollowsRootDataDirSymlink(t *testing.T) {
 	}
 }
 
-func TestCollectUsesInjectedWorkListerBeforeLocalSQLiteFallback(t *testing.T) {
+func TestCollectUsesFetcherMetadata(t *testing.T) {
 	dataDir := t.TempDir()
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "body")
 	work := library.Work{
@@ -181,51 +179,29 @@ func TestCollectUsesInjectedWorkListerBeforeLocalSQLiteFallback(t *testing.T) {
 	}
 }
 
-func TestCollectWarnsWhenInjectedWorkListerFailsAndFallbackIsEmpty(t *testing.T) {
+func TestCollectWarnsAndUsesDirectoriesWhenFetcherFails(t *testing.T) {
 	dataDir := t.TempDir()
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "body")
-	lister := &stubWorkLister{err: errors.New("fetcher unavailable")}
+	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"), "not sqlite")
+	lister := &stubWorkLister{err: errors.New("fetcher unavailable at https://fixture.invalid")}
 
 	usage, err := New(dataDir, lister).Collect(context.Background())
 	if err != nil {
 		t.Fatalf("Collect returned error: %v", err)
 	}
 
-	if len(usage.Warnings) != 1 || !strings.Contains(usage.Warnings[0], "fetcher unavailable") {
-		t.Fatalf("empty fallback should preserve injected metadata warning: %+v", usage.Warnings)
+	if len(usage.Warnings) != 1 || !strings.Contains(usage.Warnings[0], "ディレクトリ名") || strings.Contains(usage.Warnings[0], "fixture.invalid") {
+		t.Fatalf("expected one directory fallback warning without the endpoint: %+v", usage.Warnings)
 	}
 	novel := findNovelByTitle(usage, "n1234")
-	if novel == nil || !strings.HasPrefix(novel.NovelID, "unlisted:") {
+	if novel == nil || novel.NovelDataBytes != 4 || !strings.HasPrefix(novel.NovelID, "unlisted:") {
 		t.Fatalf("file should still be attributed by unlisted fallback: %+v", usage.Novels)
-	}
-}
-
-func TestCollectFallsBackToLocalSQLiteWhenInjectedWorkListerFails(t *testing.T) {
-	dataDir := t.TempDir()
-	createLibrarySQLite(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
-	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "body")
-	lister := &stubWorkLister{err: errors.New("fetcher unavailable")}
-
-	usage, err := New(dataDir, lister).Collect(context.Background())
-	if err != nil {
-		t.Fatalf("Collect returned error: %v", err)
-	}
-
-	if lister.calls != 1 {
-		t.Fatalf("injected work lister should be called once, got %d", lister.calls)
-	}
-	novel := findNovelByTitle(usage, "Fixture Novel")
-	if novel == nil || novel.NovelDataBytes != int64(len("body")) {
-		t.Fatalf("local sqlite fallback should provide metadata: %+v", usage.Novels)
-	}
-	if len(usage.Warnings) != 0 {
-		t.Fatalf("successful local sqlite fallback should not warn: %+v", usage.Warnings)
 	}
 }
 
 func TestCollectIgnoresTypedNilWorkLister(t *testing.T) {
 	dataDir := t.TempDir()
-	createLibrarySQLite(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"))
+	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"), "metadata")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json"), "body")
 	var lister *stubWorkLister
 
@@ -234,8 +210,8 @@ func TestCollectIgnoresTypedNilWorkLister(t *testing.T) {
 		t.Fatalf("Collect returned error: %v", err)
 	}
 
-	if novel := findNovelByTitle(usage, "Fixture Novel"); novel == nil {
-		t.Fatalf("typed nil lister should allow local sqlite metadata fallback: %+v", usage.Novels)
+	if novel := findNovelByTitle(usage, "n1234"); novel == nil {
+		t.Fatalf("typed nil lister should allow directory fallback: %+v", usage.Novels)
 	}
 }
 
@@ -249,28 +225,7 @@ func TestCollectReturnsInjectedWorkListerCancellation(t *testing.T) {
 	}
 }
 
-func TestCollectReportsInjectedAndFallbackMetadataWarnings(t *testing.T) {
-	dataDir := t.TempDir()
-	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"), "not sqlite")
-	lister := &stubWorkLister{err: errors.New("fetcher unavailable")}
-
-	usage, err := New(dataDir, lister).Collect(context.Background())
-	if err != nil {
-		t.Fatalf("Collect returned error: %v", err)
-	}
-
-	if len(usage.Warnings) != 2 {
-		t.Fatalf("expected injected and local metadata warnings, got %+v", usage.Warnings)
-	}
-	if !strings.Contains(usage.Warnings[0], "fetcher unavailable") {
-		t.Fatalf("first warning should include injected error: %+v", usage.Warnings)
-	}
-	if !strings.Contains(usage.Warnings[1], "novel-fetcher library metadata could not be read") {
-		t.Fatalf("second warning should include local metadata error: %+v", usage.Warnings)
-	}
-}
-
-func TestCollectFallsBackForUnlistedNovelFetcherWorksAndMetadataWarnings(t *testing.T) {
+func TestCollectIgnoresSQLiteContentsForUnlistedWorks(t *testing.T) {
 	dataDir := t.TempDir()
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "library.sqlite"), "not sqlite")
 	writeFile(t, filepath.Join(dataDir, "novel-fetcher", "works", "kakuyomu", "work-1", "raw", "episode.html"), "raw")
@@ -280,8 +235,8 @@ func TestCollectFallsBackForUnlistedNovelFetcherWorksAndMetadataWarnings(t *test
 	if err != nil {
 		t.Fatalf("Collect returned error: %v", err)
 	}
-	if len(usage.Warnings) == 0 {
-		t.Fatalf("invalid sqlite metadata should be reported as a warning: %+v", usage)
+	if len(usage.Warnings) != 0 {
+		t.Fatalf("file scan should not open the sidecar database: %+v", usage)
 	}
 	novel := findNovelByTitle(usage, "work-1")
 	if novel == nil || novel.Source != "novel-fetcher" || novel.NovelDataBytes != int64(len("body")) || novel.CacheBytes != int64(len("raw")) {
@@ -396,68 +351,5 @@ func writeFile(t *testing.T, path string, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
-	}
-}
-
-func createLibrarySQLite(t *testing.T, path string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir library dir: %v", err)
-	}
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	defer db.Close()
-	_, err = db.Exec(`
-CREATE TABLE works (
-	id INTEGER PRIMARY KEY,
-	site TEXT NOT NULL,
-	site_name TEXT NOT NULL,
-	site_work_id TEXT NOT NULL,
-	source_url TEXT NOT NULL,
-	title TEXT NOT NULL,
-	author TEXT NOT NULL,
-	story TEXT NOT NULL,
-	directory TEXT NOT NULL,
-	fetched_at TEXT NOT NULL,
-	fetch_status TEXT NOT NULL DEFAULT 'complete',
-	last_fetch_error TEXT NOT NULL DEFAULT '',
-	last_failed_episode_id TEXT NOT NULL DEFAULT '',
-	resume_episode_id TEXT NOT NULL DEFAULT '',
-	expected_episode_count INTEGER NOT NULL DEFAULT 0
-);
-CREATE TABLE episodes (
-	work_id INTEGER NOT NULL,
-	episode_id TEXT NOT NULL,
-	site_episode_id TEXT NOT NULL,
-	source_url TEXT NOT NULL,
-	sort_order INTEGER NOT NULL,
-	display_index TEXT NOT NULL,
-	title TEXT NOT NULL,
-	chapter TEXT NOT NULL,
-	subchapter TEXT NOT NULL,
-	published_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL,
-	body_path TEXT NOT NULL,
-	raw_path TEXT NOT NULL,
-	content_hash TEXT NOT NULL,
-	fetched_at TEXT NOT NULL,
-	body_status TEXT NOT NULL DEFAULT 'complete',
-	last_fetch_error TEXT NOT NULL DEFAULT ''
-);
-INSERT INTO works VALUES (
-	1, 'syosetu', '小説家になろう', 'n1234', 'https://ncode.syosetu.com/n1234/',
-	'Fixture Novel', 'Author', 'Story', 'works/syosetu/n1234', '2026-01-01T00:00:00Z',
-	'complete', '', '', '', 1
-);
-INSERT INTO episodes VALUES (
-	1, '1', '1', 'https://ncode.syosetu.com/n1234/1/', 0, '1', 'Episode 1',
-	'', '', '', '', 'works/syosetu/n1234/episodes/1.json',
-	'works/syosetu/n1234/raw/episodes/1.html', 'hash', '', 'complete', ''
-);
-`)
-	if err != nil {
-		t.Fatalf("seed sqlite: %v", err)
 	}
 }

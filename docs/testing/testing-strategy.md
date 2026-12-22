@@ -105,7 +105,7 @@
 #### 5.1.2 `internal/library`
 
 - ライブラリ読取:
-  - `data/novel-fetcher/library.sqlite` から一覧を構成できるか
+  - 取得サービスの API 応答から一覧を構成できるか。単体テストでは `internal/fetchertest.Library` に合成データを渡し、本番と同じ `library.NewServiceWithFetcher` を使う。
   - site + siteWorkID から `novelId` が安定するか
 - 話一覧組み立て:
   - `episode_index` と fetcher 側 episode ID の対応が正しいか
@@ -115,8 +115,9 @@
   - novel-fetcher の canonical body から reader document を構築できるか
   - `introduction` / `body` / `postscript` の section 分割が正しいか
   - `plainTextLength` が期待通りか
-- ファイル探索:
-  - `episodeIndex` に対応する episode JSON が見つかるか
+- 本文と画像の取得:
+  - `episodeIndex` に対応する取得サービスの話 ID で本文を取得できるか
+  - 画像のパスがシンボリックリンク経由でも作品ディレクトリ外に出ないか
   - 本文未取得では契約通りの status / error を返すか
 
 #### 5.1.3 `internal/fetcher`

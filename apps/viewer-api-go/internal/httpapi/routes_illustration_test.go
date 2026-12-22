@@ -3,14 +3,12 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,30 +32,15 @@ func (r *illustrationDeadlineRecorder) SetWriteDeadline(deadline time.Time) erro
 func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testing.T) {
 	const episode = "9223372036854775808"
 	dir := viewerfixture.New(t)
-	db, err := sql.Open("sqlite", filepath.Join(dir, "novel-fetcher", "library.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec("UPDATE episodes SET episode_id = ?, site_episode_id = ?, display_index = ? WHERE work_id = 1", episode, episode, episode); err != nil {
-		t.Fatal(err)
-	}
-	episodeFile := filepath.Join(dir, "novel-fetcher", "works", "syosetu", "n1234", "episodes", "1.json")
-	body, err := os.ReadFile(episodeFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeHTTPFixtureFile(t, episodeFile, strings.NewReplacer(
-		`"episode_id": "1"`, `"episode_id": "`+episode+`"`,
-		`"site_episode_id": "1"`, `"site_episode_id": "`+episode+`"`,
-		`"display_index": "1"`, `"display_index": "`+episode+`"`,
-		"本文です。", "本文です。橋に着いた。",
-	).Replace(string(body)))
+	reader := viewerfixture.Reader(episode)
+	body := reader.Payloads["1:"+episode]
+	body.Canonical = bytes.Replace(body.Canonical, []byte("本文です。"), []byte("本文です。橋に着いた。"), 1)
+	reader.Payloads["1:"+episode] = body
 	state := store.New(dir)
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	handler := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	handler := newTestServerWithLibraryAndStore(dir, library.NewServiceWithFetcher(filepath.Join(dir, "novel-fetcher"), reader), state)
 	novel := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	prefix := "/api/library/novels/" + novel
 	episodePath := prefix + "/episodes/" + episode
@@ -277,7 +260,7 @@ func TestCoverPreviewTimeoutHints(t *testing.T) {
 	if err := state.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	h := newTestServerWithLibraryAndStore(dir, library.NewService(filepath.Join(dir, "novel-fetcher")), state)
+	h := newTestServerWithLibraryAndStore(dir, viewerfixture.Library(dir), state)
 	id := library.NovelID(library.Work{ID: 1, Site: "syosetu", SiteWorkID: "n1234"})
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()

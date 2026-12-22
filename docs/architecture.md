@@ -112,7 +112,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `viewer-api`
   - 本番のサービスは `internal/runtime.NewHandler` で組み立て、`httpapi.NewServerWithDependencies` に渡す。テスト向けの既定値はテストヘルパーだけで補う。
   - ブラウザ向け BFF/API として、作品一覧、目次、本文、栞、既読位置、AI 生成、ストレージ使用量を提供する。
-  - `state/*.yaml`、`state/*.sqlite` を管理し、取得 sidecar の内部 API を呼び出す。
+  - `state/*.yaml`、`state/*.sqlite` を管理し、作品一覧・目次・本文は取得 sidecar の内部 API から取得する。画像は作品ディレクトリ内のパスを検証して配信する。
   - 書籍情報の Open Library 表紙は viewer-api が登録済み ISBN から取得し、期限付きでプロセスのメモリに保持する。画像は共有データやバックアップに含めない。
   - HTTP request / response の整形、入力検証、ETag、streaming response を担当し、複数 domain に跨る処理は application service に分ける。
 - `novel-fetcher`
@@ -244,6 +244,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
   - paused / interrupted / failed task を同じ task ID のまま queue 末尾へ戻す
 - `GET /api/system/storage`
   - サーバ側 `data/` 配下の現行データのファイル論理サイズを走査し、`小説データ` / `キャッシュ` / `その他` のカテゴリ別合計と、作品単位の合計・内訳を返す
+  - 作品名と著者は取得サービスの API から取得する。作品一覧の取得に失敗した場合は、キャンセルと期限切れを除き、警告を返してディレクトリ名で作品別の容量を集計する。取得サービスが管理する `library.sqlite` はファイルサイズだけを集計し、viewer-api から開かない。
   - 旧作品データのディレクトリは走査・集計の対象外とする
   - 容量集計上は `novel-fetcher/works/**/episodes` と `assets` を小説データ、`raw` と `state/reader_search.sqlite*` をキャッシュへ分類する。raw HTML は同一 bytes の再取得を保証できないため、backup 上の扱いは [`state-schema-policy.md`](state-schema-policy.md) を優先する。作品メモと添付画像、ワールドマップ候補画像（`state/world_map_sessions/**/candidates/`）、分類できない管理ファイルは「その他」に含める
 - `GET /api/system/storage/progress`

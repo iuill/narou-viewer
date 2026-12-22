@@ -9,28 +9,22 @@ import (
 	"testing"
 
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
+	"narou-viewer/apps/viewer-api-go/internal/fetchertest"
 )
 
-type fakeFetcherLibraryReader struct {
-	works      []fetcher.LibraryWork
-	episodes   map[int][]fetcher.LibraryEpisode
-	payloads   map[string]fetcher.LibraryEpisodeResponse
-	batchCalls int
-}
-
 type countingTOCFetcher struct {
-	fakeFetcherLibraryReader
+	fetchertest.Library
 	tocReads, workReads int
 }
 
 func (f *countingTOCFetcher) ListLibraryWorks(ctx context.Context) ([]fetcher.LibraryWork, error) {
 	f.workReads++
-	return f.fakeFetcherLibraryReader.ListLibraryWorks(ctx)
+	return f.Library.ListLibraryWorks(ctx)
 }
 
 func (f *countingTOCFetcher) GetLibraryToc(ctx context.Context, workID int) (fetcher.LibraryWork, []fetcher.LibraryEpisode, error) {
 	f.tocReads++
-	return f.fakeFetcherLibraryReader.GetLibraryToc(ctx, workID)
+	return f.Library.GetLibraryToc(ctx, workID)
 }
 
 func newSyntheticTOCFetcher(size int) *countingTOCFetcher {
@@ -46,8 +40,8 @@ func newSyntheticTOCFetcher(size int) *countingTOCFetcher {
 			Canonical: []byte(`{"blocks":[{"type":"html","section":"body","html":"<p>星庭の回廊に灯りがともった。</p>"}]}`),
 		}
 	}
-	return &countingTOCFetcher{fakeFetcherLibraryReader{
-		works: []fetcher.LibraryWork{work}, episodes: map[int][]fetcher.LibraryEpisode{1: episodes}, payloads: payloads,
+	return &countingTOCFetcher{fetchertest.Library{
+		Works: []fetcher.LibraryWork{work}, Episodes: map[int][]fetcher.LibraryEpisode{1: episodes}, Payloads: payloads,
 	}, 0, 0}
 }
 
@@ -58,9 +52,9 @@ func TestGetEpisodeFromTocUsesSnapshotIDsAndCurrentContent(t *testing.T) {
 	if err != nil || toc == nil || len(toc.Episodes) != 2 {
 		t.Fatalf("toc=%+v err=%v", toc, err)
 	}
-	payload := reader.payloads["1:id-1"]
+	payload := reader.Payloads["1:id-1"]
 	payload.Episode.ContentHash = "changed"
-	reader.payloads["1:id-1"] = payload
+	reader.Payloads["1:id-1"] = payload
 	got, err := service.GetEpisodeFromToc(t.Context(), NovelID(Work{ID: 1}), toc, toc.Episodes[0])
 	if err != nil || got == nil || got.EpisodeIndex != "1" || got.ContentEtag != "changed" {
 		t.Fatalf("episode=%+v err=%v", got, err)
@@ -69,7 +63,7 @@ func TestGetEpisodeFromTocUsesSnapshotIDsAndCurrentContent(t *testing.T) {
 		t.Fatalf("toc reads=%d, work reads=%d", reader.tocReads, reader.workReads)
 	}
 	payload.Episode.DisplayIndex = "2"
-	reader.payloads["1:id-1"] = payload
+	reader.Payloads["1:id-1"] = payload
 	if _, err := service.GetEpisodeFromToc(t.Context(), NovelID(Work{ID: 1}), toc, toc.Episodes[0]); err == nil {
 		t.Fatal("a body that changed display position must be rejected")
 	}
@@ -104,36 +98,14 @@ func BenchmarkGetEpisodeFromToc(b *testing.B) {
 	}
 }
 
-func (f fakeFetcherLibraryReader) ListLibraryWorks(context.Context) ([]fetcher.LibraryWork, error) {
-	return f.works, nil
+type batchReader struct {
+	fetchertest.Library
+	batchCalls int
 }
 
-func (f fakeFetcherLibraryReader) GetLibraryToc(_ context.Context, workID int) (fetcher.LibraryWork, []fetcher.LibraryEpisode, error) {
-	for _, work := range f.works {
-		if work.ID == workID {
-			return work, f.episodes[workID], nil
-		}
-	}
-	return fetcher.LibraryWork{}, nil, &fetcher.HTTPError{StatusCode: 404}
-}
-
-func (f fakeFetcherLibraryReader) GetLibraryEpisode(_ context.Context, workID int, episodeID string) (fetcher.LibraryEpisodeResponse, error) {
-	payload, ok := f.payloads[strings.Join([]string{fmt.Sprint(workID), episodeID}, ":")]
-	if !ok {
-		return fetcher.LibraryEpisodeResponse{}, &fetcher.HTTPError{StatusCode: 404}
-	}
-	return payload, nil
-}
-
-func (f *fakeFetcherLibraryReader) ListLibraryTocs(_ context.Context, workIDs []int) (map[int][]fetcher.LibraryEpisode, error) {
+func (f *batchReader) ListLibraryTocs(ctx context.Context, workIDs []int) (map[int][]fetcher.LibraryEpisode, error) {
 	f.batchCalls++
-	result := make(map[int][]fetcher.LibraryEpisode, len(workIDs))
-	for _, workID := range workIDs {
-		if episodes, ok := f.episodes[workID]; ok {
-			result[workID] = episodes
-		}
-	}
-	return result, nil
+	return f.Library.ListLibraryTocs(ctx, workIDs)
 }
 
 func TestServiceReadsNovelFetcherLibraryViaAPI(t *testing.T) {
@@ -170,10 +142,10 @@ func TestServiceReadsNovelFetcherLibraryViaAPI(t *testing.T) {
 		ContentHash:  "sha256:episode",
 		BodyStatus:   "complete",
 	}
-	reader := fakeFetcherLibraryReader{
-		works:    []fetcher.LibraryWork{work},
-		episodes: map[int][]fetcher.LibraryEpisode{1: []fetcher.LibraryEpisode{episode}},
-		payloads: map[string]fetcher.LibraryEpisodeResponse{
+	reader := fetchertest.Library{
+		Works:    []fetcher.LibraryWork{work},
+		Episodes: map[int][]fetcher.LibraryEpisode{1: []fetcher.LibraryEpisode{episode}},
+		Payloads: map[string]fetcher.LibraryEpisodeResponse{
 			"1:1": {
 				Work:    work,
 				Episode: episode,
@@ -223,11 +195,11 @@ func TestServiceReadsNovelFetcherLibraryViaAPI(t *testing.T) {
 }
 
 func TestServiceBatchReadsFetcherTocs(t *testing.T) {
-	reader := &fakeFetcherLibraryReader{
-		episodes: map[int][]fetcher.LibraryEpisode{
+	reader := &batchReader{Library: fetchertest.Library{
+		Episodes: map[int][]fetcher.LibraryEpisode{
 			1: {{EpisodeID: "1", DisplayIndex: "1", Title: "第一話"}},
 			2: {{EpisodeID: "2", DisplayIndex: "2", Title: "第二話"}},
-		},
+		}},
 	}
 	service := NewServiceWithFetcher(t.TempDir(), reader)
 
@@ -248,9 +220,9 @@ func TestServiceBatchReadsFetcherTocs(t *testing.T) {
 
 func TestServiceEpisodeExistsMatchesEpisodeIDDisplayIndexOrSiteEpisodeID(t *testing.T) {
 	work := fetcher.LibraryWork{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab", Title: "API作品"}
-	reader := fakeFetcherLibraryReader{
-		works: []fetcher.LibraryWork{work},
-		episodes: map[int][]fetcher.LibraryEpisode{1: {
+	reader := fetchertest.Library{
+		Works: []fetcher.LibraryWork{work},
+		Episodes: map[int][]fetcher.LibraryEpisode{1: {
 			{EpisodeID: "5", DisplayIndex: "", SiteEpisodeID: "", Title: "補完ID"},
 			{EpisodeID: "episode-raw", DisplayIndex: "6", SiteEpisodeID: "site-6", Title: "サイトID"},
 		}},
@@ -274,8 +246,8 @@ func TestServiceEpisodeExistsMatchesEpisodeIDDisplayIndexOrSiteEpisodeID(t *test
 }
 
 func TestFindWorksByNovelIDsMatchesCanonicalAndLegacyIDs(t *testing.T) {
-	service := NewServiceWithFetcher(t.TempDir(), fakeFetcherLibraryReader{
-		works: []fetcher.LibraryWork{{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab"}},
+	service := NewServiceWithFetcher(t.TempDir(), fetchertest.Library{
+		Works: []fetcher.LibraryWork{{ID: 1, Site: "syosetu", SiteWorkID: "n1234ab"}},
 	})
 	canonical := encodeNovelID("site:SYOSETU:n1234ab")
 	legacy := encodeNovelID("novel-fetcher:1")
