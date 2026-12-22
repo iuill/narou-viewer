@@ -46,18 +46,21 @@ type novelSearchResponse struct {
 	Matches             []novelSearchMatchResponse `json:"matches"`
 }
 
-// Register before resolving the novel. The removal route holds workMutationMu
-// through pruning, but a slow provider must not block other novels.
+// Only hold novelWriteMu while registering and releasing work. Neither
+// provider calls nor unrelated EPUB mutations should delay these operations.
 func (s *Server) trackNovelWrite(id string) func() {
-	s.workMutationMu.Lock()
+	s.novelWriteMu.Lock()
+	defer s.novelWriteMu.Unlock()
+	if s.removingNovels[id] {
+		return nil
+	}
 	if s.activeNovelWrites == nil {
 		s.activeNovelWrites = make(map[string]int)
 	}
 	s.activeNovelWrites[id]++
-	s.workMutationMu.Unlock()
 	return func() {
-		s.workMutationMu.Lock()
-		defer s.workMutationMu.Unlock()
+		s.novelWriteMu.Lock()
+		defer s.novelWriteMu.Unlock()
 		s.activeNovelWrites[id]--
 		if s.activeNovelWrites[id] == 0 {
 			delete(s.activeNovelWrites, id)
@@ -74,7 +77,12 @@ func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 	}
 	novelID := trimPathValue(parts[0])
 	if len(parts) > 1 && r.Method != http.MethodGet && parts[1] != "extraction-jobs" {
-		defer s.trackNovelWrite(novelID)()
+		release := s.trackNovelWrite(novelID)
+		if release == nil {
+			writeError(w, http.StatusConflict, "この作品は削除処理中です。")
+			return
+		}
+		defer release()
 	}
 	if len(parts) > 1 && (parts[1] == "memos" || parts[1] == "memo-assets") {
 		s.handleMemoRoute(w, r, novelID, parts[1:])

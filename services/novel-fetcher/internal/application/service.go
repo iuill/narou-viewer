@@ -82,6 +82,13 @@ func (s *Service) RunTask(ctx context.Context, next *taskqueue.Task) error {
 }
 
 func (s *Service) runDownload(ctx context.Context, next *taskqueue.Task) error {
+	if next.WorkID != 0 {
+		if _, ok, err := s.store.FindWorkByID(next.WorkID); err != nil {
+			return err
+		} else if !ok {
+			return storage.ErrWorkRemoved
+		}
+	}
 	work, err := s.fetcher.FetchToc(ctx, next.Target, s.progressReporter(next.ID))
 	if err != nil {
 		return err
@@ -163,7 +170,7 @@ func (s *Service) runUpdate(ctx context.Context, next *taskqueue.Task) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("novel id %d was not found", id)
+		return storage.ErrWorkRemoved
 	}
 	fetched, err := s.fetcher.FetchToc(ctx, work.SourceURL, s.progressReporter(next.ID))
 	if err != nil {
@@ -198,7 +205,7 @@ func (s *Service) runResume(ctx context.Context, next *taskqueue.Task) error {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("novel id %d was not found", id)
+		return storage.ErrWorkRemoved
 	}
 	fetched, err := s.fetcher.FetchToc(ctx, work.SourceURL, s.progressReporter(next.ID))
 	if err != nil {

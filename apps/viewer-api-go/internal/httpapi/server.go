@@ -59,7 +59,9 @@ type apiErrorResponse struct {
 
 type Server struct {
 	workMutationMu     sync.RWMutex
+	novelWriteMu       sync.Mutex
 	activeNovelWrites  map[string]int
+	removingNovels     map[string]bool
 	mux                *http.ServeMux
 	ctx                context.Context
 	cancel             context.CancelFunc

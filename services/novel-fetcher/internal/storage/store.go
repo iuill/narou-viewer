@@ -41,6 +41,8 @@ type ErrUnsupportedEpisodeSchema struct {
 	Supported int
 }
 
+var ErrWorkRemoved = errors.New("対象作品が削除されたため、取得を続けられません。")
+
 var ErrInvalidTaskEpisodeCheckpoint = errors.New("invalid task episode checkpoint")
 
 func (e ErrUnsupportedEpisodeSchema) Error() string {
@@ -546,7 +548,7 @@ func (s *Store) SaveWorkToc(ctx context.Context, work model.Work, status string,
 	}
 
 	if expectedID != 0 && existingID != expectedID {
-		return model.StoredWork{}, os.ErrNotExist
+		return model.StoredWork{}, ErrWorkRemoved
 	}
 	if existingID == 0 {
 		result, execErr := tx.Exec(`

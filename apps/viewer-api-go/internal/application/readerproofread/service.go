@@ -241,13 +241,12 @@ func (s *Service) generateOnce(ctx context.Context, novelID string, episodeIndex
 			ai.ChatMessage{Role: "user", Content: proofreadRetryInstructions()},
 		)
 	}
-	current, err := s.loadEpisode(ctx, novelID, episodeIndex)
-	if err == nil && (current == nil || current.ContentEtag != episode.ContentEtag) {
-		err = ErrSourceChanged
-	}
-	if err != nil {
-		s.recordUsage(started, novelID, episodeIndex, config, results, err)
-		return Response{}, err
+	// Keep the paid result under the original ETag on a failed recheck.
+	// Get verifies that ETag again before serving the stored document.
+	current, checkErr := s.loadEpisode(ctx, novelID, episodeIndex)
+	if checkErr == nil && (current == nil || current.ContentEtag != episode.ContentEtag) {
+		s.recordUsage(started, novelID, episodeIndex, config, results, ErrSourceChanged)
+		return Response{}, ErrSourceChanged
 	}
 	generatedAt := time.Now().UTC().Format(time.RFC3339Nano)
 	stored := storedResult{

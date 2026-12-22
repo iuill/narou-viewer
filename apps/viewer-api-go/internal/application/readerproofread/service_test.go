@@ -709,3 +709,26 @@ func TestGenerationDiscardsResultWhenSourceChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRecheckFailurePreservesPaidResultUnderOriginalETag(t *testing.T) {
+	lib := &fakeLibrary{episode: testEpisode()}
+	original := lib.episode
+	s := NewService(Dependencies{
+		Library: lib, Settings: fakeSettings{config: &store.ResolvedAIGenerationConfig{ModelID: "test"}}, StateDir: t.TempDir(),
+		Generate: func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error) {
+			lib.episode, lib.err = nil, context.DeadlineExceeded
+			return ai.ChatResult{Answer: `{"segments":[{"id":0,"paragraphs":["文の途中です。","次の文です。"]}]}`}, nil
+		},
+	})
+	if _, err := s.Generate(t.Context(), "novel-a", "1"); err != nil {
+		t.Fatal(err)
+	}
+	lib.episode, lib.err = original, nil
+	if result, err := s.Get(t.Context(), "novel-a", "1"); err != nil || result.Status != "ready" {
+		t.Fatalf("after recovery: %+v %v", result, err)
+	}
+	original.ContentEtag = "changed"
+	if result, err := s.Get(t.Context(), "novel-a", "1"); err != nil || result.Status != "not_generated" {
+		t.Fatalf("after update: %+v %v", result, err)
+	}
+}
