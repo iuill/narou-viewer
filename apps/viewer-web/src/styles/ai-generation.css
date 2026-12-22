@@ -6,7 +6,6 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-block: var(--space-3) var(--space-4);
-  border-block-end: 1px solid var(--border-subtle);
 }
 
 .ai-workspace-tab-qualifier {
@@ -15,10 +14,6 @@
 }
 
 @media (max-width: 720px) {
-  .ai-workspace-tabs button:nth-child(odd)::before {
-    content: none;
-  }
-
   .ai-workspace-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -132,7 +127,6 @@
 
 .ai-job-list-limited {
   max-height: clamp(18rem, 42vh, 24rem);
-  overflow-y: auto;
   padding-right: 4px;
 }
 
@@ -314,7 +308,6 @@
 
 .ai-usage-table-wrap {
   max-height: clamp(20rem, 48vh, 30rem);
-  overflow-y: auto;
   overflow-x: auto;
 }
 

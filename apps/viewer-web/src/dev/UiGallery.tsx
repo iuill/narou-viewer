@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ReaderExtractionTabs, type StoryGuideTab } from "../ReaderExtractionTabs";
 import { ReaderSettingsSwitch } from "../ReaderSettingsPanel";
@@ -11,6 +11,66 @@ const states = [
   ["interrupted", "中断"], ["failed", "失敗"], ["canceled", "中止"], ["partial", "一部保存"]
 ] as const;
 
+function InputExamples() {
+  useEffect(() => {
+    if (window.location.hash === "#inputs") document.getElementById("inputs")?.scrollIntoView();
+  }, []);
+  const [order, setOrder] = useState("ascending");
+  const [range, setRange] = useState("all");
+  const files = useRef<HTMLInputElement>(null);
+  const [hasFile, setHasFile] = useState(false);
+  const episodes = Array.from({ length: 24 }, (_, i) => order === "ascending" ? i + 1 : 24 - i)
+    .filter((n) => range === "all" || (range === "read" ? n <= 12 : n > 12));
+
+  return (
+    <section id="inputs">
+      <h2>入力と選択</h2>
+      <fieldset className="radio-group">
+        <legend>表示する話</legend>
+        <div className="gallery-row">
+          {[["all", "すべて"], ["read", "既読"], ["unread", "未読"]].map(([value, label]) => (
+            <label key={value}>
+              <input type="radio" name="range" value={value} checked={range === value}
+                onChange={() => setRange(value)} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <label className="gallery-row">並び順
+        <select className="select-field" value={order} onChange={(event) => setOrder(event.target.value)}>
+          <option value="ascending">第1話から</option>
+          <option value="descending">最新話から</option>
+        </select>
+      </label>
+      <div className="gallery-row">
+        <strong id="scroll-title">話一覧（{episodes.length} 件）</strong>
+        <span>上下にスクロールできます</span>
+      </div>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: 一覧内に操作要素がなく、キーボードでスクロールするために必要。 */}
+      <section key={range + order} aria-labelledby="scroll-title" className="scroll-area gallery-scroll" tabIndex={0}>
+        <ul>
+          {episodes.map((n) => <li key={n}>第{n}話<span>{n <= 12 ? "既読" : "未読"}</span></li>)}
+        </ul>
+      </section>
+      <label className="gallery-file">ファイル選択
+        <input ref={files} type="file" className="file-input" aria-describedby="file-note"
+          onChange={(event) => setHasFile(Boolean(event.target.files?.length))} />
+      </label>
+      <small id="file-note">この見本ではファイルの内容を読み取らず、送信もしません。</small>
+      {hasFile && (
+        <button className="btn btn--quiet" type="button" onClick={() => {
+          if (files.current) {
+            files.current.value = "";
+            files.current.focus();
+          }
+          setHasFile(false);
+        }}>選択を解除</button>
+      )}
+    </section>
+  );
+}
+
 function UiGallery() {
   const [tab, setTab] = useState<StoryGuideTab>("characters");
   const [filter, setFilter] = useState("すべて");
@@ -21,7 +81,7 @@ function UiGallery() {
     <main className="gallery">
       <header>
         <h1>UI 部品見本</h1>
-        <label>テーマ <select onChange={(event) => { document.documentElement.dataset.theme = event.target.value; }}>
+        <label>テーマ <select className="select-field" onChange={(event) => { document.documentElement.dataset.theme = event.target.value; }}>
           <option value="classic">クラシック</option><option value="paper">和紙</option>
           <option value="forest">森林</option><option value="ocean">深海</option><option value="midnight">ミッドナイト</option>
         </select></label>
@@ -54,6 +114,7 @@ function UiGallery() {
         </div>
         <ReaderSettingsSwitch checked={show} onChange={setShow} label="進捗を表示" />
       </section>
+      <InputExamples />
       <section>
         <h2>状態と進捗</h2>
         <div className="gallery-row">状態で絞り込み

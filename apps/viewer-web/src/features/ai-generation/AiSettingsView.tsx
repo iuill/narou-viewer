@@ -259,7 +259,7 @@ export function AiSettingsView({
           </div>
           <section className="library-queue-section">
             <h3>機能ごとに使うモデル</h3>
-            <div className="ai-usage-table-wrap">
+            <div className="scroll-area ai-usage-table-wrap">
               <table className="ai-usage-table ai-feature-table">
                 <thead><tr><th scope="col">機能</th><th scope="col">テキストモデル</th><th scope="col">画像モデル</th></tr></thead>
                 <tbody>

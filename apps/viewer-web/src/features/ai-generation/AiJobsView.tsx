@@ -66,7 +66,7 @@ export function AiJobsView({
             </div>
           </fieldset>
           {visibleAiGenerationJobs.length > 0 ? (
-            <div className="ai-job-list ai-job-list-limited">
+            <div className="scroll-area ai-job-list ai-job-list-limited">
               {visibleAiGenerationJobs.map((job) => (
                 <article className="library-queue-card ai-job-card" key={`${job.kind ?? "extraction"}:${job.novelId}:${job.jobId}`}>
                   <div className="library-queue-card-heading">

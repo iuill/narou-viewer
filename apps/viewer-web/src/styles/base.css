@@ -48,6 +48,14 @@ body.reader-active #root,
   outline-offset: 2px;
 }
 
-:where(.status-popover, .queue-popover, .ai-generation-popover, .reader-overlay-panel-body) {
+.scroll-area {
+  overflow-y: auto;
+}
+
+:where(.scroll-area, .status-popover, .queue-popover, .ai-generation-popover, .reader-overlay-panel-body, .workspace-grid--split > .panel) {
+  scrollbar-color: var(--border-control) transparent;
+}
+
+:where(.scroll-area, .status-popover, .queue-popover, .ai-generation-popover, .reader-overlay-panel-body, .workspace-grid--split > .panel):is(:hover, :focus-within) {
   scrollbar-color: var(--focus-color) transparent;
 }

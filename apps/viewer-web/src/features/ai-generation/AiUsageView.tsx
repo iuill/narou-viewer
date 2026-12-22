@@ -87,7 +87,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                 </article>
               </div>
               {totals.size ? (
-                <div className="ai-usage-table-wrap">
+                <div className="scroll-area ai-usage-table-wrap">
                   <table className="ai-usage-table ai-feature-table">
                     <caption>機能別の合計（全期間）</caption>
                     <thead><tr><th scope="col">機能</th><th scope="col">処理数</th><th scope="col">リクエスト</th><th scope="col">トークン</th><th scope="col">料金</th></tr></thead>
@@ -121,7 +121,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
                 {selectedGroup && filtered?.id !== featureId ? <p role="status">利用状況を読み込み中…</p> : null}
                 {selectedGroup && filtered?.id === featureId && filtered.error ? <p role="alert">{filtered.error}</p> : null}
                 {displayedRuns.length > 0 ? (
-                  <div className="ai-usage-table-wrap">
+                  <div className="scroll-area ai-usage-table-wrap">
                     <table className="ai-usage-table">
                       <thead>
                         <tr>
