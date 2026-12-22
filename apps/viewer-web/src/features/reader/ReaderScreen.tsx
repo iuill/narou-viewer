@@ -71,211 +71,223 @@ import type { ReaderSessionCommands as ReaderStateCommands } from "./useReaderSe
 
 type ReaderExperimentalFontLoadStatus = "idle" | "loading" | "ready" | "error";
 
-export type ReaderScreenState = {
-  activeReaderSettings: NovelReaderSettingsResponse | null;
-  bookmarks: Bookmark[];
-  bottomButtons: readonly ReaderBottomButton[];
-  characterSummaryActiveJobs: ExtractionJobSummary[];
-  characterSummaryCanClear: boolean;
-  characterSummaryCanGenerate: boolean;
-  characterSummaryCompletedJobs: ExtractionJobSummary[];
-  characterSummaryControllingJobId: string | null;
-  characterSummaryData: CharacterSummaryResponsePage | null;
-  characterSummaryDefaultUpToEpisodeOrder: string | null;
-  characterSummaryError: string | null;
-  characterSummaryNotice: string | null;
-  characterSummaryGenerationStrategy: ExtractionGenerationStrategy;
-  volumeBoundary?: VolumeBoundary;
-  spoilerIncludeCurrentEpisode: boolean;
-  characterSummaryUpToEpisodeIndex: string;
-  clientUpdateRequired: ApiClientUpdateRequiredEventDetail | null;
-  currentNovel: NovelSummary | null;
-  debugPageOverflow: boolean;
-  displayedPageNumber: number;
-  episode: EpisodeResponse | null;
-  episodeDisplayLookup: Map<EpisodeIndex, EpisodeDisplayReference>;
-  error: string | null;
-  hasStableReaderEpisode: boolean;
-  imageViewer: ImageViewerState | null;
-  imageViewerWidth: number | null;
-  imageViewerZoomPercent: number;
-  isBookmarkSaving: boolean;
-  isCharacterSummaryClearing: boolean;
-  isCharacterSummaryLoading: boolean;
-  storyGuideTab: StoryGuideTab | null;
-  openWorldMap: () => void;
-  setWorldMapDirty: (dirty: boolean) => void;
-  openImageViewer: (image: ImageViewerState) => void;
-  isCharacterSummarySubmitting: boolean;
-  isEpisodeLoading: boolean;
-  isImageViewerDragging: boolean;
-  isImageViewerInfoOpen: boolean;
-  isReaderAiAssistantOpen: boolean;
-  isReaderSelectionOpen: boolean;
-  isReaderIllustrationOpen: boolean;
-  isReaderMemoOpen: boolean;
-  isReaderBookmarksOpen: boolean;
-  isReaderCenterMenuOpen: boolean;
-  animateReaderMenuEntrance: boolean;
-  isReaderPanelOpen: boolean;
-  isReaderCorrectionUnavailable: boolean;
-  readerAIProofreadState: ReaderAIProofreadState;
-  hasReaderAIProofread: boolean;
-  isShowingReaderAIProofread: boolean;
-  isReaderExperimentalFontOpen: boolean;
-  isReaderFullscreen: boolean;
-  isReaderLoadingOverlayVisible: boolean;
-  isReaderOverflowOpen: boolean;
-  isReaderPseudoFullscreen: boolean;
-  isReaderSettingsOpen: boolean;
-  isReaderSpeechOpen: boolean;
-  isReaderSpeechPaused: boolean;
-  isReaderSpeechPlaying: boolean;
-  isReaderSpeechSupported: boolean;
-  isReaderJumpHistoryOpen: boolean;
-  isReaderTocOpen: boolean;
-  isShowingAllBookmarks: boolean;
-  isTouchDevice: boolean;
-  isWebKitEngine: boolean;
-  pendingBookmarkId: string | null;
-  pendingNextEpisodeConfirmation: TocEpisode | null;
-  preferFriendlyEpisodeLabels: boolean;
-  readerAiAssistantState: ReaderAiAssistantState;
-  readerAiAssistantUnavailableMessage: string | null;
-  readerArticleFontFamilyCss: string;
-  readerArticleFontWeight: ReaderExperimentalFontWeight | null;
-  readerExperimentalFontId: ReaderExperimentalFontId;
-  readerExperimentalFontLoadStatus: ReaderExperimentalFontLoadStatus;
-  readerExperimentalFontWeight: ReaderExperimentalFontWeight;
-  readerFontFamily: ReaderFontFamily;
-  readerFontSizePx: number;
-  readerInfoEpisodeReferenceLabel: string;
-  readerInfoEpisodeTitle: string;
-  readerInfoPageLabel: string;
-  readerInfoSourceUrl: string | null;
-  readerLetterSpacingEm: number;
-  readerLoadingEpisodeTitle: string;
-  readerNotice: string | null;
-  readerCenterMenuActions: ReaderControlAction[];
-  readerOverflowActions: ReaderControlAction[];
-  readerSpeechActiveChunkIndex: number | null;
-  readerSpeechChunks: ReaderSpeechChunk[];
-  readerSpeechDebugHighlight: boolean;
-  readerSpeechEnabled: boolean;
-  readerSpeechPreferRubyText: boolean;
-  readerSpeechRate: number;
-  readerSpeechVoiceUri: string | null;
-  readerSpeechVoices: ReaderSpeechVoiceOption[];
-  readerSyncConflict: ReaderSyncConflict | null;
-  readerSyncConflictEpisodeLabel: string | null;
-  readerSyncConflictResolutionError: string | null;
-  readerSyncConflictResolutionState: ReaderSyncConflictResolutionState;
-  readerTheme: ReaderTheme;
-  readerVisibleActions: ReaderControlAction[];
-  readingMode: ReadingMode;
-  renderedEpisodeHtml: string;
-  illustrations: Illustration[];
-  reverseTapPageNavigation: boolean;
-  selectedEpisodeIndex: EpisodeIndex | null;
-  selectedNovelId: string | null;
-  sourceNovelTitle: string;
-  toc: TocResponse | null;
-  termsData: TermsResponsePage | null;
-  extractionListControls: Record<"characters" | "terms", ExtractionListControls>;
-  tocPagination: PaginationResult<TocEpisode>;
-  totalPages: number;
-  verticalLastPageReservePx: number;
-  visibleBookmarks: Bookmark[];
-  visibleTocEpisodes: TocEpisode[];
-};
-
-export type ReaderScreenCommands = {
-  closeActiveReaderPanel: () => boolean;
-  closeImageViewer: () => void;
-  closeReaderPanel: () => boolean;
-  formatCharacterSummaryEpisodeOrder: (episodeIndex: EpisodeIndex) => string;
-  formatDate: (value: string | null) => string;
-  getCurrentReaderViewportPosition: () => number | null;
-  handleApplyReaderSyncConflict: () => Promise<void>;
-  handleClearCharacterSummary: () => void | Promise<void>;
-  handleControlCharacterSummaryJob: (jobId: string, action: "pause" | "resume" | "cancel") => void | Promise<void>;
-  handleConfirmNextEpisode: () => void;
-  handleBottomButtonChange: (id: ReaderBottomButton, enabled: boolean) => void;
-  handleCreateBookmark: () => Promise<void>;
-  handleDeleteBookmark: (bookmarkId: string) => Promise<void>;
-  handleGenerateCharacterSummary: () => void | Promise<void>;
-  handleGenerateReaderAIProofread: () => void | Promise<void>;
-  handleDeleteReaderAIProofread: () => void | Promise<void>;
-  handleOpenCharacterSummary: () => void | Promise<void>;
-  handleOpenTerms: (initialCategory?: "all" | "place") => void | Promise<void>;
-  openReaderAiAssistantPanel: () => void;
-  openReaderSelectionPanel: () => void;
-  setIsShowingReaderAIProofread: (enabled: boolean) => void;
-  handleImageViewerPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  handleImageViewerPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  handleImageViewerPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
-  handleNextEpisodeConfirmationBackdropClick: () => void;
-  handleNextEpisodeConfirmationCloseClick: () => void;
-  handleNextEpisodeConfirmationKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
-  handleOpenBookmark: (bookmark: Bookmark) => void;
-  handleOverwriteReaderSyncConflict: () => Promise<void>;
-  handleReaderSpeechPause: () => Promise<void>;
-  handleReaderSpeechPlay: () => Promise<void>;
-  handleReaderSpeechResume: () => Promise<void>;
-  handleResetReaderPreferences: () => void;
-  handleResetReaderSpeechPreferences: () => void;
-  handleRetryReaderExperimentalFontLoad: () => void;
-  handleViewportClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
-  handleViewportTouchCancel: () => void;
-  handleViewportTouchEnd: (event: ReactTouchEvent<HTMLDivElement>) => void;
-  handleViewportTouchStart: (event: ReactTouchEvent<HTMLDivElement>) => void;
-  jumpToEpisode: (episodeIndex: EpisodeIndex, position?: number, illustrationMemoId?: string) => boolean;
-  loadJumpHistory: (novelId: string, signal: AbortSignal) => Promise<ReaderJumpEntry[]>;
-  readerSessionCommands: ReaderStateCommands;
-  setCharacterSummaryGenerationStrategy: Dispatch<SetStateAction<ExtractionGenerationStrategy>>;
-  setSpoilerIncludeCurrentEpisode: (include: boolean) => void;
-  setCharacterSummaryUpToEpisodeIndex: Dispatch<SetStateAction<string>>;
-  setDebugPageOverflow: Dispatch<SetStateAction<boolean>>;
-  setError: Dispatch<SetStateAction<string | null>>;
-  setImageViewerZoomPercent: Dispatch<SetStateAction<number>>;
-  setIsImageViewerInfoOpen: Dispatch<SetStateAction<boolean>>;
-  setIsReaderOverflowOpen: Dispatch<SetStateAction<boolean>>;
-  setIsShowingAllBookmarks: Dispatch<SetStateAction<boolean>>;
-  setReaderAiAssistantState: Dispatch<SetStateAction<ReaderAiAssistantState>>;
-  setReaderExperimentalFontId: Dispatch<SetStateAction<ReaderExperimentalFontId>>;
-  setReaderExperimentalFontWeight: Dispatch<SetStateAction<ReaderExperimentalFontWeight>>;
-  setReaderFontFamily: Dispatch<SetStateAction<ReaderFontFamily>>;
-  setReaderFontSizePx: Dispatch<SetStateAction<number>>;
-  setReaderLetterSpacingEm: Dispatch<SetStateAction<number>>;
-  setReaderSpeechDebugHighlight: Dispatch<SetStateAction<boolean>>;
-  setReaderSpeechEnabled: Dispatch<SetStateAction<boolean>>;
-  setReaderSpeechPreferRubyText: Dispatch<SetStateAction<boolean>>;
-  setReaderSpeechRate: Dispatch<SetStateAction<number>>;
-  setReaderSpeechVoiceUri: Dispatch<SetStateAction<string | null>>;
-  setReaderTheme: Dispatch<SetStateAction<ReaderTheme>>;
-  setReadingMode: Dispatch<SetStateAction<ReadingMode>>;
-  setReverseTapPageNavigation: Dispatch<SetStateAction<boolean>>;
-  setTocPage: Dispatch<SetStateAction<number>>;
-  showReaderMenu: () => void;
-  stopReaderSpeech: (options?: { notice?: string | null }) => Promise<void>;
-};
-
-export type ReaderScreenRefs = {
-  imageViewerStageRef: RefObject<HTMLDivElement | null>;
-  nextEpisodeConfirmPrimaryButtonRef: RefObject<HTMLButtonElement | null>;
-  readerControlsRef: RefObject<HTMLDivElement | null>;
-  readerOverflowRef: RefObject<HTMLDivElement | null>;
-  readerPageIndicatorRef: RefObject<HTMLParagraphElement | null>;
-  readerPanelRef: RefObject<HTMLElement | null>;
-  readerShellRef: RefObject<HTMLElement | null>;
-  readerViewportRef: RefObject<HTMLDivElement | null>;
-  selectedPositionRef: MutableRefObject<number | null>;
-};
-
-type ReaderScreenProps = {
-  commands: ReaderScreenCommands;
-  refs: ReaderScreenRefs;
-  state: ReaderScreenState;
+export type ReaderScreenModel = {
+  speech: {
+    isReaderSpeechOpen: boolean;
+    isReaderSpeechPaused: boolean;
+    isReaderSpeechPlaying: boolean;
+    isReaderSpeechSupported: boolean;
+    readerSpeechActiveChunkIndex: number | null;
+    readerSpeechChunks: ReaderSpeechChunk[];
+    readerSpeechDebugHighlight: boolean;
+    readerSpeechEnabled: boolean;
+    readerSpeechPreferRubyText: boolean;
+    readerSpeechRate: number;
+    readerSpeechVoiceUri: string | null;
+    readerSpeechVoices: ReaderSpeechVoiceOption[];
+    handleReaderSpeechPause: () => Promise<void>;
+    handleReaderSpeechPlay: () => Promise<void>;
+    handleReaderSpeechResume: () => Promise<void>;
+    handleResetReaderSpeechPreferences: () => void;
+    setReaderSpeechDebugHighlight: Dispatch<SetStateAction<boolean>>;
+    setReaderSpeechEnabled: Dispatch<SetStateAction<boolean>>;
+    setReaderSpeechPreferRubyText: Dispatch<SetStateAction<boolean>>;
+    setReaderSpeechRate: Dispatch<SetStateAction<number>>;
+    setReaderSpeechVoiceUri: Dispatch<SetStateAction<string | null>>;
+    stopReaderSpeech: (options?: { notice?: string | null }) => Promise<void>;
+  };
+  imageViewer: {
+    imageViewer: ImageViewerState | null;
+    imageViewerWidth: number | null;
+    imageViewerZoomPercent: number;
+    openImageViewer: (image: ImageViewerState) => void;
+    isImageViewerDragging: boolean;
+    isImageViewerInfoOpen: boolean;
+    closeImageViewer: () => void;
+    handleImageViewerPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void;
+    handleImageViewerPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void;
+    handleImageViewerPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void;
+    setImageViewerZoomPercent: Dispatch<SetStateAction<number>>;
+    setIsImageViewerInfoOpen: Dispatch<SetStateAction<boolean>>;
+    imageViewerStageRef: RefObject<HTMLDivElement | null>;
+  };
+  extraction: {
+    characterSummaryActiveJobs: ExtractionJobSummary[];
+    characterSummaryCanClear: boolean;
+    characterSummaryCanGenerate: boolean;
+    characterSummaryCompletedJobs: ExtractionJobSummary[];
+    characterSummaryControllingJobId: string | null;
+    characterSummaryData: CharacterSummaryResponsePage | null;
+    characterSummaryDefaultUpToEpisodeOrder: string | null;
+    characterSummaryError: string | null;
+    characterSummaryNotice: string | null;
+    characterSummaryGenerationStrategy: ExtractionGenerationStrategy;
+    volumeBoundary?: VolumeBoundary;
+    spoilerIncludeCurrentEpisode: boolean;
+    characterSummaryUpToEpisodeIndex: string;
+    isCharacterSummaryClearing: boolean;
+    isCharacterSummaryLoading: boolean;
+    storyGuideTab: StoryGuideTab | null;
+    openWorldMap: () => void;
+    setWorldMapDirty: (dirty: boolean) => void;
+    isCharacterSummarySubmitting: boolean;
+    termsData: TermsResponsePage | null;
+    extractionListControls: Record<"characters" | "terms", ExtractionListControls>;
+    formatCharacterSummaryEpisodeOrder: (episodeIndex: EpisodeIndex) => string;
+    handleClearCharacterSummary: () => void | Promise<void>;
+    handleControlCharacterSummaryJob: (jobId: string, action: "pause" | "resume" | "cancel") => void | Promise<void>;
+    handleGenerateCharacterSummary: () => void | Promise<void>;
+    handleOpenCharacterSummary: () => void | Promise<void>;
+    handleOpenTerms: (initialCategory?: "all" | "place") => void | Promise<void>;
+    setCharacterSummaryGenerationStrategy: Dispatch<SetStateAction<ExtractionGenerationStrategy>>;
+    setSpoilerIncludeCurrentEpisode: (include: boolean) => void;
+    setCharacterSummaryUpToEpisodeIndex: Dispatch<SetStateAction<string>>;
+  };
+  bookmarks: {
+    bookmarks: Bookmark[];
+    isBookmarkSaving: boolean;
+    isReaderBookmarksOpen: boolean;
+    isShowingAllBookmarks: boolean;
+    pendingBookmarkId: string | null;
+    visibleBookmarks: Bookmark[];
+    handleCreateBookmark: () => Promise<void>;
+    handleDeleteBookmark: (bookmarkId: string) => Promise<void>;
+    handleOpenBookmark: (bookmark: Bookmark) => void;
+    setIsShowingAllBookmarks: Dispatch<SetStateAction<boolean>>;
+  };
+  preferences: {
+    activeReaderSettings: NovelReaderSettingsResponse | null;
+    bottomButtons: readonly ReaderBottomButton[];
+    debugPageOverflow: boolean;
+    isReaderExperimentalFontOpen: boolean;
+    isReaderSettingsOpen: boolean;
+    preferFriendlyEpisodeLabels: boolean;
+    readerArticleFontFamilyCss: string;
+    readerArticleFontWeight: ReaderExperimentalFontWeight | null;
+    readerExperimentalFontId: ReaderExperimentalFontId;
+    readerExperimentalFontLoadStatus: ReaderExperimentalFontLoadStatus;
+    readerExperimentalFontWeight: ReaderExperimentalFontWeight;
+    readerFontFamily: ReaderFontFamily;
+    readerFontSizePx: number;
+    readerLetterSpacingEm: number;
+    readerTheme: ReaderTheme;
+    readingMode: ReadingMode;
+    reverseTapPageNavigation: boolean;
+    handleBottomButtonChange: (id: ReaderBottomButton, enabled: boolean) => void;
+    handleResetReaderPreferences: () => void;
+    handleRetryReaderExperimentalFontLoad: () => void;
+    setDebugPageOverflow: Dispatch<SetStateAction<boolean>>;
+    setReaderExperimentalFontId: Dispatch<SetStateAction<ReaderExperimentalFontId>>;
+    setReaderExperimentalFontWeight: Dispatch<SetStateAction<ReaderExperimentalFontWeight>>;
+    setReaderFontFamily: Dispatch<SetStateAction<ReaderFontFamily>>;
+    setReaderFontSizePx: Dispatch<SetStateAction<number>>;
+    setReaderLetterSpacingEm: Dispatch<SetStateAction<number>>;
+    setReaderTheme: Dispatch<SetStateAction<ReaderTheme>>;
+    setReadingMode: Dispatch<SetStateAction<ReadingMode>>;
+    setReverseTapPageNavigation: Dispatch<SetStateAction<boolean>>;
+  };
+  sync: {
+    readerSyncConflict: ReaderSyncConflict | null;
+    readerSyncConflictEpisodeLabel: string | null;
+    readerSyncConflictResolutionError: string | null;
+    readerSyncConflictResolutionState: ReaderSyncConflictResolutionState;
+    handleApplyReaderSyncConflict: () => Promise<void>;
+    handleOverwriteReaderSyncConflict: () => Promise<void>;
+  };
+  proofread: {
+    isReaderCorrectionUnavailable: boolean;
+    readerAIProofreadState: ReaderAIProofreadState;
+    hasReaderAIProofread: boolean;
+    isShowingReaderAIProofread: boolean;
+    handleGenerateReaderAIProofread: () => void | Promise<void>;
+    handleDeleteReaderAIProofread: () => void | Promise<void>;
+    setIsShowingReaderAIProofread: (enabled: boolean) => void;
+  };
+  navigation: {
+    isReaderJumpHistoryOpen: boolean;
+    isReaderTocOpen: boolean;
+    pendingNextEpisodeConfirmation: TocEpisode | null;
+    toc: TocResponse | null;
+    tocPagination: PaginationResult<TocEpisode>;
+    visibleTocEpisodes: TocEpisode[];
+    handleConfirmNextEpisode: () => void;
+    handleNextEpisodeConfirmationBackdropClick: () => void;
+    handleNextEpisodeConfirmationCloseClick: () => void;
+    handleNextEpisodeConfirmationKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
+    jumpToEpisode: (episodeIndex: EpisodeIndex, position?: number, illustrationMemoId?: string) => boolean;
+    loadJumpHistory: (novelId: string, signal: AbortSignal) => Promise<ReaderJumpEntry[]>;
+    readerSessionCommands: ReaderStateCommands;
+    setTocPage: Dispatch<SetStateAction<number>>;
+    nextEpisodeConfirmPrimaryButtonRef: RefObject<HTMLButtonElement | null>;
+  };
+  controls: {
+    isReaderCenterMenuOpen: boolean;
+    animateReaderMenuEntrance: boolean;
+    isReaderPanelOpen: boolean;
+    isReaderFullscreen: boolean;
+    isReaderOverflowOpen: boolean;
+    isReaderPseudoFullscreen: boolean;
+    readerAiAssistantUnavailableMessage: string | null;
+    readerCenterMenuActions: ReaderControlAction[];
+    readerOverflowActions: ReaderControlAction[];
+    readerVisibleActions: ReaderControlAction[];
+    closeActiveReaderPanel: () => boolean;
+    closeReaderPanel: () => boolean;
+    setIsReaderOverflowOpen: Dispatch<SetStateAction<boolean>>;
+    showReaderMenu: () => void;
+    readerControlsRef: RefObject<HTMLDivElement | null>;
+    readerOverflowRef: RefObject<HTMLDivElement | null>;
+    readerPageIndicatorRef: RefObject<HTMLParagraphElement | null>;
+    readerPanelRef: RefObject<HTMLElement | null>;
+  };
+  panels: {
+    isReaderAiAssistantOpen: boolean;
+    isReaderSelectionOpen: boolean;
+    isReaderIllustrationOpen: boolean;
+    isReaderMemoOpen: boolean;
+    readerAiAssistantState: ReaderAiAssistantState;
+    illustrations: Illustration[];
+    openReaderAiAssistantPanel: () => void;
+    openReaderSelectionPanel: () => void;
+    setReaderAiAssistantState: Dispatch<SetStateAction<ReaderAiAssistantState>>;
+  };
+  viewport: {
+    displayedPageNumber: number;
+    isTouchDevice: boolean;
+    isWebKitEngine: boolean;
+    readerInfoPageLabel: string;
+    totalPages: number;
+    verticalLastPageReservePx: number;
+    getCurrentReaderViewportPosition: () => number | null;
+    handleViewportClick: (event: ReactMouseEvent<HTMLDivElement>) => void;
+    handleViewportTouchCancel: () => void;
+    handleViewportTouchEnd: (event: ReactTouchEvent<HTMLDivElement>) => void;
+    handleViewportTouchStart: (event: ReactTouchEvent<HTMLDivElement>) => void;
+    readerShellRef: RefObject<HTMLElement | null>;
+    readerViewportRef: RefObject<HTMLDivElement | null>;
+    selectedPositionRef: MutableRefObject<number | null>;
+  };
+  episode: {
+    clientUpdateRequired: ApiClientUpdateRequiredEventDetail | null;
+    currentNovel: NovelSummary | null;
+    episode: EpisodeResponse | null;
+    episodeDisplayLookup: Map<EpisodeIndex, EpisodeDisplayReference>;
+    error: string | null;
+    hasStableReaderEpisode: boolean;
+    isEpisodeLoading: boolean;
+    isReaderLoadingOverlayVisible: boolean;
+    readerInfoEpisodeReferenceLabel: string;
+    readerInfoEpisodeTitle: string;
+    readerInfoSourceUrl: string | null;
+    readerLoadingEpisodeTitle: string;
+    readerNotice: string | null;
+    renderedEpisodeHtml: string;
+    selectedEpisodeIndex: EpisodeIndex | null;
+    selectedNovelId: string | null;
+    sourceNovelTitle: string;
+    formatDate: (value: string | null) => string;
+    setError: Dispatch<SetStateAction<string | null>>;
+  };
 };
 
 function localEpisodeImagePath(src: string, novelId: string): string | null {
@@ -288,14 +300,49 @@ function localEpisodeImagePath(src: string, novelId: string): string | null {
   }
 }
 
-export function ReaderScreen(props: ReaderScreenProps) {
+export function ReaderScreen(props: ReaderScreenModel) {
   const [memoImage, setMemoImage] = useState<(EpisodeMemoImage & { novelId: string }) | null>(null);
   const [selection, setSelection] = useState<{ text: string; episode: EpisodeResponse; page: number } | null>(null);
-  const flatProps = { ...props.state, ...props.commands, ...props.refs };
   const {
-    activeReaderSettings,
-    bookmarks,
-    bottomButtons,
+    handleReaderSpeechPause,
+    handleReaderSpeechPlay,
+    handleReaderSpeechResume,
+    handleResetReaderSpeechPreferences,
+    isReaderSpeechOpen,
+    isReaderSpeechPaused,
+    isReaderSpeechPlaying,
+    isReaderSpeechSupported,
+    readerSpeechActiveChunkIndex,
+    readerSpeechChunks,
+    readerSpeechDebugHighlight,
+    readerSpeechEnabled,
+    readerSpeechPreferRubyText,
+    readerSpeechRate,
+    readerSpeechVoiceUri,
+    readerSpeechVoices,
+    setReaderSpeechDebugHighlight,
+    setReaderSpeechEnabled,
+    setReaderSpeechPreferRubyText,
+    setReaderSpeechRate,
+    setReaderSpeechVoiceUri,
+    stopReaderSpeech,
+  } = props.speech;
+  const {
+    closeImageViewer,
+    handleImageViewerPointerDown,
+    handleImageViewerPointerMove,
+    handleImageViewerPointerUp,
+    imageViewer,
+    imageViewerStageRef,
+    imageViewerWidth,
+    imageViewerZoomPercent,
+    openImageViewer,
+    isImageViewerDragging,
+    isImageViewerInfoOpen,
+    setImageViewerZoomPercent,
+    setIsImageViewerInfoOpen,
+  } = props.imageViewer;
+  const {
     characterSummaryActiveJobs,
     characterSummaryCanClear,
     characterSummaryCanGenerate,
@@ -309,183 +356,169 @@ export function ReaderScreen(props: ReaderScreenProps) {
     spoilerIncludeCurrentEpisode,
     characterSummaryNotice,
     characterSummaryUpToEpisodeIndex,
-    clientUpdateRequired,
-    closeActiveReaderPanel,
-    closeImageViewer,
-    closeReaderPanel,
-    currentNovel,
-    debugPageOverflow,
-    displayedPageNumber,
-    episode,
-    episodeDisplayLookup,
-    error,
     formatCharacterSummaryEpisodeOrder,
-    formatDate,
-    getCurrentReaderViewportPosition,
-    handleApplyReaderSyncConflict,
     handleClearCharacterSummary,
     handleControlCharacterSummaryJob,
-    handleConfirmNextEpisode,
-    handleBottomButtonChange,
-    handleCreateBookmark,
-    handleDeleteBookmark,
     handleGenerateCharacterSummary,
-    handleGenerateReaderAIProofread,
-    handleDeleteReaderAIProofread,
     handleOpenCharacterSummary,
     handleOpenTerms,
-    handleImageViewerPointerDown,
-    handleImageViewerPointerMove,
-    handleImageViewerPointerUp,
-    handleNextEpisodeConfirmationBackdropClick,
-    handleNextEpisodeConfirmationCloseClick,
-    handleNextEpisodeConfirmationKeyDown,
-    handleOpenBookmark,
-    handleOverwriteReaderSyncConflict,
-    handleReaderSpeechPause,
-    handleReaderSpeechPlay,
-    handleReaderSpeechResume,
-    handleResetReaderPreferences,
-    handleResetReaderSpeechPreferences,
-    handleRetryReaderExperimentalFontLoad,
-    handleViewportClick,
-    handleViewportTouchCancel,
-    handleViewportTouchEnd,
-    handleViewportTouchStart,
-    hasStableReaderEpisode,
-    imageViewer,
-    imageViewerStageRef,
-    imageViewerWidth,
-    imageViewerZoomPercent,
-    isBookmarkSaving,
     isCharacterSummaryClearing,
     isCharacterSummaryLoading,
     storyGuideTab,
     openWorldMap,
     setWorldMapDirty,
-    openImageViewer,
     isCharacterSummarySubmitting,
-    isEpisodeLoading,
-    isImageViewerDragging,
-    isImageViewerInfoOpen,
-    isReaderAiAssistantOpen,
-    isReaderSelectionOpen,
-    isReaderIllustrationOpen,
-    isReaderMemoOpen,
+    setCharacterSummaryGenerationStrategy,
+    setSpoilerIncludeCurrentEpisode,
+    setCharacterSummaryUpToEpisodeIndex,
+    termsData,
+    extractionListControls,
+  } = props.extraction;
+  const {
+    bookmarks,
+    handleCreateBookmark,
+    handleDeleteBookmark,
+    handleOpenBookmark,
+    isBookmarkSaving,
     isReaderBookmarksOpen,
-    isReaderCenterMenuOpen,
-    animateReaderMenuEntrance,
-    isReaderPanelOpen,
-    isReaderCorrectionUnavailable,
-    readerAIProofreadState,
-    hasReaderAIProofread,
-    isShowingReaderAIProofread,
-    isReaderExperimentalFontOpen,
-    isReaderFullscreen,
-    isReaderLoadingOverlayVisible,
-    isReaderOverflowOpen,
-    isReaderPseudoFullscreen,
-    isReaderSettingsOpen,
-    isReaderSpeechOpen,
-    isReaderSpeechPaused,
-    isReaderSpeechPlaying,
-    isReaderSpeechSupported,
-    isReaderJumpHistoryOpen,
-    isReaderTocOpen,
     isShowingAllBookmarks,
-    isTouchDevice,
-    isWebKitEngine,
-    nextEpisodeConfirmPrimaryButtonRef,
-    openReaderAiAssistantPanel,
-    openReaderSelectionPanel,
     pendingBookmarkId,
-    pendingNextEpisodeConfirmation,
+    setIsShowingAllBookmarks,
+    visibleBookmarks,
+  } = props.bookmarks;
+  const {
+    activeReaderSettings,
+    bottomButtons,
+    debugPageOverflow,
+    handleBottomButtonChange,
+    handleResetReaderPreferences,
+    handleRetryReaderExperimentalFontLoad,
+    isReaderExperimentalFontOpen,
+    isReaderSettingsOpen,
     preferFriendlyEpisodeLabels,
-    readerAiAssistantState,
-    readerAiAssistantUnavailableMessage,
     readerArticleFontFamilyCss,
     readerArticleFontWeight,
-    jumpToEpisode,
-    loadJumpHistory,
-    readerControlsRef,
     readerExperimentalFontId,
     readerExperimentalFontLoadStatus,
     readerExperimentalFontWeight,
     readerFontFamily,
     readerFontSizePx,
-    readerInfoEpisodeReferenceLabel,
-    readerInfoEpisodeTitle,
-    readerInfoPageLabel,
-    readerInfoSourceUrl,
     readerLetterSpacingEm,
-    readerLoadingEpisodeTitle,
-    readerNotice,
-    readerCenterMenuActions,
-    readerOverflowActions,
-    readerOverflowRef,
-    readerPageIndicatorRef,
-    readerPanelRef,
-    readerSessionCommands,
-    readerShellRef,
-    readerSpeechActiveChunkIndex,
-    readerSpeechChunks,
-    readerSpeechDebugHighlight,
-    readerSpeechEnabled,
-    readerSpeechPreferRubyText,
-    readerSpeechRate,
-    readerSpeechVoiceUri,
-    readerSpeechVoices,
-    readerSyncConflict,
-    readerSyncConflictEpisodeLabel,
-    readerSyncConflictResolutionError,
-    readerSyncConflictResolutionState,
     readerTheme,
-    readerViewportRef,
-    readerVisibleActions,
     readingMode,
-    renderedEpisodeHtml,
-    illustrations,
     reverseTapPageNavigation,
-    selectedEpisodeIndex,
-    selectedNovelId,
-    selectedPositionRef,
-    setCharacterSummaryGenerationStrategy,
-    setSpoilerIncludeCurrentEpisode,
-    setCharacterSummaryUpToEpisodeIndex,
     setDebugPageOverflow,
-    setError,
-    setImageViewerZoomPercent,
-    setIsImageViewerInfoOpen,
-    setIsReaderOverflowOpen,
-    setIsShowingAllBookmarks,
-    setIsShowingReaderAIProofread,
-    setReaderAiAssistantState,
     setReaderExperimentalFontId,
     setReaderExperimentalFontWeight,
     setReaderFontFamily,
     setReaderFontSizePx,
     setReaderLetterSpacingEm,
-    setReaderSpeechDebugHighlight,
-    setReaderSpeechEnabled,
-    setReaderSpeechPreferRubyText,
-    setReaderSpeechRate,
-    setReaderSpeechVoiceUri,
     setReaderTheme,
     setReadingMode,
     setReverseTapPageNavigation,
+  } = props.preferences;
+  const {
+    handleApplyReaderSyncConflict,
+    handleOverwriteReaderSyncConflict,
+    readerSyncConflict,
+    readerSyncConflictEpisodeLabel,
+    readerSyncConflictResolutionError,
+    readerSyncConflictResolutionState,
+  } = props.sync;
+  const {
+    handleGenerateReaderAIProofread,
+    handleDeleteReaderAIProofread,
+    isReaderCorrectionUnavailable,
+    readerAIProofreadState,
+    hasReaderAIProofread,
+    isShowingReaderAIProofread,
+    setIsShowingReaderAIProofread,
+  } = props.proofread;
+  const {
+    handleConfirmNextEpisode,
+    handleNextEpisodeConfirmationBackdropClick,
+    handleNextEpisodeConfirmationCloseClick,
+    handleNextEpisodeConfirmationKeyDown,
+    isReaderJumpHistoryOpen,
+    isReaderTocOpen,
+    nextEpisodeConfirmPrimaryButtonRef,
+    pendingNextEpisodeConfirmation,
+    jumpToEpisode,
+    loadJumpHistory,
+    readerSessionCommands,
     setTocPage,
-    showReaderMenu,
-    sourceNovelTitle,
-    stopReaderSpeech,
     toc,
-    termsData,
-    extractionListControls,
     tocPagination,
+    visibleTocEpisodes,
+  } = props.navigation;
+  const {
+    closeActiveReaderPanel,
+    closeReaderPanel,
+    isReaderCenterMenuOpen,
+    animateReaderMenuEntrance,
+    isReaderPanelOpen,
+    isReaderFullscreen,
+    isReaderOverflowOpen,
+    isReaderPseudoFullscreen,
+    readerAiAssistantUnavailableMessage,
+    readerControlsRef,
+    readerCenterMenuActions,
+    readerOverflowActions,
+    readerOverflowRef,
+    readerPageIndicatorRef,
+    readerPanelRef,
+    readerVisibleActions,
+    setIsReaderOverflowOpen,
+    showReaderMenu,
+  } = props.controls;
+  const {
+    isReaderAiAssistantOpen,
+    isReaderSelectionOpen,
+    isReaderIllustrationOpen,
+    isReaderMemoOpen,
+    openReaderAiAssistantPanel,
+    openReaderSelectionPanel,
+    readerAiAssistantState,
+    illustrations,
+    setReaderAiAssistantState,
+  } = props.panels;
+  const {
+    displayedPageNumber,
+    getCurrentReaderViewportPosition,
+    handleViewportClick,
+    handleViewportTouchCancel,
+    handleViewportTouchEnd,
+    handleViewportTouchStart,
+    isTouchDevice,
+    isWebKitEngine,
+    readerInfoPageLabel,
+    readerShellRef,
+    readerViewportRef,
+    selectedPositionRef,
     totalPages,
     verticalLastPageReservePx,
-    visibleBookmarks,
-    visibleTocEpisodes,
-  } = flatProps;
+  } = props.viewport;
+  const {
+    clientUpdateRequired,
+    currentNovel,
+    episode,
+    episodeDisplayLookup,
+    error,
+    formatDate,
+    hasStableReaderEpisode,
+    isEpisodeLoading,
+    isReaderLoadingOverlayVisible,
+    readerInfoEpisodeReferenceLabel,
+    readerInfoEpisodeTitle,
+    readerInfoSourceUrl,
+    readerLoadingEpisodeTitle,
+    readerNotice,
+    renderedEpisodeHtml,
+    selectedEpisodeIndex,
+    selectedNovelId,
+    setError,
+    sourceNovelTitle,
+  } = props.episode;
   const readerTocPagerTopRef = useRef<HTMLElement>(null);
   const tocPagerProps = {
     currentPage: tocPagination.currentPage,
