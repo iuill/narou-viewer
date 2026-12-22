@@ -74,7 +74,7 @@ export function useAiGeneration({
       }
 
       await Promise.all([
-        settings.loadSettings({ background: true }),
+        settings.loadSettings(),
         jobs.loadJobs({ background: true }),
         usage.loadUsage({ background: true })
       ]);

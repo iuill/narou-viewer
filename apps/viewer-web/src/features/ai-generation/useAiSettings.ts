@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { fetchAiGenerationSettings, putAiGenerationPreferredMode, putAiGenerationSettings } from "./api";
 import type { AiGenerationSettingsResponse } from "./types";
 import type { RuntimeStatusResponse } from "../runtime/types";
@@ -65,21 +65,26 @@ export function useAiSettings({
   );
   const activeSettingsProfile = useMemo(() => getActiveAiGenerationSettingsProfile(settings), [settings]);
 
-  const loadSettings = useCallback(async (options?: { background?: boolean }) => {
-    const isBackground = options?.background === true;
-    if (!isBackground) {
-      setIsSettingsLoading(true);
-    }
-
+  // Opening settings can overlap the initial fetch. Only the latest read may
+  // update the form, and writes must not race a refresh from another view.
+  const activeRequest = useRef<symbol | "saving" | null>(null);
+  const loadSettings = useCallback(async () => {
+    if (activeRequest.current === "saving") return;
+    const request = Symbol();
+    activeRequest.current = request;
+    setIsSettingsLoading(true);
     try {
       const nextSettings = await fetchAiGenerationSettings();
+      if (activeRequest.current !== request) return;
       setSettings(nextSettings);
       setPreferredMode(nextSettings.preferredMode);
       setSettingsError(null);
     } catch (loadError) {
+      if (activeRequest.current !== request) return;
       setSettingsError(loadError instanceof Error ? loadError.message : "Unknown error");
     } finally {
-      if (!isBackground) {
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
         setIsSettingsLoading(false);
       }
     }
@@ -140,10 +145,11 @@ export function useAiSettings({
 
   const changePreferredMode = useCallback(
     async (nextMode: "llm" | "heuristic") => {
-      if (nextMode === preferredMode || isModeSaving) {
+      if (nextMode === preferredMode || activeRequest.current !== null) {
         return;
       }
 
+      activeRequest.current = "saving";
       const previousMode = preferredMode;
       setPreferredMode(nextMode);
       setIsModeSaving(true);
@@ -171,13 +177,16 @@ export function useAiSettings({
         setPreferredMode(previousMode);
         setSettingsError(saveError instanceof Error ? saveError.message : "Unknown error");
       } finally {
+        activeRequest.current = null;
         setIsModeSaving(false);
       }
     },
-    [isModeSaving, preferredMode, refreshRuntimeStatus]
+    [preferredMode, refreshRuntimeStatus]
   );
 
   const saveSettings = useCallback(async () => {
+    if (activeRequest.current !== null) return;
+    activeRequest.current = "saving";
     setIsSettingsSaving(true);
     setSettingsError(null);
     setNotice(null);
@@ -237,6 +246,7 @@ export function useAiSettings({
     } catch (saveError) {
       setSettingsError(saveError instanceof Error ? saveError.message : "Unknown error");
     } finally {
+      activeRequest.current = null;
       setIsSettingsSaving(false);
     }
   }, [

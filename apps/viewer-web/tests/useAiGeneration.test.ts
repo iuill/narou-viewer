@@ -367,6 +367,35 @@ describe("useAiGeneration", () => {
     expect(fetchAiGenerationJobs).toHaveBeenCalledTimes(2);
   });
 
+  it("ignores a delayed initial load after switching the mode in settings", async () => {
+    installDom();
+    const initial = Promise.withResolvers<AiGenerationSettingsResponse>();
+    vi.mocked(fetchAiGenerationSettings)
+      .mockReturnValueOnce(initial.promise)
+      .mockResolvedValueOnce(createSettings());
+    vi.mocked(fetchAiGenerationJobs).mockResolvedValue({ jobs: [] });
+    vi.mocked(putAiGenerationPreferredMode).mockResolvedValueOnce({
+      preferredMode: "heuristic",
+      effectiveGenerationMode: "heuristic"
+    });
+    const onRender = vi.fn();
+    const latest = (): HookResult => onRender.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      root = renderHookHarness({ onRender });
+      await flushAsyncWork();
+    });
+    expect(latest().isSettingsLoading).toBe(true);
+    await act(async () => { await latest().openView("settings"); });
+    expect(latest().isSettingsLoading).toBe(false);
+    await act(async () => { await latest().changePreferredMode("heuristic"); });
+    await act(async () => {
+      initial.resolve(createSettings());
+      await flushAsyncWork();
+    });
+    expect(latest().preferredMode).toBe("heuristic");
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(false);
+  });
+
   it("saves preferred mode and refreshes runtime status", async () => {
     installDom();
     vi.mocked(fetchAiGenerationSettings).mockResolvedValue(createSettings());
