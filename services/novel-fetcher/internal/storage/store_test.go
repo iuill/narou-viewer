@@ -1785,3 +1785,63 @@ func testPNG(t *testing.T, width int, height int) []byte {
 	}
 	return buffer.Bytes()
 }
+
+func TestEpisodePublicationFailure(t *testing.T) {
+	for _, step := range []string{"write", "rename"} {
+		t.Run(step, func(t *testing.T) {
+			root := t.TempDir()
+			store, err := NewStore(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			work := model.Work{Site: model.SiteSyosetu, SiteWorkID: "n1234ab", Title: "合成作品", Episodes: []model.Episode{{Index: "1", Title: "第一話", Element: model.EpisodeElement{DataType: "html", Body: "<p>保存済み</p>"}}}}
+			stored, err := saveWorkFully(t, store, work)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original, err := store.findEpisodeRequired(stored.ID, "1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(root, stored.Directory, "episodes")
+			path := filepath.Join(dir, "1.json")
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := work.Episodes[0]
+			next.Element.Body = "<p>更新後</p>"
+			failure := errors.New("write failed")
+			publish := func(target string, data []byte) error {
+				return writeAtomic(target, func(f *os.File) error {
+					if _, err := f.Write(data); err != nil {
+						return err
+					}
+					if step == "write" {
+						return failure
+					}
+					// Unlink the open file so the subsequent rename fails.
+					return os.Remove(f.Name())
+				})
+			}
+			_, err = store.saveEpisodeBody(t.Context(), work, stored, next, 0, nil, publish)
+			var link *os.LinkError
+			if step == "write" && !errors.Is(err, failure) || step == "rename" && (!errors.As(err, &link) || link.Op != "rename") {
+				t.Fatalf("publication error = %v", err)
+			}
+			current, err := store.findEpisodeRequired(stored.ID, "1")
+			if err != nil || !reflect.DeepEqual(current, original) {
+				t.Fatalf("episode changed: %+v %v", current, err)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Fatalf("body changed: %v", err)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("files=%v err=%v", entries, err)
+			}
+		})
+	}
+}

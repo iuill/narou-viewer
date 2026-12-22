@@ -210,7 +210,7 @@ func newVolumeFiles(root, files, assets string) *volumeFiles {
 func (v *volumeFiles) prepare(fresh bool) error {
 	v.fresh = fresh
 	for _, path := range []string{v.files, v.assets} {
-		if err := os.MkdirAll(filepath.Join(v.root, path), 0700); err != nil {
+		if err := mkdirSynced(filepath.Join(v.root, path), 0700); err != nil {
 			return err
 		}
 	}
@@ -223,7 +223,7 @@ func (v *volumeFiles) link(src, path string) error {
 	}
 	v.keep[path] = true
 	v.created = append(v.created, path)
-	return nil
+	return syncDir(filepath.Dir(filepath.Join(v.root, path)))
 }
 
 func (v *volumeFiles) write(path string, data []byte, reuse bool) error {
@@ -237,7 +237,13 @@ func (v *volumeFiles) write(path string, data []byte, reuse bool) error {
 	}
 	v.created = append(v.created, path)
 	_, err = f.Write(data)
-	return errors.Join(err, f.Close())
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(f.Name()))
 }
 
 func (v *volumeFiles) unchangedBody(old oldEpisode, dir string, doc model.CanonicalEpisode) []byte {

@@ -249,6 +249,9 @@ func (s *Store) CommitEPUB(ctx context.Context, f *os.File, b *epub.Book, c EPUB
 	}
 	version := rand.Text()
 	source := files + "/" + version + ".epub"
+	if err = f.Sync(); err != nil {
+		return "", err
+	}
 	if err = changes.link(f.Name(), source); err != nil {
 		return "", err
 	}
