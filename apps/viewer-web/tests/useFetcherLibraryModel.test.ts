@@ -199,12 +199,27 @@ describe("useFetcherLibraryModel", () => {
     });
 
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("メモ2件・画像3件"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("待機中・実行中の人物・用語抽出は取り消されます"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("取り消した抽出は自動で再開しません"));
     expect(mocks.removeFetcherWorks).toHaveBeenCalledWith({ novelIds: ["novel-1"], withFiles: true });
     expect(forgetReaderStateCache).toHaveBeenCalledWith("novel-1");
     expect(clearSelection).toHaveBeenCalledWith({ clearNovel: true });
     expect(setLibraryNotice).toHaveBeenCalledWith("removed");
     expect(requestLibraryReload).toHaveBeenCalled();
 
+  });
+
+  it("does not request removal when the user declines the extraction warning", async () => {
+    mocks.listMemos.mockResolvedValue({ memos: [], memoCount: 0, assetCount: 0 });
+    const { snapshots } = await renderHookHost({});
+    Object.defineProperty(window, "confirm", { configurable: true, value: vi.fn(() => false) });
+
+    await act(async () => {
+      await snapshots.at(-1)?.handleRemoveCurrentNovel();
+    });
+
+    expect(window.confirm).toHaveBeenCalledOnce();
+    expect(mocks.removeFetcherWorks).not.toHaveBeenCalled();
   });
 
   it("permits removal when memo counts fail and reports partial cleanup", async () => {
@@ -226,6 +241,8 @@ describe("useFetcherLibraryModel", () => {
     });
 
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("メモと画像の件数を取得できませんでした"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("待機中・実行中の人物・用語抽出は取り消されます"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("取り消した抽出は自動で再開しません"));
     expect(mocks.removeFetcherWorks).toHaveBeenCalledWith({ novelIds: ["novel-1"], withFiles: true });
     expect(setLibraryNotice).toHaveBeenCalledWith("作品は削除されましたが、関連データの一部を削除できませんでした。");
   });
