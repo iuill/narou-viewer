@@ -1,4 +1,4 @@
-import { useMemo, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import {
   deriveLatestBookmark,
   formatBookmarkLocation,
@@ -55,17 +55,54 @@ export function useReaderBookmarks({
 }: UseReaderBookmarksOptions): UseReaderBookmarksResult {
   const [isBookmarkSaving, setIsBookmarkSaving] = useState(false);
   const [pendingBookmarkId, setPendingBookmarkId] = useState<string | null>(null);
+  // A new object distinguishes leaving and reopening the same novel or episode.
+  const novelGeneration = useRef({ id: selectedNovelId, items: bookmarks });
+  const episodeGeneration = useRef({ index: selectedEpisodeIndex });
+  useLayoutEffect(() => {
+    setIsBookmarkSaving(false);
+    setPendingBookmarkId(null);
+    novelGeneration.current = { id: selectedNovelId, items: [] };
+    return () => {
+      novelGeneration.current = { id: null, items: [] };
+    };
+  }, [selectedNovelId]);
+  useLayoutEffect(() => {
+    novelGeneration.current.items = bookmarks.filter((item) => item.novelId === selectedNovelId);
+  }, [bookmarks, selectedNovelId]);
+  useLayoutEffect(() => {
+    episodeGeneration.current = { index: selectedEpisodeIndex };
+  }, [selectedEpisodeIndex]);
+
   const latestBookmark = useMemo(() => deriveLatestBookmark(bookmarks), [bookmarks]);
   const visibleBookmarks = useMemo(
     () => (isShowingAllBookmarks ? bookmarks : bookmarks.slice(0, DEFAULT_VISIBLE_BOOKMARK_COUNT)),
     [bookmarks, isShowingAllBookmarks]
   );
 
+  // Keep the library summary tied to the originating list, even after navigation.
+  function applyBookmarkChange(
+    generation: typeof novelGeneration.current,
+    update: (items: Bookmark[]) => Bookmark[]
+  ) {
+    const novelId = generation.id;
+    if (!novelId) {
+      return;
+    }
+    const next = update(generation.items);
+    generation.items = next;
+    setNovels((current) => updateNovelBookmarkSummary(current, novelId, next));
+    if (generation === novelGeneration.current) {
+      setBookmarks(next);
+    }
+  }
+
   async function createCurrentBookmark() {
     if (!selectedNovelId || selectedEpisodeIndex === null) {
       return;
     }
 
+    const generation = novelGeneration.current;
+    const episode = episodeGeneration.current;
     const novelId = selectedNovelId;
     const episodeIndex = selectedEpisodeIndex;
     const viewport = readerViewportRef.current;
@@ -93,17 +130,20 @@ export function useReaderBookmarks({
         position,
         label: label.length > 0 ? label : null
       });
-      setBookmarks((current) => {
-        const nextBookmarks = [bookmark, ...current];
-        setNovels((currentNovels) => updateNovelBookmarkSummary(currentNovels, novelId, nextBookmarks));
-        return nextBookmarks;
-      });
+      applyBookmarkChange(generation, (items) => [bookmark, ...items.filter((item) => item.id !== bookmark.id)]);
+      if (generation !== novelGeneration.current || episode !== episodeGeneration.current) {
+        return;
+      }
       setSelectedPosition(bookmark.position);
       setReaderNotice(`${formatBookmarkLocation(bookmark, episodeDisplayLookup, preferFriendlyEpisodeLabels)} に栞を保存しました。`);
     } catch (bookmarkError) {
-      setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      if (generation === novelGeneration.current) {
+        setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      }
     } finally {
-      setIsBookmarkSaving(false);
+      if (generation === novelGeneration.current) {
+        setIsBookmarkSaving(false);
+      }
     }
   }
 
@@ -112,22 +152,21 @@ export function useReaderBookmarks({
       return;
     }
 
-    const novelId = selectedNovelId;
+    const generation = novelGeneration.current;
     setPendingBookmarkId(bookmarkId);
     setError(null);
 
     try {
       await deleteBookmark(bookmarkId);
-
-      setBookmarks((current) => {
-        const nextBookmarks = current.filter((bookmark) => bookmark.id !== bookmarkId);
-        setNovels((currentNovels) => updateNovelBookmarkSummary(currentNovels, novelId, nextBookmarks));
-        return nextBookmarks;
-      });
+      applyBookmarkChange(generation, (items) => items.filter((item) => item.id !== bookmarkId));
     } catch (bookmarkError) {
-      setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      if (generation === novelGeneration.current) {
+        setError(bookmarkError instanceof Error ? bookmarkError.message : "Unknown error");
+      }
     } finally {
-      setPendingBookmarkId(null);
+      if (generation === novelGeneration.current) {
+        setPendingBookmarkId(null);
+      }
     }
   }
 

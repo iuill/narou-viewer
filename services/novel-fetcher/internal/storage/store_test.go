@@ -1189,6 +1189,11 @@ func TestStoreRemoveWorkWithFilesDeletesDirectory(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(rootDir, stored.Directory)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("directory stat error = %v, want not exist", err)
 	}
+	work := model.Work{Site: model.SiteSyosetu, SiteWorkID: stored.SiteWorkID, Title: stored.Title}
+	if _, err := store.SaveWorkToc(context.Background(), work, FetchStatusPartial, stored.ID); !errors.Is(err, ErrWorkRemoved) {
+		t.Fatalf("recreated deleted work: %v", err)
+	}
+
 }
 
 func TestStoreUpdatesExistingWorkAndReplacesEpisodes(t *testing.T) {

@@ -4460,3 +4460,50 @@ func TestRemovalExcludesExtractionEnqueueAndResume(t *testing.T) {
 		}
 	}
 }
+
+func TestRemovalBlocksOnlyWritesToReservedNovels(t *testing.T) {
+	s := &Server{}
+	s.workMutationMu.Lock()
+	defer s.workMutationMu.Unlock()
+	release := s.reserveRemoval([]string{"a", "b"})
+	if release == nil {
+		t.Fatal("reservation failed")
+	}
+	done := make(chan bool, 1)
+	go func() {
+		write := s.trackNovelWrite("c")
+		if write != nil {
+			write()
+		}
+		done <- write != nil
+	}()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("unrelated write rejected")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("unrelated write blocked on workMutationMu")
+	}
+	for _, id := range []string{"a", "b"} {
+		w := httptest.NewRecorder()
+		s.handleNovelSubroute(w, httptest.NewRequest(http.MethodPost, "/api/library/novels/"+id+"/memos", nil))
+		if w.Code != http.StatusConflict {
+			t.Fatalf("%s: %d", id, w.Code)
+		}
+	}
+	release()
+	write := s.trackNovelWrite("b")
+	if write == nil {
+		t.Fatal("reservation leaked")
+	}
+	defer write()
+	if s.reserveRemoval([]string{"a", "b"}) != nil {
+		t.Fatal("reserved busy batch")
+	}
+	free := s.trackNovelWrite("a")
+	if free == nil {
+		t.Fatal("failed batch left a reservation")
+	}
+	free()
+}

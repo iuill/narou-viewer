@@ -117,7 +117,7 @@ func (s *fakeStore) PreflightWorkMutation(_ model.StoredWork, _ model.Work) erro
 	return s.preflightErr
 }
 
-func (s *fakeStore) UpsertWorkToc(_ context.Context, work model.Work, status string) (model.StoredWork, error) {
+func (s *fakeStore) SaveWorkToc(_ context.Context, work model.Work, status string, _ int) (model.StoredWork, error) {
 	s.upsertedStatuses = append(s.upsertedStatuses, status)
 	stored := s.work
 	if stored.ID == 0 {
@@ -511,12 +511,15 @@ func TestRunTaskResumePropagatesMissingWork(t *testing.T) {
 		Fetcher:  &fakeFetcher{},
 		Reporter: &recordingReporter{},
 	})
-	task := newServiceTask("resume")
-	task.WorkID = 99
-
-	err := service.RunTask(context.Background(), task)
-	if err == nil || err.Error() != "novel id 99 was not found" {
-		t.Fatalf("err = %v", err)
+	for _, kind := range []string{"resume", "update", "download"} {
+		task := newServiceTask(kind)
+		task.WorkID = 99
+		if kind == "download" {
+			task.Target = "n1234ab"
+		}
+		if err := service.RunTask(context.Background(), task); !errors.Is(err, storage.ErrWorkRemoved) {
+			t.Fatalf("%s: err = %v", kind, err)
+		}
 	}
 }
 

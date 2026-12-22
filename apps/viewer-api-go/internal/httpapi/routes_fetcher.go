@@ -84,6 +84,27 @@ func (s *Server) handleFetcherDownload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, result)
 }
 
+// workMutationMu serializes removals. Reserve the entire batch before
+// stopping extraction, and release it even if the fetcher rejects removal.
+func (s *Server) reserveRemoval(ids []string) func() {
+	s.novelWriteMu.Lock()
+	defer s.novelWriteMu.Unlock()
+	for _, id := range ids {
+		if s.activeNovelWrites[id] > 0 || (s.worldMap != nil && s.worldMap.Active(id)) {
+			return nil
+		}
+	}
+	s.removingNovels = make(map[string]bool, len(ids))
+	for _, id := range ids {
+		s.removingNovels[id] = true
+	}
+	return func() {
+		s.novelWriteMu.Lock()
+		s.removingNovels = nil
+		s.novelWriteMu.Unlock()
+	}
+}
+
 func (s *Server) handleFetcherNovelIDsAction(w http.ResponseWriter, r *http.Request) {
 	if !methodOnly(w, r, http.MethodPost) {
 		return
@@ -115,6 +136,12 @@ func (s *Server) handleFetcherNovelIDsAction(w http.ResponseWriter, r *http.Requ
 	case "remove":
 		s.workMutationMu.Lock()
 		defer s.workMutationMu.Unlock()
+		release := s.reserveRemoval(normalizedNovelIDs)
+		if release == nil {
+			writeError(w, http.StatusConflict, "対象作品の処理が進行中です。完了後に削除してください。")
+			return
+		}
+		defer release()
 		withFiles := boolPointerValue(body.WithFiles, true)
 		result, err = s.fetcherCommands.Remove(
 			r.Context(),

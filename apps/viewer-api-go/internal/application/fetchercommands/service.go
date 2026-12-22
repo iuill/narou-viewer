@@ -94,6 +94,7 @@ type ResumeResult struct {
 }
 
 type RemoveResult struct {
+	FetcherCleanupStatus     string                      `json:"fetcherCleanupStatus,omitempty"`
 	IDs                      []string                    `json:"ids"`
 	NovelIDs                 []string                    `json:"novelIds"`
 	FetcherWorkIDs           []string                    `json:"fetcherWorkIds"`
@@ -212,11 +213,12 @@ func (s *Service) Remove(ctx context.Context, novelIDs []string, withFiles bool)
 		return RemoveResult{}, err
 	}
 	response := RemoveResult{
-		IDs:            result.IDs,
-		NovelIDs:       append([]string{}, novelIDs...),
-		FetcherWorkIDs: workIDs.asStrings(),
-		WithFiles:      withFiles,
-		Message:        messageOrFallback(result.Message, "Novel removal started"),
+		FetcherCleanupStatus: result.CleanupStatus,
+		IDs:                  result.IDs,
+		NovelIDs:             append([]string{}, novelIDs...),
+		FetcherWorkIDs:       workIDs.asStrings(),
+		WithFiles:            withFiles,
+		Message:              messageOrFallback(result.Message, "Novel removal started"),
 	}
 	if s.cleaner != nil {
 		cleanup, cleanupErr := s.cleaner.PruneRemovedNovelState(novelIDs)

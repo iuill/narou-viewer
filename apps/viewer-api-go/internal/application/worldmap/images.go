@@ -53,6 +53,11 @@ func closePending(doc *Session, status string) {
 	}
 }
 
+func (s *Service) Active(novelID string) bool {
+	_, active := s.active.Load(novelID)
+	return active
+}
+
 func (s *Service) registerWorker(ctx context.Context, doc Session) context.Context {
 	ctx, cancel := context.WithCancel(ctx)
 	s.workers.Store(doc.ID, cancel)

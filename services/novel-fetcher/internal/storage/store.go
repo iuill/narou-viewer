@@ -41,6 +41,8 @@ type ErrUnsupportedEpisodeSchema struct {
 	Supported int
 }
 
+var ErrWorkRemoved = errors.New("対象作品が削除されたため、取得を続けられません。")
+
 var ErrInvalidTaskEpisodeCheckpoint = errors.New("invalid task episode checkpoint")
 
 func (e ErrUnsupportedEpisodeSchema) Error() string {
@@ -500,6 +502,11 @@ func (s *Store) PreflightWorkMutation(storedWork model.StoredWork, incomingWork 
 }
 
 func (s *Store) UpsertWorkToc(ctx context.Context, work model.Work, status string) (stored model.StoredWork, err error) {
+	return s.SaveWorkToc(ctx, work, status, 0)
+}
+
+// Existing tasks must never recreate a deleted work or attach to a new copy.
+func (s *Store) SaveWorkToc(ctx context.Context, work model.Work, status string, expectedID int) (stored model.StoredWork, err error) {
 	if err := validateUniqueEpisodeIDs(work.Episodes); err != nil {
 		return model.StoredWork{}, err
 	}
@@ -540,6 +547,9 @@ func (s *Store) UpsertWorkToc(ctx context.Context, work model.Work, status strin
 		return model.StoredWork{}, err
 	}
 
+	if expectedID != 0 && existingID != expectedID {
+		return model.StoredWork{}, ErrWorkRemoved
+	}
 	if existingID == 0 {
 		result, execErr := tx.Exec(`
 			INSERT INTO works (
@@ -1186,22 +1196,53 @@ func (s *Store) CompleteWorkForTask(ctx context.Context, ref taskstate.TaskRef, 
 }
 
 func (s *Store) RemoveWork(id int, withFiles bool) error {
-	work, ok, err := s.FindWorkByID(id)
+	cleanupErr, err := s.RemoveWorks([]int{id}, withFiles)
+	return errors.Join(err, cleanupErr)
+}
+
+// RemoveWorks commits all index deletions together. A cleanup error after
+// commit must not prevent the caller from pruning viewer-owned state.
+func (s *Store) RemoveWorks(ids []int, withFiles bool) (cleanupErr, err error) {
+	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if !ok {
-		return os.ErrNotExist
-	}
-	if _, err := s.db.Exec(`DELETE FROM works WHERE id = ?`, id); err != nil {
-		return err
-	}
-	if withFiles && work.Directory != "" {
-		if err := os.RemoveAll(filepath.Join(s.rootDir, work.Directory)); err != nil {
-			return err
+	defer tx.Rollback()
+	var dirs []string
+	for _, id := range ids {
+		var dir, source, site, key string
+		err := tx.QueryRow("SELECT directory, source_url, site, site_work_id FROM works WHERE id = ?", id).Scan(&dir, &source, &site, &key)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, os.ErrNotExist
+		}
+		if err != nil {
+			return nil, err
+		}
+		// A download may have published its TOC before binding its work ID.
+		var reserved bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM fetch_tasks
+			WHERE status IN ('queued','running','paused','interrupted')
+			AND (primary_work_id = ? OR dedupe_key IN (?, ?)))`,
+			id, taskstate.CanonicalTarget(source), "site:"+site+":"+key).Scan(&reserved); err != nil {
+			return nil, err
+		}
+		if reserved {
+			return nil, taskstate.ErrTaskAlreadyActive
+		}
+		if _, err := tx.Exec("DELETE FROM works WHERE id = ?", id); err != nil {
+			return nil, err
+		}
+		if withFiles && dir != "" {
+			dirs = append(dirs, dir)
 		}
 	}
-	return s.Maintain(context.Background())
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	for _, dir := range dirs {
+		cleanupErr = errors.Join(cleanupErr, os.RemoveAll(filepath.Join(s.rootDir, dir)))
+	}
+	return errors.Join(cleanupErr, s.Maintain(context.Background())), nil
 }
 
 func (s *Store) Maintain(ctx context.Context) error {

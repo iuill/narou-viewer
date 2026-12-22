@@ -47,9 +47,12 @@
 - `GET /api/library/novels/{novelId}/episodes/{episodeIndex}/ai-proofread`
   - 現在の原文に対応する校正版の有無と、生成済みの場合はreader documentを返す。
 - `POST /api/library/novels/{novelId}/episodes/{episodeIndex}/ai-proofread`
-  - 現在話を校正し、派生データを保存して返す。
+  - 現在話を校正し、派生データを保存して返す。結果を保存できなかった場合も、実行済みの外部リクエストには料金が発生し得る。
+  - 生成後に原文を再確認し、話が存在しないか本文の ETag が変わっていた場合は、結果を保存せず 409 を返す。
+  - 通信エラーなどで再確認できなかった場合は、生成に使った本文の ETag とともに結果を保存する。次回の読み込みで本文の ETag が一致しなければ未生成として扱う。
 - `DELETE /api/library/novels/{novelId}/episodes/{episodeIndex}/ai-proofread`
   - 保存済みのAI校正版を削除する。原文には影響しない。
+  - 同じ話の校正版を生成中の場合は 409 を返す。生成中は対象作品の削除も 409 を返す。
 
 ## 今後の検討
 

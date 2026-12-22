@@ -31,14 +31,15 @@ type Options struct {
 }
 
 type App struct {
-	importMu   sync.Mutex
-	cfg        config.Config
-	store      *storage.Store
-	logger     *slog.Logger
-	queue      *taskqueue.Queue
-	runner     *worker.Runner
-	initErr    error
-	references EpisodeReferenceFetcher
+	importMu    sync.Mutex
+	admissionMu sync.Mutex // Serialize task admission with removal through file cleanup.
+	cfg         config.Config
+	store       *storage.Store
+	logger      *slog.Logger
+	queue       *taskqueue.Queue
+	runner      *worker.Runner
+	initErr     error
+	references  EpisodeReferenceFetcher
 }
 
 func New(options Options) *App {

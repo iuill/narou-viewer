@@ -128,6 +128,14 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 				t.Error("image generation did not use the confirmed appearance")
 			}
 			disconnect()
+			remove := httptest.NewRequest(http.MethodPost, "/api/fetcher/works/remove", strings.NewReader(`{"novelIds":["`+novel+`"]}`))
+			remove.Header.Set("Content-Type", "application/json")
+			remove.Header.Set(apiContractVersionHeader, apiContractVersion)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, remove)
+			if response.Code != http.StatusConflict {
+				t.Errorf("removal during disconnected generation: %d", response.Code)
+			}
 			select {
 			case <-r.Context().Done():
 				t.Error("browser disconnect canceled the upstream image request")

@@ -46,6 +46,28 @@ type novelSearchResponse struct {
 	Matches             []novelSearchMatchResponse `json:"matches"`
 }
 
+// Only hold novelWriteMu while registering and releasing work. Neither
+// provider calls nor unrelated EPUB mutations should delay these operations.
+func (s *Server) trackNovelWrite(id string) func() {
+	s.novelWriteMu.Lock()
+	defer s.novelWriteMu.Unlock()
+	if s.removingNovels[id] {
+		return nil
+	}
+	if s.activeNovelWrites == nil {
+		s.activeNovelWrites = make(map[string]int)
+	}
+	s.activeNovelWrites[id]++
+	return func() {
+		s.novelWriteMu.Lock()
+		defer s.novelWriteMu.Unlock()
+		s.activeNovelWrites[id]--
+		if s.activeNovelWrites[id] == 0 {
+			delete(s.activeNovelWrites, id)
+		}
+	}
+}
+
 func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/api/library/novels/")
 	parts := strings.Split(rest, "/")
@@ -54,6 +76,14 @@ func (s *Server) handleNovelSubroute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	novelID := trimPathValue(parts[0])
+	if len(parts) > 1 && r.Method != http.MethodGet && parts[1] != "extraction-jobs" {
+		release := s.trackNovelWrite(novelID)
+		if release == nil {
+			writeError(w, http.StatusConflict, "この作品は削除処理中です。")
+			return
+		}
+		defer release()
+	}
 	if len(parts) > 1 && (parts[1] == "memos" || parts[1] == "memo-assets") {
 		s.handleMemoRoute(w, r, novelID, parts[1:])
 		return
@@ -137,6 +167,10 @@ func (s *Server) handleEpisodeAIProofread(w http.ResponseWriter, r *http.Request
 		ctx, cancel := context.WithTimeout(r.Context(), nonStreamingLLMTimeout)
 		defer cancel()
 		result, err := s.readerProofread.Generate(ctx, novelID, episodeIndex)
+		if errors.Is(err, readerproofread.ErrSourceChanged) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if errors.Is(err, readerproofread.ErrUnavailable) {
 			writeError(w, http.StatusServiceUnavailable, err.Error())
 			return
@@ -164,6 +198,10 @@ func (s *Server) handleEpisodeAIProofread(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, result)
 	case http.MethodDelete:
 		if err := s.readerProofread.Delete(novelID, episodeIndex); err != nil {
+			if errors.Is(err, readerproofread.ErrGenerating) {
+				writeError(w, http.StatusConflict, err.Error())
+				return
+			}
 			writeResult(w, nil, err)
 			return
 		}

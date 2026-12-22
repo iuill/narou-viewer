@@ -137,8 +137,9 @@ type ResumeResponse struct {
 }
 
 type RemoveResponse struct {
-	IDs     []string `json:"ids"`
-	Message string   `json:"message"`
+	CleanupStatus string   `json:"cleanupStatus,omitempty"`
+	IDs           []string `json:"ids"`
+	Message       string   `json:"message"`
 }
 
 type TaskControlResponse struct {
@@ -265,7 +266,8 @@ type resumeData struct {
 }
 
 type removeData struct {
-	IDs StringList `json:"ids"`
+	CleanupStatus string     `json:"cleanup_status,omitempty"`
+	IDs           StringList `json:"ids"`
 }
 
 type cancelTaskData struct {
@@ -492,8 +494,9 @@ func (c *Client) Remove(ctx context.Context, ids []string, withFiles bool) (Remo
 		responseIDs = ids
 	}
 	return RemoveResponse{
-		IDs:     responseIDs,
-		Message: message,
+		CleanupStatus: data.CleanupStatus,
+		IDs:           responseIDs,
+		Message:       message,
 	}, nil
 }
 

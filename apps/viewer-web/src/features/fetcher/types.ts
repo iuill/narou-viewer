@@ -73,6 +73,7 @@ export type FetcherRemoveRequest = {
 export type FetcherRemoveResponse = {
   novelIds: string[];
   message: string;
+  fetcherCleanupStatus?: "partial";
   viewerStateCleanupStatus?: "ok" | "partial";
 };
 
