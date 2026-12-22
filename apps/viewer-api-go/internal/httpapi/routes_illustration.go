@@ -122,7 +122,13 @@ func (s *Server) handleCoverPreview(w http.ResponseWriter, r *http.Request, nove
 	if err != nil {
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded):
-			writeError(w, http.StatusGatewayTimeout, "表紙の生成が時間切れになりました。")
+			message := "表紙の生成が時間切れになりました。"
+			if input.UseOpening {
+				message += "「冒頭の最大5話から題材を選ぶ」をオフにして背景の説明を入力するか、応答の速いモデルをお試しください。"
+			} else {
+				message += "応答の速い画像生成モデルをお試しください。"
+			}
+			writeError(w, http.StatusGatewayTimeout, message)
 		case errors.Is(err, illustration.ErrBusy):
 			writeError(w, http.StatusConflict, "この作品のAI処理が進行中です。完了後に表紙を生成してください。")
 		case errors.Is(err, illustration.ErrPlan):
