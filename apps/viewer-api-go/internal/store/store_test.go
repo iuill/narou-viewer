@@ -674,15 +674,6 @@ func TestNormalizers(t *testing.T) {
 	if IsReadingMode("bad") || IsReaderFontFamily("bad") || IsReaderTheme("bad") {
 		t.Fatal("invalid enum values should be rejected")
 	}
-	if normalizeLabelPtr(strPtr(" ")) != nil || stringPtrOrNil(nil) != nil {
-		t.Fatal("nil and blank pointer helpers should return nil")
-	}
-	if value := normalizeLabelPtr(strPtr(" label ")); value == nil || *value != "label" {
-		t.Fatalf("label ptr should trim text: %v", value)
-	}
-	if value := stringPtrOrNil(strPtr(" value ")); value == nil || *value != " value " {
-		t.Fatalf("stringPtrOrNil should preserve non-empty value: %v", value)
-	}
 }
 
 func TestCharacterStateDirInitializationFailsForBlockedManagedDirectories(t *testing.T) {
@@ -877,8 +868,4 @@ func TestStateFileSnapshotRestoresExistingAndMissingFiles(t *testing.T) {
 	if _, err := os.Stat(missingPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("missing file should be removed, err=%v", err)
 	}
-}
-
-func strPtr(value string) *string {
-	return &value
 }

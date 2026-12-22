@@ -21,7 +21,7 @@ func TestRepositoryCreatesListsDeletesAndPrunes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create first returned error: %v", err)
 	}
-	second, err := repo.Create(Bookmark{NovelID: "novel-1", EpisodeIndex: "2", Position: 20})
+	second, err := repo.Create(Bookmark{NovelID: "novel-1", EpisodeIndex: "2", Position: 20, Label: strPtr(" ")})
 	if err != nil {
 		t.Fatalf("Create second returned error: %v", err)
 	}
@@ -30,6 +30,9 @@ func TestRepositoryCreatesListsDeletesAndPrunes(t *testing.T) {
 	}
 	if first.Label == nil || *first.Label != "label" {
 		t.Fatalf("label should be normalized: %+v", first)
+	}
+	if second.Label != nil {
+		t.Fatalf("blank label should be omitted: %+v", second)
 	}
 	negative, err := repo.Create(Bookmark{NovelID: "novel-2", EpisodeIndex: "1", Position: -10})
 	if err != nil {

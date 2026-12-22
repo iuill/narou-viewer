@@ -6,6 +6,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/extractiondb"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -697,12 +698,13 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 		NameHistory:                 []GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "2"}},
 		Aliases:                     []GeneratedTextVersion{{Text: "アリス", EpisodeIndex: "2"}},
 	}
+	merge := GeneratedIdentityMergeEvent{
+		SourceCharacterID:     blackKnight.CharacterID,
+		TargetCharacterID:     alice.CharacterID,
+		EffectiveEpisodeIndex: "20",
+	}
 	if err := SaveGeneratedSummaryWithOptions(stateDir, novelID, "20", []GeneratedCharacter{blackKnight, alice}, nil, SaveGeneratedSummaryOptions{
-		IdentityMergeEvents: []GeneratedIdentityMergeEvent{{
-			SourceCharacterID:     "char_black_knight",
-			TargetCharacterID:     "char_alice",
-			EffectiveEpisodeIndex: "20",
-		}},
+		IdentityMergeEvents: []GeneratedIdentityMergeEvent{merge},
 	}); err != nil {
 		t.Fatalf("SaveGeneratedSummaryWithOptions returned error: %v", err)
 	}
@@ -726,6 +728,12 @@ func TestIdentityMergeEventOnlyAppliesAtEffectiveEpisode(t *testing.T) {
 	}
 	if len(afterReveal.Characters) != 1 || len(afterReveal.Characters[0].Aliases) != 2 {
 		t.Fatalf("after reveal characters = %+v, want merged identity", afterReveal.Characters)
+	}
+	for cutoff, wantEvents := range map[string][]GeneratedIdentityMergeEvent{"20": nil, "21": {merge}} {
+		seed, events, _, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, novelID, cutoff, nil)
+		if err != nil || !ok || len(seed) != 2 || !slices.Equal(events, wantEvents) {
+			t.Fatalf("before episode %s: want two identities and events=%+v, got seed=%+v events=%+v ok=%v err=%v", cutoff, wantEvents, seed, events, ok, err)
+		}
 	}
 	mergedSeed, _, ok, err := LoadGeneratedCharacters(stateDir, novelID)
 	if err != nil || !ok || len(mergedSeed) != 1 {
@@ -784,16 +792,16 @@ func TestSaveGeneratedSummaryWithOptionsReplacesReprocessedEventRange(t *testing
 	}); err != nil {
 		t.Fatalf("initial SaveGeneratedSummaryWithEpisodes returned error: %v", err)
 	}
-	seed, processed, ok, err := LoadGeneratedCharactersBeforeEpisode(stateDir, "novel-reprocess", "2")
+	seed, _, processed, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, "novel-reprocess", "2", nil)
 	if err != nil || !ok || processed == nil || *processed != "1" || len(seed) != 1 {
 		t.Fatalf("seed before changed episode should be truncated: ok=%v processed=%v seed=%+v err=%v", ok, processed, seed, err)
 	}
-	emptySeed, emptyProcessed, ok, err := LoadGeneratedCharactersBeforeEpisode(stateDir, "novel-reprocess", "1")
+	emptySeed, _, emptyProcessed, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, "novel-reprocess", "1", nil)
 	if err != nil || !ok || emptyProcessed != nil || len(emptySeed) != 0 {
 		t.Fatalf("seed before first changed episode should be empty: ok=%v processed=%v seed=%+v err=%v", ok, emptyProcessed, emptySeed, err)
 	}
-	allSeed, allProcessed, ok, err := LoadGeneratedCharactersBeforeEpisode(stateDir, "novel-reprocess", "")
-	if err != nil || !ok || allProcessed == nil || len(allSeed) != 1 {
+	allSeed, _, allProcessed, ok, err := LoadGeneratedCharacterStateBeforeEpisode(stateDir, "novel-reprocess", "", nil)
+	if err != nil || !ok || allProcessed == nil || *allProcessed != "2" || len(allSeed) != 1 {
 		t.Fatalf("blank cutoff should load full generated seed: ok=%v processed=%v seed=%+v err=%v", ok, allProcessed, allSeed, err)
 	}
 	if err := SaveGeneratedSummaryWithOptions(stateDir, "novel-reprocess", "2", []GeneratedCharacter{{
@@ -1087,7 +1095,7 @@ func writeFile(t *testing.T, path string, content string) {
 }
 
 func TestCharacterHelpersCoverEmptyAndComparisonCases(t *testing.T) {
-	if latestHistoryText(nil, "1", nil) != nil || textValuePtr(&textVersion{}, "1") != nil {
+	if latestHistoryText(nil, "1", nil) != nil || latestTextValuePtr(nil, &textVersion{EpisodeIndex: "1"}, "1", nil) != nil {
 		t.Fatal("empty history and text versions should return nil")
 	}
 	classifications := buildImportanceClassifications([]characterProfile{
@@ -1111,8 +1119,12 @@ func TestCharacterHelpersCoverEmptyAndComparisonCases(t *testing.T) {
 	if got := classifications["bob"].(map[string]any); got["category"] != "semi-regular" || got["score"] != 0.292 {
 		t.Fatalf("unexpected fallback importance: %+v", got)
 	}
-	if !episodeWithin("1", "1") || episodeWithin("2", "1") {
-		t.Fatal("episodeWithin returned unexpected result")
+	name := &textVersion{Text: "アリス", EpisodeIndex: "2"}
+	if got := latestTextValuePtr(nil, name, "1", nil); got != nil {
+		t.Fatal("a later name should not be visible before its episode")
+	}
+	if got := latestTextValuePtr(nil, name, "2", nil); got == nil || *got != name.Text {
+		t.Fatal("a name should be visible from its own episode")
 	}
 	if importanceOrder(map[string]any{"category": "regular"}) != 1 || importanceOrder(nil) != 3 {
 		t.Fatal("importanceOrder returned unexpected result")

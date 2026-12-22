@@ -652,14 +652,6 @@ func TestLoadUsageReportsRequestSchemaErrors(t *testing.T) {
 }
 
 func TestDefaultFallbacks(t *testing.T) {
-	settings := DefaultSettings("llm")
-	if settings.PreferredMode != "llm" || settings.EffectiveGenerationMode != "disabled" {
-		t.Fatalf("unexpected settings: %+v", settings)
-	}
-	heuristic := DefaultSettings("heuristic")
-	if heuristic.EffectiveGenerationMode != "heuristic" {
-		t.Fatalf("unexpected heuristic mode: %+v", heuristic)
-	}
 	usage := EmptyUsage()
 	if usage.Summary.RunCount != 0 || len(usage.Runs) != 0 {
 		t.Fatalf("unexpected fallback usage: %+v", usage)

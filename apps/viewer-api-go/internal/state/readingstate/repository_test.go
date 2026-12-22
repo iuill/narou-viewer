@@ -127,6 +127,20 @@ func TestRepositoryGetPutConflictAndTombstone(t *testing.T) {
 	}
 }
 
+func TestNormalizeDocumentPreservesUpdatedAt(t *testing.T) {
+	const timestamp = " 2026-01-01T00:00:00.000Z "
+	doc := normalizeDocument(document{Novels: map[string]record{
+		"missing": {},
+		"present": {UpdatedAt: strPtr(timestamp)},
+	}})
+	if record, ok := doc.Novels["missing"]; !ok || record.UpdatedAt != nil {
+		t.Fatal("missing updatedAt should stay nil")
+	}
+	if got := doc.Novels["present"].UpdatedAt; got == nil || *got != timestamp {
+		t.Fatal("updatedAt should be preserved verbatim")
+	}
+}
+
 func TestRepositoryNormalizesLegacyAndInvalidDocument(t *testing.T) {
 	reading := normalizeDocument(document{
 		Revision: -1,
