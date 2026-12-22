@@ -198,8 +198,7 @@
   overflow-wrap: anywhere;
 }
 
-.library-card-author,
-.library-card-updated {
+.library-card-author {
   color: var(--text-soft);
 }
 
@@ -339,7 +338,8 @@
   gap: 8px;
 }
 
-.library-card-chip {
+.library-card-chip,
+.library-card-updated {
   font-size: var(--font-xs);
   color: var(--text-soft);
 }
