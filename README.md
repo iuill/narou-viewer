@@ -13,7 +13,7 @@ docker compose -p narou-viewer -f docker-compose.prod.yml up --build
 ```
 
 1. 起動した PC で <http://localhost:8080> を開きます。
-2. ライブラリの「作品を追加」（タッチ端末では「取得」）を開きます。
+2. ライブラリの「作品を追加」（画面幅が狭い場合は「取得」）を開きます。
    - **Web 小説**は、作品 URL または N コードを入力し、「ダウンロード」を押します。各サイトの利用規約と権利者の条件に従ってください。
    - **EPUB** は「EPUB を取り込む」からファイルを選び、巻名と章の内容を確認して「この巻を保存」を押します。
 3. ライブラリで作品を選び、目次から読みたい話を開きます。本文の中央をタップすると「読書メニュー」が開きます。
@@ -22,13 +22,13 @@ docker compose -p narou-viewer -f docker-compose.prod.yml up --build
 
 - **保存先**は Docker の名前付きボリューム `shared-data` です。同じデータを使うため、起動・停止・バックアップではプロジェクト名 `-p narou-viewer` を揃えてください。
 - **ポート**は既定で `127.0.0.1:8080` です。変更するには、起動コマンドの先頭に `NAROU_VIEWER_HTTP_PORT=18080` などを付けます。
-- **別の端末から読む場合**は、接続先を設定してください。[標準の Compose 構成](docker-compose.prod.yml) は起動した PC からのみ接続でき、TLS や認証を含みません。外部に公開する場合はリバースプロキシや VPN などで通信の暗号化と認証を設定してください。
+- **別の端末から読む場合**は、[接続設定の手順](docs/deployment.md#self-host-compose)で `NAROU_VIEWER_HTTP_BIND` の指定方法を確認してください。[標準の Compose 構成](docker-compose.prod.yml) は起動した PC からのみ接続でき、TLS や認証を含みません。外部に公開する場合はリバースプロキシや VPN などで通信の暗号化と認証を設定してください。
 
 詳しくは[デプロイとバックアップの手順](docs/deployment.md)を参照してください。
 
 ## 主な機能
 
-- **本棚を整理する** — 読書状態や作品ごとの保存容量を確認できます。[EPUB](docs/epub.md) はシリーズごとに巻を並べ替えたり、改訂版に差し替えたりできます。
+- **本棚を整理する** — 読書状態、作品ごとの保存容量、[書籍化情報とカバー画像](docs/publication-info.md)を確認できます。[EPUB](docs/epub.md) はシリーズごとに巻を並べ替えたり、改訂版に差し替えたりできます。
 - **読みやすくする** — [読書設定](docs/reader-controls.md)でフォント、文字サイズ、行間、余白、配色を調整できます。左右の矢印キーでのページ送りや音声読み上げにも対応しています。
 - **続きを読み返す** — 読書位置と栞を保存できます。[作品メモ](docs/novel-memos.md)には Markdown と画像を残し、どの話から表示するかを指定できます。
 - **登場人物や出来事を振り返る** — [作品ガイド](docs/extraction.md)で人物や用語を調べたり、参照する範囲を指定して[読書AI](docs/reader-ai-assistant.md)に質問したりできます。[地図](docs/world-map.md)や[挿絵](docs/novel-memos.md#話のai挿絵)も生成できます。
@@ -42,7 +42,7 @@ docker compose -p narou-viewer -f docker-compose.prod.yml up --build
 
 - 読書AI・人物や用語の抽出・校正・地図や挿絵の案の作成では、質問、Web 小説や EPUB の本文・抜粋・要約用テキスト、人物や用語の情報などを設定した送信先に送ります。
 - 地図や挿絵の画像生成では、地図用プロンプトや画風・構図・容姿の指定を OpenRouter に送ります。
-- [予備モデルによる再試行](docs/extraction.md#予備モデルによる再試行)を設定すると、失敗した処理の本文や抽出候補が OpenRouter 経由で予備モデルの提供元にも送られ、試行ごとに課金される場合があります。
+- 人物・用語抽出で[予備モデルによる再試行](docs/extraction.md#予備モデルによる再試行)を設定すると、失敗したバッチの本文や抽出候補が OpenRouter 経由で予備モデルの提供元にも送られ、試行ごとに課金される場合があります。
 
 ライブラリの「AI機能」から処理履歴や機能別のトークン数・料金を確認できます。
 
@@ -52,7 +52,7 @@ docker compose -p narou-viewer -f docker-compose.prod.yml up --build
 
 <!-- markdownlint-disable MD033 -->
 
-<img src="docs/assets/reader-mobile.png" alt="縦書きの本文と画面下の読書メニュー" width="300">
+<img src="docs/assets/reader-mobile.png" alt="縦書きの本文と画面下の操作ボタン" width="300">
 
 <details>
 <summary>PC の読書テーマを見比べる（森林・深海・ミッドナイト）</summary>
@@ -75,7 +75,7 @@ docker compose -p narou-viewer -f docker-compose.prod.yml up --build
 <summary>読書AI と作品ガイドを見る</summary>
 
 <img src="docs/assets/reader-ai-desktop.png" alt="前話までを参照する読書AIの質問画面" width="720">
-<img src="docs/assets/reader-extraction-desktop.png" alt="作品ガイドで参照範囲と抽出方式を選ぶ画面" width="720">
+<img src="docs/assets/reader-extraction-desktop.png" alt="作品ガイドの参照範囲と人物一覧" width="720">
 
 </details>
 
@@ -87,13 +87,13 @@ docker compose -p narou-viewer -f docker-compose.prod.yml up --build
 
 ## 開発
 
-Bun workspaces でフロントエンドと検証コマンドを管理しています。Go は 1.27.5（`GOTOOLCHAIN=local`）を使用します。Dev Container の起動方法と E2E 用データの準備は[開発手順](docs/development.md)を参照してください。
+Bun workspaces でフロントエンドと検証コマンドを管理しています。Go 1.27.5 (`GOTOOLCHAIN=local`) を使用します。Dev Container の起動方法と E2E 用データの準備は[開発手順](docs/development.md)を参照してください。
 
 | 確認する内容 | コマンド |
 | --- | --- |
 | 静的解析と高速テスト | `bun run lint` → `bun run test:unit` |
 | 高速テストとビルド | `bun run verify:fast` |
-| E2E を含む全体確認 | `bun run verify` |
+| E2E を含む確認 | `bun run verify` |
 | 作品取得サービスの整形・テスト・ビルド | `bun run verify:novel-fetcher` |
 
 ## プロジェクト構成
