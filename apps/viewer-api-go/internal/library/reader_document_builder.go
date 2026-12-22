@@ -7,23 +7,24 @@ import (
 	"strings"
 )
 
-// IllustrationContentETag binds positions to uncorrected body blocks and
-// their absolute indices. Fetch timestamps and postscripts do not affect them.
-func IllustrationContentETag(doc ReaderDocument) string {
-	hash := sha256.New()
-	encoder := json.NewEncoder(hash)
-	for index, block := range doc.Blocks {
-		if block.Section != "body" {
-			continue
-		}
-		if err := encoder.Encode(struct {
-			Index int
-			Block ReaderBlock
-		}{index, block}); err != nil {
-			return ""
+// IllustrationParagraphs defines the zero-based coordinate system for afterBlock.
+// Front matter, section separators and images are not paragraph positions.
+func IllustrationParagraphs(doc ReaderDocument) []ReaderBlock {
+	var paragraphs []ReaderBlock
+	for _, block := range doc.Blocks {
+		if block.Section == "body" && block.Type == "paragraph" {
+			paragraphs = append(paragraphs, block)
 		}
 	}
-	return fmt.Sprintf("body-v1:%x", hash.Sum(nil))
+	return paragraphs
+}
+
+func IllustrationContentETag(paragraphs []ReaderBlock) string {
+	hash := sha256.New()
+	if err := json.NewEncoder(hash).Encode(paragraphs); err != nil {
+		return ""
+	}
+	return fmt.Sprintf("paragraphs-v1:%x", hash.Sum(nil))
 }
 
 func readerDocument(chapter string, subchapter string, title string, sections map[string]string) ReaderDocument {

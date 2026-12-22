@@ -517,7 +517,7 @@ function renderIllustratedParagraph(
   }).join("");
 }
 
-function renderBlockHtml(block: ReaderBlock, index: number, cursor: PositionCursor, options: RenderReaderDocumentOptions): string {
+function renderBlockHtml(block: ReaderBlock, index: number | undefined, cursor: PositionCursor, options: RenderReaderDocumentOptions): string {
   const enableVisibilityFragments = options.enableVisibilityFragments === true;
 
   if (block.type === "meta") {
@@ -529,7 +529,8 @@ function renderBlockHtml(block: ReaderBlock, index: number, cursor: PositionCurs
   }
 
   if (block.type === "paragraph") {
-    return `<p data-reader-block-index="${index}">${renderInlineTokens(block.inlines, cursor, options)}</p>`;
+    const attribute = index === undefined ? "" : ` data-reader-block-index="${index}"`;
+    return `<p${attribute}>${renderInlineTokens(block.inlines, cursor, options)}</p>`;
   }
 
   if (block.type === "image") {
@@ -561,18 +562,8 @@ function renderBlockHtml(block: ReaderBlock, index: number, cursor: PositionCurs
   return `<div class="reader-html-fragment" data-reader-pagination-fragment="html"${positionAttributes}>${renderHtmlFallback(block.html)}</div>`;
 }
 
-// Keep saved coordinates intact so restoring an earlier edition also restores the exact placement.
-function illustrationBlock(blocks: ReaderBlock[], saved: number | undefined): number {
-  if (saved === undefined) return -1;
-  const target = blocks[saved];
-  if (target?.type === "paragraph" && target.section === "body") return saved;
-  let nearest = -1;
-  for (const [index, block] of blocks.entries()) {
-    if (block.type !== "paragraph" || block.section !== "body") continue;
-    if (nearest < 0 || Math.abs(index - saved) < Math.abs(nearest - saved)) nearest = index;
-    if (index >= saved) break;
-  }
-  return nearest;
+function isBodyParagraph(block: ReaderBlock) {
+  return block.type === "paragraph" && block.section === "body";
 }
 
 function countLineBreaks(tokens: ReaderInlineToken[]): number {
@@ -603,13 +594,14 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
   };
 
   // Illustrations are local decoration, not part of the canonical reading-position stream.
+  const paragraphs = readerDocument.blocks.filter(isBodyParagraph);
   const images = new Map<number, string>();
   const inlineImages = new Map<number, Map<number, string>>();
   for (const { url, memoId, afterBlock, beforeBreak } of options.illustrationUrls ?? []) {
     const src = sanitizeUrl(url);
     if (!src) continue;
-    const index = illustrationBlock(readerDocument.blocks, afterBlock);
-    const block = readerDocument.blocks[index];
+    const index = Math.min(afterBlock ?? -1, paragraphs.length - 1);
+    const block = paragraphs[index];
     const memo = memoId ? ` data-illustration-memo="${escapeAttribute(memoId)}"` : "";
     const image = `<p class="reader-episode-illustration"><img${memo} src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`;
     if (beforeBreak && beforeBreak > 0 && index === afterBlock && block?.type === "paragraph" && beforeBreak <= countLineBreaks(block.inlines)) {
@@ -627,18 +619,20 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
     pendingIllustration = "";
   }
 
-  for (const [index, block] of readerDocument.blocks.entries()) {
+  let paragraphIndex = 0;
+  for (const block of readerDocument.blocks) {
+    const index = isBodyParagraph(block) ? paragraphIndex++ : undefined;
     const nextSection = "section" in block ? block.section : null;
     if (nextSection !== activeSection) {
       flushSection();
       activeSection = nextSection;
     }
 
-    const byBreak = inlineImages.get(index);
-    const content = byBreak && block.type === "paragraph"
+    const byBreak = index === undefined ? undefined : inlineImages.get(index);
+    const content = index !== undefined && byBreak && block.type === "paragraph"
       ? renderIllustratedParagraph(block.inlines, index, cursor, options, byBreak)
       : renderBlockHtml(block, index, cursor, options);
-    const html = content + (images.get(index) ?? "");
+    const html = index === undefined ? content : content + (images.get(index) ?? "");
     if (html.length === 0) {
       continue;
     }

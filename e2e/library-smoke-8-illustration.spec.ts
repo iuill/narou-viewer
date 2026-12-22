@@ -36,7 +36,7 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
     position = route.request().postDataJSON();
     expect(sourceEtag).toBeTruthy();
     expect(position.contentEtag).toBe(sourceEtag);
-    expect(position.afterBlock).toBeGreaterThan(0);
+    expect(position.afterBlock).toBe(0);
     expect(position.beforeBreak).toBeGreaterThan(0);
     const index = planRequests++;
     return route.fulfill({

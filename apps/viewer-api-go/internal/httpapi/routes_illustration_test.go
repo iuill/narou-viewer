@@ -163,12 +163,12 @@ func TestEpisodeIllustrationRoutesSaveDespiteDisconnectAndRemoveDisplay(t *testi
 		t.Fatalf("expected no saved illustration, got %v", current)
 	}
 	requestJSONRaw(t, handler, http.MethodPost, path+"/paragraph/plan", "{", 400)
-	requestJSON(t, handler, http.MethodPost, path+"/paragraph/plan", map[string]any{"afterBlock": 0, "contentEtag": document["sourceContentEtag"]}, 422)
+	requestJSON(t, handler, http.MethodPost, path+"/paragraph/plan", map[string]any{"afterBlock": -1, "contentEtag": document["sourceContentEtag"]}, 422)
 	index := -1
-	for i, raw := range document["readerDocument"].(map[string]any)["blocks"].([]any) {
+	for _, raw := range document["readerDocument"].(map[string]any)["blocks"].([]any) {
 		block := raw.(map[string]any)
 		if block["type"] == "paragraph" && block["section"] == "body" {
-			index = i
+			index++
 		}
 	}
 	input, err := json.Marshal(map[string]any{"afterBlock": index, "contentEtag": document["sourceContentEtag"]})

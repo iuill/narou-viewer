@@ -229,16 +229,17 @@ func (s *Service) PrepareAt(ctx context.Context, novel, episode string, position
 
 // paragraphPrefix returns a local copy through the requested line. A link may
 // contain breaks too, so count them in the same reading order as the reader.
-func paragraphPrefix(body *library.EpisodeResponse, position *memos.IllustrationPosition) (library.ReaderBlock, bool) {
+func paragraphPrefix(body *library.EpisodeResponse, position *memos.IllustrationPosition) ([]library.ReaderBlock, bool) {
+	if body == nil || position.AfterBlock < 0 || position.BeforeBreak < 0 || position.ContentEtag == "" {
+		return nil, false
+	}
+	paragraphs := library.IllustrationParagraphs(body.ReaderDocument)
 	i := position.AfterBlock
-	if body == nil || position.ContentEtag == "" || position.ContentEtag != library.IllustrationContentETag(body.ReaderDocument) || i < 0 || i >= len(body.ReaderDocument.Blocks) {
-		return library.ReaderBlock{}, false
+	if i >= len(paragraphs) || position.ContentEtag != library.IllustrationContentETag(paragraphs) {
+		return nil, false
 	}
-	block := body.ReaderDocument.Blocks[i]
-	if block.Type != "paragraph" || block.Section != "body" || position.BeforeBreak < 0 {
-		return library.ReaderBlock{}, false
-	}
-	line := block
+	block := &paragraphs[i]
+	line := *block
 	if position.BeforeBreak > 0 {
 		var prefix []library.ReaderInline
 		remaining, start := position.BeforeBreak, 0
@@ -265,12 +266,12 @@ func paragraphPrefix(body *library.EpisodeResponse, position *memos.Illustration
 		}
 		visit(block.Inlines)
 		if remaining != 0 {
-			return library.ReaderBlock{}, false
+			return nil, false
 		}
 		block.Inlines = prefix
 		line.Inlines = prefix[start:]
 	}
-	return block, readertextcache.BodyText(library.ReaderDocument{Blocks: []library.ReaderBlock{line}}) != ""
+	return paragraphs[:i+1], readertextcache.BodyText(library.ReaderDocument{Blocks: []library.ReaderBlock{line}}) != ""
 }
 
 func withinPosition(saved, limit *memos.IllustrationPosition) bool {
@@ -333,11 +334,11 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 		}
 		doc := body.ReaderDocument
 		if current && position != nil {
-			last, ok := paragraphPrefix(body, position)
+			prefix, ok := paragraphPrefix(body, position)
 			if !ok {
 				return Plan{}, ErrPosition
 			}
-			doc.Blocks = append(doc.Blocks[:position.AfterBlock:position.AfterBlock], last)
+			doc.Blocks = prefix
 		}
 		text := strings.TrimSpace(readertextcache.BodyText(doc))
 		if text == "" {

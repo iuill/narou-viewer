@@ -65,7 +65,7 @@ func (s *Service) GetEpisode(ctx context.Context, novelID string, episodeIndex s
 	}
 	correctionSettings := readerCorrectionSettings(readerSettings)
 	responseETag := EpisodeResponseETag(episode.ContentEtag, correctionSettings)
-	episode.SourceContentEtag = library.IllustrationContentETag(episode.ReaderDocument)
+	episode.SourceContentEtag = library.IllustrationContentETag(library.IllustrationParagraphs(episode.ReaderDocument))
 	episode.ReaderDocument = library.ApplyReaderCorrections(episode.ReaderDocument, correctionSettings)
 	episode.ContentEtag = responseETag
 	return EpisodeView{Episode: episode, ETag: responseETag}, nil
@@ -135,7 +135,7 @@ func EpisodeResponseETag(contentETag string, correctionSettings library.ReaderCo
 	if correctionSettings.ConsecutivePeriodNormalization {
 		periodState = "d1"
 	}
-	etag := contentETag + "-reader-v2-corrections-" + quoteState + hyphenState + parenthesisState + halfwidthState + tildeState + periodState
+	etag := contentETag + "-reader-v3-corrections-" + quoteState + hyphenState + parenthesisState + halfwidthState + tildeState + periodState
 	if len(correctionSettings.CustomReplacements) > 0 {
 		encoded, _ := json.Marshal(correctionSettings.CustomReplacements)
 		hash := sha256.Sum256(encoded)

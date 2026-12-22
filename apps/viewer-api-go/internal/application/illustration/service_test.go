@@ -466,7 +466,11 @@ type paragraphLibrary struct{ testLibrary }
 
 func (l *paragraphLibrary) GetEpisode(ctx context.Context, novel, episode string) (*library.EpisodeResponse, error) {
 	body, err := l.testLibrary.GetEpisode(ctx, novel, episode)
-	body.ContentEtag = "edition"
+	body.ReaderDocument.Blocks = append([]library.ReaderBlock{
+		{Type: "title"},
+		{Type: "paragraph", Section: "introduction", Inlines: []library.ReaderInline{{Type: "text", Text: "前書き"}}},
+		{Type: "html", Section: "body", HTML: "<hr>"},
+	}, body.ReaderDocument.Blocks...)
 	body.ReaderDocument.Blocks = append(body.ReaderDocument.Blocks,
 		library.ReaderBlock{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{
 			{Type: "text", Text: "庭"}, {Type: "lineBreak"}, {Type: "lineBreak"},
@@ -488,7 +492,7 @@ func TestParagraphBoundaryAndPersistence(t *testing.T) {
 	s.chat = func(_ context.Context, _ ai.OpenRouterConfig, messages []ai.ChatMessage) (ai.ChatResult, error) {
 		calls++
 		text := messages[1].Content.(string)
-		if !strings.Contains(text, "場面4") || strings.Contains(text, "未読") || strings.Contains(text, "門を開いた") != (calls == 1) || len(messages) != 2 {
+		if !strings.Contains(text, "場面4") || strings.Contains(text, "前書き") || strings.Contains(text, "未読") || strings.Contains(text, "門を開いた") != (calls == 1) || len(messages) != 2 {
 			t.Fatalf("wrong scope: %v", messages)
 		}
 		return ai.ChatResult{Answer: `{"scene":"門","sceneEvidence":"門を開いた","prompt":"門","position":{"afterBlock":99}}`}, nil
@@ -499,7 +503,7 @@ func TestParagraphBoundaryAndPersistence(t *testing.T) {
 		return ai.GeneratedImage{Bytes: []byte("\x89PNG\r\n\x1a\nsynthetic")}, nil
 	}
 	body, _ := s.library.GetEpisode(ctx, "novel", "4")
-	edition := library.IllustrationContentETag(body.ReaderDocument)
+	edition := library.IllustrationContentETag(library.IllustrationParagraphs(body.ReaderDocument))
 	for _, index := range []int{-1, 3, 4, 5} {
 		if _, err := s.PrepareAt(ctx, "novel", "4", memos.IllustrationPosition{AfterBlock: index, ContentEtag: edition}); !errors.Is(err, ErrPosition) {
 			t.Fatal(err)
