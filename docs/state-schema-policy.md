@@ -189,7 +189,7 @@ path は `data/` からの相対 path を表す。
 | `VA-NOVEL-SETTINGS` | `schema_version: 5`、legacy v3 / v4 | v3 / v4をreadし、次回writeでv5化する。v5では作品単位の任意文字列置換ルールを追加する。その他の未知versionを作品単位pruneで上書きしない | v3 / v4は対応buildでmigration。その他は対応buildまたはsupported backupを使う |
 | `VA-AI-SETTINGS` | document `schema_version: 3`、legacy v2、credential `api_key_version: 1` | document / crypto を独立判定。v2 は画像モデル未設定として読み取り、次回の書き込みで v3 を保存する。平文 key は passphrase があれば encrypted v1 へ lazy migration し、未知 crypto payload は decrypt・消去・再保存しない | document または crypto に対応する build と同じ master passphrase を使う |
 | `VA-PUBLICATIONS` | `schema_version: 1`、legacy v0（field 欠落 / `0`） | v0 を read し、次回 materialize / write で v1 化。その他の未知 version は write / prune を拒否 | v0 は対応 build で migration。未知 version は対応 build / backup を使う |
-| `VA-NOVEL-MEMOS` | `schema_version: 2` | version 1 / 2 を typed read。保存時に version 2 へ更新。未知 version は read / write / prune を拒否 | メモ画像と同じバックアップから復元 |
+| `VA-NOVEL-MEMOS` | `schema_version: 3` | version 1 / 2 / 3 を typed read。保存時に version 3 へ更新。未知 version は read / write / prune を拒否 | メモ画像と同じバックアップから復元 |
 | `VA-NOVEL-MEMO-ASSETS` | SHA-256 + 検出画像形式の拡張子 | PNG / JPEG / WebP / GIF の元 bytes | メモ YAML と同じバックアップから復元 |
 | `VA-WORLD-MAP-SESSIONS` | `schema_version: 2`、legacy v1 | v1 のプロンプト専用セッションも読み取る。新規作成と既存セッションへの候補画像追加は v2 で保存する。未知 version は拒否 | データルートのバックアップから復元 |
 | `VA-EXTRACTION-JOBS` | `schema_version: 2`、supported legacy なし | current job はfile名と`job_id`の一致、安全な単一componentの`novel_id`、非負整数のrequested boundary、既知statusをtyped decode後に検証し、作品ごとのactive jobを最大1件に制限する。`queued` / `running` / `pausing`をactiveとし、pause後は`paused`、起動時の旧running/pausingは`interrupted`へ確定して明示resumeを待つ。cancelは`canceled`へ確定して自動再実行しない。違反時は一覧・実行・recovery・overwriteを拒否して元bytesを維持する。未知 version を一覧では `incompatible` と表示し、同一作品のcurrent jobも含む自動 queue / background実行 / resume / recovery / overwrite / prune を拒否。未知versionの`novel_id`が文字列かつ安全な単一path componentとして特定できなければbackground実行・recovery・全作品のqueueを停止。malformed job は一覧・queue・recovery・全作品の prune を停止 | 対応 build、migration、または明示的な破棄・再投入。状態遷移と停止境界は [`extraction.md`](extraction.md) を参照 |
@@ -245,7 +245,9 @@ novels:
 
 AI settings は schema version 3 でプロファイルに任意の `image_model` を追加します。version 2 を読み取り、画像モデル未設定として扱います。設定を書き込むときに version 3 を保存します。ワールドマップセッションは新規作成時と既存セッションへの候補画像追加時に version 2 を保存し、version 1 のプロンプト専用セッションも読み取れます。旧バージョンに戻すときは、対応する data root 全体のバックアップを使用します。採用済み画像は独立したメモ添付として扱います。
 
-話のAI挿絵は作品メモの任意の `source` に `kind: episode_illustration`、`asset_id`、任意の場面名 `scene` と場面照合用の `scene_key`、任意の挿入位置 `position`（`after_block` と `content_etag`）を追加し、既存メモはそのまま読み取れます。前話の振り返りは `kind: episode_recap` と、対象話の `episode_index`、生成した短い `summary` を同じ任意の `source` に保持します。既存メモの事前移行は不要です。挿絵画像は既存のメモ添付として保存します。挿絵やワールドマップなどが参照する話 ID（`source.episode_index`）は schema version 2 で10進数字文字列として保存します。version 1 の整数形式も読み取れ、メモを次回保存したときに version 2 へ更新します。事前移行は不要です。version 1 のみ対応する旧 build に戻すときは、更新前の data root 全体のバックアップと対応する旧 build を使用してください。
+作品メモは schema version 3 で任意の `visible_from_episode_index`（10進数字文字列）を追加します。表示開始の話と出典の話は独立しています。v1 / v2 のメモに表示開始は補完しません。次回保存時に v3 へ更新します。更新前にサービスを停止して data root 全体をバックアップし、旧 build に戻す場合はそのバックアップ全体を復元してください。
+
+話のAI挿絵は作品メモの任意の `source` に `kind: episode_illustration`、`asset_id`、任意の場面名 `scene` と場面照合用の `scene_key`、任意の挿入位置 `position`（`after_block` と `content_etag`）を追加し、既存メモはそのまま読み取れます。前話の振り返りは `kind: episode_recap` と、対象話の `episode_index`、生成した短い `summary` を同じ任意の `source` に保持します。既存メモの事前移行は不要です。挿絵画像は既存のメモ添付として保存します。挿絵やワールドマップなどが参照する話 ID（`source.episode_index`）は schema version 2 以降、10進数字文字列として保存します。version 1 の整数形式も読み取れます。
 
 - document schema version と `api_key_version` を独立管理する。
 - encrypted credential の restore には同じ `AI_GENERATION_SETTINGS_MASTER_PASSPHRASE` が必要である。

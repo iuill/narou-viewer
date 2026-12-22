@@ -938,6 +938,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
               />
             ) : selectedNovelId && selectedEpisodeIndex ? (
               <WorldMapPanel
+                episodes={selectedToc?.episodes}
                 episodeIndex={selectedEpisodeIndex}
                 isFirstEpisode={selectedTocEpisodePosition === 0}
                 volume={volumeBoundary}
@@ -954,6 +955,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
         ) : null}
         {isReaderMemoOpen && selectedNovelId ? (
           <MemoDialog
+            episodes={selectedToc?.episodes}
             key={selectedNovelId}
             novelId={selectedNovelId}
             onClose={closeActiveReaderPanel}
@@ -1119,7 +1121,7 @@ export function ReaderScreen(props: ReaderScreenProps) {
         />
         {memoImage && memoImage.novelId === selectedNovelId ? (
           <ReaderPanelWorkspaceContext.Provider value={null}>
-            <MemoDialog novelId={memoImage.novelId} episodeImage={memoImage} onClose={() => setMemoImage(null)} />
+            <MemoDialog episodes={selectedToc?.novelId === memoImage.novelId ? selectedToc.episodes : undefined} novelId={memoImage.novelId} episodeImage={memoImage} onClose={() => setMemoImage(null)} />
           </ReaderPanelWorkspaceContext.Provider>
         ) : null}
         {imageViewer ? (

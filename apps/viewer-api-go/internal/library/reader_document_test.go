@@ -252,3 +252,36 @@ func TestReaderDocumentJSONShapeMatchesTSContract(t *testing.T) {
 	htmlBlock := decoded.Blocks[4]
 	expectKeys(htmlBlock, "type", "section", "html", "plainText")
 }
+
+func TestReaderEPUBAnnotations(t *testing.T) {
+	blocks := buildReaderSectionBlocks(rewriteAssetRefs(`<p>前<span class="reader-em-dot reader-bold"><span class="reader-underline">点</span></span><img src="assets/volumes/1/x.png" alt="星" class="reader-gaiji">後<span class="reader-note" title="補足 &amp; 説明">注</span>続き</p><p><img src="assets/volumes/1/i.png"></p>`, "book"), "body")
+	if len(blocks) != 2 || blocks[0].Type != "paragraph" || blocks[1].Type != "image" {
+		t.Fatal(blocks)
+	}
+	parts := blocks[0].Inlines
+	if len(parts) != 6 || !parts[1].Bold || !parts[1].Underline || parts[1].Emphasis != "dot" || parts[2].Text != "星" || parts[2].GaijiSrc != "/api/library/novels/book/assets/assets/volumes/1/x.png" || parts[4].Footnote != "補足 & 説明" {
+		t.Fatal(parts)
+	}
+}
+
+func TestEPUBIllustrationsAreNotGaiji(t *testing.T) {
+	const image = `<img src="assets/volumes/1/map.png" alt="地図">`
+	for _, tc := range []struct {
+		label, html string
+		count       int
+	}{
+		{"caption", image + "<br>図1　地図", 1},
+		{"two images", image + image, 2},
+		{"styled paragraph", `<span class="reader-bold">` + image + "</span>", 1},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			blocks := buildReaderSectionBlocks(rewriteAssetRefs("<p>"+tc.html+"</p>", "book"), "body")
+			if len(blocks) != 1 || blocks[0].Type != "html" || strings.Count(blocks[0].HTML, "<img ") != tc.count || strings.Contains(blocks[0].HTML, "reader-gaiji") {
+				t.Fatal(blocks)
+			}
+			if tc.label == "caption" && blocks[0].PlainText != "図1　地図" {
+				t.Fatal(blocks)
+			}
+		})
+	}
+}

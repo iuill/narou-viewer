@@ -30,7 +30,7 @@ var (
 	ErrUnavailable            = errors.New("AI 生成設定でテキストモデルと画像生成モデルを設定してください。")
 	ErrBusy                   = errors.New("この作品の挿絵を処理中です。")
 	ErrExists                 = errors.New("この場面の挿絵はすでにあります。保存した場面の一覧で「別の場面を描く」を押してください。")
-	ErrMemoLimit              = errors.New("作品メモの件数が上限に達しています。")
+	ErrMemoLimit              = errors.New("AI挿絵と前話の振り返りは合わせて1作品につき200件までです。")
 	ErrNoPrevious             = errors.New("この話には前話がありません。")
 	ErrPreviousText           = errors.New("前話の本文を取得できませんでした。前話の取得状況を確認してください。")
 	ErrRecapSourceChanged     = errors.New("目次が変わり、振り返りの対象が変わりました。パネルを開き直して案を作り直してください。")
@@ -174,7 +174,7 @@ func checkSlot(db *memos.Store, episode string, plan Plan) error {
 	if alreadyIllustrated(savedScenes(db.Memos(), episode), plan) {
 		return ErrExists
 	}
-	if len(db.Memos()) >= memos.MaxMemos {
+	if db.IllustrationCount() >= memos.MaxIllustrations {
 		return ErrMemoLimit
 	}
 	return nil
@@ -556,7 +556,8 @@ func (s *Service) generate(ctx context.Context, novel, episode string, request I
 			return ErrImage
 		}
 		memo := memos.Memo{
-			ID: "memo_" + rand.Text(), Title: fmt.Sprintf("第%d話のAI挿絵 — %s", number, strings.TrimSpace(plan.Scene)),
+			VisibleFromEpisodeIndex: target,
+			ID:                      "memo_" + rand.Text(), Title: fmt.Sprintf("第%d話のAI挿絵 — %s", number, strings.TrimSpace(plan.Scene)),
 			Body:    fmt.Sprintf("![AI挿絵](memo-asset:%s)\n\n第%d話の場面をもとに AI で生成", asset, number),
 			Version: 1, CreatedAt: now, UpdatedAt: now,
 			Source: &memos.Source{Kind: "episode_illustration", Position: plan.Position, EpisodeIndex: &target, AssetID: asset, Scene: strings.TrimSpace(plan.Scene), SceneKey: plan.SceneKey},

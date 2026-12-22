@@ -100,7 +100,7 @@ func TestImageBatchPartialSuccessAndAdoptionSurvivesDeletion(t *testing.T) {
 	}
 	file.Close()
 	memo, err := service.Adopt(t.Context(), doc.NovelID, doc.ID, candidate.ID, Adoption{IncludePlaces: true})
-	if err != nil || memo.Source == nil || memo.Source.Kind != "world_map" ||
+	if err != nil || memo.Source == nil || memo.Source.Kind != "world_map" || memo.VisibleFromEpisodeIndex != doc.Boundary ||
 		!strings.Contains(memo.Body, "北の山地") || !strings.Contains(memo.Body, "合成の港") {
 		t.Fatalf("adoption: %+v %v", memo, err)
 	}

@@ -1,10 +1,10 @@
 import { AiSendConfirmation } from "../ai-generation/AiSendConfirmation";
 import { type VolumeBoundary, resolveSpoilerBoundary, SpoilerBoundaryControl } from "../reader/SpoilerBoundaryControl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ImageViewerState } from "../../ReaderImageViewer";
 import { ApiResponseError } from "../../api/errors";
 import { listMemos, type Memo } from "../memos/api";
-import { displayMemoTitle } from "../memos/model";
+import { displayMemoTitle, memoTimeline, type MemoEpisode } from "../memos/model";
 import {
   type WorldMapImagePricing,
   type WorldMapPreview,
@@ -41,6 +41,7 @@ const relationLabels: Record<string, string> = {
 };
 
 export function WorldMapPanel({
+  episodes,
   novelId,
   episodeIndex,
   volume,
@@ -51,6 +52,7 @@ export function WorldMapPanel({
   onDirtyChange,
   onOpenImage
 }: {
+  episodes?: readonly MemoEpisode[];
   novelId: string;
   episodeIndex: string;
   volume?: VolumeBoundary;
@@ -78,6 +80,8 @@ export function WorldMapPanel({
   const [adoption, setAdoption] = useState("");
   const [memos, setMemos] = useState<Memo[] | null>(null);
   const [memoError, setMemoError] = useState("");
+  const timeline = useMemo(() => memoTimeline(episodes, episodeIndex), [episodes, episodeIndex]);
+  const targets = memos?.filter((memo) => !timeline.hiddenGroup(memo));
   const [targetMemoId, setTargetMemoId] = useState("");
   const [includePlaces, setIncludePlaces] = useState(false);
   const [adoptionNotice, setAdoptionNotice] = useState("");
@@ -302,11 +306,16 @@ export function WorldMapPanel({
     setBusy(true);
     setError("");
     try {
-      const target = memos.find((item) => item.id === targetMemoId) ?? null;
+      const target = targets?.find((item) => item.id === targetMemoId) ?? null;
+      if (targetMemoId && !target) {
+        setTargetMemoId("");
+        setError("追加先を選び直してください。");
+        return;
+      }
       const saved = await adoptWorldMapCandidate(novelId, session.sessionId, adoption, target, includePlaces);
       updateMemo(saved);
       setAdoption("");
-      setAdoptionNotice(`「${displayMemoTitle(saved.title)}」に追加しました。`);
+      setAdoptionNotice(`「${displayMemoTitle(timeline.titleFor(saved))}」に追加しました。`);
     } catch (failure) {
       if (failure instanceof ApiResponseError && failure.code === "MEMO_VERSION_CONFLICT") {
         const current = (failure.details as { current?: Memo } | null)?.current;
@@ -463,7 +472,7 @@ export function WorldMapPanel({
                 追加先
                 <select disabled={!memos} value={targetMemoId} onChange={(event) => setTargetMemoId(event.target.value)}>
                   <option value="">新規メモ</option>
-                  {memos?.map((item) => <option value={item.id} key={item.id}>{displayMemoTitle(item.title)}</option>)}
+                  {targets?.map((item) => <option value={item.id} key={item.id}>{displayMemoTitle(timeline.titleFor(item))}</option>)}
                 </select>
               </label>
               <label><span><input type="checkbox" checked={includePlaces} onChange={(event) => setIncludePlaces(event.target.checked)} /> 地名一覧も追加する</span></label>
@@ -472,7 +481,7 @@ export function WorldMapPanel({
                 <button type="button" disabled={busy || !memos} onClick={() => void adopt()}>追加する</button>
                 <button type="button" onClick={() => setAdoption("")}>取り消す</button>
               </div>
-              <p>追加したメモは読んでいる話に関わらず表示されます。</p>
+              <p>新規メモは地図の参照範囲の最終話から表示します。追記先は表示中のメモから選べます。</p>
             </div>
           ) : null}
           {adoptionNotice ? <p role="status">{adoptionNotice}</p> : null}

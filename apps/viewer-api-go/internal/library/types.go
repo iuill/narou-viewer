@@ -97,7 +97,16 @@ type ReaderBlock struct {
 	PlainText   string         `json:"plainText,omitempty"`
 }
 
+type ReaderInlineStyle struct {
+	Emphasis  string `json:"emphasis,omitempty"`
+	Bold      bool   `json:"bold,omitempty"`
+	Underline bool   `json:"underline,omitempty"`
+}
+
 type ReaderInline struct {
+	ReaderInlineStyle
+	GaijiSrc string         `json:"gaijiSrc,omitempty"`
+	Footnote string         `json:"footnote,omitempty"`
 	Type     string         `json:"type"`
 	Text     string         `json:"text,omitempty"`
 	Ruby     string         `json:"ruby,omitempty"`
@@ -158,6 +167,10 @@ func (b ReaderBlock) MarshalJSON() ([]byte, error) {
 
 // MarshalJSON は TS viewer-api の ReaderInlineToken union と同じ JSON 形状を出力する。
 func (i ReaderInline) MarshalJSON() ([]byte, error) {
+	if i.ReaderInlineStyle != (ReaderInlineStyle{}) || i.GaijiSrc != "" || i.Footnote != "" {
+		type decorated ReaderInline
+		return json.Marshal(decorated(i))
+	}
 	switch i.Type {
 	case "text":
 		return json.Marshal(struct {

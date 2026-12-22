@@ -618,7 +618,7 @@ export function useReaderEffects({
       return;
     }
 
-    const imageElements = Array.from(article.querySelectorAll("img"));
+    const imageElements = Array.from(article.querySelectorAll("img:not(.reader-gaiji)"));
     for (const image of imageElements) {
       image.classList.add("reader-inline-image");
     }
@@ -634,7 +634,7 @@ export function useReaderEffects({
       }
 
       const image = target.closest("img");
-      if (!(image instanceof HTMLImageElement) || !article.contains(image)) {
+      if (!(image instanceof HTMLImageElement) || !article.contains(image) || image.classList.contains("reader-gaiji")) {
         return;
       }
 

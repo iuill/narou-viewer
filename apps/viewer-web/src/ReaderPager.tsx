@@ -82,6 +82,8 @@ export function ReaderPager({
   onViewportTouchEnd,
   onViewportTouchStart
 }: ReaderPagerProps) {
+  const noteDialog = useRef<HTMLDialogElement>(null);
+  const noteBody = useRef<HTMLParagraphElement>(null);
   const selectionWasActive = useRef(false);
   const showSelection = useEffectEvent(onUseSelection);
 
@@ -209,12 +211,21 @@ export function ReaderPager({
               if (event.target instanceof HTMLImageElement) event.preventDefault();
             }}
             onClick={(event) => {
+              const note = event.target instanceof HTMLElement && event.target.closest<HTMLElement>("[data-reader-note]")?.dataset.readerNote;
+              if (note && noteBody.current && noteDialog.current) {
+                noteBody.current.textContent = note;
+                noteDialog.current.showModal();
+                selectionWasActive.current = false;
+                return;
+              }
               if (!isTouchDevice && !(event.detail > 0 && selectionWasActive.current)) {
                 onViewportClick(event);
               }
               selectionWasActive.current = false;
             }}
-            onTouchStart={isTouchDevice ? onViewportTouchStart : undefined}
+            onTouchStart={isTouchDevice ? (event) => {
+              if (!(event.target instanceof HTMLElement && event.target.closest("[data-reader-note]"))) onViewportTouchStart(event);
+            } : undefined}
             onTouchEnd={isTouchDevice ? onViewportTouchEnd : undefined}
             onTouchCancel={isTouchDevice ? onViewportTouchCancel : undefined}
             ref={viewportRef}
@@ -228,6 +239,13 @@ export function ReaderPager({
               style={articleStyle}
             />
           </div>
+          <dialog aria-label="脚注" className="memo-dialog reader-footnote" ref={noteDialog}>
+            <div className="reader-panel-card">
+              <strong>脚注</strong>
+              <p ref={noteBody} />
+              <button type="button" onClick={() => noteDialog.current?.close()}>閉じる</button>
+            </div>
+          </dialog>
           <p className="reader-page-indicator" ref={pageIndicatorRef}>
             {displayedPageNumber} / {totalPages}
           </p>

@@ -162,6 +162,10 @@ body.reader-active .reader-pager {
   line-height: 1.5;
 }
 
+.reader-prose.horizontal :is(.reader-meta, .reader-title) {
+  overflow-wrap: anywhere;
+}
+
 .reader-prose .reader-meta {
   margin: 0 0 0.8rem;
   color: var(--text-soft);
@@ -217,10 +221,15 @@ img.reader-speech-chunk-debug {
   vertical-align: top;
 }
 
-.reader-prose p:has(> img.reader-inline-image),
+.reader-prose p:has(> img.reader-inline-image[data-reader-pagination-fragment="image"]),
 .reader-prose p:has(> a > img.reader-inline-image) {
   font-size: 0;
   line-height: 0;
+}
+
+/* Keep adjacent illustrations in distinct pagination columns. */
+.reader-prose.vertical .reader-html-fragment:has(img) {
+  margin-block: 0.5rem;
 }
 
 .reader-prose.vertical img {
@@ -444,4 +453,82 @@ img.reader-speech-chunk-debug {
   max-height: 55dvh;
   margin-inline: auto;
   object-fit: contain;
+}
+
+.reader-prose .reader-em-sesame {
+  -webkit-text-emphasis: filled sesame;
+  text-emphasis: filled sesame;
+}
+
+.reader-prose .reader-em-dot {
+  -webkit-text-emphasis: filled dot;
+  text-emphasis: filled dot;
+}
+
+.reader-prose .reader-em-sesame-open {
+  -webkit-text-emphasis: open sesame;
+  text-emphasis: open sesame;
+}
+
+.reader-prose .reader-em-dot-open {
+  -webkit-text-emphasis: open circle;
+  text-emphasis: open circle;
+}
+
+.reader-prose .reader-scene-break {
+  border: 0;
+  border-block-start: 1px solid currentColor;
+  inline-size: 45%;
+  margin-inline: auto;
+  margin-block: 1em;
+  opacity: 0.65;
+}
+
+.reader-prose rt {
+  -webkit-text-emphasis: none;
+  text-emphasis: none;
+}
+
+.reader-prose img.reader-gaiji,
+.reader-prose.vertical img.reader-gaiji {
+  display: inline-block;
+  height: 1em;
+  width: 1em;
+  vertical-align: middle;
+  object-fit: contain;
+}
+
+.reader-prose .reader-noteref {
+  display: inline;
+  padding: 0.2em;
+  min-inline-size: 1.6em;
+  border: 0;
+  border-radius: 0.2em;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font: inherit;
+  font-size: 0.84em;
+  color: inherit;
+  text-decoration: underline;
+  writing-mode: inherit;
+  cursor: pointer;
+}
+
+.reader-footnote p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+
+.reader-prose .reader-bold {
+  font-weight: bold;
+}
+
+.reader-prose .reader-underline {
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+
+.reader-prose.vertical .reader-underline {
+  text-underline-position: right;
 }

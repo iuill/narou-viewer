@@ -12,6 +12,11 @@ import (
 )
 
 type splitter struct {
+	notes    map[*node]string
+	css      map[string]styleSheet
+	styles   []styleSheet
+	warnings []warning
+
 	preview             bool
 	book                *Book
 	archive             *archive
@@ -22,6 +27,7 @@ type splitter struct {
 	pendingTitle        string
 	paragraph, content  strings.Builder
 	chars, count, total int
+	illustrations       int
 	err                 error
 	images              map[string]string
 }
@@ -41,6 +47,12 @@ func kind(title string) string {
 func (s *splitter) flush() {
 	p := strings.TrimSpace(s.paragraph.String())
 	s.paragraph.Reset()
+	if s.chars > 0 {
+		for range s.illustrations {
+			s.warn("文字と同じ段落にある外字指定のない画像は、挿絵として表示します")
+		}
+	}
+	s.illustrations = 0
 	if p != "" {
 		sceneBreak := strings.Trim(p, "＊*◇◆　 ") == ""
 		if s.count > 0 && (s.count+s.chars > 15000 || (sceneBreak && s.count >= 12000)) {
@@ -95,24 +107,71 @@ func (s *splitter) image(n *node) {
 	src := s.imageSource(name)
 	alt := html.EscapeString(n.attr("alt"))
 	if src == "" {
-		s.book.warn("外部画像・未対応形式・参照切れの画像を省略しました")
+		s.warnImage(name)
 		s.paragraph.WriteString(alt)
 		return
 	}
-	s.paragraph.WriteString(`<img src="` + src + `" alt="` + alt + `">`)
+	class := ""
+	for _, c := range strings.Fields(n.attr("class")) {
+		if strings.HasPrefix(c, "gaiji") || c == "inline-gaiji" || c == "glyph" {
+			class = ` class="reader-gaiji"`
+			break
+		}
+	}
+	if class == "" {
+		s.illustrations++
+	}
+	s.paragraph.WriteString(`<img src="` + src + `" alt="` + alt + `"` + class + `>`)
 }
 
-func (s *splitter) visit(n *node) {
+func (s *splitter) visit(n *node, inherited bookStyle) {
 	if s.err != nil {
 		return
 	}
 	switch n.tag {
-	case "script", "style", "iframe", "object", "nav", "audio", "video", "rp":
+	case "script", "iframe", "object", "audio", "video", "canvas":
+		s.warn("「" + n.tag + "」の内容は省略します")
+		return
+	case "style", "nav", "rp":
 		return
 	case "":
-		s.paragraph.WriteString(html.EscapeString(n.data))
+		text := html.EscapeString(n.data)
+		if class := inherited.classes(); class != "" && strings.TrimSpace(n.data) != "" {
+			text = `<span class="` + class + `">` + text + "</span>"
+		}
+		s.paragraph.WriteString(text)
 		s.chars += utf8.RuneCountInString(strings.TrimSpace(n.data))
 		return
+	}
+	if note, ok := s.notes[n]; ok {
+		if note != "" {
+			label := noteText(n)
+			if label == "" {
+				label = "注"
+			}
+			s.paragraph.WriteString(`<span class="reader-note" title="` + note + `">` + html.EscapeString(label) + `</span>`)
+			s.chars += utf8.RuneCountInString(label)
+		}
+		return
+	}
+	inherited.apply(s.styleFor(n))
+	switch n.tag {
+	case "a":
+		if noteRef(n) {
+			s.warn("参照先を確認できない脚注はリンク文字だけを表示します")
+		} else if n.attr("href") != "" {
+			s.warn("脚注以外のリンクは文字だけを表示します")
+		}
+	case "table":
+		s.warn("表はセルの配置を保たず、行ごとに表示します")
+	case "math":
+		s.warn("数式（MathML）は文字だけを表示します")
+	case "svg":
+		if n.child("image").tag == "" {
+			s.warn("SVG の図形は表示できません")
+		}
+	case "ol", "ul":
+		s.warn("リストの自動番号や箇条書き記号は省略します")
 	}
 	if id := n.attr("id"); id != "" {
 		if title := s.titles[target{s.file, id}]; title != "" {
@@ -129,13 +188,21 @@ func (s *splitter) visit(n *node) {
 	case "img", "image":
 		s.image(n)
 		return
+	case "hr":
+		s.flush()
+		s.content.WriteString(`<hr class="reader-scene-break">`)
+		return
 	case "br":
 		s.paragraph.WriteString("<br>")
 		return
 	case "ruby", "rt":
+		// The reader recognizes only direct rt children of ruby.
+		if n.tag == "rt" {
+			inherited = bookStyle{}
+		}
 		open = "<" + n.tag + ">"
 		close = "</" + n.tag + ">"
-	case "span":
+	case "span", "em", "strong":
 		classes := strings.Fields(n.attr("class"))
 		if slices.Contains(classes, "tcy") || slices.Contains(classes, "vertical-composition") || strings.Contains(n.attr("style"), "text-combine-upright: all") {
 			open = `<span class="reader-tcy">`
@@ -156,16 +223,25 @@ func (s *splitter) visit(n *node) {
 			s.emit()
 		}
 		defer s.flush()
-	case "p", "section", "div", "li", "tr", "body", "blockquote":
+	case "p", "aside", "section", "div", "li", "tr", "body", "blockquote":
 		s.flush()
 		defer s.flush()
+	}
+	// Keep ruby and tcy atomic. Other styles are emitted on text leaves so
+	// descendants can reset inherited styles and illustrations stay unwrapped.
+	if open != "" {
+		if class := inherited.classes(); class != "" {
+			inherited = bookStyle{}
+			open = `<span class="` + class + `">` + open
+			close += "</span>"
+		}
 	}
 	if open != "" {
 		s.inlineDepth++
 	}
 	s.paragraph.WriteString(open)
 	for _, child := range n.children {
-		s.visit(child)
+		s.visit(child, inherited)
 	}
 	s.paragraph.WriteString(close)
 	if close != "" {

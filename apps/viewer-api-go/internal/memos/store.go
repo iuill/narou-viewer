@@ -21,15 +21,16 @@ import (
 )
 
 const (
-	MaxAssetBytes = 10 << 20
-	MaxBodyBytes  = 100 << 10
-	MaxTitleBytes = 1024
-	MaxMemos      = 200
+	MaxAssetBytes    = 10 << 20
+	MaxBodyBytes     = 100 << 10
+	MaxTitleBytes    = 1024
+	MaxMemos         = 200
+	MaxIllustrations = 200
 )
 
 var schema = schemaguard.Contract{
 	ID: "VA-NOVEL-MEMOS", Path: "novel_memos/*.yaml",
-	Current: 2, ReadableLegacy: []int{1}, MissingPolicy: schemaguard.MissingReject,
+	Current: 3, ReadableLegacy: []int{1, 2}, MissingPolicy: schemaguard.MissingReject,
 }
 
 var (
@@ -38,13 +39,14 @@ var (
 )
 
 type Memo struct {
-	ID        string    `json:"id" yaml:"id"`
-	Title     string    `json:"title" yaml:"title"`
-	Body      string    `json:"body" yaml:"body"`
-	CreatedAt time.Time `json:"createdAt" yaml:"created_at"`
-	UpdatedAt time.Time `json:"updatedAt" yaml:"updated_at"`
-	Version   int       `json:"version" yaml:"version"`
-	Source    *Source   `json:"source,omitempty" yaml:"source,omitempty"`
+	VisibleFromEpisodeIndex string    `json:"visibleFromEpisodeIndex,omitempty" yaml:"visible_from_episode_index,omitempty"`
+	ID                      string    `json:"id" yaml:"id"`
+	Title                   string    `json:"title" yaml:"title"`
+	Body                    string    `json:"body" yaml:"body"`
+	CreatedAt               time.Time `json:"createdAt" yaml:"created_at"`
+	UpdatedAt               time.Time `json:"updatedAt" yaml:"updated_at"`
+	Version                 int       `json:"version" yaml:"version"`
+	Source                  *Source   `json:"source,omitempty" yaml:"source,omitempty"`
 }
 
 func (m Memo) MarshalYAML() (any, error) {
@@ -123,6 +125,21 @@ func Open(stateDir, novelID string) (*Store, error) {
 }
 
 func (s *Store) Memos() []Memo { return s.doc.Memos }
+
+// Count by immutable provenance, even if an image link is edited out later.
+func (s *Store) IllustrationCount() int {
+	count := 0
+	for _, item := range s.doc.Memos {
+		if source := item.Source; source != nil && (source.Kind == "episode_illustration" || source.Kind == "episode_recap") {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *Store) MemoLimitReached() bool {
+	return len(s.doc.Memos)-s.IllustrationCount() >= MaxMemos
+}
 
 func (s *Store) Save(memos []Memo) error {
 	previous := referencedAssets(s.doc.Memos)

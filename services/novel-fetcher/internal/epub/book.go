@@ -29,12 +29,6 @@ type Episode struct {
 	HTML       string `json:"-"`
 }
 
-func (b *Book) warn(s string) {
-	if !slices.Contains(b.Warnings, s) {
-		b.Warnings = append(b.Warnings, s)
-	}
-}
-
 func (a *archive) checkEncryption() error {
 	if a.files["META-INF/encryption.xml"] == nil {
 		return nil
@@ -186,6 +180,7 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 	}
 	spine := pkg.child("spine")
 	files := map[string]string{}
+	xhtml := map[string]bool{}
 	nav, cover, coverID := "", "", ""
 	for _, meta := range pkg.child("metadata").children {
 		if meta.tag == "meta" && meta.attr("name") == "cover" {
@@ -198,6 +193,9 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 		}
 		name, _ := resolve(opf, item.attr("href"))
 		files[item.attr("id")] = name
+		if item.attr("media-type") == "application/xhtml+xml" {
+			xhtml[name] = true
+		}
 		if slices.Contains(strings.Fields(item.attr("properties")), "cover-image") {
 			cover = name
 		}
@@ -213,7 +211,7 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := splitter{preview: preview, book: b, archive: a, titles: titles}
+	s := splitter{preview: preview, book: b, archive: a, titles: titles, css: map[string]styleSheet{}}
 	if cover == "" && coverID != "" {
 		cover = files[coverID]
 	}
@@ -223,7 +221,9 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 			return nil, s.err
 		}
 	}
-	seen := map[string]bool{}
+	bodies := map[string]*node{}
+	heads := map[string]*node{}
+	var order []string
 	for _, item := range spine.children {
 		if item.tag != "itemref" {
 			continue
@@ -232,10 +232,9 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 			return nil, errFixed
 		}
 		name := files[item.attr("idref")]
-		if name == "" || seen[name] {
+		if name == "" || bodies[name] != nil {
 			return nil, errors.New("spine の参照が不正です")
 		}
-		seen[name] = true
 
 		doc, err := a.document(name)
 		if err != nil {
@@ -245,14 +244,27 @@ func parse(r io.ReaderAt, size int64, preview bool) (*Book, error) {
 		if body.tag == "" {
 			return nil, errors.New("XHTML の本文がありません")
 		}
+		order = append(order, name)
+		bodies[name] = body
+		heads[name] = doc.child("head")
+	}
+	s.indexNotes(order, bodies, xhtml)
+	if s.err != nil {
+		return nil, s.err
+	}
+	for _, name := range order {
+		body := bodies[name]
+		delete(bodies, name)
 		s.file = name
+		s.loadStyles(heads[name])
 		s.start(titles[target{name, ""}])
-		s.visit(body)
+		s.visit(body, bookStyle{})
 		if s.err != nil {
 			return nil, s.err
 		}
 	}
 	s.finish()
+	s.reportWarnings()
 	for _, episode := range b.Episodes {
 		if len(episode.Title) > 4096 {
 			return nil, errors.New("章題が長すぎます")

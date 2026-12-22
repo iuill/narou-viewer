@@ -58,7 +58,7 @@ func checkTargetSlot(db *memos.Store, episode string, plan Plan, recap bool) err
 	if savedRecap(db.Memos(), episode).AssetID != "" {
 		return ErrRecapExists
 	}
-	if len(db.Memos()) >= memos.MaxMemos {
+	if db.IllustrationCount() >= memos.MaxIllustrations {
 		return ErrMemoLimit
 	}
 	return nil
