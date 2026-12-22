@@ -219,6 +219,11 @@
   border-radius: var(--radius-xs);
 }
 
+.cover-prompt-field {
+  display: grid;
+  gap: var(--space-1);
+}
+
 .cover-prompt {
   width: 100%;
   min-width: 0;

@@ -596,9 +596,18 @@ func TestCoverOpening(t *testing.T) {
 	s := &Service{library: lib, usageDB: filepath.Join(t.TempDir(), "usage.sqlite"), resolve: func() (*store.ResolvedAIGenerationConfig, error) {
 		return &store.ResolvedAIGenerationConfig{APIKey: "mock-key", ModelID: "text", ImageModel: "image"}, nil
 	}}
+	preferences := ""
 	s.chat = func(_ context.Context, c ai.OpenRouterConfig, m []ai.ChatMessage) (ai.ChatResult, error) {
-		text := m[1].Content.(string)
-		if c.ModelID != "text" || strings.Count(text, "風") != 4000 || !strings.Contains(text, "場面11") || strings.Contains(text, "場面12") {
+		var input struct {
+			Episodes    [][]string `json:"episodes"`
+			Preferences string     `json:"preferences"`
+		}
+		if err := json.Unmarshal([]byte(m[1].Content.(string)), &input); err != nil {
+			t.Fatal(err)
+		}
+		if c.ModelID != "text" || input.Preferences != preferences || len(input.Episodes) != 5 ||
+			strings.Count(strings.Join(input.Episodes[0], ""), "風") != 4000 ||
+			!strings.Contains(strings.Join(input.Episodes[4], ""), "場面11") {
 			t.Fatal("wrong opening scope")
 		}
 		return ai.ChatResult{Answer: "森の門"}, nil
@@ -606,7 +615,8 @@ func TestCoverOpening(t *testing.T) {
 	images := 0
 	s.image = func(_ context.Context, c ai.OpenRouterConfig, prompt, aspect string) (ai.GeneratedImage, error) {
 		images++
-		if prompt != coverComposition+"森の門" || strings.Contains(prompt, "場面") || aspect != "2:3" {
+		if !strings.HasPrefix(prompt, coverComposition+"森の門") || strings.Contains(prompt, "場面") || aspect != "2:3" ||
+			(preferences == "" && strings.Contains(prompt, "追加指定")) || (preferences != "" && !strings.HasSuffix(prompt, preferences)) {
 			t.Fatal(prompt)
 		}
 		return ai.GeneratedImage{}, nil
@@ -614,14 +624,18 @@ func TestCoverOpening(t *testing.T) {
 	if _, err := s.GenerateCover(t.Context(), "novel", "", true); err != nil || !slices.Equal(lib.loaded, lib.tocIndexes[:5]) || images != 1 {
 		t.Fatal(err, lib.loaded)
 	}
+	preferences = "アニメ風、明るめの配色"
+	if _, err := s.GenerateCover(t.Context(), "novel", preferences, true); err != nil || images != 2 {
+		t.Fatal(err, images)
+	}
 	s.chat = func(context.Context, ai.OpenRouterConfig, []ai.ChatMessage) (ai.ChatResult, error) {
 		return ai.ChatResult{}, nil
 	}
-	if _, err := s.GenerateCover(t.Context(), "novel", "", true); !errors.Is(err, ErrPlan) || images != 1 {
+	if _, err := s.GenerateCover(t.Context(), "novel", "", true); !errors.Is(err, ErrPlan) || images != 2 {
 		t.Fatal(err)
 	}
 	lib.tocIndexes = []string{}
-	if _, err := s.GenerateCover(t.Context(), "novel", "", true); !errors.Is(err, ErrCoverText) || images != 1 {
+	if _, err := s.GenerateCover(t.Context(), "novel", "", true); !errors.Is(err, ErrCoverText) || images != 2 {
 		t.Fatal(err)
 	}
 }

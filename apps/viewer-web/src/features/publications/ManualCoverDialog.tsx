@@ -31,7 +31,9 @@ export function ManualCoverDialog({ novel, kind, entry, onSave, onClose }: Props
   const [aiBackground, setAiBackground] = useState<Blob>();
   const aiMode = mode === "ai";
   const [useOpening, setUseOpening] = useState(false);
-  const [prompt, setPrompt] = useState("");
+  const [description, setDescription] = useState("");
+  const [preferences, setPreferences] = useState("");
+  const prompt = useOpening ? preferences : description;
   const [generating, setGenerating] = useState(false);
   const title = novel?.displayTitle || entry?.title || novel?.title || "";
   const author = entry?.authors?.join("・") || novel?.author || "";
@@ -199,10 +201,14 @@ export function ManualCoverDialog({ novel, kind, entry, onSave, onClose }: Props
                   <input type="checkbox" checked={useOpening} disabled={busy} onChange={(event) => setUseOpening(event.target.checked)} />
                   冒頭の最大5話から題材を選ぶ
                 </label>
-                <textarea className="cover-prompt" aria-label="表紙の背景の説明" placeholder={useOpening ? "追加の希望（任意）　例　水彩画風、人物なし" : "例　星空と遠くの街を描いた縦長の水彩画。文字なし。"} rows={2} maxLength={2000} value={prompt}
-                  disabled={busy} onChange={(event) => setPrompt(event.target.value)} />
+                <label className="cover-prompt-field">
+                  {useOpening ? "画風・配色などの追加指定（任意）" : "表紙の背景の説明"}
+                  <textarea className="cover-prompt" rows={2} maxLength={2000} value={prompt} disabled={busy}
+                    placeholder={useOpening ? "例　アニメ風、明るめの配色、柔らかな光" : "例　星空と遠くの街を描いた縦長の水彩画。文字なし。"}
+                    onChange={(event) => (useOpening ? setPreferences : setDescription)(event.target.value)} />
+                </label>
                 <p>{useOpening
-                  ? "未読を含む冒頭最大5話の本文（各4,000文字まで）と希望を OpenRouter に送り、文章モデルで題材を選び、画像モデルで描きます。"
+                  ? "OpenRouter 経由で未読を含む冒頭最大5話の本文（各4,000文字まで）を文章モデルに送ります。追加指定は文章・画像の両モデルに送ります。"
                   : "入力した説明と構図の指定を OpenRouter に送ります。本文や抜粋を入力するとその内容も送信されます。"}保存しなくても生成ごとに料金がかかる場合があります。</p>
                 <button className="btn btn--tonal" type="button" disabled={busy || (!useOpening && !prompt.trim())} onClick={() => void generate("ai")}>
                   {generating ? "生成中…" : useOpening ? "本文を送信して背景を生成" : "説明を送信して背景を生成"}
