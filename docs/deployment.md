@@ -92,10 +92,18 @@ GOOGLE_BOOKS_API_KEY=...
 
 - `docker-compose.prod.yml` 自体は TLS や認証を終端せず、既定では `127.0.0.1` に bind する。
 - インターネットへ公開する場合は、Caddy、Traefik、Nginx、Cloudflare Tunnel、VPN など任意の前段で TLS と認証を設定する。
-- 作品メモの画像添付は1枚10 MiBまで。multipart の付加情報を含め、同梱の Nginx では添付先のリクエスト上限を11 MiBに設定している。前段でも添付先のリクエスト上限を11 MiB以上に設定する。
-- 手動表紙のアップロードは画像1枚8 MiBまで。同梱の Nginx に合わせ、前段でも `PUT /api/library/novels/{novelId}/publications/manual-cover` のリクエスト上限を8 MiB以上に設定する。
-- ライブラリ取り込みは同梱の Nginx と viewer-api で JSON リクエスト上限を4 MiBに設定している。前段でも `/api/library/import` のリクエスト上限を4 MiB以上に設定する。
 - `novel-fetcher` の `33006` は publish しない。取得 sidecar 操作は `viewer-api` の `/api/fetcher/*` 経由に限定する。
+
+前段プロキシでは、同梱の Nginx に合わせて各パスのリクエストボディの上限を次の値以上に設定する。
+
+| 用途 | メソッドとパス | 必要な上限 |
+| --- | --- | ---: |
+| EPUB のアップロード | `POST /api/library/epub-imports` | 200 MiB |
+| 作品メモの画像添付 | `POST /api/library/novels/{novelId}/memo-assets` | 11 MiB |
+| 手動表紙のアップロード | `PUT /api/library/novels/{novelId}/publications/manual-cover` | 8 MiB |
+| ライブラリ取り込み（JSON） | `POST /api/library/import` | 4 MiB |
+
+作品メモの画像は1枚 10 MiB まで。multipart の付加情報を含めて 11 MiB を確保する。ライブラリ取り込みは viewer-api でも JSON の上限を 4 MiB に設定している。
 
 ## backup と restore
 
