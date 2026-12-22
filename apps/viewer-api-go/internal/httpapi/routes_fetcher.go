@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
@@ -245,6 +246,11 @@ func boolPointerValue(value *bool, fallback bool) bool {
 }
 
 func writeFetcherCommandError(w http.ResponseWriter, err error, fallback string) {
+	if errors.Is(err, fetchercommands.ErrExtractionStop) {
+		log.Printf("viewer-api-go: requestId=%q error=%q", w.Header().Get(apiRequestIDHeader), err)
+		writeError(w, http.StatusInternalServerError, "人物・用語の抽出を停止できなかったため、作品を削除しませんでした。viewer-api のログを確認してください。")
+		return
+	}
 	var missing fetchercommands.MissingNovelsError
 	if errors.As(err, &missing) {
 		details := map[string]any{

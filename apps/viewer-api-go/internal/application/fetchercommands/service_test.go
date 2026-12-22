@@ -524,7 +524,7 @@ func TestRemoveDoesNotCallFetcherIfExtractionStopFails(t *testing.T) {
 	service := NewService(client, fakeResolver{"a": "1"}).WithExtractionStopper(appextraction.NewJobCoordinator(t.TempDir(), nil))
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := service.Remove(ctx, []string{"a"}, true); err == nil || client.removeIDs != nil {
+	if _, err := service.Remove(ctx, []string{"a"}, true); !errors.Is(err, ErrExtractionStop) || !errors.Is(err, context.Canceled) || client.removeIDs != nil {
 		t.Fatalf("remove after cancellation: %v, %v", client.removeIDs, err)
 	}
 }

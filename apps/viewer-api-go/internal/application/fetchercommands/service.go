@@ -3,6 +3,7 @@ package fetchercommands
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
 )
 
+var ErrExtractionStop = errors.New("failed to stop extraction before novel removal")
 var ErrWorkIDResolverUnavailable = errors.New("fetcher work ID resolver unavailable")
 
 type InvalidFetcherWorkIDError struct {
@@ -202,7 +204,7 @@ func (s *Service) Remove(ctx context.Context, novelIDs []string, withFiles bool)
 	}
 	if s.extraction != nil {
 		if err := s.extraction.StopForRemoval(ctx, novelIDs); err != nil {
-			return RemoveResult{}, errors.New("failed to stop extraction before novel removal")
+			return RemoveResult{}, fmt.Errorf("%w: %w", ErrExtractionStop, err)
 		}
 	}
 	result, err := s.client.Remove(ctx, workIDs.asStrings(), withFiles)
