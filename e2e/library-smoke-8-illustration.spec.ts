@@ -12,7 +12,7 @@ setupLibrarySmokeSuite(test);
 test.use({ serviceWorkers: "block" });
 
 test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚ずつ削除できる", async ({ page, request }, testInfo) => {
-  let position: { afterBlock: number; contentEtag: string };
+  let position: { afterBlock: number; beforeBreak?: number; contentEtag: string };
   const scenes = [
     { assetId: `${"a".repeat(64)}.png`, memoId: "memo_fixture_first", scene: "門で待つ旅人" },
     { assetId: `${"b".repeat(64)}.png`, memoId: "memo_fixture_second", scene: "夜の橋" }
@@ -26,6 +26,11 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
     const response = await route.fetch();
     const { sourceContentEtag, ...cached } = await response.json();
     sourceEtag = sourceContentEtag;
+    // A single paragraph spanning pages with explicit line breaks, as in some EPUBs.
+    const blocks = cached.readerDocument.blocks;
+    const body = blocks.filter((block: { type: string; section: string }) => block.type === "paragraph" && block.section === "body");
+    const inlines = body.flatMap((block: { inlines: unknown[] }) => [...block.inlines, { type: "lineBreak" }, { type: "lineBreak" }]);
+    cached.readerDocument.blocks = [...blocks.slice(0, blocks.indexOf(body[0])), { ...body[0], inlines }];
     await route.fulfill({ response, json: cached });
   });
   await page.route("**/episodes/2/illustration/paragraph/plan", (route) => {
@@ -33,6 +38,7 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
     expect(sourceEtag).toBeTruthy();
     expect(position.contentEtag).toBe(sourceEtag);
     expect(position.afterBlock).toBeGreaterThan(0);
+    expect(position.beforeBreak).toBeGreaterThan(0);
     const index = planRequests++;
     return route.fulfill({
       json: {
@@ -125,6 +131,7 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
 
   const inlineImages = page.locator(".reader-episode-illustration img");
   await expect(inlineImages).toHaveCount(2);
+  await expect(page.locator(`[data-reader-break-offset="${saved[0].position.beforeBreak}"]`)).toHaveCount(1);
   await expect(page.locator(`[data-reader-block-index="${saved[0].position.afterBlock}"] + .reader-episode-illustration img`)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(0)).toHaveAttribute("src", new RegExp(scenes[0].assetId));
   await expect(inlineImages.nth(1)).toHaveAttribute("src", new RegExp(scenes[1].assetId));

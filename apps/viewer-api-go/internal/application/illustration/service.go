@@ -224,13 +224,60 @@ func (s *Service) PrepareAt(ctx context.Context, novel, episode string, position
 	return s.prepare(ctx, novel, episode, false, &position)
 }
 
-func validParagraph(body *library.EpisodeResponse, position *memos.IllustrationPosition) bool {
+// paragraphPrefix returns a local copy through the requested line. A link may
+// contain breaks too, so count them in the same reading order as the reader.
+func paragraphPrefix(body *library.EpisodeResponse, position *memos.IllustrationPosition) (library.ReaderBlock, bool) {
 	i := position.AfterBlock
 	if body == nil || position.ContentEtag == "" || position.ContentEtag != body.ContentEtag || i < 0 || i >= len(body.ReaderDocument.Blocks) {
-		return false
+		return library.ReaderBlock{}, false
 	}
 	block := body.ReaderDocument.Blocks[i]
-	return block.Type == "paragraph" && block.Section == "body" && readertextcache.BodyText(library.ReaderDocument{Blocks: []library.ReaderBlock{block}}) != ""
+	if block.Type != "paragraph" || block.Section != "body" || position.BeforeBreak < 0 {
+		return library.ReaderBlock{}, false
+	}
+	line := block
+	if position.BeforeBreak > 0 {
+		var prefix []library.ReaderInline
+		remaining, start := position.BeforeBreak, 0
+		var visit func([]library.ReaderInline)
+		visit = func(tokens []library.ReaderInline) {
+			for _, token := range tokens {
+				if remaining == 0 {
+					return
+				}
+				switch token.Type {
+				case "link":
+					visit(token.Children)
+				case "lineBreak":
+					remaining--
+					if remaining == 0 {
+						return
+					}
+					prefix = append(prefix, token)
+					start = len(prefix)
+				default:
+					prefix = append(prefix, token)
+				}
+			}
+		}
+		visit(block.Inlines)
+		if remaining != 0 {
+			return library.ReaderBlock{}, false
+		}
+		block.Inlines = prefix
+		line.Inlines = prefix[start:]
+	}
+	return block, readertextcache.BodyText(library.ReaderDocument{Blocks: []library.ReaderBlock{line}}) != ""
+}
+
+func withinPosition(saved, limit *memos.IllustrationPosition) bool {
+	if saved == nil || saved.ContentEtag != limit.ContentEtag {
+		return false
+	}
+	if saved.AfterBlock != limit.AfterBlock {
+		return saved.AfterBlock < limit.AfterBlock
+	}
+	return limit.BeforeBreak == 0 || (saved.BeforeBreak > 0 && saved.BeforeBreak <= limit.BeforeBreak)
 }
 
 func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool, position *memos.IllustrationPosition) (Plan, error) {
@@ -283,10 +330,11 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 		}
 		doc := body.ReaderDocument
 		if current && position != nil {
-			if !validParagraph(body, position) {
+			last, ok := paragraphPrefix(body, position)
+			if !ok {
 				return Plan{}, ErrPosition
 			}
-			doc.Blocks = doc.Blocks[:position.AfterBlock+1]
+			doc.Blocks = append(doc.Blocks[:position.AfterBlock:position.AfterBlock], last)
 		}
 		text := strings.TrimSpace(readertextcache.BodyText(doc))
 		if text == "" {
@@ -321,7 +369,7 @@ func (s *Service) prepare(ctx context.Context, novel, episode string, recap bool
 	messages := []ai.ChatMessage{{Role: "system", Content: instructions}, {Role: "user", Content: string(payload)}}
 	var previousNames []string
 	for _, memo := range saved {
-		if pos := memo.Source.Position; position != nil && (pos == nil || pos.ContentEtag != position.ContentEtag || pos.AfterBlock > position.AfterBlock) {
+		if position != nil && !withinPosition(memo.Source.Position, position) {
 			continue
 		}
 		if memo.Source.Scene != "" {
@@ -517,7 +565,7 @@ func (s *Service) generate(ctx context.Context, novel, episode string, request I
 			return Image{}, ErrPosition
 		}
 		body, err := s.library.GetEpisode(ctx, novel, target)
-		if err != nil || !validParagraph(body, plan.Position) {
+		if _, ok := paragraphPrefix(body, plan.Position); err != nil || !ok {
 			return Image{}, ErrPosition
 		}
 	}

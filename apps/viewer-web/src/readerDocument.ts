@@ -15,7 +15,7 @@ type PositionCursor = {
   value: number;
 };
 
-export type ReaderIllustration = { url: string; afterBlock?: number };
+export type ReaderIllustration = { url: string; afterBlock?: number; beforeBreak?: number };
 
 type RenderReaderDocumentOptions = {
   enableVisibilityFragments?: boolean;
@@ -480,6 +480,43 @@ function renderInlineTokens(tokens: ReaderInlineToken[], cursor: PositionCursor,
     .join("");
 }
 
+// Split only where an illustration is saved. Keep the break in the position
+// stream and reopen links on the other side without making the image a link.
+function renderIllustratedParagraph(
+  tokens: ReaderInlineToken[], index: number, cursor: PositionCursor, options: RenderReaderDocumentOptions, images: Map<number, string>
+): string {
+  type Chunk = { tokens: ReaderInlineToken[]; beforeBreak: number };
+  let breaks = 0;
+  function split(items: ReaderInlineToken[]): Chunk[] {
+    const chunks: Chunk[] = [];
+    let current: ReaderInlineToken[] = [];
+    function add(token: ReaderInlineToken, beforeBreak: number) {
+      current.push(token);
+      if (beforeBreak && images.has(beforeBreak)) {
+        chunks.push({ tokens: current, beforeBreak });
+        current = [];
+      }
+    }
+    for (const token of items) {
+      if (token.type === "link") {
+        for (const child of split(token.children)) {
+          add({ ...token, children: child.tokens }, child.beforeBreak);
+        }
+      } else {
+        add(token, token.type === "lineBreak" ? ++breaks : 0);
+      }
+    }
+    if (current.length) chunks.push({ tokens: current, beforeBreak: 0 });
+    return chunks;
+  }
+  const chunks = split(tokens);
+  return chunks.map(({ tokens, beforeBreak }, i) => {
+    const offset = i === 0 ? 0 : chunks[i - 1].beforeBreak;
+    const content = renderInlineTokens(tokens, cursor, options);
+    return `<p data-reader-block-index="${index}" data-reader-break-offset="${offset}">${content}</p>${images.get(beforeBreak) ?? ""}`;
+  }).join("");
+}
+
 function renderBlockHtml(block: ReaderBlock, index: number, cursor: PositionCursor, options: RenderReaderDocumentOptions): string {
   const enableVisibilityFragments = options.enableVisibilityFragments === true;
 
@@ -544,12 +581,19 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
 
   // Illustrations are local decoration, not part of the canonical reading-position stream.
   const images = new Map<number, string>();
-  for (const { url, afterBlock } of options.illustrationUrls ?? []) {
+  const inlineImages = new Map<number, Map<number, string>>();
+  for (const { url, afterBlock, beforeBreak } of options.illustrationUrls ?? []) {
     const src = sanitizeUrl(url);
     if (!src) continue;
     const index = afterBlock ?? -1;
     const image = `<p class="reader-episode-illustration"><img src="${escapeAttribute(src)}" alt="AI挿絵" title="AI挿絵" data-reader-pagination-fragment="image"></p>`;
-    images.set(index, (images.get(index) ?? "") + image);
+    if (beforeBreak && index >= 0) {
+      const byBreak = inlineImages.get(index) ?? new Map<number, string>();
+      byBreak.set(beforeBreak, (byBreak.get(beforeBreak) ?? "") + image);
+      inlineImages.set(index, byBreak);
+    } else {
+      images.set(index, (images.get(index) ?? "") + image);
+    }
   }
   const hasTitle = readerDocument.blocks.some((block) => block.type === "title");
   let pendingIllustration = images.get(-1) ?? "";
@@ -565,7 +609,11 @@ export function renderReaderDocumentHtml(readerDocument: ReaderDocument, options
       activeSection = nextSection;
     }
 
-    const html = renderBlockHtml(block, index, cursor, options) + (images.get(index) ?? "");
+    const byBreak = inlineImages.get(index);
+    const content = byBreak && block.type === "paragraph"
+      ? renderIllustratedParagraph(block.inlines, index, cursor, options, byBreak)
+      : renderBlockHtml(block, index, cursor, options);
+    const html = content + (images.get(index) ?? "");
     if (html.length === 0) {
       continue;
     }

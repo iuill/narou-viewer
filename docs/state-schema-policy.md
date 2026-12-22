@@ -247,7 +247,7 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 
 作品メモは schema version 3 で任意の `visible_from_episode_index`（10進数字文字列）を追加します。表示開始の話と出典の話は独立しています。v1 / v2 のメモに表示開始は補完しません。次回保存時に v3 へ更新します。更新前にサービスを停止して data root 全体をバックアップし、旧 build に戻す場合はそのバックアップ全体を復元してください。
 
-話のAI挿絵は作品メモの任意の `source` に `kind: episode_illustration`、`asset_id`、任意の場面名 `scene` と場面照合用の `scene_key`、任意の挿入位置 `position`（`after_block` と `content_etag`）を追加し、既存メモはそのまま読み取れます。前話の振り返りは `kind: episode_recap` と、対象話の `episode_index`、生成した短い `summary` を同じ任意の `source` に保持します。既存メモの事前移行は不要です。挿絵画像は既存のメモ添付として保存します。挿絵やワールドマップなどが参照する話 ID（`source.episode_index`）は schema version 2 以降、10進数字文字列として保存します。version 1 の整数形式も読み取れます。
+話のAI挿絵は作品メモの任意の `source` に `kind: episode_illustration`、`asset_id`、任意の場面名 `scene` と場面照合用の `scene_key`、任意の挿入位置 `position`（`after_block`、`content_etag`、任意の `before_break`）を追加し、既存メモはそのまま読み取れます。前話の振り返りは `kind: episode_recap` と、対象話の `episode_index`、生成した短い `summary` を同じ任意の `source` に保持します。既存メモの事前移行は不要です。挿絵画像は既存のメモ添付として保存します。挿絵やワールドマップなどが参照する話 ID（`source.episode_index`）は schema version 2 以降、10進数字文字列として保存します。version 1 の整数形式も読み取れます。
 
 - document schema version と `api_key_version` を独立管理する。
 - encrypted credential の restore には同じ `AI_GENERATION_SETTINGS_MASTER_PASSPHRASE` が必要である。

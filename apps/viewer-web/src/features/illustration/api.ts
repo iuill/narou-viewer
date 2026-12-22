@@ -2,7 +2,7 @@ import { requestJson } from "../../api/http";
 
 type Character = { name: string; appearance: string; evidence?: string; evidenceEpisodeNumber?: number; profileAppearance?: string };
 
-export type IllustrationPosition = { afterBlock: number; contentEtag: string };
+export type IllustrationPosition = { afterBlock: number; beforeBreak?: number; contentEtag: string };
 
 export type IllustrationPlan = {
   position?: IllustrationPosition;

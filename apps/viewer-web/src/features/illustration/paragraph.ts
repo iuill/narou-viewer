@@ -21,13 +21,27 @@ export function getIllustrationTarget(
   if (!visible) return null;
   for (const paragraph of viewport.querySelectorAll<HTMLElement>(".reader-prose-paged .reader-section-body > p[data-reader-block-index]")) {
     const parts = paragraph.querySelectorAll<HTMLElement>("[data-reader-position-start]");
-    const start = Number(parts[0]?.dataset.readerPositionStart);
-    const end = Number(parts[parts.length - 1]?.dataset.readerPositionEnd);
-    if (start < visible.end && end > visible.start && paragraph.textContent?.trim()) {
-      return {
-        position: { afterBlock: Number(paragraph.dataset.readerBlockIndex), contentEtag },
-        continues: end > visible.end
-      };
+    let breaks = Number(paragraph.dataset.readerBreakOffset ?? 0);
+    let start = Infinity;
+    let end = 0;
+    let hasText = false;
+    for (let i = 0; i <= parts.length; i++) {
+      const part = parts[i];
+      if (part && part.tagName !== "BR") {
+        start = Math.min(start, Number(part.dataset.readerPositionStart));
+        end = Number(part.dataset.readerPositionEnd);
+        if (part.textContent?.trim() || part.querySelector("img[alt]")) hasText = true;
+        continue;
+      }
+      if (hasText && start < visible.end && end > visible.start) {
+        const position: IllustrationPosition = { afterBlock: Number(paragraph.dataset.readerBlockIndex), contentEtag };
+        if (part) position.beforeBreak = breaks + 1;
+        return { position, continues: end > visible.end };
+      }
+      breaks++;
+      start = Infinity;
+      end = 0;
+      hasText = false;
     }
   }
   return null;

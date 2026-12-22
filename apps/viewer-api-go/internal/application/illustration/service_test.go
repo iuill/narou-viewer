@@ -468,7 +468,10 @@ func (l *paragraphLibrary) GetEpisode(ctx context.Context, novel, episode string
 	body, err := l.testLibrary.GetEpisode(ctx, novel, episode)
 	body.ContentEtag = "edition"
 	body.ReaderDocument.Blocks = append(body.ReaderDocument.Blocks,
-		library.ReaderBlock{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{{Type: "text", Text: "門を開いた"}}},
+		library.ReaderBlock{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{
+			{Type: "text", Text: "庭"}, {Type: "lineBreak"}, {Type: "lineBreak"},
+			{Type: "link", Children: []library.ReaderInline{{Type: "ruby", Text: "門を開いた"}, {Type: "lineBreak"}, {Type: "text", Text: "未読の続き"}}},
+		}},
 		library.ReaderBlock{Type: "paragraph", Section: "body", Inlines: []library.ReaderInline{{Type: "text", Text: "未読の結末"}}},
 		library.ReaderBlock{Type: "paragraph", Section: "body"}, library.ReaderBlock{Type: "image", Section: "body"})
 	return body, err
@@ -500,7 +503,12 @@ func TestParagraphBoundaryAndPersistence(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pos := memos.IllustrationPosition{AfterBlock: 1, ContentEtag: "edition"}
+	for _, br := range []int{-1, 2, 4} {
+		if _, err := s.PrepareAt(ctx, "novel", "4", memos.IllustrationPosition{AfterBlock: 1, BeforeBreak: br, ContentEtag: "edition"}); !errors.Is(err, ErrPosition) {
+			t.Fatal(br, err)
+		}
+	}
+	pos := memos.IllustrationPosition{AfterBlock: 1, BeforeBreak: 3, ContentEtag: "edition"}
 	plan, err := s.PrepareAt(ctx, "novel", "4", pos)
 	if err != nil || plan.Position == nil || *plan.Position != pos {
 		t.Fatal(plan, err)
@@ -517,7 +525,7 @@ func TestParagraphBoundaryAndPersistence(t *testing.T) {
 	if err != nil || len(gallery.Illustrations) != 1 || gallery.Illustrations[0].Position == nil || *gallery.Illustrations[0].Position != pos {
 		t.Fatal(gallery, err)
 	}
-	pos.AfterBlock = 0
+	pos.BeforeBreak = 1
 	if _, err = s.PrepareAt(ctx, "novel", "4", pos); !errors.Is(err, ErrPlan) || calls != 2 {
 		t.Fatal(err)
 	}

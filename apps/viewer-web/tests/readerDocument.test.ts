@@ -80,6 +80,25 @@ describe("readerDocument", () => {
     );
   });
 
+  it("keeps break positions, linked text and earlier illustrations when inserting between lines", () => {
+    const book: ReaderDocument = { version: 1, blocks: [{ type: "paragraph", section: "body", inlines: [
+      { type: "link", href: "/", children: [{ type: "text", text: "甲" }, { type: "lineBreak" }, { type: "text", text: "乙" }] },
+      { type: "lineBreak" }, { type: "text", text: "丙" }
+    ] }] };
+    const html = renderReaderDocumentHtml(book, { illustrationUrls: [
+      { url: "/end.png", afterBlock: 0 },
+      { url: "/b.png", afterBlock: 0, beforeBreak: 2 },
+      { url: "/a.png", afterBlock: 0, beforeBreak: 1 }
+    ] });
+    const doc = new JSDOM(html).window.document;
+    expect([...doc.querySelectorAll("p")].map((p) => p.textContent || p.querySelector("img")?.getAttribute("src")))
+      .toEqual(["甲", "/a.png", "乙", "/b.png", "丙", "/end.png"]);
+    expect([...doc.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["甲", "乙"]);
+    expect([...doc.querySelectorAll<HTMLElement>("[data-reader-position-start]")].map((el) => el.dataset.readerPositionStart))
+      .toEqual(["0", "1", "2", "3", "4"]);
+    expect(doc.querySelector('[data-reader-break-offset="2"]')?.textContent).toBe("丙");
+  });
+
   it("drops unsafe href values from rendered inline links", () => {
     const readerDocument: ReaderDocument = {
       version: 1,
