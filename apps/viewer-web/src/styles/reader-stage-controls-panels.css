@@ -1703,7 +1703,6 @@
   width: 100%;
   height: 2.5rem;
   min-height: 2.5rem;
-  padding: 0.55rem 0.8rem;
   writing-mode: horizontal-tb;
   text-orientation: mixed;
   line-height: 1.2;
@@ -1827,12 +1826,8 @@
 .reader-extraction-filter select {
   height: 2.35rem;
   min-height: 2.35rem;
-  padding: 0 0.7rem;
+  padding-block: 0;
   line-height: 2.35rem;
-  border: 1px solid var(--reader-surface-border);
-  border-radius: 12px;
-  background: var(--surface-raised);
-  color: inherit;
 }
 
 .reader-character-job-items,

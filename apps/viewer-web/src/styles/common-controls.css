@@ -92,6 +92,9 @@
 
 .btn:disabled,
 .file-input:disabled,
+.reader-character-field :is(input, select):disabled,
+.reader-extraction-filter select:disabled,
+.epub-form :is(input:not([type="file"]), select):disabled,
 :is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
 .reader-fab:disabled {
   cursor: not-allowed;
@@ -111,6 +114,7 @@
 
 .file-input::file-selector-button {
   margin-inline-end: var(--space-2);
+  border-color: var(--accent);
   font: inherit;
   cursor: pointer;
 }
@@ -119,6 +123,7 @@
   cursor: not-allowed;
 }
 
+.epub-form :is(input:not([type="file"]), select),
 .download-form-field :is(input, select),
 .library-filter-field input,
 .publication-form input,
@@ -126,6 +131,8 @@
 .reader-settings-field select,
 .reader-settings-replacement-row input,
 .reader-ai-form textarea,
+.reader-character-field :is(input, select),
+.reader-extraction-filter select,
 .memo-editor :is(textarea, select, input:not([type="file"], [type="checkbox"])) {
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-3);
@@ -134,6 +141,20 @@
   background: var(--surface-field);
   color: var(--text);
   font-size: var(--font-md);
+}
+
+/* WebKit paints a native button over the field color. Keep the native arrow in forced colors. */
+@media (forced-colors: none) {
+  :is(.epub-form, .download-form-field, .reader-settings-field, .reader-character-field, .reader-extraction-filter, .memo-editor) select:not([multiple], [size]) {
+    appearance: none;
+    padding-right: 2rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-position: right 17px center, right 12px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
 }
 
 :where(input, textarea)::placeholder {
@@ -317,8 +338,8 @@
 
 /* Status callouts share a treatment without changing their positioning or semantics. */
 .reader-notice {
-  --callout-tone: var(--info);
-  --callout-surface: var(--info-soft);
+  --callout-tone: var(--accent);
+  --callout-surface: var(--tonal-bg);
 }
 
 .storage-usage-warning,

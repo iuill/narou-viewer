@@ -258,6 +258,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
             <label>
               リフロー型 EPUB（各 200 MiB まで）
               <input
+                className="file-input"
                 type="file"
                 accept=".epub,application/epub+zip"
                 multiple
