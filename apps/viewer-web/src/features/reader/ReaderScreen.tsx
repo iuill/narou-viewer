@@ -546,7 +546,7 @@ export function ReaderScreen(props: ReaderScreenModel) {
   const previousEpisodeIndex = previousTocEpisode?.episodeIndex ?? null;
   const selectionIsCurrent = selection !== null && selection.episode === episode &&
     selection.page === displayedPageNumber && hasStableReaderEpisode;
-  const selectionBoundary = volumeBoundary ? volumeBoundary.boundary : spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
+  const readingBoundary = volumeBoundary ? volumeBoundary.boundary : spoilerIncludeCurrentEpisode ? selectedEpisodeIndex : previousEpisodeIndex;
 
   useEffect(() => {
     if (isReaderSelectionOpen && !selectionIsCurrent) {
@@ -973,6 +973,7 @@ export function ReaderScreen(props: ReaderScreenModel) {
               <WorldMapPanel
                 episodes={selectedToc?.episodes}
                 episodeIndex={selectedEpisodeIndex}
+                boundaryEpisodeIndex={readingBoundary}
                 isFirstEpisode={selectedTocEpisodePosition === 0}
                 volume={volumeBoundary}
                 includeCurrentEpisode={spoilerIncludeCurrentEpisode}
@@ -1002,9 +1003,9 @@ export function ReaderScreen(props: ReaderScreenModel) {
         {isReaderSelectionOpen && selectionIsCurrent ? (
           <ReaderPanelWorkspaceContext.Provider value={null}>
             <ReaderSelectionPanel
-              boundary={selectionBoundary}
+              boundary={readingBoundary}
               canAskAi={!readerAiAssistantUnavailableMessage}
-              key={JSON.stringify([selection.episode.novelId, selectionBoundary, selection.text])}
+              key={JSON.stringify([selection.episode.novelId, readingBoundary, selection.text])}
               novelId={selection.episode.novelId}
               onAskAi={() => askAiAboutSelection(selection.text)}
               onClose={() => {

@@ -45,6 +45,7 @@ export function WorldMapPanel({
   novelId,
   episodeIndex,
   volume,
+  boundaryEpisodeIndex,
   isFirstEpisode,
   includeCurrentEpisode,
   onIncludeCurrentEpisodeChange,
@@ -56,6 +57,7 @@ export function WorldMapPanel({
   novelId: string;
   episodeIndex: string;
   volume?: VolumeBoundary;
+  boundaryEpisodeIndex: string | null;
   isFirstEpisode: boolean;
   includeCurrentEpisode: boolean;
   onIncludeCurrentEpisodeChange: (include: boolean) => void;
@@ -112,19 +114,18 @@ export function WorldMapPanel({
     };
   }, [dirty, onDirtyChange]);
 
-  const volumeEnd = volume?.boundary ?? undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the attempt counter explicitly requests the same preview again.
   useEffect(() => {
     const controller = new AbortController();
     setPreview(null);
     setPreviewError("");
-    if (isFirstEpisode && !includeCurrentEpisode) return;
-    void previewWorldMap(novelId, episodeIndex, includeCurrentEpisode, controller.signal, volumeEnd).then(
+    if (!boundaryEpisodeIndex) return;
+    void previewWorldMap(novelId, episodeIndex, boundaryEpisodeIndex, controller.signal).then(
       (next) => { if (!controller.signal.aborted) setPreview(next); },
       (failure: unknown) => { if (!controller.signal.aborted) setPreviewError(message(failure)); }
     );
     return () => controller.abort();
-  }, [novelId, episodeIndex, includeCurrentEpisode, isFirstEpisode, previewAttempt, volumeEnd]);
+  }, [novelId, episodeIndex, boundaryEpisodeIndex, previewAttempt]);
 
   const imageModel = preview?.imageModel;
   useEffect(() => {
@@ -234,7 +235,7 @@ export function WorldMapPanel({
     { message: previewError || "ネタバレ境界を確認中…", error: Boolean(previewError) }
   );
   const hasExtractedTerms = preview !== null && (preview.termsReady || preview.termsProcessedThrough > 0);
-  const canStart = boundary.canSubmit && preview !== null && (hasExtractedTerms || preview.termsStatusUnknown || searchOnly) && !busy && !running;
+  const canStart = boundary.canSubmit && preview !== null && preview.boundaryEpisodeIndex === boundaryEpisodeIndex && (hasExtractedTerms || preview.termsStatusUnknown || searchOnly) && !busy && !running;
   const termsNotice = preview?.termsStatusUnknown
     ? "用語の抽出状況は生成開始時に確認します。本文検索だけで続けることもできます。"
     : preview && preview.termsProcessedThrough > 0

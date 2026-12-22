@@ -35,9 +35,11 @@ AI 生成設定のプロファイルに OpenRouter Images API 対応のモデル
 
 以下は `/api/library/novels/{novelId}/world-maps` からの相対パスです。話 ID は目次の数字文字列です。
 
+プレビューと生成開始では、現在話と参照上限の両方を明示します。画面は目次順で前話・前巻末・現在話のいずれかを選び、上限が決まらない間はリクエストを送りません。上限の省略・空文字は HTTP 400、目次にない話や現在話より後の上限は HTTP 422 になります。
+
 | メソッド | パス | 内容 |
 | --- | --- | --- |
-| GET | `/preview` | `currentEpisodeIndex` と任意の `spoilerBoundaryEpisodeIndex` から境界、用語抽出状況、利用できるテキスト・画像モデルを確認。用語の境界判定は生成開始時と共通で、プレビューでは用語の行を読まない。`termsReady` は用語が指定話まで揃っているかを示す。途中までなら `termsProcessedThrough` が正の値となり、その範囲の用語で開始できる。保存状態を確認できない場合は `termsStatusUnknown: true`。旧 YAML は利用できる用語なしとして扱う |
+| GET | `/preview` | `currentEpisodeIndex` と `spoilerBoundaryEpisodeIndex` から境界、用語抽出状況、利用できるテキスト・画像モデルを確認。用語の境界判定は生成開始時と共通で、プレビューでは用語の行を読まない。`termsReady` は用語が指定話まで揃っているかを示す。途中までなら `termsProcessedThrough` が正の値となり、その範囲の用語で開始できる。保存状態を確認できない場合は `termsStatusUnknown: true`。旧 YAML は利用できる用語なしとして扱う |
 | GET | `/image-pricing` | 現在の画像モデルと、取得できる場合は画像1枚の目安料金を返す |
 | POST | `/sessions` | 同じ境界指定、`stylePreset`、`mode` を送り 202 とセッションを受け取る。画像付きは `mode: "full"` と `candidateCount`、プロンプトのみは `mode: "prompt_only"`。本文検索だけで続ける場合は `searchOnly: true` |
 | GET | `/sessions` | 作品の生成履歴 |

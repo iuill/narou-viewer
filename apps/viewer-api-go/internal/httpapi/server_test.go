@@ -1895,9 +1895,10 @@ func TestServerValidationAndErrorPaths(t *testing.T) {
 
 	requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{}, http.StatusBadRequest)
 	requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
-		"message":             "hello",
-		"currentEpisodeIndex": "999",
-		"position":            0,
+		"message":                     "hello",
+		"currentEpisodeIndex":         "999",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    0,
 	}, http.StatusBadRequest)
 	requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
 		"message":                     "hello",
@@ -1927,9 +1928,10 @@ func TestServerValidationAndErrorPaths(t *testing.T) {
 		t.Fatalf("reader assistant should reject missing LLM settings: %+v", assistant)
 	}
 	assistantStream := requestRaw(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat/stream", map[string]any{
-		"message":             "hello",
-		"currentEpisodeIndex": "1",
-		"position":            0,
+		"message":                     "hello",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    0,
 	}, http.StatusOK)
 	if !strings.Contains(assistantStream, `"type":"error"`) ||
 		!strings.Contains(assistantStream, `読書AIはLLM連携が未設定`) ||
@@ -2435,9 +2437,10 @@ func TestReaderAssistantUsesConfiguredOpenRouterProvider(t *testing.T) {
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
-		"message":             "hello",
-		"currentEpisodeIndex": "1",
-		"position":            0,
+		"message":                     "hello",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    0,
 	}, http.StatusOK)
 	if response["generationMode"] != "remote" || response["answer"] != "OpenRouterからの応答です。" || response["runId"] == nil {
 		t.Fatalf("reader assistant should use fake OpenRouter provider: %+v", response)
@@ -2557,9 +2560,10 @@ func TestReaderAssistantRunsOpenRouterToolLoop(t *testing.T) {
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
-		"message":             "1話を見たい",
-		"currentEpisodeIndex": "1",
-		"position":            0,
+		"message":                     "1話を見たい",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    0,
 	}, http.StatusOK)
 	if response["answer"] != "1話を確認しました。" || providerCalls != 2 {
 		t.Fatalf("reader assistant should complete after a tool loop: response=%+v providerCalls=%d", response, providerCalls)
@@ -2638,9 +2642,10 @@ func TestAIGenerationEnabledRoutesUseSettingsEndpointAndFakeOpenRouter(t *testin
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	readerStream := requestRaw(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat/stream", map[string]any{
-		"message":             "現在話を確認して",
-		"currentEpisodeIndex": "1",
-		"position":            0,
+		"message":                     "現在話を確認して",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    0,
 	}, http.StatusOK)
 	readerEvents := decodeNDJSONEvents(t, readerStream)
 	readerResultIndex := eventIndex(readerEvents, "result", "")
@@ -2726,17 +2731,19 @@ func TestReaderAssistantReportsConfiguredOpenRouterFailure(t *testing.T) {
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
-		"message":             "hello",
-		"currentEpisodeIndex": "1",
-		"position":            0,
+		"message":                     "hello",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    0,
 	}, http.StatusBadGateway)
 	if !strings.Contains(response["error"].(string), "OpenRouter responded with 400") {
 		t.Fatalf("unexpected reader assistant OpenRouter failure: %+v", response)
 	}
 	stream := requestRaw(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat/stream", map[string]any{
-		"message":             "hello",
-		"currentEpisodeIndex": "1",
-		"position":            0,
+		"message":                     "hello",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    0,
 	}, http.StatusOK)
 	if !strings.Contains(stream, `"type":"error"`) || !strings.Contains(stream, `OpenRouter responded with 400`) {
 		t.Fatalf("unexpected reader assistant failure stream: %s", stream)
@@ -2828,9 +2835,10 @@ func TestReaderAssistantUsesRequestedPositionForCurrentExcerpt(t *testing.T) {
 	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
-		"message":             "現在位置について",
-		"currentEpisodeIndex": "1",
-		"position":            len([]rune(prefix)),
+		"message":                     "現在位置について",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
+		"position":                    len([]rune(prefix)),
 	}, http.StatusOK)
 	currentTool := response["toolResults"].([]any)[0].(map[string]any)
 	currentResult := currentTool["result"].(map[string]any)
@@ -3691,8 +3699,9 @@ func TestReaderAssistantSettingsCryptoErrorReturnsServiceUnavailable(t *testing.
 	novelID := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
 
 	response := requestJSON(t, handler, http.MethodPost, "/api/library/novels/"+novelID+"/reader-assistant/chat", map[string]any{
-		"message":             "hello",
-		"currentEpisodeIndex": "1",
+		"message":                     "hello",
+		"currentEpisodeIndex":         "1",
+		"spoilerBoundaryEpisodeIndex": "1",
 	}, http.StatusServiceUnavailable)
 	if response["error"] != "AI generation settings could not be decrypted." {
 		t.Fatalf("reader assistant crypto error should be generic: %+v", response)

@@ -17,7 +17,11 @@ func (s *Server) handleWorldMap(w http.ResponseWriter, r *http.Request, novelID 
 			return
 		}
 		query := r.URL.Query()
-		result, err := s.worldMap.Preview(r.Context(), novelID, worldmap.Request{Current: query.Get("currentEpisodeIndex"), Boundary: query.Get("spoilerBoundaryEpisodeIndex")})
+		input := worldmap.Request{Current: query.Get("currentEpisodeIndex"), Boundary: query.Get("spoilerBoundaryEpisodeIndex")}
+		if !validReadingIndexes(w, input.Current, input.Boundary) {
+			return
+		}
+		result, err := s.worldMap.Preview(r.Context(), novelID, input)
 		writeWorldMapResult(w, http.StatusOK, result, err)
 	case len(parts) == 1 && parts[0] == "image-pricing":
 		if methodOnly(w, r, http.MethodGet) {
@@ -32,6 +36,9 @@ func (s *Server) handleWorldMap(w http.ResponseWriter, r *http.Request, novelID 
 			r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 			input, ok := decodeJSONOrBadRequest[worldmap.Request](w, r)
 			if !ok {
+				return
+			}
+			if !validReadingIndexes(w, input.Current, input.Boundary) {
 				return
 			}
 			if input.Mode != "prompt_only" && input.Mode != "full" || input.Mode == "full" && (input.CandidateCount < 1 || input.CandidateCount > 4) {

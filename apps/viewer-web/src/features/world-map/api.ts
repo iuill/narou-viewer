@@ -49,10 +49,8 @@ function path(novelId: string) {
   return `/api/library/novels/${encodeURIComponent(novelId)}/world-maps`;
 }
 
-export function previewWorldMap(novelId: string, current: string, includeCurrent: boolean, signal: AbortSignal, boundary?: string) {
-  const query = new URLSearchParams({ currentEpisodeIndex: current });
-  if (boundary) query.set("spoilerBoundaryEpisodeIndex", boundary);
-  else if (includeCurrent) query.set("spoilerBoundaryEpisodeIndex", current);
+export function previewWorldMap(novelId: string, current: string, boundary: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ currentEpisodeIndex: current, spoilerBoundaryEpisodeIndex: boundary });
   return requestJson<WorldMapPreview>(`${path(novelId)}/preview?${query}`, { signal }, "ネタバレ境界を確認できませんでした。");
 }
 

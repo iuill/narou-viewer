@@ -33,7 +33,7 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
     const query = new URL(route.request().url()).searchParams;
     expect(query.has("includeImageCost")).toBe(false);
     expect(query.get("currentEpisodeIndex")).toBe("2");
-    expect(query.has("spoilerBoundaryEpisodeIndex")).toBe(false);
+    expect(query.get("spoilerBoundaryEpisodeIndex")).toBe("1");
     await previewGate;
     if (!previewAvailable) {
       await route.fulfill({ status: 502, contentType: "text/html", body: "<html>502 Bad Gateway</html>" });

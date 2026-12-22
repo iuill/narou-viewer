@@ -199,6 +199,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 ## 6. API 境界（viewer-api）
 
 - 命名規約: API の `{episodeIndex}` は `toc.yaml` の `episode_index` または `index` に対応する 10 進数字文字列を指す。
+- 読書AI、地図、人物・用語一覧、選択テキストの照会は、`library.ReadingScope` で目次順の参照上限を確定する。一覧と照会では `upToEpisodeIndex` を上限とする。読書AIと地図では `currentEpisodeIndex` と `spoilerBoundaryEpisodeIndex` が必須で、境界を省略する旧クライアントは更新が必要。既存の Web client は POST で両方を送信済みのため、mutation の契約バージョンは据え置く。
 - Web client は `/api/*` への共通 request header として `x-narou-viewer-api-contract-version` と `x-narou-viewer-client-build` を送る。`viewer-api` は unsafe method の `/api/*` mutation で現行 contract version を要求し、古い client には `426`、`CLIENT_UPDATE_REQUIRED`、`x-narou-viewer-reload-required: 1` を返して PWA / stale bundle の更新を促す。
 - JSON error response は原則 `error`, `code`, `message`, 任意の `details`, `requestId` を含む共通 envelope で返す。`viewer-api` は `/api/*` response に `X-Request-Id` を付与し、client が valid な `X-Request-Id` を送った場合は同じ値を応答 header と error body の `requestId` に反映する。
 
