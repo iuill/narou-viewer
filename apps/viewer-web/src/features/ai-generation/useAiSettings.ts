@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { fetchAiGenerationSettings, putAiGenerationPreferredMode, putAiGenerationSettings } from "./api";
 import type { AiGenerationSettingsResponse } from "./types";
 import type { RuntimeStatusResponse } from "../runtime/types";
 import {
   createAiGenerationProfileDraft,
   getActiveAiGenerationSettingsProfile,
+  getAiGenerationModeLabel,
   getAiGenerationSummary,
   getAiGenerationTriggerSummary,
   toAiGenerationProfileDraft,
@@ -64,42 +65,47 @@ export function useAiSettings({
   );
   const activeSettingsProfile = useMemo(() => getActiveAiGenerationSettingsProfile(settings), [settings]);
 
-  const loadSettings = useCallback(async (options?: { background?: boolean }) => {
-    const isBackground = options?.background === true;
-    if (!isBackground) {
-      setIsSettingsLoading(true);
-    }
-
+  // Opening settings can overlap the initial fetch. Only the latest read may
+  // update the form, and writes must not race a refresh from another view.
+  const activeRequest = useRef<symbol | "saving" | null>(null);
+  const loadSettings = useCallback(async () => {
+    if (activeRequest.current === "saving") return;
+    const request = Symbol();
+    activeRequest.current = request;
+    setIsSettingsLoading(true);
     try {
       const nextSettings = await fetchAiGenerationSettings();
+      if (activeRequest.current !== request) return;
       setSettings(nextSettings);
+      setPreferredMode(nextSettings.preferredMode);
       setSettingsError(null);
     } catch (loadError) {
+      if (activeRequest.current !== request) return;
       setSettingsError(loadError instanceof Error ? loadError.message : "Unknown error");
     } finally {
-      if (!isBackground) {
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
         setIsSettingsLoading(false);
       }
     }
   }, []);
 
-  const applySettings = useCallback((nextSettings: AiGenerationSettingsResponse) => {
-    setPreferredMode(nextSettings.preferredMode);
-    setSharedOpenRouterDraft(toAiGenerationSharedProviderDraft(nextSettings.settings.sharedProviders?.openrouter));
+  const applySettings = useCallback((nextSettings: AiGenerationSettingsResponse["settings"]) => {
+    setSharedOpenRouterDraft(toAiGenerationSharedProviderDraft(nextSettings.sharedProviders?.openrouter));
     setSharedGoogleBooksDraft(
-      toAiGenerationSharedProviderDraft(nextSettings.settings.sharedProviders?.googleBooks, "googleBooks")
+      toAiGenerationSharedProviderDraft(nextSettings.sharedProviders?.googleBooks, "googleBooks")
     );
-    const nextDrafts = nextSettings.settings.profiles.map((profile) => toAiGenerationProfileDraft(profile));
+    const nextDrafts = nextSettings.profiles.map((profile) => toAiGenerationProfileDraft(profile));
     setProfileDrafts(nextDrafts);
     setExtractionStrategyModelsDraft({
-      nameDiscoveryModelId: nextSettings.settings.extractionStrategyModels?.nameDiscoveryModelId ?? "",
-      fallbackModelId: nextSettings.settings.extractionStrategyModels?.fallbackModelId ?? "",
-      fallbackModel2Id: nextSettings.settings.extractionStrategyModels?.fallbackModel2Id ?? ""
+      nameDiscoveryModelId: nextSettings.extractionStrategyModels?.nameDiscoveryModelId ?? "",
+      fallbackModelId: nextSettings.extractionStrategyModels?.fallbackModelId ?? "",
+      fallbackModel2Id: nextSettings.extractionStrategyModels?.fallbackModel2Id ?? ""
     });
     setExtractionRuntimeDraft({
-      parallelRequestConcurrency: nextSettings.settings.extractionRuntime?.parallelRequestConcurrency ?? 0
+      parallelRequestConcurrency: nextSettings.extractionRuntime?.parallelRequestConcurrency ?? 0
     });
-    const nextSelectedProfileId = nextSettings.settings.selectedProfileId ?? nextSettings.settings.profiles[0]?.id ?? "";
+    const nextSelectedProfileId = nextSettings.selectedProfileId ?? nextSettings.profiles[0]?.id ?? "";
     setSelectedProfileId(nextSelectedProfileId);
     setEditingProfileId((current) => (current && nextDrafts.some((profile) => profile.id === current) ? current : nextSelectedProfileId));
     return { nextDrafts, nextSelectedProfileId };
@@ -139,10 +145,11 @@ export function useAiSettings({
 
   const changePreferredMode = useCallback(
     async (nextMode: "llm" | "heuristic") => {
-      if (nextMode === preferredMode || isModeSaving) {
+      if (nextMode === preferredMode || activeRequest.current !== null) {
         return;
       }
 
+      activeRequest.current = "saving";
       const previousMode = preferredMode;
       setPreferredMode(nextMode);
       setIsModeSaving(true);
@@ -152,6 +159,11 @@ export function useAiSettings({
       try {
         const payload = await putAiGenerationPreferredMode(nextMode);
         setPreferredMode(payload.preferredMode);
+        setSettings((current) => current && {
+          ...current,
+          preferredMode: payload.preferredMode,
+          effectiveGenerationMode: payload.effectiveGenerationMode
+        });
         if (payload.preferredMode === "heuristic") {
           setSettingsError(null);
         }
@@ -165,13 +177,16 @@ export function useAiSettings({
         setPreferredMode(previousMode);
         setSettingsError(saveError instanceof Error ? saveError.message : "Unknown error");
       } finally {
+        activeRequest.current = null;
         setIsModeSaving(false);
       }
     },
-    [isModeSaving, preferredMode, refreshRuntimeStatus]
+    [preferredMode, refreshRuntimeStatus]
   );
 
   const saveSettings = useCallback(async () => {
+    if (activeRequest.current !== null) return;
+    activeRequest.current = "saving";
     setIsSettingsSaving(true);
     setSettingsError(null);
     setNotice(null);
@@ -221,6 +236,7 @@ export function useAiSettings({
         }
       });
       setSettings(nextSettings);
+      setPreferredMode(nextSettings.preferredMode);
       try {
         await refreshRuntimeStatus();
       } catch (runtimeStatusError) {
@@ -230,6 +246,7 @@ export function useAiSettings({
     } catch (saveError) {
       setSettingsError(saveError instanceof Error ? saveError.message : "Unknown error");
     } finally {
+      activeRequest.current = null;
       setIsSettingsSaving(false);
     }
   }, [
@@ -244,7 +261,20 @@ export function useAiSettings({
     sharedOpenRouterDraft.apiKeyInput
   ]);
 
+  const isReaderAiAssistantAvailable = settings?.effectiveGenerationMode === "openrouter";
+  const readerAiAssistantUnavailableMessage = isReaderAiAssistantAvailable
+    ? null
+    : settingsError
+      ? "読書AIの利用可否を確認できません。AI機能の設定を確認してください。"
+      : settings
+        ? `読書AIはLLM連携時のみ利用できます。現在の生成方法は${getAiGenerationModeLabel(settings.effectiveGenerationMode)}です。AI機能の設定でOpenRouter APIキーとモデルを設定してください。`
+        : "読書AIの利用可否を確認しています。";
+
   return {
+    readerAiAssistant: {
+      isAvailable: isReaderAiAssistantAvailable,
+      unavailableMessage: readerAiAssistantUnavailableMessage
+    },
     activeSettingsProfile,
     addProfile,
     applySettings,

@@ -75,6 +75,8 @@ describe("frontend App composition architecture", () => {
     const libraryWorkspace = readSource("apps/viewer-web/src/screens/library/useLibraryWorkspaceModel.ts");
     const readerWorkspace = readSource("apps/viewer-web/src/screens/reader/useReaderWorkspaceModel.tsx");
 
+    expect(libraryWorkspace).not.toContain("applyReaderAiAssistantAvailability");
+    expect(readerWorkspace).not.toContain("isReaderAiAssistantAvailable: false");
     expect(libraryWorkspace).not.toContain("setAiReaderAssistant");
     expect(readerWorkspace).not.toContain("setAiReaderAssistant");
     expect(readerWorkspace).not.toMatch(/useState<[^>]*ReaderAiAssistantAvailability/);

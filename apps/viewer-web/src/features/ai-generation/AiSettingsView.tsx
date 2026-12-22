@@ -74,6 +74,14 @@ export function AiSettingsView({
   isAiGenerationSettingsSaving,
   onSaveAiGenerationSettings
 }: AiSettingsViewProps) {
+  const settingsBusy = isAiGenerationSettingsLoading || isAiGenerationSettingsSaving || isAiGenerationModeSaving;
+  const modeNotice = isAiGenerationSettingsLoading
+    ? "設定を読み込んでいます。"
+    : isAiGenerationSettingsSaving
+      ? "プロファイル設定を保存しています。"
+      : isAiGenerationModeSaving
+        ? "連携モードを反映中です。"
+        : "連携モードは切り替えるとすぐに反映されます。";
   const savedSettings = aiGenerationSettings?.settings;
   const activeProfile = savedSettings?.profiles.find((profile) => profile.id === savedSettings.selectedProfileId);
   return <div className="ai-workspace-body">
@@ -94,7 +102,7 @@ export function AiSettingsView({
             <div className="mode-toggle ai-generation-mode-toggle">
               <button
                 aria-pressed={aiGenerationPreferredMode === "llm"}
-                disabled={isAiGenerationModeSaving}
+                disabled={settingsBusy}
                 onClick={() => void onAiGenerationPreferredModeChange("llm")}
                 type="button"
               >
@@ -102,7 +110,7 @@ export function AiSettingsView({
               </button>
               <button
                 aria-pressed={aiGenerationPreferredMode === "heuristic"}
-                disabled={isAiGenerationModeSaving}
+                disabled={settingsBusy}
                 onClick={() => void onAiGenerationPreferredModeChange("heuristic")}
                 type="button"
               >
@@ -129,7 +137,7 @@ export function AiSettingsView({
                 LLM連携を有効にすると、本文またはその抜粋・要約用テキストが設定した外部 provider に送信される場合があります。各サイト規約、権利者条件、provider 規約を確認してから使ってください。
               </p>
             ) : null}
-            <p className="message">{isAiGenerationModeSaving ? "連携モードを反映中です。" : "連携モードは切り替えるとすぐに反映されます。"}</p>
+            <p className="message" role="status">{modeNotice}</p>
           </section>
           <section className="library-queue-section">
             <div className="panel-header compact library-queue-header">
@@ -369,7 +377,7 @@ export function AiSettingsView({
               className="download-form ai-settings-form"
               onSubmit={(event) => {
                 event.preventDefault();
-                void onSaveAiGenerationSettings();
+                if (!settingsBusy) void onSaveAiGenerationSettings();
               }}
             >
               <label className="download-form-field">
@@ -616,7 +624,7 @@ export function AiSettingsView({
                 >
                   既定プロファイルに設定
                 </button>
-                <button disabled={isAiGenerationSettingsLoading || isAiGenerationSettingsSaving || isAiGenerationModeSaving} type="submit">
+                <button disabled={settingsBusy} type="submit">
                   {isAiGenerationSettingsSaving ? "保存中..." : "プロファイル設定を保存"}
                 </button>
               </div>

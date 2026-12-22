@@ -1,3 +1,4 @@
+import { useAiSettings } from "../features/ai-generation/useAiSettings";
 import { useMemo, useState } from "react";
 import { useLibrary, useLibraryReadingRefresh } from "../hooks/useLibrary";
 import { useMobileLibraryViewport } from "../hooks/useMobileLibraryViewport";
@@ -58,7 +59,9 @@ export function useViewerAppModel(): ViewerAppModel {
     onRuntimeStatusLoaded: setRuntimeStatus,
     onError: setError
   });
+  const aiSettings = useAiSettings({ refreshRuntimeStatus, runtimeStatus });
   const readerWorkspace = useReaderWorkspaceModel({
+    readerAiAssistant: aiSettings.readerAiAssistant,
     clientUpdateRequired,
     currentNovel,
     error,
@@ -88,7 +91,7 @@ export function useViewerAppModel(): ViewerAppModel {
     libraryReloadKey,
     novels,
     readerWorkspace,
-    refreshRuntimeStatus,
+    aiSettings,
     requestLibraryReload,
     runtimeStatus,
     runtimeStatusLabel,
@@ -102,7 +105,7 @@ export function useViewerAppModel(): ViewerAppModel {
       routeController: libraryWorkspace.routeController,
       screen: {
         type: "reader",
-        reader: libraryWorkspace.reader
+        reader: readerWorkspace.model
       }
     };
   }

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { NovelSummary } from "../features/library/types";
-import type { RuntimeStatusResponse } from "../features/runtime/types";
 import type { AiGenerationHelpKey } from "../features/ai-generation/model";
 import { useAiJobs } from "../features/ai-generation/useAiJobs";
 import { useAiPlayground } from "../features/ai-generation/useAiPlayground";
-import { useAiSettings } from "../features/ai-generation/useAiSettings";
+import type { useAiSettings } from "../features/ai-generation/useAiSettings";
 import { useAiUsage } from "../features/ai-generation/useAiUsage";
 import {
   removeAiGenerationProfileDraft,
@@ -18,8 +17,7 @@ type UseAiGenerationOptions = {
   isPaused: boolean;
   libraryReloadKey: number;
   novels: NovelSummary[];
-  refreshRuntimeStatus: () => Promise<RuntimeStatusResponse | null>;
-  runtimeStatus: RuntimeStatusResponse | null;
+  settings: ReturnType<typeof useAiSettings>;
   selectedNovelId: string | null;
 };
 
@@ -27,14 +25,12 @@ export function useAiGeneration({
   isPaused,
   libraryReloadKey,
   novels,
-  refreshRuntimeStatus,
-  runtimeStatus,
+  settings,
   selectedNovelId
 }: UseAiGenerationOptions) {
   const [activeView, setActiveView] = useState<AiGenerationPanelView | null>(null);
   const jobs = useAiJobs();
   const usage = useAiUsage();
-  const settings = useAiSettings({ refreshRuntimeStatus, runtimeStatus });
   const playground = useAiPlayground({
     loadJobs: jobs.loadJobs,
     novels,
@@ -43,7 +39,8 @@ export function useAiGeneration({
   const processingJobCount = jobs.activeJobs.filter((job) =>
     ["queued", "running", "pausing"].includes(job.status)
   ).length;
-  const aiGenerationSettings = settings.settings;
+  // Mode changes update availability without replacing the editable settings.
+  const aiGenerationSettings = settings.settings?.settings;
 
   const profileSelection = useMemo(
     () =>
@@ -77,7 +74,7 @@ export function useAiGeneration({
       }
 
       await Promise.all([
-        settings.loadSettings({ background: true }),
+        settings.loadSettings(),
         jobs.loadJobs({ background: true }),
         usage.loadUsage({ background: true })
       ]);

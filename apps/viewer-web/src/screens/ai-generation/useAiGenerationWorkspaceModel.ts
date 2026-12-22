@@ -1,8 +1,8 @@
+import type { useAiSettings } from "../../features/ai-generation/useAiSettings";
 import { type RefObject, useCallback, useRef } from "react";
 import type { AiGenerationWorkspaceHostProps } from "../../AiGenerationWorkspaceHost";
-import { getAiGenerationModeLabel } from "../../features/ai-generation/model";
 import type { NovelSummary } from "../../features/library/types";
-import type { RuntimeStatusResponse, RuntimeStatusService } from "../../features/runtime/types";
+import type { RuntimeStatusService } from "../../features/runtime/types";
 import { type AiGenerationPanelView, useAiGeneration } from "../../hooks/useAiGeneration";
 import type { LibraryShellProps } from "../LibraryShell";
 
@@ -15,19 +15,14 @@ type UseAiGenerationWorkspaceModelInput = {
   onClosePanel: () => void;
   onOpenNovelFromJob: (novelId: string) => void;
   panelRef: RefObject<HTMLDivElement | null>;
-  refreshRuntimeStatus: () => Promise<RuntimeStatusResponse | null>;
+  settings: ReturnType<typeof useAiSettings>;
   runtimeService: RuntimeStatusService | null;
-  runtimeStatus: RuntimeStatusResponse | null;
   selectedNovelId: string | null;
   setIsPanelOpen: (value: boolean | ((current: boolean) => boolean)) => void;
 };
 
 export type AiGenerationWorkspaceModel = {
   menu: LibraryShellProps["aiGeneration"];
-  readerAiAssistant: {
-    isAvailable: boolean;
-    unavailableMessage: string | null;
-  };
   workspaceProps: AiGenerationWorkspaceHostProps;
   workspaceRef: RefObject<HTMLDivElement | null>;
 };
@@ -40,9 +35,8 @@ export function useAiGenerationWorkspaceModel({
   novels,
   onClosePanel,
   onOpenNovelFromJob,
-  refreshRuntimeStatus,
+  settings,
   runtimeService,
-  runtimeStatus,
   selectedNovelId,
   panelRef,
   setIsPanelOpen
@@ -51,8 +45,7 @@ export function useAiGenerationWorkspaceModel({
     isPaused,
     libraryReloadKey,
     novels,
-    refreshRuntimeStatus,
-    runtimeStatus,
+    settings,
     selectedNovelId
   });
   const workspaceRef = useRef<HTMLDivElement | null>(null);
@@ -77,15 +70,6 @@ export function useAiGenerationWorkspaceModel({
     [aiGeneration.openView, moveToWorkspace, onClosePanel]
   );
 
-  const isReaderAiAssistantAvailable = aiGeneration.settings?.effectiveGenerationMode === "openrouter";
-  const readerAiAssistantUnavailableMessage = isReaderAiAssistantAvailable
-    ? null
-    : aiGeneration.settingsError
-      ? "読書AIの利用可否を確認できません。AI機能の設定を確認してください。"
-      : aiGeneration.settings
-        ? `読書AIはLLM連携時のみ利用できます。現在の生成方法は${getAiGenerationModeLabel(aiGeneration.settings.effectiveGenerationMode)}です。AI機能の設定でOpenRouter APIキーとモデルを設定してください。`
-        : "読書AIの利用可否を確認しています。";
-
   return {
     menu: {
       activeSettingsProfileUpdatedAt: aiGeneration.activeSettingsProfile?.updatedAt ?? null,
@@ -100,10 +84,6 @@ export function useAiGenerationWorkspaceModel({
       settingsError: aiGeneration.settingsError,
       summaryLabel: aiGeneration.summaryLabel,
       triggerStatus: runtimeService?.status ?? "loading"
-    },
-    readerAiAssistant: {
-      isAvailable: isReaderAiAssistantAvailable,
-      unavailableMessage: readerAiAssistantUnavailableMessage
     },
     workspaceProps: {
       activeView: aiGeneration.activeView,

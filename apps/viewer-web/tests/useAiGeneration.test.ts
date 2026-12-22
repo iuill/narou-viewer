@@ -1,3 +1,4 @@
+import { useAiSettings } from "../src/features/ai-generation/useAiSettings";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -139,7 +140,7 @@ function createUsage() {
 }
 
 function renderHookHarness(props: {
-  onRender: (result: HookResult) => void;
+  onRender: (result: HookResult, availability: ReturnType<typeof useAiSettings>["readerAiAssistant"]) => void;
   refreshRuntimeStatus?: () => Promise<RuntimeStatusResponse | null>;
 }): Root {
   const rootElement = document.getElementById("root");
@@ -148,15 +149,18 @@ function renderHookHarness(props: {
   }
 
   function Harness() {
+    const settings = useAiSettings({
+      refreshRuntimeStatus: props.refreshRuntimeStatus ?? vi.fn().mockResolvedValue(createRuntimeStatus()),
+      runtimeStatus: createRuntimeStatus()
+    });
     const result = useAiGeneration({
       isPaused: false,
       libraryReloadKey: 0,
       novels: [createNovel("novel-a")],
-      refreshRuntimeStatus: props.refreshRuntimeStatus ?? vi.fn().mockResolvedValue(createRuntimeStatus()),
-      runtimeStatus: createRuntimeStatus(),
+      settings,
       selectedNovelId: "novel-a"
     });
-    props.onRender(result);
+    props.onRender(result, settings.readerAiAssistant);
     return null;
   }
 
@@ -177,6 +181,30 @@ describe("useAiGeneration", () => {
     vi.unstubAllGlobals();
     vi.clearAllMocks();
     vi.restoreAllMocks();
+  });
+
+  it("updates reader AI availability from the same settings as the library", async () => {
+    installDom();
+    vi.mocked(fetchAiGenerationSettings)
+      .mockResolvedValueOnce(createSettings())
+      .mockResolvedValueOnce({ ...createSettings(), effectiveGenerationMode: "heuristic" });
+    vi.mocked(fetchAiGenerationJobs).mockResolvedValue({ jobs: [] });
+    const onRender = vi.fn();
+    await act(async () => {
+      root = renderHookHarness({ onRender });
+      await flushAsyncWork();
+    });
+    expect(onRender.mock.calls[0][1].isAvailable).toBe(false);
+    expect(onRender).toHaveBeenLastCalledWith(expect.anything(), { isAvailable: true, unavailableMessage: null });
+    const latest: HookResult = onRender.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      await latest.loadSettings();
+      await flushAsyncWork();
+    });
+    expect(onRender).toHaveBeenLastCalledWith(expect.anything(), {
+      isAvailable: false,
+      unavailableMessage: expect.stringContaining("LLM連携時のみ")
+    });
   });
 
   it("loads settings and jobs into draft state", async () => {
@@ -339,6 +367,35 @@ describe("useAiGeneration", () => {
     expect(fetchAiGenerationJobs).toHaveBeenCalledTimes(2);
   });
 
+  it("ignores a delayed initial load after switching the mode in settings", async () => {
+    installDom();
+    const initial = Promise.withResolvers<AiGenerationSettingsResponse>();
+    vi.mocked(fetchAiGenerationSettings)
+      .mockReturnValueOnce(initial.promise)
+      .mockResolvedValueOnce(createSettings());
+    vi.mocked(fetchAiGenerationJobs).mockResolvedValue({ jobs: [] });
+    vi.mocked(putAiGenerationPreferredMode).mockResolvedValueOnce({
+      preferredMode: "heuristic",
+      effectiveGenerationMode: "heuristic"
+    });
+    const onRender = vi.fn();
+    const latest = (): HookResult => onRender.mock.calls.at(-1)?.[0];
+    await act(async () => {
+      root = renderHookHarness({ onRender });
+      await flushAsyncWork();
+    });
+    expect(latest().isSettingsLoading).toBe(true);
+    await act(async () => { await latest().openView("settings"); });
+    expect(latest().isSettingsLoading).toBe(false);
+    await act(async () => { await latest().changePreferredMode("heuristic"); });
+    await act(async () => {
+      initial.resolve(createSettings());
+      await flushAsyncWork();
+    });
+    expect(latest().preferredMode).toBe("heuristic");
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(false);
+  });
+
   it("saves preferred mode and refreshes runtime status", async () => {
     installDom();
     vi.mocked(fetchAiGenerationSettings).mockResolvedValue(createSettings());
@@ -360,27 +417,39 @@ describe("useAiGeneration", () => {
     });
     const refreshRuntimeStatus = vi.fn().mockResolvedValue(createRuntimeStatus());
 
-    let latest: HookResult | null = null;
+    const onRender = vi.fn();
     await act(async () => {
-      root = renderHookHarness({
-        refreshRuntimeStatus,
-        onRender: (result) => {
-          latest = result;
-        }
-      });
+      root = renderHookHarness({ refreshRuntimeStatus, onRender });
       await flushAsyncWork();
     });
-
+    const latest = (): HookResult => onRender.mock.calls.at(-1)?.[0];
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(true);
     await act(async () => {
-      await latest?.changePreferredMode("heuristic");
+      latest().updateProfileDraft("profile-a", (draft) => ({ ...draft, label: "未保存" }));
+    });
+    await act(async () => {
+      await latest().changePreferredMode("heuristic");
       await flushAsyncWork();
     });
 
     expect(putAiGenerationPreferredMode).toHaveBeenCalledWith("heuristic");
     expect(refreshRuntimeStatus).toHaveBeenCalledTimes(1);
-    expect(latest?.preferredMode).toBe("heuristic");
-    expect(latest?.notice).toBe("連携モードを更新しました。");
+    expect(latest().preferredMode).toBe("heuristic");
+    expect(latest().notice).toBe("連携モードを更新しました。");
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(false);
+    expect(latest().profileDrafts[0].label).toBe("未保存");
 
+    vi.mocked(putAiGenerationPreferredMode).mockResolvedValueOnce({
+      preferredMode: "llm",
+      effectiveGenerationMode: "openrouter"
+    });
+    await act(async () => {
+      await latest().changePreferredMode("llm");
+      await flushAsyncWork();
+    });
+    expect(onRender.mock.calls.at(-1)?.[1].isAvailable).toBe(true);
+    expect(latest().profileDrafts[0].label).toBe("未保存");
+    expect(fetchAiGenerationSettings).toHaveBeenCalledTimes(1);
   });
 
   it("reports preferred mode save failures without changing the selected mode", async () => {

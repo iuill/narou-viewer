@@ -273,6 +273,26 @@ afterEach(() => {
 });
 
 describe("AiGenerationWorkspace", () => {
+  it.each([
+    ["isAiGenerationSettingsLoading", "設定を読み込んでいます。"],
+    ["isAiGenerationSettingsSaving", "プロファイル設定を保存しています。"],
+    ["isAiGenerationModeSaving", "連携モードを反映中です。"]
+  ] as const)(
+    "%s の間はモード変更とプロファイル保存を無効にする",
+    async (flag, message) => {
+      const props = createProps({ [flag]: true });
+      const { container, root } = await renderWorkspace(props);
+      try {
+        expect(container.textContent).toContain(message);
+        expect(getButtonByText(container, "LLM連携").disabled).toBe(true);
+        expect(getButtonByText(container, "ヒューリスティック").disabled).toBe(true);
+        expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+      } finally {
+        await act(async () => root.unmount());
+      }
+    }
+  );
+
   it("設定ビューを描画して主要ハンドラを呼び出す", async () => {
     const props = createProps({
       selectedAiGenerationProfileId: "profile-2"

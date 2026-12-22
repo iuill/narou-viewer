@@ -1,5 +1,5 @@
-import { resolveVolumeBoundary } from "../../features/reader/SpoilerBoundaryControl";
-import { formatBoundaryLabel } from "../../features/reader/episodeLabels";
+import type { useAiSettings } from "../../features/ai-generation/useAiSettings";
+import { useStoryGuideModel } from "./useStoryGuideModel";
 import { resolveReaderBottomButtons, type ReaderBottomButton } from "../../features/reader/bottomButtons";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClientUpdateRequiredEventDetail } from "../../api/contract";
@@ -9,7 +9,6 @@ import { useReaderSessionCommands } from "../../features/reader/useReaderSession
 import type { EpisodeIndex, TocEpisode } from "../../features/reader/types";
 import { detectWebKitEngine } from "../../features/reader/verticalPagination";
 import { useAutoClearedNotice } from "../../hooks/useAutoClearedNotice";
-import { useExtraction } from "../../hooks/useExtraction";
 import { useTouchDevice } from "../../hooks/useMediaQuery";
 import { useReaderBookmarks } from "../../hooks/useReaderBookmarks";
 import { useReaderControlsLayout } from "../../hooks/useReaderControlsLayout";
@@ -46,6 +45,7 @@ type InitialReaderSelection = {
 };
 
 type UseReaderWorkspaceModelOptions = {
+  readerAiAssistant: ReturnType<typeof useAiSettings>["readerAiAssistant"];
   clientUpdateRequired: ApiClientUpdateRequiredEventDetail | null;
   currentNovel: NovelSummary | null;
   error: string | null;
@@ -66,6 +66,7 @@ function createReaderClientId(currentCrypto: Crypto | undefined = typeof crypto 
 }
 
 export function useReaderWorkspaceModel({
+  readerAiAssistant,
   clientUpdateRequired,
   currentNovel,
   error,
@@ -113,13 +114,6 @@ export function useReaderWorkspaceModel({
   const [readerAiAssistantState, setReaderAiAssistantState] = useState<ReaderAiAssistantState>(() =>
     createEmptyReaderAiAssistantState()
   );
-  const [previousVolume, setPreviousVolume] = useState(false);
-  const [spoilerIncludeCurrentEpisode, setSharedIncludeCurrentEpisode] = useState(false);
-
-  useEffect(() => {
-    if (screenMode !== "reader") { setSharedIncludeCurrentEpisode(false); setPreviousVolume(false); }
-  }, [screenMode]);
-
   const [readerNotice, setReaderNotice] = useAutoClearedNotice(2400);
   const {
     displayedEpisode,
@@ -233,16 +227,20 @@ export function useReaderWorkspaceModel({
     setPendingNextEpisodeConfirmation(null);
   }, [currentPageIndex, screenMode, selectedEpisodeIndex, selectedNovelId, toc]);
 
+  const panels = useReaderPanels({
+    closeImageViewer,
+    isImageViewerOpen: imageViewer !== null,
+    readerControlsRef,
+    readerOverflowRef,
+    readerPanelRef,
+    screenMode,
+    selectedNovelId
+  });
   const {
     activeReaderPanel,
     animateReaderMenuEntrance,
     closeActiveReaderPanel,
-    closeExtractionPanel,
     closeReaderPanel,
-    storyGuideTab,
-    lastStoryGuideTab,
-    openWorldMap,
-    setWorldMapDirty,
     isReaderAiAssistantOpen,
     isReaderSelectionOpen,
     isReaderIllustrationOpen,
@@ -254,22 +252,12 @@ export function useReaderWorkspaceModel({
     isReaderJumpHistoryOpen,
     isReaderTocOpen,
     isReaderOverflowOpen,
-    openCharacterSummaryPanel,
     openReaderAiAssistantPanel,
     openReaderSelectionPanel,
-    openTermsPanel,
     setIsReaderOverflowOpen,
     showReaderMenu,
     toggleReaderPanel
-  } = useReaderPanels({
-    closeImageViewer,
-    isImageViewerOpen: imageViewer !== null,
-    readerControlsRef,
-    readerOverflowRef,
-    readerPanelRef,
-    screenMode,
-    selectedNovelId
-  });
+  } = panels;
   const isReaderModalOpen = isNextEpisodeConfirmationOpen || readerSyncConflict !== null || isReaderIllustrationOpen;
   const { readerControlViewportWidth, readerPageIndicatorWidth } = useReaderControlsLayout({
     currentPageIndex,
@@ -446,11 +434,9 @@ export function useReaderWorkspaceModel({
     setIsTocStoryExpanded(false);
   }, [selectedNovelId]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reader AI state and shared boundary reset when the selected novel changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reader AI state resets when the selected novel changes.
   useEffect(() => {
     setReaderAiAssistantState(createEmptyReaderAiAssistantState());
-    setSharedIncludeCurrentEpisode(false);
-    setPreviousVolume(false);
   }, [selectedNovelId]);
 
   useEffect(() => {
@@ -506,59 +492,16 @@ export function useReaderWorkspaceModel({
     setReaderNotice,
     setSelectedPosition: readerSessionCommands.updateSelectedPosition
   });
-  const volumeBoundary = resolveVolumeBoundary(
-    toc?.novelId === selectedNovelId ? toc.episodes : [], currentTocEpisodeIndex,
-    spoilerIncludeCurrentEpisode, previousVolume, setPreviousVolume, (index) => {
-      const episode = episodeDisplayLookup.get(index);
-      return formatBoundaryLabel(episode, String(episode?.order ?? index));
-    }
-  );
-  const {
-    activeJobs: characterSummaryActiveJobs,
-    canClear: characterSummaryCanClear,
-    canGenerate: characterSummaryCanGenerate,
-    completedJobs: characterSummaryCompletedJobs,
-    controllingJobId: characterSummaryControllingJobId,
-    data: characterSummaryData,
-    termsData,
-    extractionListControls,
-    defaultUpToEpisodeOrder: characterSummaryDefaultUpToEpisodeOrder,
-    error: characterSummaryError,
-    handleClear: handleClearCharacterSummary,
-    handleControlJob: handleControlCharacterSummaryJob,
-    handleGenerate: handleGenerateCharacterSummary,
-    handleOpen: handleOpenCharacterSummary,
-    handleOpenTerms,
-    isClearing: isCharacterSummaryClearing,
-    isLoading: isCharacterSummaryLoading,
-    isSubmitting: isCharacterSummarySubmitting,
-    notice: characterSummaryNotice,
-    requestedGenerationStrategy: characterSummaryGenerationStrategy,
-    requestedUpToEpisodeIndex: characterSummaryUpToEpisodeIndex,
-    setRequestedGenerationStrategy: setCharacterSummaryGenerationStrategy,
-    setIncludeCurrentEpisode: setSpoilerIncludeCurrentEpisode,
-    setRequestedUpToEpisodeIndex: setCharacterSummaryUpToEpisodeIndex
-  } = useExtraction({
-    volumeBoundaryOrder: volumeBoundary?.order,
+  const { extraction, handleOpenStoryGuide, isStoryGuideOpen } = useStoryGuideModel({
+    panels,
     currentTocEpisodeIndex,
-    formatEpisodeOrderLabel: formatCharacterSummaryEpisodeOrder,
-    includeCurrentEpisode: spoilerIncludeCurrentEpisode,
-    onIncludeCurrentEpisodeChange: setSharedIncludeCurrentEpisode,
-    activeTab: storyGuideTab === "characters" || storyGuideTab === "terms" ? storyGuideTab : null,
-    onClosePanel: closeExtractionPanel,
-    onOpenPanel: openCharacterSummaryPanel,
-    onOpenTermsPanel: openTermsPanel,
+    episodeDisplayLookup,
+    formatCharacterSummaryEpisodeOrder,
     screenMode,
     selectedNovelId,
     setReaderNotice,
     toc
   });
-
-  function handleOpenStoryGuide() {
-    if (lastStoryGuideTab === "world-map") openWorldMap();
-    else if (lastStoryGuideTab === "terms") void handleOpenTerms();
-    else void handleOpenCharacterSummary();
-  }
 
   const { jumpToEpisode, jumpRevision, loadJumpHistory, illustrationMemoId, finishIllustrationJump } = useReaderJumpHistory({
     initialIllustrationMemoId: initialSelection.illustrationMemoId,
@@ -697,13 +640,13 @@ export function useReaderWorkspaceModel({
     handleToggleReaderFullscreen,
     hasUnlistedEpisodes,
     isBookmarkSaving,
-    isStoryGuideOpen: storyGuideTab !== null,
+    isStoryGuideOpen,
     isEpisodeLoading,
-    isReaderAiAssistantAvailable: false,
+    isReaderAiAssistantAvailable: readerAiAssistant.isAvailable,
     isReaderAiAssistantOpen,
     isReaderIllustrationOpen,
     isReaderMemoOpen,
-    isReaderAiAssistantUnavailableMessage: null,
+    isReaderAiAssistantUnavailableMessage: readerAiAssistant.unavailableMessage,
     isReaderBookmarksOpen,
     isReaderExperimentalFontOpen,
     isReaderFullscreen,
@@ -783,38 +726,7 @@ export function useReaderWorkspaceModel({
       setIsImageViewerInfoOpen,
       imageViewerStageRef
     },
-    extraction: {
-      characterSummaryActiveJobs,
-      characterSummaryCanClear,
-      characterSummaryCanGenerate,
-      characterSummaryCompletedJobs,
-      characterSummaryControllingJobId,
-      characterSummaryData,
-      characterSummaryDefaultUpToEpisodeOrder,
-      characterSummaryError,
-      characterSummaryGenerationStrategy,
-      volumeBoundary,
-      spoilerIncludeCurrentEpisode,
-      characterSummaryNotice,
-      characterSummaryUpToEpisodeIndex,
-      isCharacterSummaryClearing,
-      isCharacterSummaryLoading,
-      storyGuideTab,
-      openWorldMap,
-      setWorldMapDirty,
-      isCharacterSummarySubmitting,
-      termsData,
-      extractionListControls,
-      formatCharacterSummaryEpisodeOrder,
-      handleClearCharacterSummary,
-      handleControlCharacterSummaryJob,
-      handleGenerateCharacterSummary,
-      handleOpenCharacterSummary,
-      handleOpenTerms,
-      setCharacterSummaryGenerationStrategy,
-      setSpoilerIncludeCurrentEpisode,
-      setCharacterSummaryUpToEpisodeIndex
-    },
+    extraction,
     bookmarks: {
       bookmarks,
       isBookmarkSaving,
@@ -900,7 +812,7 @@ export function useReaderWorkspaceModel({
       isReaderFullscreen,
       isReaderOverflowOpen,
       isReaderPseudoFullscreen,
-      readerAiAssistantUnavailableMessage: null,
+      readerAiAssistantUnavailableMessage: readerAiAssistant.unavailableMessage,
       readerCenterMenuActions,
       readerOverflowActions,
       readerVisibleActions,
