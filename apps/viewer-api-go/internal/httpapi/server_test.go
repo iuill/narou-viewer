@@ -819,6 +819,32 @@ func TestExtractionJobTimingIsExposedInJobLists(t *testing.T) {
 	}
 }
 
+func TestPauseRunningJobWithoutWorkerAllowsResume(t *testing.T) {
+	dataDir := viewerfixture.New(t)
+	handler, err := newTestServerWithDataDir(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.(*Server).cancel() // Keep the resumed job queued for inspection.
+	novels := requestJSON(t, handler, http.MethodGet, "/api/library/novels", nil, http.StatusOK)
+	id := novels["novels"].([]any)[0].(map[string]any)["novelId"].(string)
+	// After a failed removal the worker may have exited while the file still says running.
+	job := extractdomain.Job{JobID: "stopped", Status: extractdomain.JobStatusRunning, RequestedUpToEpisodeIndex: "1"}
+	dir := filepath.Join(dataDir, "state")
+	if err := extractdomain.SaveJob(dir, id, job); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/library/novels/" + id + "/extraction-jobs/" + job.JobID
+	paused := requestJSON(t, handler, http.MethodPatch, path, map[string]any{"action": "pause"}, http.StatusOK)
+	if paused["status"] != "paused" || paused["progressStage"] != "paused" {
+		t.Fatalf("pause without worker: %+v", paused)
+	}
+	resumed := requestJSON(t, handler, http.MethodPatch, path, map[string]any{"action": "resume"}, http.StatusOK)
+	if resumed["status"] != "queued" {
+		t.Fatalf("resume: %+v", resumed)
+	}
+}
+
 func TestCharacterJobControlEndpoint(t *testing.T) {
 	dataDir := viewerfixture.New(t)
 	stateStore := store.New(dataDir)

@@ -112,38 +112,40 @@ func TestJobStillExecutableRejectsStoppedStaleSelection(t *testing.T) {
 	}
 }
 
-func TestJobCoordinatorCancelStopsRunningJobAndFinalizesPause(t *testing.T) {
+func TestJobCoordinatorPausesAfterRunningWorkerExits(t *testing.T) {
 	stateDir := t.TempDir()
-	job := extractdomain.Job{JobID: "job-pause", RequestedUpToEpisodeIndex: "1", Status: extractdomain.JobStatusQueued, CreatedAt: "2026-01-01T00:00:00Z"}
+	job := extractdomain.Job{JobID: "job-pause", RequestedUpToEpisodeIndex: "1", Status: extractdomain.JobStatusRunning, CreatedAt: "2026-01-01T00:00:00Z"}
 	if err := extractdomain.SaveJob(stateDir, "novel-1", job); err != nil {
 		t.Fatal(err)
 	}
 	started := make(chan struct{})
-	stopped := make(chan struct{})
-	coordinator := NewJobCoordinator(stateDir, func(ctx context.Context, _ string, _ extractdomain.Job) bool {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	coordinator := NewJobCoordinator(stateDir, func(jobCtx context.Context, _ string, _ extractdomain.Job) bool {
 		close(started)
-		<-ctx.Done()
-		close(stopped)
+		<-jobCtx.Done()
 		return false
 	})
-	coordinator.Kick(context.Background())
-	<-started
-	if _, err := extractdomain.ControlJob(stateDir, "novel-1", job.JobID, "pause"); err != nil {
-		t.Fatal(err)
+	done := make(chan struct{})
+	go func() { defer close(done); coordinator.processJobs(ctx) }()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("worker did not start")
 	}
-	coordinator.Cancel(job.JobID)
-	<-stopped
-	for index := 0; index < 100; index++ {
-		jobs, _, err := extractdomain.LoadJobs(stateDir, "novel-1")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(jobs) == 1 && jobs[0].Status == extractdomain.JobStatusPaused {
-			return
-		}
-		time.Sleep(time.Millisecond)
+	pausing, err := coordinator.ControlJob("novel-1", job.JobID, "pause")
+	if err != nil || pausing.Status != extractdomain.JobStatusPausing {
+		t.Fatalf("active worker pause = %+v, %v", pausing, err)
 	}
-	t.Fatal("job was not finalized as paused")
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("worker did not stop")
+	}
+	jobs, _, err := extractdomain.LoadJobs(stateDir, "novel-1")
+	if err != nil || len(jobs) != 1 || jobs[0].Status != extractdomain.JobStatusPaused {
+		t.Fatalf("after worker exit = %+v, %v", jobs, err)
+	}
 }
 
 func TestStopForRemovalLeavesOtherProcessorRunning(t *testing.T) {
@@ -229,5 +231,23 @@ func TestFailedRemovalDoesNotRedispatchSelectedJobs(t *testing.T) {
 	}
 	if ran, err := worker.processOne(ctx, extractdomain.JobWithNovel{NovelID: "target", Job: extractdomain.Job{JobID: id}}); ran || err != nil || calls != 1 {
 		t.Fatalf("stale selection ran: %v %v", ran, err)
+	}
+}
+
+func TestControlStoppedJobRequiresExplicitResume(t *testing.T) {
+	dir := t.TempDir()
+	job := extractdomain.Job{JobID: "blocked", Status: extractdomain.JobStatusRunning, RequestedUpToEpisodeIndex: "1"}
+	if err := extractdomain.SaveJob(dir, "novel", job); err != nil {
+		t.Fatal(err)
+	}
+	c := NewJobCoordinator(dir, nil)
+	c.blocked[job.JobID] = true
+	paused, err := c.ControlJob("novel", job.JobID, "pause")
+	if err != nil || paused.Status != extractdomain.JobStatusPaused || !c.blocked[job.JobID] {
+		t.Fatalf("pause = %+v, %v", paused, err)
+	}
+	resumed, err := c.ControlJob("novel", job.JobID, "resume")
+	if err != nil || resumed.Status != extractdomain.JobStatusQueued || c.blocked[job.JobID] {
+		t.Fatalf("resume = %+v, %v", resumed, err)
 	}
 }

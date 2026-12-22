@@ -54,23 +54,26 @@ func (c *JobCoordinator) Kick(ctx context.Context) {
 	go c.processJobs(ctx)
 }
 
-func (c *JobCoordinator) Cancel(jobID string) {
-	if c == nil {
-		return
-	}
+// ControlJob serializes the state transition with worker registration and
+// finalization. A stopped worker cannot acknowledge a pending pause.
+func (c *JobCoordinator) ControlJob(novelID, jobID, action string) (extractdomain.Job, error) {
 	c.activeMu.Lock()
 	defer c.activeMu.Unlock()
-	if c.active != nil && c.active.jobID == jobID {
+	active := c.active != nil && c.active.novelID == novelID && c.active.jobID == jobID
+	if action == "pause" && !active {
+		return extractdomain.PauseInactiveJob(c.stateDir, novelID, jobID)
+	}
+	job, err := extractdomain.ControlJob(c.stateDir, novelID, jobID, action)
+	if err != nil {
+		return extractdomain.Job{}, err
+	}
+	if active && (action == "pause" || action == "cancel") {
 		c.active.cancel()
 	}
-}
-
-// Resume is called only after an explicit resume has been persisted.
-func (c *JobCoordinator) Resume(ctx context.Context, jobID string) {
-	c.activeMu.Lock()
-	delete(c.blocked, jobID)
-	c.activeMu.Unlock()
-	c.Kick(ctx)
+	if action == "resume" || action == "cancel" {
+		delete(c.blocked, jobID)
+	}
+	return job, nil
 }
 
 // StopForRemoval runs while enqueue and resume are excluded. A worker
@@ -142,7 +145,7 @@ func (c *JobCoordinator) processJobs(ctx context.Context) {
 	}
 }
 
-func (c *JobCoordinator) processOne(ctx context.Context, next extractdomain.JobWithNovel) (bool, error) {
+func (c *JobCoordinator) processOne(ctx context.Context, next extractdomain.JobWithNovel) (processed bool, err error) {
 	jobCtx, cancel := context.WithCancel(ctx)
 	active := &activeJob{novelID: next.NovelID, jobID: next.Job.JobID, cancel: cancel, done: make(chan struct{})}
 	c.activeMu.Lock()
@@ -156,6 +159,9 @@ func (c *JobCoordinator) processOne(ctx context.Context, next extractdomain.JobW
 	defer func() {
 		cancel()
 		c.activeMu.Lock()
+		if err == nil {
+			err = extractdomain.FinalizePausingJob(c.stateDir, next.NovelID, next.Job.JobID)
+		}
 		c.active = nil
 		close(active.done)
 		c.activeMu.Unlock()
@@ -165,8 +171,7 @@ func (c *JobCoordinator) processOne(ctx context.Context, next extractdomain.JobW
 	if err != nil || !jobStillExecutable(jobs, next.Job.JobID) {
 		return false, err
 	}
-	processed := c.process(jobCtx, next.NovelID, next.Job)
-	return processed, extractdomain.FinalizePausingJob(c.stateDir, next.NovelID, next.Job.JobID)
+	return c.process(jobCtx, next.NovelID, next.Job), nil
 }
 
 func jobStillExecutable(jobs []extractdomain.Job, jobID string) bool {

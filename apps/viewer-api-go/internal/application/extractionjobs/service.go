@@ -67,7 +67,8 @@ type ClearResponse struct {
 }
 
 type ControlInput struct {
-	Action string
+	Action      string
+	Coordinator *appextraction.JobCoordinator
 }
 
 type Service struct {
@@ -185,7 +186,7 @@ func (s *Service) Control(ctx context.Context, novelID string, jobID string, inp
 			return extractdomain.Job{}, err
 		}
 	}
-	job, err := extractdomain.ControlJob(s.stateDir, novelID, strings.TrimSpace(jobID), strings.TrimSpace(input.Action))
+	job, err := input.Coordinator.ControlJob(novelID, strings.TrimSpace(jobID), strings.TrimSpace(input.Action))
 	if errors.Is(err, extractdomain.ErrJobNotFound) {
 		return extractdomain.Job{}, ErrJobNotFound
 	}

@@ -623,6 +623,16 @@ func CancelJobsForRemoval(stateDir string, novelIDs []string) ([]string, error) 
 }
 
 func ControlJob(stateDir string, novelID string, jobID string, action string) (Job, error) {
+	return controlJob(stateDir, novelID, jobID, action, false)
+}
+
+// PauseInactiveJob requires the coordinator to exclude worker registration
+// until the paused state is persisted.
+func PauseInactiveJob(stateDir, novelID, jobID string) (Job, error) {
+	return controlJob(stateDir, novelID, jobID, "pause", true)
+}
+
+func controlJob(stateDir, novelID, jobID, action string, workerStopped bool) (Job, error) {
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
 
@@ -636,12 +646,10 @@ func ControlJob(stateDir string, novelID string, jobID string, action string) (J
 		}
 		switch action {
 		case "pause":
-			switch job.Status {
-			case JobStatusQueued:
-				job.Status = JobStatusPaused
-				stage := "paused"
-				job.ProgressStage = &stage
-			case JobStatusRunning:
+			switch {
+			case job.Status == JobStatusQueued || (job.Status == JobStatusRunning && workerStopped):
+				markJobPaused(&job)
+			case job.Status == JobStatusRunning:
 				job.Status = JobStatusPausing
 				stage := "pausing"
 				job.ProgressStage = &stage
@@ -693,6 +701,14 @@ func SavePausingJobStageDurations(stateDir, novelID, jobID string, durations map
 	return nil
 }
 
+func markJobPaused(job *Job) {
+	job.Status = JobStatusPaused
+	stage := "paused"
+	job.ProgressStage = &stage
+	job.StageProgress = nil
+	job.ActiveWorkers = nil
+}
+
 func FinalizePausingJob(stateDir string, novelID string, jobID string) error {
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
@@ -704,11 +720,7 @@ func FinalizePausingJob(stateDir string, novelID string, jobID string) error {
 		if job.JobID != jobID || job.Status != JobStatusPausing {
 			continue
 		}
-		job.Status = JobStatusPaused
-		stage := "paused"
-		job.ProgressStage = &stage
-		job.StageProgress = nil
-		job.ActiveWorkers = nil
+		markJobPaused(&job)
 		return saveJobUnlocked(stateDir, novelID, job)
 	}
 	return nil

@@ -613,7 +613,7 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 	}
 	s.workMutationMu.RLock()
 	defer s.workMutationMu.RUnlock()
-	job, err := s.extractionJobQueue.Control(r.Context(), novelID, jobID, extractionjobs.ControlInput{Action: action})
+	job, err := s.extractionJobQueue.Control(r.Context(), novelID, jobID, extractionjobs.ControlInput{Action: action, Coordinator: s.extractionJobs})
 	if writeStateSchemaError(w, err) {
 		return
 	}
@@ -633,11 +633,8 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if action == "pause" || action == "cancel" {
-		s.extractionJobs.Cancel(job.JobID)
-	}
 	if action == "resume" {
-		s.extractionJobs.Resume(s.ctx, job.JobID)
+		s.extractionJobs.Kick(s.ctx)
 	}
 	writeJSON(w, http.StatusOK, job)
 }
