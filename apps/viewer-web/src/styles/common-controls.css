@@ -114,6 +114,7 @@
 
 .file-input::file-selector-button {
   margin-inline-end: var(--space-2);
+  border-color: var(--accent);
   font: inherit;
   cursor: pointer;
 }
