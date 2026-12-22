@@ -235,7 +235,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
 - `POST /api/fetcher/works/resume`
   - viewer 側の `novelId` を取得 backend 側の小説 ID に解決して、失敗または途中停止した取得 backend 側 work の再開を依頼する
 - `POST /api/fetcher/works/remove`
-  - viewer 側の `novelId` を取得 backend 側の小説 ID に解決して削除を依頼する。削除成功後は reader state / bookmarks / character state / AI usage / 作品メモと添付画像の孤立 state を pruning する
+  - viewer 側の `novelId` を取得 backend 側の小説 ID に解決し、対象作品の人物・用語抽出を取り消して処理終了を待ってから削除を依頼する。削除中は抽出の登録・再開と EPUB の巻変更を排他制御する。削除成功後は reader state / bookmarks / character state / AI usage / 作品メモと添付画像の孤立 state を pruning する
 - `POST /api/fetcher/tasks/{taskId}/cancel`
   - 更新 UI からのキャンセル操作を取得 backend へ中継する
 - `POST /api/fetcher/tasks/{taskId}/pause`

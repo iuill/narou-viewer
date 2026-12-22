@@ -76,8 +76,8 @@ func (s *Server) commitEPUB(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.Position <= len(c.Order) {
-		s.epubMu.Lock()
-		defer s.epubMu.Unlock()
+		s.workMutationMu.Lock()
+		defer s.workMutationMu.Unlock()
 		if !s.allowVolumeChange(w, r, c, c.VolumeID != 0) {
 			return
 		}
@@ -118,8 +118,8 @@ func (s *Server) changeVolume(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "対象の巻を確認してください。最後の一巻は作品ごと削除してください")
 		return
 	}
-	s.epubMu.Lock()
-	defer s.epubMu.Unlock()
+	s.workMutationMu.Lock()
+	defer s.workMutationMu.Unlock()
 	if !s.allowVolumeChange(w, r, c, false) {
 		return
 	}

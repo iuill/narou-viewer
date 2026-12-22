@@ -46,10 +46,15 @@ type RemovedNovelStateCleaner interface {
 	PruneRemovedNovelState(novelIDs []string) (removedstate.CleanupResult, error)
 }
 
+type ExtractionStopper interface {
+	StopForRemoval(context.Context, []string) error
+}
+
 type Service struct {
-	client   Client
-	resolver WorkIDResolver
-	cleaner  RemovedNovelStateCleaner
+	extraction ExtractionStopper
+	client     Client
+	resolver   WorkIDResolver
+	cleaner    RemovedNovelStateCleaner
 }
 
 type DownloadOptions struct {
@@ -110,6 +115,11 @@ type CancelTaskResult = TaskControlResult
 
 func NewService(client Client, resolver WorkIDResolver) *Service {
 	return &Service{client: client, resolver: resolver}
+}
+
+func (s *Service) WithExtractionStopper(stopper ExtractionStopper) *Service {
+	s.extraction = stopper
+	return s
 }
 
 func (s *Service) WithRemovedNovelStateCleaner(cleaner RemovedNovelStateCleaner) *Service {
@@ -189,6 +199,11 @@ func (s *Service) Remove(ctx context.Context, novelIDs []string, withFiles bool)
 	workIDs, err := s.fetcherWorkIDs(novelIDs)
 	if err != nil {
 		return RemoveResult{}, err
+	}
+	if s.extraction != nil {
+		if err := s.extraction.StopForRemoval(ctx, novelIDs); err != nil {
+			return RemoveResult{}, errors.New("failed to stop extraction before novel removal")
+		}
 	}
 	result, err := s.client.Remove(ctx, workIDs.asStrings(), withFiles)
 	if err != nil {

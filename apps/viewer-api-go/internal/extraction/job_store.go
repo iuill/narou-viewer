@@ -587,6 +587,37 @@ func SaveJobIfNoActive(stateDir string, novelID string, job Job) (Job, bool, err
 	return job, true, nil
 }
 
+func markJobCanceled(job *Job) {
+	job.Status = JobStatusCanceled
+	stage := "canceled"
+	job.ProgressStage = &stage
+	finishedAt := time.Now().UTC().Format(time.RFC3339Nano)
+	job.FinishedAt = &finishedAt
+	job.ActiveWorkers = nil
+	job.StageProgress = nil
+}
+
+// CancelJobsForRemoval prevents the worker from picking up another target
+// while the current processor is shutting down.
+func CancelJobsForRemoval(stateDir string, novelIDs []string) error {
+	jobsMu.Lock()
+	defer jobsMu.Unlock()
+	records, err := loadJobRecords(stateDir)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		if !IsActiveJobStatus(record.Job.Status) || !slices.Contains(novelIDs, record.NovelID) {
+			continue
+		}
+		markJobCanceled(&record.Job)
+		if err := saveJobUnlocked(stateDir, record.NovelID, record.Job); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func ControlJob(stateDir string, novelID string, jobID string, action string) (Job, error) {
 	jobsMu.Lock()
 	defer jobsMu.Unlock()
@@ -617,12 +648,7 @@ func ControlJob(stateDir string, novelID string, jobID string, action string) (J
 			if !IsActiveJobStatus(job.Status) && job.Status != JobStatusPaused && job.Status != JobStatusInterrupted {
 				return Job{}, ErrInvalidJobAction
 			}
-			job.Status = JobStatusCanceled
-			stage := "canceled"
-			job.ProgressStage = &stage
-			finishedAt := time.Now().UTC().Format(time.RFC3339Nano)
-			job.FinishedAt = &finishedAt
-			job.ActiveWorkers = nil
+			markJobCanceled(&job)
 		case "resume":
 			if job.Status != JobStatusPaused && job.Status != JobStatusInterrupted {
 				return Job{}, ErrInvalidJobAction

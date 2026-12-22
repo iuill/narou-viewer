@@ -5,6 +5,10 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"testing/synctest"
+
+	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/extraction"
 
 	"narou-viewer/apps/viewer-api-go/internal/application/removedstate"
 	"narou-viewer/apps/viewer-api-go/internal/fetcher"
@@ -460,4 +464,67 @@ func (c *fakeClient) ResumeTask(_ context.Context, taskID string) (fetcher.TaskC
 	}
 	c.resumeTaskID = taskID
 	return c.resumeTaskResult, nil
+}
+
+func TestRemoveWaitsForExtractionBeforeFetcherAndCleanup(t *testing.T) {
+	dir := t.TempDir()
+	synctest.Test(t, func(t *testing.T) {
+		save := func(id string) {
+			t.Helper()
+			if err := extraction.SaveJob(dir, id, extraction.Job{JobID: "job-" + id, Status: extraction.JobStatusQueued, RequestedUpToEpisodeIndex: "1"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save("a")
+		started, stopping, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		worker := appextraction.NewJobCoordinator(dir, func(ctx context.Context, id string, _ extraction.Job) bool {
+			if id != "a" {
+				t.Errorf("unexpected job for %s", id)
+				return false
+			}
+			close(started)
+			<-ctx.Done()
+			close(stopping)
+			<-release
+			return false
+		})
+		worker.Kick(t.Context())
+		<-started
+		save("b")
+		client := &fakeClient{}
+		cleaner := removedstate.NewServiceWithReaderSearchCache(nil, dir, dir+"/usage.sqlite", nil)
+		service := NewService(client, fakeResolver{"a": "1", "b": "2"}).WithExtractionStopper(worker).WithRemovedNovelStateCleaner(cleaner)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			result, err := service.Remove(t.Context(), []string{"a", "b"}, true)
+			if err != nil || result.ViewerStateCleanupStatus != "ok" || result.ViewerStateCleanup.ExtractionJobsDeleted != 2 {
+				t.Errorf("remove: %+v, %v", result, err)
+			}
+		}()
+		<-stopping
+		synctest.Wait()
+		if client.removeIDs != nil {
+			t.Error("fetcher was called while processor was stopping")
+		}
+		jobs, err := extraction.LoadAllJobs(dir)
+		if err != nil || len(jobs) != 2 || jobs[0].Job.Status != "canceled" || jobs[1].Job.Status != "canceled" {
+			t.Errorf("expected both jobs canceled before deletion: %+v, %v", jobs, err)
+		}
+		close(release)
+		<-done
+		if !reflect.DeepEqual(client.removeIDs, []string{"1", "2"}) {
+			t.Errorf("removed IDs: %v", client.removeIDs)
+		}
+	})
+}
+
+func TestRemoveDoesNotCallFetcherIfExtractionStopFails(t *testing.T) {
+	client := &fakeClient{}
+	service := NewService(client, fakeResolver{"a": "1"}).WithExtractionStopper(appextraction.NewJobCoordinator(t.TempDir(), nil))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := service.Remove(ctx, []string{"a"}, true); err == nil || client.removeIDs != nil {
+		t.Fatalf("remove after cancellation: %v, %v", client.removeIDs, err)
+	}
 }

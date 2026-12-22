@@ -82,6 +82,7 @@ func NewHandler(dataDir string, allowedOrigins []string) HandlerResult {
 	})
 	extractionJobsService := extractionjobs.NewService(stateDir, libraryService, stateStore)
 	characterJobCoordinator := appextraction.NewJobCoordinator(stateDir, extractionRuntime.ProcessJob)
+	fetcherCommands.WithExtractionStopper(characterJobCoordinator)
 	joinedInitErr := errors.Join(initErr, usageInitErr, publicationInitErr, extractionResultInitErr, extractionInitErr)
 	handler := httpapi.NewServerWithDependencies(httpapi.ServerDependencies{
 		DataDir:         dataDir,

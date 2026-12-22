@@ -581,8 +581,8 @@ func (s *Server) handleExtractionJobs(w http.ResponseWriter, r *http.Request, no
 			}
 			generationStrategy = &strategy
 		}
-		s.epubMu.RLock()
-		defer s.epubMu.RUnlock()
+		s.workMutationMu.RLock()
+		defer s.workMutationMu.RUnlock()
 		result, created, err := s.extractionJobQueue.Enqueue(r.Context(), novelID, extractionjobs.EnqueueInput{
 			UpToEpisodeIndex:   upToEpisodeIndex,
 			GenerationStrategy: generationStrategy,
@@ -611,8 +611,8 @@ func (s *Server) handleExtractionJobControl(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "action must be pause, resume, or cancel.")
 		return
 	}
-	s.epubMu.RLock()
-	defer s.epubMu.RUnlock()
+	s.workMutationMu.RLock()
+	defer s.workMutationMu.RUnlock()
 	job, err := s.extractionJobQueue.Control(r.Context(), novelID, jobID, extractionjobs.ControlInput{Action: action})
 	if writeStateSchemaError(w, err) {
 		return
