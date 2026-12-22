@@ -371,3 +371,47 @@ func TestLoadRequiredPreviewRejectsMissingSummary(t *testing.T) {
 		t.Fatal("LoadRequiredPreview should fail when the summary is missing")
 	}
 }
+
+func TestExtractionTargetLockSerializesSameTarget(t *testing.T) {
+	runtime := NewRuntime(RuntimeDependencies{})
+	unlockFirst := runtime.LockTarget("novel-1", "1")
+
+	acquiredSameTarget := make(chan struct{})
+	releaseSameTarget := make(chan struct{})
+	go func() {
+		unlock := runtime.LockTarget("novel-1", "1")
+		close(acquiredSameTarget)
+		<-releaseSameTarget
+		unlock()
+	}()
+
+	select {
+	case <-acquiredSameTarget:
+		t.Fatal("same target lock should wait for the first holder")
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	unlockOther := runtime.LockTarget("novel-1", "2")
+	unlockOther()
+
+	unlockFirst()
+	select {
+	case <-acquiredSameTarget:
+	case <-time.After(time.Second):
+		t.Fatal("same target lock did not unblock after release")
+	}
+	close(releaseSameTarget)
+}
+
+func TestExtractionTargetLockCleansUp(t *testing.T) {
+	runtime := NewRuntime(RuntimeDependencies{})
+
+	unlock := runtime.LockTarget("novel-1", "1")
+	if runtime.ActiveLockCount() != 1 {
+		t.Fatalf("target lock should be tracked while held: %d", runtime.ActiveLockCount())
+	}
+	unlock()
+	if runtime.ActiveLockCount() != 0 {
+		t.Fatalf("target lock should be removed after release: %d", runtime.ActiveLockCount())
+	}
+}

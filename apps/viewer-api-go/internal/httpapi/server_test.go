@@ -24,6 +24,7 @@ import (
 
 	"narou-viewer/apps/viewer-api-go/internal/ai"
 	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/application/extractionruntime"
 	"narou-viewer/apps/viewer-api-go/internal/application/fetchercommands"
 	"narou-viewer/apps/viewer-api-go/internal/characters"
 	"narou-viewer/apps/viewer-api-go/internal/episodeorder"
@@ -100,7 +101,7 @@ func TestHTTPAPIHelperBranches(t *testing.T) {
 	}
 	workerCtx, workerCancel := context.WithCancel(context.Background())
 	workerCancel()
-	workerServer := &Server{ctx: workerCtx, dataDir: t.TempDir()}
+	workerServer := newTestHTTPServer(ServerDependencies{DataDir: t.TempDir()}).(*Server)
 	if workerServer.processCharacterJob(workerCtx, "novel", extractdomain.Job{Status: "queued"}) {
 		t.Fatal("processCharacterJob should stop before starting work when context is canceled")
 	}
@@ -141,8 +142,6 @@ func TestHTTPAPIHelperBranches(t *testing.T) {
 			t.Fatalf("invalid character summary options should be rejected: body=%+v", body)
 		}
 	}
-	nilUnlock := (*Server)(nil).extractionRuntime().LockTarget("novel-1", "1")
-	nilUnlock()
 
 }
 
@@ -486,7 +485,7 @@ func TestServerConstructorDoesNotStartCharacterJobLifecycle(t *testing.T) {
 		t.Fatalf("SaveJob returned error: %v", err)
 	}
 
-	handler := NewServerWithDependencies(ServerDependencies{
+	handler := newTestHTTPServer(ServerDependencies{
 		DataDir:       dataDir,
 		Library:       library.NewService(filepath.Join(dataDir, "novel-fetcher")),
 		StateStore:    stateStore,
@@ -535,7 +534,7 @@ func TestExtractionProcessedEpisodesChangedDetectsContentEtagDiff(t *testing.T) 
 		}
 	}
 	saveEvents("1", characters.HeuristicEpisode{EpisodeIndex: "1", ContentEtag: toc.Episodes[0].ContentEtag})
-	runtime := server.extractionRuntime()
+	runtime := server.extraction
 	order, err := runtime.EpisodeOrder(t.Context(), novelID)
 	if err != nil {
 		t.Fatal(err)
@@ -581,37 +580,6 @@ func TestNonStreamingLLMContextUsesShorterDeadlineThanServerWriteTimeout(t *test
 	if nonStreamingLLMTimeout >= streamingWriteDeadline {
 		t.Fatalf("non-streaming LLM timeout should stay shorter than streaming write deadline: nonStreaming=%s streaming=%s", nonStreamingLLMTimeout, streamingWriteDeadline)
 	}
-}
-
-func TestExtractionTargetLockSerializesSameTarget(t *testing.T) {
-	server := &Server{}
-	unlockFirst := server.extractionRuntime().LockTarget("novel-1", "1")
-
-	acquiredSameTarget := make(chan struct{})
-	releaseSameTarget := make(chan struct{})
-	go func() {
-		unlock := server.extractionRuntime().LockTarget("novel-1", "1")
-		close(acquiredSameTarget)
-		<-releaseSameTarget
-		unlock()
-	}()
-
-	select {
-	case <-acquiredSameTarget:
-		t.Fatal("same target lock should wait for the first holder")
-	case <-time.After(20 * time.Millisecond):
-	}
-
-	unlockOther := server.extractionRuntime().LockTarget("novel-1", "2")
-	unlockOther()
-
-	unlockFirst()
-	select {
-	case <-acquiredSameTarget:
-	case <-time.After(time.Second):
-		t.Fatal("same target lock did not unblock after release")
-	}
-	close(releaseSameTarget)
 }
 
 func TestAIGenerationPreviewHelperBranches(t *testing.T) {
@@ -1174,19 +1142,6 @@ func TestWriteJSONNormalizesLegacyErrorPayloadsWithRequestID(t *testing.T) {
 	}
 }
 
-func TestExtractionTargetLockCleansUp(t *testing.T) {
-	server := &Server{}
-	runtime := server.extractionRuntime()
-	unlock := runtime.LockTarget("novel-1", "1")
-	if runtime.ActiveLockCount() != 1 {
-		t.Fatalf("target lock should be tracked while held: %d", runtime.ActiveLockCount())
-	}
-	unlock()
-	if runtime.ActiveLockCount() != 0 {
-		t.Fatalf("target lock should be removed after release: %d", runtime.ActiveLockCount())
-	}
-}
-
 func TestServerRoutesCoverContractLikePaths(t *testing.T) {
 	fetcherServer := newHTTPAPIFetcherServer(t)
 	t.Setenv("NOVEL_FETCHER_API_BASE_URL", fetcherServer.URL)
@@ -1588,7 +1543,7 @@ job_ids:
 	if _, err := stateStore.CreateBookmark(store.Bookmark{NovelID: novelID, EpisodeIndex: "1", Position: 12}); err != nil {
 		t.Fatalf("CreateBookmark returned error: %v", err)
 	}
-	if err := server.extractionRuntime().SaveCheckpoint(novelID, "1", checkpointstore.Checkpoint{
+	if err := server.extraction.SaveCheckpoint(novelID, "1", checkpointstore.Checkpoint{
 		SchemaVersion:           1,
 		NovelID:                 novelID,
 		UpToEpisodeIndex:        "1",
@@ -1692,7 +1647,7 @@ job_ids:
 	if jobs, ok, err := extractdomain.LoadJobs(server.stateDir(), novelID); err != nil || ok || len(jobs) != 0 {
 		t.Fatalf("character jobs should be pruned: ok=%v jobs=%+v err=%v", ok, jobs, err)
 	}
-	if server.extractionRuntime().CheckpointExists(novelID, "1") {
+	if server.extraction.CheckpointExists(novelID, "1") {
 		t.Fatal("character checkpoint should be pruned")
 	}
 	if _, ok, err := ai.LoadUsageRun(server.aiUsageDBPath(), "run-target-remove"); err != nil || ok {
@@ -2183,7 +2138,7 @@ func (f failingFetcherLibraryReader) GetLibraryEpisode(context.Context, int, str
 
 func TestExtractionLookupErrorReturnsBadGateway(t *testing.T) {
 	service := library.NewServiceWithFetcher(t.TempDir(), failingFetcherLibraryReader{err: errors.New("sidecar unavailable")})
-	handler := NewServerWithDependencies(ServerDependencies{
+	handler := newTestHTTPServer(ServerDependencies{
 		DataDir: t.TempDir(),
 		Library: service,
 	})
@@ -2271,7 +2226,7 @@ func TestExtractionClearEndpointDeletesGeneratedState(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("save completed job: %v", err)
 	}
-	checkpointPath := server.extractionRuntime().CheckpointPath(novelID, episodeIndex)
+	checkpointPath := server.extraction.CheckpointPath(novelID, episodeIndex)
 	if err := os.MkdirAll(filepath.Dir(checkpointPath), 0o755); err != nil {
 		t.Fatalf("mkdir checkpoint dir: %v", err)
 	}
@@ -2947,7 +2902,7 @@ func TestPlaygroundExtractionUsesConfiguredOpenRouterProvider(t *testing.T) {
 	if response["terms"] == nil || len(response["terms"].([]any)) != 0 {
 		t.Fatalf("playground should always return the combined terms result: %+v", response)
 	}
-	if server.extractionRuntime().CheckpointExists(novelID, "1") {
+	if server.extraction.CheckpointExists(novelID, "1") {
 		t.Fatal("playground preview should not create a checkpoint")
 	}
 	if _, err := os.Stat(extractiondb.Path(server.stateDir(), novelID)); !errors.Is(err, os.ErrNotExist) {
@@ -3287,7 +3242,7 @@ func TestCharacterJobProgressHelpers(t *testing.T) {
 		t.Fatal("characterJobBatchProgressPercent returned an unexpected value")
 	}
 
-	if inputs, err := (&Server{}).extractionRuntime().LoadInputs(context.Background(), "novel-1", "1", 10, 10, "", nil); err != nil || len(inputs.Batches) != 0 {
+	if inputs, err := extractionruntime.NewRuntime(extractionruntime.RuntimeDependencies{}).LoadInputs(context.Background(), "novel-1", "1", 10, 10, "", nil); err != nil || len(inputs.Batches) != 0 {
 		t.Fatalf("nil-library summary input loader should be empty without error: inputs=%+v err=%v", inputs, err)
 	}
 }

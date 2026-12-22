@@ -2,7 +2,18 @@ package httpapi
 
 import (
 	"errors"
+	appextraction "narou-viewer/apps/viewer-api-go/internal/application/extraction"
+	"narou-viewer/apps/viewer-api-go/internal/application/extractionjobs"
+	"narou-viewer/apps/viewer-api-go/internal/application/extractionruntime"
+	"narou-viewer/apps/viewer-api-go/internal/application/illustration"
+	"narou-viewer/apps/viewer-api-go/internal/application/libraryview"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
+	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
+	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
+	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	"narou-viewer/apps/viewer-api-go/internal/extractiontest"
+	"narou-viewer/apps/viewer-api-go/internal/storageusage"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,7 +49,7 @@ func newTestServerWithAllowedOrigins(stateStore *store.Store, allowedOrigins []s
 	dataDir := filepath.Clean("../../data")
 	libraryService := library.NewService(filepath.Join(dataDir, "novel-fetcher"))
 	fetcherClient := fetcher.NewClient(config.FetcherAPIBaseURL())
-	return NewServerWithDependencies(ServerDependencies{
+	return newTestHTTPServer(ServerDependencies{
 		DataDir:        dataDir,
 		Library:        libraryService,
 		StateStore:     stateStore,
@@ -64,7 +75,7 @@ func newTestServerWithDependencies(dataDir string, libraryService *library.Servi
 		fetcherClient,
 		fetchercommands.NewLibraryWorkIDResolver(libraryService),
 	).WithRemovedNovelStateCleaner(removedstate.NewServiceWithReaderSearchCache(stateStore, stateDir, filepath.Join(stateDir, "ai_usage.sqlite"), textCache))
-	return NewServerWithDependencies(ServerDependencies{
+	return newTestHTTPServer(ServerDependencies{
 		DataDir:        dataDir,
 		Library:        libraryService,
 		Publications:   publicationService,
@@ -83,4 +94,62 @@ func isAllowedCORSOrigin(r *http.Request, origin string) bool {
 	}
 	_, allowed := (&Server{allowedOrigins: originSet(allowedOrigins)}).allowedCORSOrigin(r, origin)
 	return allowed
+}
+
+func newTestHTTPServer(deps ServerDependencies) http.Handler {
+	if deps.Publications == nil {
+		deps.Publications = publications.NewService(filepath.Join(deps.DataDir, "state"))
+	}
+	if deps.LibraryView == nil {
+		deps.LibraryView = libraryview.NewService(deps.Library, deps.StateStore, deps.Publications)
+	}
+	stateDir := filepath.Join(deps.DataDir, "state")
+	textCache := readertextcache.New(stateDir)
+	if deps.ReaderView == nil {
+		deps.ReaderView = readerview.NewServiceWithTextCache(deps.Library, deps.StateStore, textCache)
+	}
+	if deps.ReaderAssistant == nil {
+		deps.ReaderAssistant = readerassistant.NewService(readertools.NewService(readertools.Dependencies{
+			Library:   deps.Library,
+			Settings:  deps.StateStore,
+			StateDir:  stateDir,
+			TextCache: textCache,
+		}), filepath.Join(deps.DataDir, "state", "ai_usage.sqlite"))
+	}
+	if deps.ReaderProofread == nil {
+		deps.ReaderProofread = readerproofread.NewService(readerproofread.Dependencies{
+			Library: deps.Library, Settings: deps.StateStore, StateDir: stateDir,
+			UsageDBPath: filepath.Join(stateDir, "ai_usage.sqlite"),
+		})
+	}
+	if deps.Extraction == nil {
+		deps.Extraction = extractionruntime.NewRuntime(extractionruntime.RuntimeDependencies{
+			StateDir:    stateDir,
+			UsageDBPath: filepath.Join(stateDir, "ai_usage.sqlite"),
+			Library:     deps.Library,
+			Settings:    deps.StateStore,
+			Logger:      logExtractionTiming,
+		})
+	}
+	if deps.ExtractionQueue == nil {
+		deps.ExtractionQueue = extractionjobs.NewService(filepath.Join(deps.DataDir, "state"), deps.Library, deps.StateStore)
+	}
+	var mapLibrary readertools.Library
+	if deps.Library != nil {
+		mapLibrary = deps.Library
+	}
+	if deps.Illustration == nil {
+		deps.Illustration = illustration.New(mapLibrary, deps.ReaderAssistant.Tools, stateDir, filepath.Join(stateDir, "ai_usage.sqlite"))
+	}
+	if deps.WorldMap == nil {
+		deps.WorldMap = worldmap.NewService(mapLibrary, deps.ReaderAssistant.Tools, stateDir, filepath.Join(stateDir, "ai_usage.sqlite"))
+	}
+
+	if deps.ExtractionJobCoordinator == nil {
+		deps.ExtractionJobCoordinator = appextraction.NewJobCoordinator(stateDir, deps.Extraction.ProcessJob)
+	}
+	if deps.StorageUsage == nil {
+		deps.StorageUsage = storageusage.New(deps.DataDir, deps.Library)
+	}
+	return NewServerWithDependencies(deps)
 }

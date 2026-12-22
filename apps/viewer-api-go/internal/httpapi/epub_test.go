@@ -41,7 +41,7 @@ func TestEPUBInsertionGuard(t *testing.T) {
 	defer backend.Close()
 	dir := t.TempDir()
 	client := fetcher.NewClient(backend.URL)
-	h := NewServerWithDependencies(ServerDependencies{DataDir: dir, FetcherClient: client, Library: library.NewServiceWithFetcher(dir, client)})
+	h := newTestHTTPServer(ServerDependencies{DataDir: dir, FetcherClient: client, Library: library.NewServiceWithFetcher(dir, client)})
 	state := filepath.Join(dir, "state")
 	novel := library.NovelID(library.Work{Site: "epub", SiteWorkID: "test"})
 	requestJSON(t, h, "POST", base, nil, 200)

@@ -110,6 +110,7 @@ narou-viewer は、UI、API、取得 sidecar、共有データ、ブラウザロ
   - ライブラリ一覧、本文リーダー、栞、表示設定、読書AIパネルなどの UI を担当する。
   - `localStorage` に端末依存の reader 設定を保存する。Service Worker / Cache Storage は現行では app shell の navigation fallback を担当し、話本文とその metadata のオフライン保存は未実装である。
 - `viewer-api`
+  - 本番のサービスは `internal/runtime.NewHandler` で組み立て、`httpapi.NewServerWithDependencies` に渡す。テスト向けの既定値はテストヘルパーだけで補う。
   - ブラウザ向け BFF/API として、作品一覧、目次、本文、栞、既読位置、AI 生成、ストレージ使用量を提供する。
   - `state/*.yaml`、`state/*.sqlite` を管理し、取得 sidecar の内部 API を呼び出す。
   - 書籍情報の Open Library 表紙は viewer-api が登録済み ISBN から取得し、期限付きでプロセスのメモリに保持する。画像は共有データやバックアップに含めない。

@@ -24,7 +24,7 @@ func valueOrDefaultString(value *string, fallback string) string {
 func (s *Server) processCharacterJob(ctx context.Context, novelID string, job extractdomain.Job) bool {
 	processor := extractionruntime.NewProcessor(extractionruntime.Dependencies{
 		StateDir: s.stateDir(),
-		Workflow: s.extractionRuntime().Workflow(),
+		Workflow: s.extraction.Workflow(),
 		Logger:   logExtractionTiming,
 	})
 	return processor.Process(ctx, novelID, job)

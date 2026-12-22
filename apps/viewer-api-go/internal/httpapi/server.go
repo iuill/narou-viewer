@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -26,8 +25,6 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/application/libraryview"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerassistant"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerproofread"
-	"narou-viewer/apps/viewer-api-go/internal/application/readertextcache"
-	"narou-viewer/apps/viewer-api-go/internal/application/readertools"
 	"narou-viewer/apps/viewer-api-go/internal/application/readerview"
 	"narou-viewer/apps/viewer-api-go/internal/application/worldmap"
 	"narou-viewer/apps/viewer-api-go/internal/config"
@@ -35,6 +32,7 @@ import (
 	"narou-viewer/apps/viewer-api-go/internal/library"
 	"narou-viewer/apps/viewer-api-go/internal/memos"
 	"narou-viewer/apps/viewer-api-go/internal/publications"
+	"narou-viewer/apps/viewer-api-go/internal/storageusage"
 	"narou-viewer/apps/viewer-api-go/internal/store"
 )
 
@@ -81,80 +79,35 @@ type Server struct {
 	extractionJobQueue *extractionjobs.Service
 	stateInitErr       error
 	extractionJobs     *appextraction.JobCoordinator
+	storageUsage       *storageusage.Service
 	storageProgress    *storageUsageProgressStore
 	backgroundOnce     sync.Once
 	allowedOrigins     map[string]struct{}
 }
 
 type ServerDependencies struct {
-	DataDir                         string
-	Library                         *library.Service
-	Publications                    *publications.Service
-	StateStore                      *store.Store
-	FetcherClient                   *fetcher.Client
-	FetcherCommand                  *fetchercommands.Service
-	LibraryView                     *libraryview.Service
-	ReaderAssistant                 *readerassistant.Service
-	ReaderProofread                 *readerproofread.Service
-	ReaderView                      *readerview.Service
-	Extraction                      *extractionruntime.Runtime
-	ExtractionQueue                 *extractionjobs.Service
-	ExtractionJobCoordinator        *appextraction.JobCoordinator
-	ExtractionJobCoordinatorFactory func(extractionruntime.Workflow, string, extractionruntime.Logger) *appextraction.JobCoordinator
-	StateInitErr                    error
-	AllowedOrigins                  []string
+	DataDir                  string
+	Library                  *library.Service
+	Publications             *publications.Service
+	StateStore               *store.Store
+	FetcherClient            *fetcher.Client
+	FetcherCommand           *fetchercommands.Service
+	LibraryView              *libraryview.Service
+	ReaderAssistant          *readerassistant.Service
+	ReaderProofread          *readerproofread.Service
+	ReaderView               *readerview.Service
+	Extraction               *extractionruntime.Runtime
+	ExtractionQueue          *extractionjobs.Service
+	ExtractionJobCoordinator *appextraction.JobCoordinator
+	WorldMap                 *worldmap.Service
+	Illustration             *illustration.Service
+	StorageUsage             *storageusage.Service
+	StateInitErr             error
+	AllowedOrigins           []string
 }
 
 func NewServerWithDependencies(deps ServerDependencies) http.Handler {
 	serverCtx, cancel := context.WithCancel(context.Background())
-	publicationService := deps.Publications
-	if publicationService == nil {
-		publicationService = publications.NewService(filepath.Join(deps.DataDir, "state"))
-	}
-	libraryViewService := deps.LibraryView
-	if libraryViewService == nil {
-		libraryViewService = libraryview.NewService(deps.Library, deps.StateStore, publicationService)
-	}
-	stateDir := filepath.Join(deps.DataDir, "state")
-	textCache := readertextcache.New(stateDir)
-	readerViewService := deps.ReaderView
-	if readerViewService == nil {
-		readerViewService = readerview.NewServiceWithTextCache(deps.Library, deps.StateStore, textCache)
-	}
-	readerAssistantService := deps.ReaderAssistant
-	if readerAssistantService == nil {
-		readerAssistantService = readerassistant.NewService(readertools.NewService(readertools.Dependencies{
-			Library:   deps.Library,
-			Settings:  deps.StateStore,
-			StateDir:  stateDir,
-			TextCache: textCache,
-		}), filepath.Join(deps.DataDir, "state", "ai_usage.sqlite"))
-	}
-	readerProofreadService := deps.ReaderProofread
-	if readerProofreadService == nil {
-		readerProofreadService = readerproofread.NewService(readerproofread.Dependencies{
-			Library: deps.Library, Settings: deps.StateStore, StateDir: stateDir,
-			UsageDBPath: filepath.Join(stateDir, "ai_usage.sqlite"),
-		})
-	}
-	extractionRuntime := deps.Extraction
-	if extractionRuntime == nil {
-		extractionRuntime = extractionruntime.NewRuntime(extractionruntime.RuntimeDependencies{
-			StateDir:    stateDir,
-			UsageDBPath: filepath.Join(stateDir, "ai_usage.sqlite"),
-			Library:     deps.Library,
-			Settings:    deps.StateStore,
-			Logger:      logExtractionTiming,
-		})
-	}
-	extractionJobQueue := deps.ExtractionQueue
-	if extractionJobQueue == nil {
-		extractionJobQueue = extractionjobs.NewService(filepath.Join(deps.DataDir, "state"), deps.Library, deps.StateStore)
-	}
-	var mapLibrary readertools.Library
-	if deps.Library != nil {
-		mapLibrary = deps.Library
-	}
 	s := &Server{
 		mux:                http.NewServeMux(),
 		ctx:                serverCtx,
@@ -162,28 +115,23 @@ func NewServerWithDependencies(deps ServerDependencies) http.Handler {
 		preferredMode:      "heuristic",
 		dataDir:            deps.DataDir,
 		library:            deps.Library,
-		publications:       publicationService,
+		publications:       deps.Publications,
 		stateStore:         deps.StateStore,
 		fetcherClient:      deps.FetcherClient,
 		fetcherCommands:    deps.FetcherCommand,
-		libraryView:        libraryViewService,
-		readerAssistant:    readerAssistantService,
-		illustration:       illustration.New(mapLibrary, readerAssistantService.Tools, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
-		worldMap:           worldmap.NewService(mapLibrary, readerAssistantService.Tools, stateDir, filepath.Join(stateDir, "ai_usage.sqlite")),
-		readerProofread:    readerProofreadService,
-		readerView:         readerViewService,
-		extraction:         extractionRuntime,
-		extractionJobQueue: extractionJobQueue,
+		libraryView:        deps.LibraryView,
+		readerAssistant:    deps.ReaderAssistant,
+		illustration:       deps.Illustration,
+		worldMap:           deps.WorldMap,
+		readerProofread:    deps.ReaderProofread,
+		readerView:         deps.ReaderView,
+		extraction:         deps.Extraction,
+		extractionJobQueue: deps.ExtractionQueue,
 		stateInitErr:       deps.StateInitErr,
+		extractionJobs:     deps.ExtractionJobCoordinator,
+		storageUsage:       deps.StorageUsage,
 		storageProgress:    newStorageUsageProgressStore(),
 		allowedOrigins:     originSet(deps.AllowedOrigins),
-	}
-	s.extractionJobs = deps.ExtractionJobCoordinator
-	if s.extractionJobs == nil && deps.ExtractionJobCoordinatorFactory != nil {
-		s.extractionJobs = deps.ExtractionJobCoordinatorFactory(s.extraction.Workflow(), s.stateDir(), logExtractionTiming)
-	}
-	if s.extractionJobs == nil {
-		s.extractionJobs = appextraction.NewJobCoordinator(s.stateDir(), s.extraction.ProcessJob)
 	}
 	s.routes()
 	return s
@@ -213,23 +161,6 @@ func (s *Server) Shutdown(context.Context) error {
 		s.cancel()
 	}
 	return nil
-}
-
-func (s *Server) extractionRuntime() *extractionruntime.Runtime {
-	if s == nil {
-		return extractionruntime.NewRuntime(extractionruntime.RuntimeDependencies{Logger: logExtractionTiming})
-	}
-	if s.extraction == nil {
-		stateDir := s.stateDir()
-		s.extraction = extractionruntime.NewRuntime(extractionruntime.RuntimeDependencies{
-			StateDir:    stateDir,
-			UsageDBPath: filepath.Join(stateDir, "ai_usage.sqlite"),
-			Library:     s.library,
-			Settings:    s.stateStore,
-			Logger:      logExtractionTiming,
-		})
-	}
-	return s.extraction
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
