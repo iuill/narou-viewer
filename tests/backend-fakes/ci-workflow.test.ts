@@ -30,6 +30,8 @@ type WorkflowStep = {
 };
 
 type WorkflowJob = {
+  if?: string;
+  strategy?: { matrix?: { project: string[]; shard: number[] } };
   name?: string;
   needs?: string | string[];
   steps?: WorkflowStep[];
@@ -140,20 +142,39 @@ describe("ci.yml application workflow", () => {
     expect(serviceCommands.some((command) => command.includes("bun run audit:"))).toBe(false);
   });
 
-  it("starts E2E after only the viewer-web build and keeps API contract independent", () => {
+  it.each([
+    ["e2e-pc", "pc-xga"],
+    ["e2e-iphone", "iphone-16e"],
+  ])("runs both %s shards after the web build and preserves the required check", (id, project) => {
     const { jobs } = readWorkflow("ci.yml");
+    const job = jobs[id];
+    const checkId = `${id}-check`;
+    const check = jobs[checkId];
+    expect(job.needs).toBe("viewer-web-build");
+    const shards = job.strategy?.matrix?.shard ?? [];
+    expect(shards.length).toBeGreaterThan(1);
+    expect(job.strategy?.matrix).toEqual({
+      project: [project],
+      shard: shards.map((_, index) => index + 1),
+    });
 
-    expect(jobs.e2e.needs).toBe("viewer-web-build");
-    expect(jobs["api-contract"].needs).toBeUndefined();
-
-    const e2eCommands = (jobs.e2e.steps ?? []).map((step) => step.run ?? "");
+    const commands = (job.steps ?? []).map((step) => step.run ?? "");
     expect(
-      e2eCommands.filter((command) => command === "bash ./scripts/wait-and-download-artifact.sh"),
+      commands.filter((command) => command === "bash ./scripts/wait-and-download-artifact.sh"),
     ).toHaveLength(2);
+    expect(commands.join("\n")).toContain(
+      ["--project=$", "{{ matrix.project }} --shard=$", "{{ matrix.shard }}/$", "{{ strategy.job-total }}"].join(""),
+    );
+    expect(check.name).toBe(`E2E (${project})`);
+    expect(check.needs).toBe(id);
+    expect(check.if).toBe("always()");
+    expect(check.steps?.[0].run).toBe(['test "${{ needs.', id, '.result }}" = success'].join(""));
+    expect(jobs["publish-app-images"].needs).toContain(checkId);
   });
 
   it("runs the normal API contract suite once in its dedicated job", () => {
     const { jobs } = readWorkflow("ci.yml");
+    expect(jobs["api-contract"].needs).toBeUndefined();
     const apiContractCommands = (jobs["api-contract"].steps ?? []).map(
       (step) => step.run ?? "",
     );

@@ -79,7 +79,7 @@ OS package は公開イメージの日次 rebuild で更新される。イメー
 
 コンテナ・ローカルともに Playwright Test を Bun で実行する。失敗時の HTML レポート、スクリーンショット、trace は従来どおり保存する。ただし Bun ではテストコードの `console` 出力は trace に入らないため、実行ログを参照する。画面確認用の `playwright-cli` は別ツールで、この変更の対象外とする。
 
-library smoke suite (`e2e/library-smoke-*.spec.ts`) では `viewer-api-e2e` の `data_e2e/state` を複数シナリオで共有するため、既定では reader の自動既読保存を無効にしている。既読位置そのものを検証するシナリオだけが明示的に自動保存を有効化し、他シナリオの遅延保存が `reading_state.yaml` を上書きして干渉するのを防ぐ。状態変更系の spec は専有 fixture 作品を使い、runner script 側は CI で workers を 2 に制限して同一 project 内の並列実行を許可する。GitHub Actions 側は `pc-xga` と `iphone-16e` の 2 job に分け、各 project の suite 全体を流す。
+library smoke suite (`e2e/library-smoke-*.spec.ts`) では `viewer-api-e2e` の `data_e2e/state` を複数シナリオで共有するため、既定では reader の自動既読保存を無効にしている。既読位置そのものを検証するシナリオだけが明示的に自動保存を有効化し、他シナリオの遅延保存が `reading_state.yaml` を上書きして干渉するのを防ぐ。状態変更系の spec は専有 fixture 作品を使い、runner script 側は CI で workers を 2 に制限して同一 project 内の並列実行を許可する。
 
 ## 3. GitHub Codespaces での注意
 
@@ -166,7 +166,9 @@ CI の常設確認はアプリ単体の Playwright E2E を中心に行う。公�
 
 一方、GitHub Actions 上では artifact 消費量を抑えるため、`GITHUB_ACTIONS=true` のときだけ `screenshot: "only-on-failure"` と `trace: "retain-on-failure"` を既定に切り替える。必要なら `PLAYWRIGHT_SCREENSHOT_MODE` / `PLAYWRIGHT_TRACE_MODE` で明示的に上書きできる。
 
-GitHub Actions の既定 E2E では、`pc-xga` と `iphone-16e` を project ごとの 2 job として並列実行する。各 job は独立した GitHub-hosted runner 上で `data_e2e/state` を初期化してから実行するため、job 間で同じ state を共有しない。
+GitHub Actions の既定 E2E では、`pc-xga` と `iphone-16e` をそれぞれ Playwright の `--shard=1/2` と `--shard=2/2` に分け、計 4 job で並列実行する。各 job は独立した GitHub-hosted runner 上で `data_e2e/state` を初期化してから実行するため、job 間で同じ state を共有しない。
+
+必須チェック `E2E (pc-xga)` と `E2E (iphone-16e)` は、それぞれの project の両 shard が成功した場合にだけ通る。成果物は `playwright-artifacts-<target>-<shard番号>-<run_attempt>` ごとに保存する。ローカルでは引数を指定しなければ従来どおり分割せず、特定の shard は `bun run e2e:test:container -- --project=iphone-16e --shard=2/2` のように再現できる。
 
 - 生の成果物: `test-results/<target>/...`
 - HTML レポート: `playwright-report/<target>/index.html`
