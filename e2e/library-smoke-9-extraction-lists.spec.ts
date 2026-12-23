@@ -52,7 +52,10 @@ test("作品ガイドは開いた一覧だけを取得し、人物と用語の�
   await openEpisodeByIndex(page, "2");
   await clickReaderActionButton(page, "作品ガイド");
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
-  await panel.getByRole("button", { name: "人物", exact: true }).click();
+  await panel.getByRole("tab", { name: "人物", exact: true }).click();
+  await panel.getByRole("tab", { name: "人物" }).press("ArrowRight");
+  await expect(panel.getByRole("tab", { name: "用語" })).toBeFocused();
+  await expect(panel.getByRole("tab", { name: "人物" })).toHaveAttribute("aria-selected", "true");
   try {
     await expect(panel.getByText("人物一覧を読み込み中…")).toBeVisible();
     await expect(panel.getByText("人物一覧はまだ生成されていません。")).toHaveCount(0);
@@ -68,7 +71,7 @@ test("作品ガイドは開いた一覧だけを取得し、人物と用語の�
   await expect(panel.locator(".reader-character-card")).toHaveCount(1);
   expect(characterRequests).toEqual([1, 2]);
 
-  await panel.getByRole("button", { name: "用語", exact: true }).click();
+  await panel.getByRole("tab", { name: "用語", exact: true }).click();
   try {
     await expect(panel.getByText("用語一覧を読み込み中…")).toBeVisible();
     await expect(panel.getByText("用語一覧はまだ生成されていません。")).toHaveCount(0);
@@ -79,7 +82,7 @@ test("作品ガイドは開いた一覧だけを取得し、人物と用語の�
   await expect(panel.getByText("用語一覧はまだ生成されていません。")).toBeVisible();
 
   const requestsBeforeReturn = characterRequests.length;
-  await panel.getByRole("button", { name: "人物", exact: true }).click();
+  await panel.getByRole("tab", { name: "人物", exact: true }).click();
   await expect(panel.getByText("合成の人物50", { exact: true })).toBeVisible();
   expect(characterRequests).toHaveLength(requestsBeforeReturn);
 });

@@ -1,3 +1,5 @@
+import { useTabs } from "./shared/ui";
+
 const guideTabs = [
   ["characters", "人物"],
   ["terms", "用語"],
@@ -12,13 +14,14 @@ type Props = {
 };
 
 export function ReaderExtractionTabs({ activeView, onChange }: Props) {
+  const tabs = useTabs(activeView);
   return (
-    <fieldset className="reader-extraction-tabs">
-      <legend>作品ガイドの表示</legend>
+    <div className="tabs reader-extraction-tabs" aria-label="作品ガイドの表示" role="tablist" {...tabs.listProps}>
       {guideTabs.map(([view, label]) => (
         <button
-          aria-pressed={activeView === view}
-          className={activeView === view ? "is-active" : undefined}
+          {...tabs.tabProps(view)}
+          id={`guide-tab-${view}`}
+          aria-controls="guide-content"
           key={view}
           onClick={() => onChange(view)}
           type="button"
@@ -26,6 +29,6 @@ export function ReaderExtractionTabs({ activeView, onChange }: Props) {
           {label}
         </button>
       ))}
-    </fieldset>
+    </div>
   );
 }

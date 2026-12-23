@@ -129,7 +129,7 @@ export function ManualCoverDialog({ novel, kind, entry, onSave, onClose }: Props
   return createPortal(
     <dialog
       aria-labelledby="manual-cover-title"
-      className="cover-refresh-dialog manual-cover-dialog"
+      className="overlay overlay--dialog cover-refresh-dialog manual-cover-dialog"
       {...backdrop}
       ref={dialog}
       onCancel={(event) => {

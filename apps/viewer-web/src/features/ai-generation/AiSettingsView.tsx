@@ -99,7 +99,7 @@ export function AiSettingsView({
                 <p>LLM 連携を使うか、ローカルのヒューリスティック生成に切り替えるかを選びます。</p>
               </div>
             </div>
-            <div className="mode-toggle ai-generation-mode-toggle">
+            <div className="segmented mode-toggle ai-generation-mode-toggle">
               <button
                 aria-pressed={aiGenerationPreferredMode === "llm"}
                 disabled={settingsBusy}
@@ -236,7 +236,7 @@ export function AiSettingsView({
               </p>
             </div>
             <div className="panel-header-actions">
-              <button className="summary-action-button" onClick={onAddAiGenerationProfile} type="button">
+              <button className="btn summary-action-button" onClick={onAddAiGenerationProfile} type="button">
                 プロファイル追加
               </button>
             </div>
@@ -259,7 +259,7 @@ export function AiSettingsView({
           </div>
           <section className="library-queue-section">
             <h3>機能ごとに使うモデル</h3>
-            <div className="ai-usage-table-wrap">
+            <div className="scroll-area ai-usage-table-wrap">
               <table className="ai-usage-table ai-feature-table">
                 <thead><tr><th scope="col">機能</th><th scope="col">テキストモデル</th><th scope="col">画像モデル</th></tr></thead>
                 <tbody>
@@ -424,7 +424,7 @@ export function AiSettingsView({
                   </span>
                   <fieldset
                     aria-label="APIキーの参照元"
-                    className="mode-toggle ai-api-key-source-toggle"
+                    className="segmented mode-toggle ai-api-key-source-toggle"
                     style={{ border: 0, margin: 0, padding: 0 }}
                   >
                     <button
@@ -609,7 +609,7 @@ export function AiSettingsView({
               ) : null}
               <div className="download-form-actions ai-settings-actions">
                 <button
-                  className="download-cancel-button"
+                  className="btn download-cancel-button"
                   disabled={aiGenerationProfileDrafts.length <= 1}
                   onClick={() => onRemoveAiGenerationProfile(editingAiGenerationProfileDraft.id)}
                   type="button"

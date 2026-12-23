@@ -69,7 +69,7 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   await openEpisodeByIndex(page, "2");
   await clickReaderActionButton(page, "作品ガイド");
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
-  await panel.getByRole("button", { name: "地図", exact: true }).click();
+  await panel.getByRole("tab", { name: "地図", exact: true }).click();
   try {
     await expect(panel.getByText("ネタバレ境界を確認中…")).toBeVisible();
     await expect(panel.getByText("参照できる話を確認できません。")).toHaveCount(0);
@@ -143,11 +143,11 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   await history.selectOption("map_future");
   await expect(panel.getByLabel("プロンプト（版 1）")).toHaveCount(0);
   await panel.getByRole("button", { name: "用語タブを開く" }).click();
-  await expect(panel.getByRole("button", { name: "用語", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await panel.getByRole("button", { name: "地図", exact: true }).click();
+  await expect(panel.getByRole("tab", { name: "用語", exact: true })).toHaveAttribute("aria-selected", "true");
+  await panel.getByRole("tab", { name: "地図", exact: true }).click();
   await panel.getByRole("button", { name: "作品ガイドを閉じる", exact: true }).click();
   await clickReaderActionButton(page, "作品ガイド");
-  await expect(panel.getByRole("button", { name: "地図", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("tab", { name: "地図", exact: true })).toHaveAttribute("aria-selected", "true");
 
   const start = panel.getByRole("button", { name: "地理情報とプロンプトを生成" });
   await expect(start).toBeDisabled();
@@ -158,7 +158,7 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   await expect.poll(() => body.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   await panel.getByLabel("プロンプト（版 1）").fill("合成の港を水彩で描く");
   for (const leave of [
-    () => panel.getByRole("button", { name: "人物", exact: true }).click(),
+    () => panel.getByRole("tab", { name: "人物", exact: true }).click(),
     () => panel.getByRole("button", { name: "読書メニュー" }).click(),
     () => page.keyboard.press("Escape")
   ]) {
@@ -173,8 +173,8 @@ test("暗色テーマで地図パネルを表示し、ネタバレ境界とプ�
   await expect(panel.getByLabel("プロンプト（版 2）")).toHaveValue("合成の港を水彩で描く");
   await panel.getByLabel("プロンプト（版 2）").fill("保存しない変更");
   page.once("dialog", (dialog) => dialog.accept());
-  await panel.getByRole("button", { name: "人物", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "人物", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("tab", { name: "人物", exact: true }).click();
+  await expect(panel.getByRole("tab", { name: "人物", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("生成した画像を拡大し、地名一覧とともに作品メモに採用する", async ({ page, request }) => {
@@ -228,7 +228,7 @@ test("生成した画像を拡大し、地名一覧とともに作品メモに�
   await openEpisodeByIndex(page, "2");
   await page.locator(".reader-bottom-controls").getByRole("button", { name: "作品ガイド", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "作品ガイド", exact: true });
-  await panel.getByRole("button", { name: "地図", exact: true }).click();
+  await panel.getByRole("tab", { name: "地図", exact: true }).click();
   await panel.getByRole("checkbox", { name: "現在話を含む" }).check();
   await expect(panel.getByText("第1話までの抽出済み用語と、第2話までの本文検索で生成できます。")).toBeVisible();
   await panel.getByLabel("画像の枚数").selectOption("1");

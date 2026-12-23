@@ -438,7 +438,7 @@ export function getFetcherTaskStatusLabel(status: string): string {
     case "failed":
       return "失敗";
     case "canceled":
-      return "キャンセル";
+      return "中止";
     default:
       return status;
   }

@@ -22,7 +22,6 @@
 .file-input::file-selector-button,
 .mode-toggle button:not(.field-help),
 .reader-actions button,
-.bookmark-item button,
 .download-form-actions button {
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-4);
@@ -35,7 +34,6 @@
 
 .btn.btn--tonal,
 .file-input::file-selector-button {
-  border-color: transparent;
   background-color: var(--tonal-bg);
   color: var(--accent-text);
 }
@@ -54,12 +52,12 @@
   font-weight: 700;
 }
 
-:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled),
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .download-form-actions button, .reader-fab):hover:not(:disabled),
 .file-input:hover:not(:disabled)::file-selector-button {
   background-image: linear-gradient(var(--state-hover), var(--state-hover));
 }
 
-:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled),
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .download-form-actions button, .reader-fab):active:not(:disabled),
 .file-input:active:not(:disabled)::file-selector-button {
   background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
 }
@@ -95,7 +93,7 @@
 .reader-character-field :is(input, select):disabled,
 .reader-extraction-filter select:disabled,
 .epub-form :is(input:not([type="file"]), select):disabled,
-:is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
+:is(.reader-actions, .download-form-actions, .mode-toggle) button:disabled,
 .reader-fab:disabled {
   cursor: not-allowed;
   opacity: var(--disabled-opacity);
@@ -114,7 +112,6 @@
 
 .file-input::file-selector-button {
   margin-inline-end: var(--space-2);
-  border-color: var(--accent);
   font: inherit;
   cursor: pointer;
 }
@@ -123,6 +120,7 @@
   cursor: not-allowed;
 }
 
+.select-field,
 .epub-form :is(input:not([type="file"]), select),
 .download-form-field :is(input, select),
 .library-filter-field input,
@@ -146,6 +144,7 @@
 
 /* WebKit paints a native button over the field color. Keep the native arrow in forced colors. */
 @media (forced-colors: none) {
+  select.select-field:not([multiple], [size]),
   :is(.epub-form, .cover-template-fields, .download-form-field, .reader-settings-field, .reader-character-field, .reader-extraction-filter, .memo-editor) select:not([multiple], [size]) {
     appearance: none;
     padding-right: 2rem;
@@ -360,8 +359,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .queue-inline-progress-bar.indeterminate span,
-  .library-queue-progress-bar.indeterminate span,
+  .progress.indeterminate span,
   .storage-usage-progress-track.is-indeterminate span {
     animation: none;
   }

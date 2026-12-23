@@ -85,7 +85,7 @@ export function AiGenerationMenu({ aiGeneration, formatDate, onToggle }: AiGener
         ) : null}
       </button>
       {isOpen ? (
-        <section aria-label="AI機能メニュー" className="queue-popover ai-generation-popover">
+        <section aria-label="AI機能メニュー" className="overlay overlay--popover queue-popover ai-generation-popover">
           <header className="queue-card-header">
             <div>
               <strong>AI機能</strong>

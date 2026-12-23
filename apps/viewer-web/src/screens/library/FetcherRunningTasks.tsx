@@ -1,3 +1,4 @@
+import { progressTone } from "../../shared/ui";
 import {
   type FetcherTask,
   formatFetcherTask,
@@ -17,7 +18,8 @@ export function FetcherRunningTasks({ tasks }: { tasks: FetcherTask[] }) {
           <div className="queue-inline-progress">
             <div
               aria-hidden="true"
-              className={`queue-inline-progress-bar ${hasFetcherTaskDeterminateProgress(task) ? "" : "indeterminate"}`}
+              data-tone={progressTone(task.status)}
+              className={`progress ${hasFetcherTaskDeterminateProgress(task) ? "" : "indeterminate"}`}
             >
               <span style={{ width: `${getFetcherTaskProgressValue(task)}%` }} />
             </div>

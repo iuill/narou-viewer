@@ -46,7 +46,7 @@ const STAGE_LABELS: Record<string, string> = {
   pausing: "停止処理中",
   paused: "一時停止",
   interrupted: "中断・再開可能",
-  canceled: "取消済み"
+  canceled: "中止"
 };
 
 const STAGE_PROGRESS_UNITS: Record<string, string> = {

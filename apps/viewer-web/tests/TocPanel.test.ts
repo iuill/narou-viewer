@@ -234,7 +234,10 @@ describe("TocPanel", () => {
     expect(container.querySelector(".publication-block")).toBeTruthy();
     expect(container.querySelector(".episode-block")).toBeNull();
     await click(getButtonByText(container, "栞"), dom);
-    const bookmarkDeleteButton = container.querySelector(".bookmark-item .danger");
+    const bookmarkActions = container.querySelectorAll(".bookmark-item:first-child button");
+    expect(Array.from(bookmarkActions, (button) => button.textContent)).toEqual(["削除", "開く"]);
+    expect(bookmarkActions[0].classList.contains("btn--danger")).toBe(true);
+    const bookmarkDeleteButton = bookmarkActions[0];
     if (!(bookmarkDeleteButton instanceof dom.window.HTMLButtonElement)) {
       throw new Error("bookmark delete button not found");
     }

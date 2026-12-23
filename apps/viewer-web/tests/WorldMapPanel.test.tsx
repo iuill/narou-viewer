@@ -177,10 +177,14 @@ describe("地図用プロンプト", () => {
     listMemos.mockResolvedValueOnce({ memos: [memo] });
     const { container } = await render({ onOpenImage });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const primaryActions = () => Array.from(container.querySelectorAll("button.btn--primary:enabled"), (button) => button.textContent);
+    expect(primaryActions()).toEqual(["地理情報とプロンプトを生成"]);
     await click(container, "地図画像まで生成");
+    expect(primaryActions()).toEqual(["生成を開始"]);
     expect(api.startWorldMap).not.toHaveBeenCalled();
     expect(container.textContent).toContain("$0.08〜$0.16");
-    await click(container, "取り消す");
+    await click(container, "キャンセル");
+    expect(primaryActions()).toEqual(["地理情報とプロンプトを生成"]);
     await click(container, "地図画像まで生成");
     await click(container, "生成を開始");
     expect(api.startWorldMap).toHaveBeenCalledWith("fixture", "3", "2", "parchment", false, 4);
@@ -205,6 +209,7 @@ describe("地図用プロンプト", () => {
     expect(api.adoptWorldMapCandidate).toHaveBeenLastCalledWith("fixture", images.sessionId, "map_image", { ...memo, version: 3 }, true);
     expect(container.textContent).toContain("「無題のメモ」に追加しました。");
     await click(container, "もう一回画像を生成");
+    expect(primaryActions()).toEqual(["生成を開始"]);
     await click(container, "生成を開始");
     expect(api.startWorldMapCandidates).toHaveBeenCalledWith("fixture", images.sessionId, 4, 1);
     confirm.mockReturnValueOnce(false);
@@ -214,7 +219,7 @@ describe("地図用プロンプト", () => {
     expect(api.deleteWorldMap).toHaveBeenCalledWith("fixture", images.sessionId);
   });
 
-  it("中断した候補を残し、進行中の画像生成を停止できる", async () => {
+  it("中断した候補を残し、進行中の画像生成を中止できる", async () => {
     const active: WorldMapSession = {
       ...ready, status: "images_running", candidates: [{ candidateId: "image_a", promptVersion: 1, status: "pending" }]
     };
@@ -236,9 +241,9 @@ describe("地図用プロンプト", () => {
     });
     expect(container.textContent).toContain("0 / 1 枚処理済み");
     expect(container.textContent).toContain("地図候補 1・待機中");
-    await click(container, "生成を停止");
+    await click(container, "中止");
     expect(api.cancelWorldMap).toHaveBeenCalledWith("fixture", active.sessionId);
-    expect(container.textContent).toContain("地図候補 1・停止");
+    expect(container.textContent).toContain("地図候補 1・中止");
     await click(container, "もう一回画像を生成");
     expect(container.textContent).toContain("画像の目安料金 $0.08");
     await click(container, "生成を開始");

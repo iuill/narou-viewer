@@ -221,7 +221,7 @@ describe("LibraryPanel", () => {
     await changeInput(searchInput, "作者A", dom);
     await submitForm(form, dom);
     await click(getButtonByText(container, "閉じる"), dom);
-    await click(getButtonByText(container, "クリア"), dom);
+    await click(getButtonByText(container, "絞り込みを解除"), dom);
     const topPager = container.querySelector<HTMLElement>('nav[aria-label="ライブラリ一覧ページ切り替え"]');
     const bottomPager = container.querySelector<HTMLElement>('nav[aria-label="ライブラリ一覧ページ切り替え（下部）"]');
     if (!topPager || !bottomPager) {

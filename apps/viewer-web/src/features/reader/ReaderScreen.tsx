@@ -911,80 +911,82 @@ export function ReaderScreen(props: ReaderScreenModel) {
                 else openWorldMap();
               }}
             />
-            {storyGuideTab === "characters" ? (
-              <ReaderCharacterSummaryPanel
-                activeJobs={characterSummaryActiveJobs}
-                canClear={characterSummaryCanClear}
-                canGenerate={characterSummaryCanGenerate}
-                completedJobs={characterSummaryCompletedJobs}
-                controllingJobId={characterSummaryControllingJobId}
-                data={characterSummaryData}
-                listControls={extractionListControls.characters}
-                formatBoundaryLabel={numberedEpisodeLabel}
-                boundaryEpisode={selectedToc?.episodes[Number(characterSummaryDefaultUpToEpisodeOrder) - 1]}
-                defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
-                error={characterSummaryError}
-                formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
-                isClearing={isCharacterSummaryClearing}
-                volume={volumeBoundary}
-                includeCurrentEpisode={spoilerIncludeCurrentEpisode}
-                isLoading={isCharacterSummaryLoading}
-                isSubmitting={isCharacterSummarySubmitting}
-                notice={characterSummaryNotice}
-                onClear={handleClearCharacterSummary}
-                onControlJob={handleControlCharacterSummaryJob}
-                onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
-                onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
-                onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
-                onSubmit={handleGenerateCharacterSummary}
-                requestedGenerationStrategy={characterSummaryGenerationStrategy}
-                requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
-              />
-            ) : storyGuideTab === "terms" ? (
-              <ReaderTermListPanel
-                listControls={extractionListControls.terms}
-                activeJobs={characterSummaryActiveJobs}
-                canClear={characterSummaryCanClear}
-                canGenerate={characterSummaryCanGenerate}
-                completedJobs={characterSummaryCompletedJobs}
-                controllingJobId={characterSummaryControllingJobId}
-                data={termsData}
-                formatBoundaryLabel={numberedEpisodeLabel}
-                boundaryEpisode={selectedToc?.episodes[Number(characterSummaryDefaultUpToEpisodeOrder) - 1]}
-                defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
-                error={characterSummaryError}
-                formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
-                isClearing={isCharacterSummaryClearing}
-                volume={volumeBoundary}
-                includeCurrentEpisode={spoilerIncludeCurrentEpisode}
-                isLoading={isCharacterSummaryLoading}
-                isSubmitting={isCharacterSummarySubmitting}
-                notice={characterSummaryNotice}
-                onClear={handleClearCharacterSummary}
-                onControlJob={handleControlCharacterSummaryJob}
-                onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
-                onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
-                onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
-                onSubmit={handleGenerateCharacterSummary}
-                requestedGenerationStrategy={characterSummaryGenerationStrategy}
-                requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
-              />
-            ) : selectedNovelId && selectedEpisodeIndex ? (
-              <WorldMapPanel
-                episodes={selectedToc?.episodes}
-                episodeIndex={selectedEpisodeIndex}
-                boundaryEpisodeIndex={readingBoundary}
-                isFirstEpisode={selectedTocEpisodePosition === 0}
-                volume={volumeBoundary}
-                includeCurrentEpisode={spoilerIncludeCurrentEpisode}
-                onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
-                key={selectedNovelId}
-                novelId={selectedNovelId}
-                onDirtyChange={setWorldMapDirty}
-                onOpenImage={openImageViewer}
-                onOpenTerms={() => void handleOpenTerms("place")}
-              />
-            ) : <p className="message">地図の参照対象となる話がありません。</p>}
+            <div className="reader-story-guide-content" role="tabpanel" id="guide-content" aria-labelledby={`guide-tab-${storyGuideTab}`}>
+              {storyGuideTab === "characters" ? (
+                <ReaderCharacterSummaryPanel
+                  activeJobs={characterSummaryActiveJobs}
+                  canClear={characterSummaryCanClear}
+                  canGenerate={characterSummaryCanGenerate}
+                  completedJobs={characterSummaryCompletedJobs}
+                  controllingJobId={characterSummaryControllingJobId}
+                  data={characterSummaryData}
+                  listControls={extractionListControls.characters}
+                  formatBoundaryLabel={numberedEpisodeLabel}
+                  boundaryEpisode={selectedToc?.episodes[Number(characterSummaryDefaultUpToEpisodeOrder) - 1]}
+                  defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
+                  error={characterSummaryError}
+                  formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
+                  isClearing={isCharacterSummaryClearing}
+                  volume={volumeBoundary}
+                  includeCurrentEpisode={spoilerIncludeCurrentEpisode}
+                  isLoading={isCharacterSummaryLoading}
+                  isSubmitting={isCharacterSummarySubmitting}
+                  notice={characterSummaryNotice}
+                  onClear={handleClearCharacterSummary}
+                  onControlJob={handleControlCharacterSummaryJob}
+                  onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
+                  onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
+                  onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
+                  onSubmit={handleGenerateCharacterSummary}
+                  requestedGenerationStrategy={characterSummaryGenerationStrategy}
+                  requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
+                />
+              ) : storyGuideTab === "terms" ? (
+                <ReaderTermListPanel
+                  listControls={extractionListControls.terms}
+                  activeJobs={characterSummaryActiveJobs}
+                  canClear={characterSummaryCanClear}
+                  canGenerate={characterSummaryCanGenerate}
+                  completedJobs={characterSummaryCompletedJobs}
+                  controllingJobId={characterSummaryControllingJobId}
+                  data={termsData}
+                  formatBoundaryLabel={numberedEpisodeLabel}
+                  boundaryEpisode={selectedToc?.episodes[Number(characterSummaryDefaultUpToEpisodeOrder) - 1]}
+                  defaultUpToEpisodeOrder={characterSummaryDefaultUpToEpisodeOrder}
+                  error={characterSummaryError}
+                  formatEpisodeOrderLabel={formatCharacterSummaryEpisodeOrder}
+                  isClearing={isCharacterSummaryClearing}
+                  volume={volumeBoundary}
+                  includeCurrentEpisode={spoilerIncludeCurrentEpisode}
+                  isLoading={isCharacterSummaryLoading}
+                  isSubmitting={isCharacterSummarySubmitting}
+                  notice={characterSummaryNotice}
+                  onClear={handleClearCharacterSummary}
+                  onControlJob={handleControlCharacterSummaryJob}
+                  onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
+                  onRequestedGenerationStrategyChange={setCharacterSummaryGenerationStrategy}
+                  onRequestedUpToEpisodeIndexChange={setCharacterSummaryUpToEpisodeIndex}
+                  onSubmit={handleGenerateCharacterSummary}
+                  requestedGenerationStrategy={characterSummaryGenerationStrategy}
+                  requestedUpToEpisodeIndex={characterSummaryUpToEpisodeIndex}
+                />
+              ) : selectedNovelId && selectedEpisodeIndex ? (
+                <WorldMapPanel
+                  episodes={selectedToc?.episodes}
+                  episodeIndex={selectedEpisodeIndex}
+                  boundaryEpisodeIndex={readingBoundary}
+                  isFirstEpisode={selectedTocEpisodePosition === 0}
+                  volume={volumeBoundary}
+                  includeCurrentEpisode={spoilerIncludeCurrentEpisode}
+                  onIncludeCurrentEpisodeChange={setSpoilerIncludeCurrentEpisode}
+                  key={selectedNovelId}
+                  novelId={selectedNovelId}
+                  onDirtyChange={setWorldMapDirty}
+                  onOpenImage={openImageViewer}
+                  onOpenTerms={() => void handleOpenTerms("place")}
+                />
+              ) : <p className="message">地図の参照対象となる話がありません。</p>}
+            </div>
           </ReaderFloatingPanel>
         ) : null}
         {isReaderMemoOpen && selectedNovelId ? (
@@ -1053,13 +1055,13 @@ export function ReaderScreen(props: ReaderScreenModel) {
         {readerNotice && !isReaderCenterMenuOpen ? <p className="reader-notice" role="status">{readerNotice}</p> : null}
         {clientUpdateRequired ? (
           <div className="client-update-required-backdrop">
-            <section aria-label="アプリの更新が必要です" aria-modal="true" className="client-update-required" role="alertdialog">
+            <section aria-label="アプリの更新が必要です" aria-modal="true" className="overlay overlay--dialog client-update-required" role="alertdialog">
               <div className="client-update-required-header">
                 <p className="client-update-required-title">アプリの更新が必要です</p>
               </div>
               <p className="client-update-required-body">バージョンアップしました。アプリを再読み込みしてください。</p>
               <div className="reader-actions client-update-required-actions">
-                <button onClick={() => window.location.reload()} type="button">
+                <button className="btn btn--primary" onClick={() => window.location.reload()} type="button">
                   再読み込み
                 </button>
               </div>
@@ -1074,7 +1076,7 @@ export function ReaderScreen(props: ReaderScreenModel) {
               aria-label="次の話へ移動"
               aria-live="polite"
               aria-modal="true"
-              className="reader-next-episode-confirm"
+              className="overlay overlay--dialog reader-next-episode-confirm"
               onClick={(event) => event.stopPropagation()}
               onKeyDown={handleNextEpisodeConfirmationKeyDown}
               role="alertdialog"
@@ -1084,7 +1086,7 @@ export function ReaderScreen(props: ReaderScreenModel) {
                 <p className="reader-next-episode-confirm-title">次の話へ進みますか？</p>
                 <button
                   aria-label="次の話への移動を閉じる"
-                  className="reader-next-episode-confirm-close"
+                  className="icon-btn icon-btn--close reader-next-episode-confirm-close"
                   onClick={handleNextEpisodeConfirmationCloseClick}
                   type="button"
                 >
@@ -1093,7 +1095,7 @@ export function ReaderScreen(props: ReaderScreenModel) {
               </div>
               <p className="reader-next-episode-confirm-body">「{pendingNextEpisodeConfirmation.title}」を開きます。</p>
               <div className="reader-actions reader-next-episode-confirm-actions">
-                <button ref={nextEpisodeConfirmPrimaryButtonRef} onClick={handleConfirmNextEpisode} type="button">
+                <button className="btn btn--primary" ref={nextEpisodeConfirmPrimaryButtonRef} onClick={handleConfirmNextEpisode} type="button">
                   進む
                 </button>
               </div>

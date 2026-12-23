@@ -1,3 +1,4 @@
+import { BookmarkActions } from "./BookmarkActions";
 import { forwardRef } from "react";
 import { ReaderFloatingPanel } from "./ReaderFloatingPanel";
 import { formatBookmarkLocation } from "./features/library/bookmarkSummary";
@@ -124,19 +125,11 @@ export const ReaderBookmarkPanel = forwardRef<HTMLElement, Props>(function Reade
                         {formatBookmarkPanelTimestamp(bookmark.createdAt)} / 位置 {bookmark.position}
                       </span>
                     </div>
-                    <div className="reader-actions reader-bookmark-panel-item-actions">
-                      <button onClick={() => onOpenBookmark(bookmark)} type="button">
-                        開く
-                      </button>
-                      <button
-                        className="danger"
-                        disabled={pendingBookmarkId === bookmark.id}
-                        onClick={() => onDeleteBookmark(bookmark.id)}
-                        type="button"
-                      >
-                        削除
-                      </button>
-                    </div>
+                    <BookmarkActions
+                      deleting={pendingBookmarkId === bookmark.id}
+                      onDelete={() => void onDeleteBookmark(bookmark.id)}
+                      onOpen={() => onOpenBookmark(bookmark)}
+                    />
                   </div>
                 );
               })}
@@ -144,7 +137,7 @@ export const ReaderBookmarkPanel = forwardRef<HTMLElement, Props>(function Reade
             {bookmarks.length > visibleBookmarks.length || isShowingAllBookmarks ? (
               <button
                 aria-expanded={isShowingAllBookmarks}
-                className="summary-link-button bookmark-list-toggle"
+                className="btn btn--quiet summary-link-button bookmark-list-toggle"
                 onClick={onToggleAllBookmarks}
                 type="button"
               >

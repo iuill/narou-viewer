@@ -42,12 +42,6 @@
 
   .workspace-grid--split > .panel {
     overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--accent) 75%, transparent) transparent;
-  }
-
-  .workspace-grid--split > .panel:is(:hover, :focus-within) {
-    scrollbar-color: var(--accent) transparent;
   }
 
   .workspace-grid--split > .library-panel {

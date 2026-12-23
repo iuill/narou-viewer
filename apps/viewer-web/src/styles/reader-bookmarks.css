@@ -28,7 +28,6 @@
 }
 
 .reader-bookmark-panel-item {
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   padding: 10px 12px;
 }
@@ -67,20 +66,15 @@
   white-space: nowrap;
 }
 
-.reader-bookmark-panel-item-actions {
+.bookmark-actions {
   display: inline-flex;
   flex-wrap: nowrap;
   gap: 8px;
   align-items: center;
 }
 
-.reader-bookmark-panel-item-actions button {
+.bookmark-actions button {
   padding: 8px 12px;
-}
-
-.reader-bookmark-panel-item-actions .danger:not(:disabled) {
-  color: color-mix(in srgb, var(--text) 62%, var(--danger));
-  border-color: color-mix(in srgb, var(--danger) 42%, var(--reader-surface-border));
 }
 
 .bookmark-list-toggle {
@@ -89,7 +83,7 @@
 
 .bookmark-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 6px 10px;
@@ -102,14 +96,6 @@
 .bookmark-item:focus-within {
   border-color: color-mix(in srgb, var(--accent) 30%, transparent);
   background: var(--accent-soft);
-}
-
-.bookmark-item button {
-  justify-self: start;
-}
-
-.bookmark-item .danger {
-  color: var(--danger);
 }
 
 @media (min-width: 561px) and (max-width: 1100px) {

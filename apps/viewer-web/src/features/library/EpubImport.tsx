@@ -237,7 +237,7 @@ export function EpubImport({ onImported }: { onImported?: (count: number) => voi
         EPUB を取り込む
       </button>
       <dialog
-        className="epub-dialog"
+        className="overlay overlay--dialog epub-dialog"
         aria-label="EPUB の取り込み"
         ref={dialog}
         onCancel={(e) => {

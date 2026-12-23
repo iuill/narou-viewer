@@ -80,7 +80,7 @@ export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentP
         </span>
       </button>
       {isOpen ? (
-        <section aria-label="取得状況詳細" className="queue-popover">
+        <section aria-label="取得状況詳細" className="overlay overlay--popover queue-popover">
           <header className="queue-card-header">
             <div>
               <strong>取得状況</strong>
@@ -154,7 +154,7 @@ export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentP
             </div>
           ) : null}
           {hasActiveFetcherTasks ? (
-            <button className="queue-detail-button" onClick={onScrollToQueueProgress} type="button">
+            <button className="btn btn--tonal queue-detail-button" onClick={onScrollToQueueProgress} type="button">
               ライブラリで進捗を見る
             </button>
           ) : null}

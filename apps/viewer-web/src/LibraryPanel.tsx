@@ -1,3 +1,4 @@
+import { StatusTag, progressTone } from "./shared/ui";
 import { CoverRefresh } from "./features/publications/CoverRefresh";
 import { EpubImport } from "./features/library/EpubImport";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
@@ -335,7 +336,7 @@ export function LibraryPanel({
   function renderDownloadComposer(isPopover: boolean) {
     return (
       <div
-        className={`library-download-composer ${isPopover ? "library-download-composer--popover" : ""} ${isDownloadDropActive ? "drag-active" : ""}`}
+        className={`library-download-composer ${isPopover ? "overlay overlay--popover library-download-composer--popover" : ""} ${isDownloadDropActive ? "drag-active" : ""}`}
         onDragEnterCapture={onDownloadDragEnter}
         onDragLeaveCapture={onDownloadDragLeave}
         onDragOverCapture={onDownloadDragOver}
@@ -360,11 +361,11 @@ export function LibraryPanel({
           </div>
           <div className="download-form-actions">
             {isMobileDownloadTab ? null : (
-              <button className="download-cancel-button" onClick={onCloseDownloadComposer} type="button">
+              <button className="btn download-cancel-button" onClick={onCloseDownloadComposer} type="button">
                 閉じる
               </button>
             )}
-            <button disabled={isDownloadSubmitting || downloadTarget.trim().length === 0} type="submit">
+            <button className="btn btn--primary" disabled={isDownloadSubmitting || downloadTarget.trim().length === 0} type="submit">
               {isDownloadSubmitting ? "開始中..." : "ダウンロード"}
             </button>
           </div>
@@ -394,7 +395,7 @@ export function LibraryPanel({
                   <button
                     aria-expanded={isDownloadComposerOpen}
                     aria-label="作品を追加"
-                    className="library-add-button"
+                    className="btn btn--tonal library-add-button"
                     onClick={onToggleDownloadComposer}
                     ref={addButtonRef}
                     title="作品を追加"
@@ -407,9 +408,9 @@ export function LibraryPanel({
                 </div>
               ) : null}
               <details className="library-management-menu" ref={managementMenuRef}>
-                <summary className="library-export-button">管理</summary>
+                <summary className="btn library-export-button">管理</summary>
                 <div
-                  className="library-management-popover"
+                  className="overlay overlay--menu library-management-popover"
                   onClickCapture={(event) => {
                     const elementConstructor = event.currentTarget.ownerDocument.defaultView?.Element;
                     if (
@@ -425,7 +426,7 @@ export function LibraryPanel({
                   <CoverRefresh onUpdated={onCoversUpdated} />
                   <button
                     aria-label="ライブラリを書き出す"
-                    className={`library-export-button ${isLibraryExporting ? "is-exporting" : ""}`}
+                    className={`btn library-export-button ${isLibraryExporting ? "is-exporting" : ""}`}
                     disabled={isLibraryExporting || novelsCount === 0}
                     onClick={() => void onExportLibrary()}
                     type="button"
@@ -434,7 +435,7 @@ export function LibraryPanel({
                   </button>
                   <button
                     aria-label="ライブラリを読み込む"
-                    className={`library-export-button ${isLibraryImporting ? "is-exporting" : ""}`}
+                    className={`btn library-export-button ${isLibraryImporting ? "is-exporting" : ""}`}
                     disabled={isLibraryImporting}
                     onClick={() => importInputRef.current?.click()}
                     type="button"
@@ -487,12 +488,12 @@ export function LibraryPanel({
                       <p>{task.novelAuthor ?? task.message ?? "メッセージなし"}</p>
                     </div>
                     <div className="library-queue-card-badges">
-                      <span className={`queue-task-badge type-${task.type}`}>{getFetcherTaskTypeLabel(task.type)}</span>
-                      <span className={`queue-task-badge status-${task.status}`}>{getFetcherTaskStatusLabel(task.status)}</span>
+                      <span className="tag">{getFetcherTaskTypeLabel(task.type)}</span>
+                      <StatusTag status={task.status}>{getFetcherTaskStatusLabel(task.status)}</StatusTag>
                       {task.canPause ? (
                         <button
                           aria-label={`${getFetcherTaskTargetLabel(task) ?? "タスク"}を一時停止`}
-                          className="queue-task-action-button pause"
+                          className="btn queue-task-action-button pause"
                           disabled={controllingFetcherTaskIds.has(task.id)}
                           onClick={() => void onPauseFetcherTask(task.id)}
                           type="button"
@@ -503,7 +504,7 @@ export function LibraryPanel({
                       {task.canResume ? (
                         <button
                           aria-label={`${getFetcherTaskTargetLabel(task) ?? "タスク"}${task.status === "failed" ? "を再試行" : "を再開"}`}
-                          className="queue-task-action-button resume"
+                          className="btn queue-task-action-button resume"
                           disabled={controllingFetcherTaskIds.has(task.id)}
                           onClick={() => void onResumeFetcherTask(task.id)}
                           type="button"
@@ -520,7 +521,7 @@ export function LibraryPanel({
                       {task.canCancel ? (
                         <button
                           aria-label={`${getFetcherTaskTargetLabel(task) ?? "タスク"}${task.status === "failed" ? "を破棄" : "を中止"}`}
-                          className="queue-task-cancel-button"
+                          className="btn btn--danger queue-task-cancel-button"
                           disabled={controllingFetcherTaskIds.has(task.id)}
                           onClick={() => void onCancelFetcherTask(task.id)}
                           type="button"
@@ -543,7 +544,8 @@ export function LibraryPanel({
                     </div>
                     <div
                       aria-hidden="true"
-                      className={`library-queue-progress-bar ${hasFetcherTaskDeterminateProgress(task) ? "" : "indeterminate"}`}
+                      data-tone={progressTone(task.status)}
+                      className={`progress ${hasFetcherTaskDeterminateProgress(task) ? "" : "indeterminate"}`}
                     >
                       <span style={{ width: `${getFetcherTaskProgressValue(task)}%` }} />
                     </div>
@@ -630,7 +632,7 @@ export function LibraryPanel({
         <>
           <div className="library-filter-bar">
             <label className="library-filter-field">
-              <span>絞り込み</span>
+              <span>絞り込み{libraryFilterQuery.trim() && `（${filteredNovelsCount} / ${novelsCount} 件）`}</span>
               <input
                 aria-label="ライブラリ絞り込み"
                 onChange={(event) => onLibraryFilterQueryChange(event.target.value)}
@@ -640,8 +642,8 @@ export function LibraryPanel({
               />
             </label>
             {libraryFilterQuery.trim().length > 0 ? (
-              <button className="btn filter-clear-button" onClick={onClearLibraryFilter} type="button">
-                クリア
+              <button className="btn btn--quiet filter-clear-button" onClick={onClearLibraryFilter} type="button">
+                絞り込みを解除
               </button>
             ) : null}
           </div>
@@ -685,9 +687,7 @@ export function LibraryPanel({
                   <span className="library-card-meta">
                     <span className="library-card-chip compact episodes">話数: {novel.totalEpisodes}</span>
                     {novel.fetchStatus && novel.fetchStatus !== "complete" ? (
-                      <span className={`library-card-chip compact fetch-${novel.fetchStatus}`}>
-                        {formatFetchStatusLabel(novel)}
-                      </span>
+                      <StatusTag status={novel.fetchStatus}>{formatFetchStatusLabel(novel)}</StatusTag>
                     ) : null}
                     <span className="library-card-chip compact bookmarks">栞: {novel.bookmarkCount}</span>
                   </span>
@@ -783,7 +783,7 @@ export function LibraryPanel({
                     {novel.resumeEpisodeId ? (
                       <button
                         aria-label={`${novel.displayTitle || novel.title} の未取得話を再開`}
-                        className="summary-link-button"
+                        className="btn btn--quiet summary-link-button"
                         disabled={resumingNovelIds.has(novel.novelId)}
                         onClick={() => void onResumeNovel(novel.novelId)}
                         title="保存済みの話は再取得せず、未取得または失敗した話から取得します。既存話も取り直す場合は更新を使います。"
@@ -794,7 +794,7 @@ export function LibraryPanel({
                     ) : null}
                     <button
                       aria-expanded={isStoryOpen}
-                      className="summary-link-button library-card-story-button"
+                      className="btn btn--quiet summary-link-button library-card-story-button"
                       onClick={() => handleToggleStory(novel.novelId)}
                       type="button"
                     >
@@ -807,7 +807,7 @@ export function LibraryPanel({
                       {hasStory && storyPreview.isTruncated ? (
                         <button
                           aria-expanded={isStoryExpanded}
-                          className="summary-link-button"
+                          className="btn btn--quiet summary-link-button"
                           onClick={() => handleToggleExpandedStory(novel.novelId)}
                           type="button"
                         >

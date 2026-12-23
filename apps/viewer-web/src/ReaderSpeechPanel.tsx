@@ -213,7 +213,7 @@ export function ReaderSpeechPanel({
           <div className="reader-settings-range-control">
             <button
               aria-label="読み上げ速度を下げる"
-              className="reader-settings-step-button"
+              className="icon-btn icon-btn--step reader-settings-step-button"
               disabled={!isSpeechSupported || !speechEnabled || !canDecreaseSpeechRate}
               onClick={() => handleAdjustSpeechRate(-READER_SPEECH_RATE_STEP)}
               type="button"
@@ -232,7 +232,7 @@ export function ReaderSpeechPanel({
             />
             <button
               aria-label="読み上げ速度を上げる"
-              className="reader-settings-step-button"
+              className="icon-btn icon-btn--step reader-settings-step-button"
               disabled={!isSpeechSupported || !speechEnabled || !canIncreaseSpeechRate}
               onClick={() => handleAdjustSpeechRate(READER_SPEECH_RATE_STEP)}
               type="button"
@@ -281,7 +281,7 @@ export function ReaderSpeechPanel({
       </section>
 
       <div className="reader-settings-actions">
-        <button className="reader-settings-reset" onClick={onReset} type="button">
+        <button className="btn reader-settings-reset" onClick={onReset} type="button">
           読み上げ設定を初期化
         </button>
       </div>

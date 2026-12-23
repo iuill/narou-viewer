@@ -1,3 +1,5 @@
+import { BookmarkActions } from "./BookmarkActions";
+import { useTabs } from "./shared/ui";
 import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
 import { DisplayTitleEditor } from "./features/library/DisplayTitleEditor";
@@ -126,6 +128,7 @@ export function TocPanel({
       (currentNovel.resumeEpisodeId || hasVisibleUnfetchedEpisode || hasIncompleteFetchStatus || hasUnsavedEpisodes)
   );
   const [activeSection, setActiveSection] = useState<TocSection>(initialSection);
+  const tabs = useTabs(activeSection);
   const [memoNovelId, setMemoNovelId] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
   const tocPagerTopRef = useRef<HTMLElement>(null);
@@ -160,7 +163,7 @@ export function TocPanel({
         </div>
         <div className="panel-header-actions toc-panel-header-actions">
           {isMobileLibraryViewport ? (
-            <button className="toc-back-button" onClick={onBackToLibrary} type="button">
+            <button className="btn toc-back-button" onClick={onBackToLibrary} type="button">
               ライブラリへ
             </button>
           ) : null}
@@ -168,7 +171,7 @@ export function TocPanel({
             <DisplayTitleEditor key={currentNovel.novelId} novel={currentNovel} onSave={publicationProps.onSaveDisplayTitle}
               disabled={publicationProps.isLoading || publicationProps.savingEntryId !== null} />
           ) : null}
-          {currentNovelId ? <button className="summary-action-button" type="button" onClick={() => setMemoNovelId(currentNovelId)}>作品メモ</button> : null}
+          {currentNovelId ? <button className="btn summary-action-button" type="button" onClick={() => setMemoNovelId(currentNovelId)}>作品メモ</button> : null}
           {isNovelLoading ? <p>loading...</p> : null}
         </div>
       </div>
@@ -181,7 +184,7 @@ export function TocPanel({
               {isTocStoryTruncated ? (
                 <button
                   aria-expanded={isTocStoryExpanded}
-                  className="summary-link-button"
+                  className="btn btn--quiet summary-link-button"
                   onClick={onToggleStoryExpanded}
                   type="button"
                 >
@@ -234,7 +237,7 @@ export function TocPanel({
               {toc.site === "epub" && onVolumesChanged && <VolumeEditor key={toc.novelId} workId={toc.fetcherWorkId} onSaved={onVolumesChanged} />}
               {toc.site !== "epub" && <>
                 <button
-                  className="summary-action-button"
+                  className="btn summary-action-button"
                   disabled={isResumeSubmitting || !canResumeCurrentNovel}
                   onClick={() => {
                     if (!currentNovel || !canResumeCurrentNovel) {
@@ -252,7 +255,7 @@ export function TocPanel({
                   {isResumeSubmitting ? "再開中..." : "再開"}
                 </button>
                 <button
-                  className="summary-action-button"
+                  className="btn summary-action-button"
                   disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
                   onClick={() => {
                     void onUpdateNovel();
@@ -263,7 +266,7 @@ export function TocPanel({
                 </button>
               </>}
               <button
-                className="summary-action-button danger"
+                className="btn btn--danger summary-action-button danger"
                 disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
                 onClick={() => {
                   void onRemoveNovel();
@@ -275,13 +278,12 @@ export function TocPanel({
             </div>
           </div>
 
-          <div aria-label="作品詳細セクション" className="toc-section-tabs" role="tablist">
+          <div aria-label="作品詳細セクション" className="tabs toc-section-tabs" role="tablist" {...tabs.listProps}>
             <button
               aria-controls="toc-section-episodes"
-              aria-selected={activeSection === "episodes"}
+              {...tabs.tabProps("episodes")}
               id="toc-section-tab-episodes"
               onClick={() => setActiveSection("episodes")}
-              role="tab"
               type="button"
             >
               話
@@ -289,10 +291,9 @@ export function TocPanel({
             </button>
             <button
               aria-controls="toc-section-publications"
-              aria-selected={activeSection === "publications"}
+              {...tabs.tabProps("publications")}
               id="toc-section-tab-publications"
               onClick={() => setActiveSection("publications")}
-              role="tab"
               type="button"
             >
               書籍情報
@@ -300,10 +301,9 @@ export function TocPanel({
             </button>
             <button
               aria-controls="toc-section-bookmarks"
-              aria-selected={activeSection === "bookmarks"}
+              {...tabs.tabProps("bookmarks")}
               id="toc-section-tab-bookmarks"
               onClick={() => setActiveSection("bookmarks")}
-              role="tab"
               type="button"
             >
               栞
@@ -395,26 +395,18 @@ export function TocPanel({
                         {bookmark.label ? ` - ${bookmark.label}` : ""}
                         {` (${formatDate(bookmark.createdAt)})`}
                       </span>
-                      <button onClick={() => onOpenBookmark(bookmark)} type="button">
-                        開く
-                      </button>
-                      <button
-                        className="danger"
-                        disabled={pendingBookmarkId === bookmark.id}
-                        onClick={() => {
-                          void onDeleteBookmark(bookmark.id);
-                        }}
-                        type="button"
-                      >
-                        削除
-                      </button>
+                      <BookmarkActions
+                        deleting={pendingBookmarkId === bookmark.id}
+                        onDelete={() => void onDeleteBookmark(bookmark.id)}
+                        onOpen={() => onOpenBookmark(bookmark)}
+                      />
                     </div>
                   ))}
                 </div>
                 {bookmarks.length > 3 ? (
                   <button
                     aria-expanded={isShowingAllBookmarks}
-                    className="summary-link-button bookmark-list-toggle"
+                    className="btn btn--quiet summary-link-button bookmark-list-toggle"
                     onClick={onToggleShowingAllBookmarks}
                     type="button"
                   >

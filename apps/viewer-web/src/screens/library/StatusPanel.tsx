@@ -1,3 +1,4 @@
+import { StatusTag } from "../../shared/ui";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { ApiClientUpdateRequiredEventDetail } from "../../api/contract";
 import type { RuntimeStatusResponse } from "../../features/runtime/types";
@@ -40,7 +41,7 @@ export function StatusPanel({ onToggle, status }: StatusPanelProps) {
         </span>
       </button>
       {isOpen ? (
-        <section aria-label="サービスの動作状況" className="status-popover">
+        <section aria-label="サービスの動作状況" className="overlay overlay--popover status-popover">
           <header>
             <strong>サービスの状態</strong>
             <span>{runtimeStatus ? formatDate(runtimeStatus.checkedAt) : "確認中"}</span>
@@ -50,7 +51,7 @@ export function StatusPanel({ onToggle, status }: StatusPanelProps) {
               <article className="status-item" key={service.id}>
                 <div className="status-item-heading">
                   <strong>{service.label}</strong>
-                  <span className={`status-badge ${service.status}`}>{service.summary}</span>
+                  <StatusTag status={service.status}>{service.summary}</StatusTag>
                 </div>
                 <p>{service.detail}</p>
               </article>

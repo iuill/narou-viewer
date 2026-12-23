@@ -148,7 +148,8 @@
     gap: 4px;
   }
 
-  .library-card-chip {
+  .library-card-chip,
+  .library-card-updated {
     font-size: 0.84rem;
   }
 

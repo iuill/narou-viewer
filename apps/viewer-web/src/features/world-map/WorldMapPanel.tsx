@@ -30,7 +30,7 @@ const statusLabels = {
   prompt_ready: "プロンプトを作成しました",
   images_running: "地図画像を生成しています…",
   ready: "地図画像を作成しました",
-  canceled: "生成を停止しました",
+  canceled: "中止",
   failed: "生成に失敗しました",
   interrupted: "生成が中断されました"
 };
@@ -236,6 +236,8 @@ export function WorldMapPanel({
   );
   const hasExtractedTerms = preview !== null && (preview.termsReady || preview.termsProcessedThrough > 0);
   const canStart = boundary.canSubmit && preview !== null && preview.boundaryEpisodeIndex === boundaryEpisodeIndex && (hasExtractedTerms || preview.termsStatusUnknown || searchOnly) && !busy && !running;
+  const confirmingFull = imageConfirmation === "full" && canStart && preview?.imageModel;
+  const confirmingAdditional = imageConfirmation === "additional" && preview?.imageModel && latestPrompt && !running && !busy && !dirty;
   const termsNotice = preview?.termsStatusUnknown
     ? "用語の抽出状況は生成開始時に確認します。本文検索だけで続けることもできます。"
     : preview && preview.termsProcessedThrough > 0
@@ -361,7 +363,7 @@ export function WorldMapPanel({
             onIncludeCurrentEpisodeChange(include);
           }}
         />
-        {previewError ? <div className="reader-actions"><button type="button" onClick={() => {
+        {previewError ? <div className="reader-actions"><button className="btn" type="button" onClick={() => {
           setPreviewError("");
           setPreviewAttempt((attempt) => attempt + 1);
         }}>再読み込み</button></div> : null}
@@ -369,7 +371,7 @@ export function WorldMapPanel({
           <>
             <p>{termsNotice}</p>
             <div className="reader-actions">
-              <button type="button" onClick={() => void onOpenTerms()}>用語タブを開く</button>
+              <button className="btn" type="button" onClick={() => void onOpenTerms()}>用語タブを開く</button>
             </div>
           </>
         ) : null}
@@ -397,14 +399,14 @@ export function WorldMapPanel({
           </label>
         ) : null}
         <div className="reader-actions">
-          {preview?.imageModel ? <button type="button" disabled={!canStart} onClick={() => setImageConfirmation("full")}>
+          {preview?.imageModel ? <button className="btn" type="button" disabled={!canStart} onClick={() => setImageConfirmation("full")}>
             地図画像まで生成
           </button> : null}
-          <button type="button" disabled={!canStart} onClick={() => void start()}>
+          <button className={confirmingFull || confirmingAdditional ? "btn" : "btn btn--primary"} type="button" disabled={!canStart} onClick={() => void start()}>
             地理情報とプロンプトを生成
           </button>
         </div>
-        {imageConfirmation === "full" && canStart && preview?.imageModel ? (
+        {confirmingFull ? (
           <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
             <AiSendConfirmation
               sends={[
@@ -417,8 +419,8 @@ export function WorldMapPanel({
               note="テキスト生成の料金は画像の目安に含みません。"
             />
             <div className="reader-actions">
-              <button type="button" onClick={() => void start(imageCount)}>生成を開始</button>
-              <button type="button" onClick={() => setImageConfirmation(null)}>取り消す</button>
+              <button className="btn" type="button" onClick={() => setImageConfirmation(null)}>キャンセル</button>
+              <button className="btn btn--primary" type="button" onClick={() => void start(imageCount)}>生成を開始</button>
             </div>
           </div>
         ) : null}
@@ -459,7 +461,7 @@ export function WorldMapPanel({
                           </button>
                           <button className="btn btn--tonal" type="button" disabled={busy} onClick={() => { setAdoption(item.candidateId); setAdoptionNotice(""); }}>メモに追加</button>
                         </>
-                      ) : <span>{title}・{({ pending: "待機中", failed: "失敗", canceled: "停止", interrupted: "中断" })[item.status]}</span>}
+                      ) : <span>{title}・{({ pending: "待機中", failed: "失敗", canceled: "中止", interrupted: "中断" })[item.status]}</span>}
                     </div>
                   );
                 })}
@@ -479,8 +481,8 @@ export function WorldMapPanel({
               <label><span><input type="checkbox" checked={includePlaces} onChange={(event) => setIncludePlaces(event.target.checked)} /> 地名一覧も追加する</span></label>
               {memoError ? <p role="alert">{memoError}</p> : !memos ? <p role="status">作品メモを読み込み中…</p> : null}
               <div className="reader-actions">
-                <button type="button" disabled={busy || !memos} onClick={() => void adopt()}>追加する</button>
-                <button type="button" onClick={() => setAdoption("")}>取り消す</button>
+                <button className="btn" type="button" onClick={() => setAdoption("")}>キャンセル</button>
+                <button className="btn btn--primary" type="button" disabled={busy || !memos} onClick={() => void adopt()}>追加する</button>
               </div>
               <p>新規メモは地図の参照範囲の最終話から表示します。追記先は表示中のメモから選べます。</p>
             </div>
@@ -501,23 +503,23 @@ export function WorldMapPanel({
                 <textarea rows={7} ref={textarea} value={draft} disabled={busy} onChange={(event) => setDraft(event.target.value)} />
               </label>
               <div className="reader-actions">
-                <button type="button" disabled={busy || !dirty || !draft.trim()} onClick={() => void save()}>新しい版として保存</button>
-                <button type="button" onClick={() => void copy()}>プロンプトをコピー</button>
+                <button className="btn" type="button" onClick={() => void copy()}>プロンプトをコピー</button>
+                <button className="btn btn--primary" type="button" disabled={busy || !dirty || !draft.trim()} onClick={() => void save()}>新しい版として保存</button>
               </div>
               {copyNotice ? <p role="status">{copyNotice}</p> : null}
             </>
           ) : null}
           <div className="reader-actions">
-            {running ? <button type="button" disabled={busy} onClick={() => void manageSession("cancel")}>生成を停止</button> : (
+            {running ? <button className="btn btn--danger" type="button" disabled={busy} onClick={() => void manageSession("cancel")}>中止</button> : (
               <>
-                {preview?.imageModel && latestPrompt ? <button type="button" disabled={busy || dirty} onClick={() => setImageConfirmation("additional")}>
+                <button className="btn btn--danger" type="button" disabled={busy} onClick={() => void manageSession("delete")}>生成履歴を削除</button>
+                {preview?.imageModel && latestPrompt ? <button className="btn" type="button" disabled={busy || dirty} onClick={() => setImageConfirmation("additional")}>
                   {session.candidates?.length ? "もう一回画像を生成" : "画像を生成"}
                 </button> : null}
-                <button type="button" disabled={busy} onClick={() => void manageSession("delete")}>生成履歴を削除</button>
               </>
             )}
           </div>
-          {imageConfirmation === "additional" && preview?.imageModel && latestPrompt && !running && !busy && !dirty ? (
+          {confirmingAdditional ? (
             <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
               <AiSendConfirmation
                 sends={[{ content: "地図用プロンプト", destination: "OpenRouter" }]}
@@ -526,8 +528,8 @@ export function WorldMapPanel({
                 estimatedImageCost={imageEstimate}
               />
               <div className="reader-actions">
-                <button type="button" onClick={() => void manageSession("images")}>生成を開始</button>
-                <button type="button" onClick={() => setImageConfirmation(null)}>取り消す</button>
+                <button className="btn" type="button" onClick={() => setImageConfirmation(null)}>キャンセル</button>
+                <button className="btn btn--primary" type="button" onClick={() => void manageSession("images")}>生成を開始</button>
               </div>
             </div>
           ) : null}
