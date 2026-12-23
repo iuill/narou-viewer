@@ -71,7 +71,7 @@ function InputExamples() {
   );
 }
 
-function UiGallery() {
+export function UiGallery() {
   const [tab, setTab] = useState<StoryGuideTab>("characters");
   const [filter, setFilter] = useState("すべて");
   const [mode, setMode] = useState("縦書き");
