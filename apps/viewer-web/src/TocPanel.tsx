@@ -1,3 +1,4 @@
+import { BookmarkActions } from "./BookmarkActions";
 import { useTabs } from "./shared/ui";
 import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
@@ -394,19 +395,11 @@ export function TocPanel({
                         {bookmark.label ? ` - ${bookmark.label}` : ""}
                         {` (${formatDate(bookmark.createdAt)})`}
                       </span>
-                      <button onClick={() => onOpenBookmark(bookmark)} type="button">
-                        開く
-                      </button>
-                      <button
-                        className="danger"
-                        disabled={pendingBookmarkId === bookmark.id}
-                        onClick={() => {
-                          void onDeleteBookmark(bookmark.id);
-                        }}
-                        type="button"
-                      >
-                        削除
-                      </button>
+                      <BookmarkActions
+                        deleting={pendingBookmarkId === bookmark.id}
+                        onDelete={() => void onDeleteBookmark(bookmark.id)}
+                        onOpen={() => onOpenBookmark(bookmark)}
+                      />
                     </div>
                   ))}
                 </div>

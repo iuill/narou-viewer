@@ -22,7 +22,6 @@
 .file-input::file-selector-button,
 .mode-toggle button:not(.field-help),
 .reader-actions button,
-.bookmark-item button,
 .download-form-actions button {
   min-height: var(--control-height);
   padding: var(--space-2) var(--space-4);
@@ -53,12 +52,12 @@
   font-weight: 700;
 }
 
-:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):hover:not(:disabled),
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .download-form-actions button, .reader-fab):hover:not(:disabled),
 .file-input:hover:not(:disabled)::file-selector-button {
   background-image: linear-gradient(var(--state-hover), var(--state-hover));
 }
 
-:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .bookmark-item button, .download-form-actions button, .reader-fab):active:not(:disabled),
+:where(.btn, .mode-toggle button:not(.field-help), .reader-actions button, .download-form-actions button, .reader-fab):active:not(:disabled),
 .file-input:active:not(:disabled)::file-selector-button {
   background-image: linear-gradient(var(--state-pressed), var(--state-pressed));
 }
@@ -94,7 +93,7 @@
 .reader-character-field :is(input, select):disabled,
 .reader-extraction-filter select:disabled,
 .epub-form :is(input:not([type="file"]), select):disabled,
-:is(.reader-actions, .download-form-actions, .mode-toggle, .bookmark-item) button:disabled,
+:is(.reader-actions, .download-form-actions, .mode-toggle) button:disabled,
 .reader-fab:disabled {
   cursor: not-allowed;
   opacity: var(--disabled-opacity);

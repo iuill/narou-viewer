@@ -236,6 +236,8 @@ export function WorldMapPanel({
   );
   const hasExtractedTerms = preview !== null && (preview.termsReady || preview.termsProcessedThrough > 0);
   const canStart = boundary.canSubmit && preview !== null && preview.boundaryEpisodeIndex === boundaryEpisodeIndex && (hasExtractedTerms || preview.termsStatusUnknown || searchOnly) && !busy && !running;
+  const confirmingFull = imageConfirmation === "full" && canStart && preview?.imageModel;
+  const confirmingAdditional = imageConfirmation === "additional" && preview?.imageModel && latestPrompt && !running && !busy && !dirty;
   const termsNotice = preview?.termsStatusUnknown
     ? "用語の抽出状況は生成開始時に確認します。本文検索だけで続けることもできます。"
     : preview && preview.termsProcessedThrough > 0
@@ -400,11 +402,11 @@ export function WorldMapPanel({
           {preview?.imageModel ? <button className="btn" type="button" disabled={!canStart} onClick={() => setImageConfirmation("full")}>
             地図画像まで生成
           </button> : null}
-          <button className="btn btn--primary" type="button" disabled={!canStart} onClick={() => void start()}>
+          <button className={confirmingFull || confirmingAdditional ? "btn" : "btn btn--primary"} type="button" disabled={!canStart} onClick={() => void start()}>
             地理情報とプロンプトを生成
           </button>
         </div>
-        {imageConfirmation === "full" && canStart && preview?.imageModel ? (
+        {confirmingFull ? (
           <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
             <AiSendConfirmation
               sends={[
@@ -517,7 +519,7 @@ export function WorldMapPanel({
               </>
             )}
           </div>
-          {imageConfirmation === "additional" && preview?.imageModel && latestPrompt && !running && !busy && !dirty ? (
+          {confirmingAdditional ? (
             <div className="memo-editor" ref={imageConfirmationRef} tabIndex={-1}>
               <AiSendConfirmation
                 sends={[{ content: "地図用プロンプト", destination: "OpenRouter" }]}

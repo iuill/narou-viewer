@@ -177,10 +177,14 @@ describe("地図用プロンプト", () => {
     listMemos.mockResolvedValueOnce({ memos: [memo] });
     const { container } = await render({ onOpenImage });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const primaryActions = () => Array.from(container.querySelectorAll("button.btn--primary:enabled"), (button) => button.textContent);
+    expect(primaryActions()).toEqual(["地理情報とプロンプトを生成"]);
     await click(container, "地図画像まで生成");
+    expect(primaryActions()).toEqual(["生成を開始"]);
     expect(api.startWorldMap).not.toHaveBeenCalled();
     expect(container.textContent).toContain("$0.08〜$0.16");
     await click(container, "キャンセル");
+    expect(primaryActions()).toEqual(["地理情報とプロンプトを生成"]);
     await click(container, "地図画像まで生成");
     await click(container, "生成を開始");
     expect(api.startWorldMap).toHaveBeenCalledWith("fixture", "3", "2", "parchment", false, 4);
@@ -205,6 +209,7 @@ describe("地図用プロンプト", () => {
     expect(api.adoptWorldMapCandidate).toHaveBeenLastCalledWith("fixture", images.sessionId, "map_image", { ...memo, version: 3 }, true);
     expect(container.textContent).toContain("「無題のメモ」に追加しました。");
     await click(container, "もう一回画像を生成");
+    expect(primaryActions()).toEqual(["生成を開始"]);
     await click(container, "生成を開始");
     expect(api.startWorldMapCandidates).toHaveBeenCalledWith("fixture", images.sessionId, 4, 1);
     confirm.mockReturnValueOnce(false);
