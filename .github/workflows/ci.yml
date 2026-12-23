@@ -202,8 +202,8 @@ jobs:
           bash ./scripts/e2e-compose.sh ps
           bash ./scripts/e2e-compose.sh logs --no-color novel-fetcher-e2e viewer-api-e2e
 
-  e2e:
-    name: E2E (${{ matrix.job_label }})
+  e2e-pc:
+    name: E2E (${{ matrix.project }} shard ${{ matrix.shard }})
     # Intentionally depend only on the viewer-web build so the E2E matrix can overlap Docker,
     # fixture, and artifact setup with E2E binary builds.
     # The binaries are consumed by polling the same-run artifacts just before
@@ -212,21 +212,16 @@ jobs:
     needs: viewer-web-build
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    permissions:
+    permissions: &e2e-permissions
       actions: read
       contents: read
       pull-requests: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - project: pc-xga
-            artifact_suffix: pc-xga
-            job_label: pc-xga
-          - project: iphone-16e
-            artifact_suffix: iphone-16e
-            job_label: iphone-16e
-    env:
+        project: [pc-xga]
+        shard: &e2e-shards [1, 2]
+    env: &e2e-env
       COMPOSE_PROJECT_NAME: devcontainer
       PLAYWRIGHT_TRACE_MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.playwright_artifact_mode == 'full' && 'on' || 'retain-on-failure' }}
       PLAYWRIGHT_SCREENSHOT_MODE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.playwright_artifact_mode == 'full' && 'on' || 'only-on-failure' }}
@@ -236,7 +231,7 @@ jobs:
       NOVEL_FETCHER_E2E_BINARY_PATH: /workspace/.tmp/e2e-binaries/novel-fetcher
       NOVEL_FETCHER_E2E_IMAGE: busybox:1.37
 
-    steps:
+    steps: &e2e-steps
       - name: Checkout repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
 
@@ -281,7 +276,7 @@ jobs:
 
       - name: Run E2E tests in container
         run: |
-          E2E_SERVICE_USER=0:0 bun run e2e:test:container -- --project=${{ matrix.project }}
+          E2E_SERVICE_USER=0:0 bun run e2e:test:container -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       - name: Dump E2E service logs
         if: failure()
@@ -293,12 +288,45 @@ jobs:
         if: always()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         with:
-          name: playwright-artifacts-${{ matrix.artifact_suffix }}-${{ github.run_attempt }}
+          name: playwright-artifacts-${{ matrix.project }}-${{ matrix.shard }}-${{ github.run_attempt }}
           retention-days: 1
           path: |
             playwright-report
             test-results
           if-no-files-found: warn
+
+  e2e-iphone:
+    name: E2E (${{ matrix.project }} shard ${{ matrix.shard }})
+    needs: viewer-web-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: *e2e-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [iphone-16e]
+        shard: *e2e-shards
+    env: *e2e-env
+    steps: *e2e-steps
+
+  # Preserve the required check names and reject skipped or failed shards.
+  e2e-pc-check:
+    name: E2E (pc-xga)
+    needs: e2e-pc
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: test "${{ needs.e2e-pc.result }}" = success
+
+  e2e-iphone-check:
+    name: E2E (iphone-16e)
+    needs: e2e-iphone
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: test "${{ needs.e2e-iphone.result }}" = success
 
   publish-app-images:
     name: Publish application images
@@ -313,7 +341,8 @@ jobs:
         viewer-api-go,
         novel-fetcher,
         api-contract,
-        e2e,
+        e2e-pc-check,
+        e2e-iphone-check,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 20
