@@ -281,16 +281,6 @@
   flex: 0 0 auto;
 }
 
-.storage-usage-actions button {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-full);
-  background: var(--surface-raised);
-  color: var(--text);
-  font-weight: 700;
-}
-
 .storage-usage-category-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

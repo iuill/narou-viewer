@@ -106,7 +106,7 @@ export function LibraryShell({
             </div>
             <p className="client-update-required-body">バージョンアップしました。アプリを再読み込みしてください。</p>
             <div className="reader-actions client-update-required-actions">
-              <button onClick={() => window.location.reload()} type="button">
+              <button className="btn btn--primary" onClick={() => window.location.reload()} type="button">
                 再読み込み
               </button>
             </div>

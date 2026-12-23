@@ -270,7 +270,7 @@ describe("表紙の一括更新", () => {
     expect(document.querySelector("dialog")?.open).toBe(false);
   });
 
-  it("停止後は残りのISBNを送らず、再度開くと対象を取り直す", async () => {
+  it("中止後は残りのISBNを送らず、再度開くと対象を取り直す", async () => {
     vi.useFakeTimers();
     const onUpdated = vi.fn();
     const request = vi.fn().mockResolvedValueOnce(Response.json({ isbns: ["a", "b"] }))
@@ -280,9 +280,9 @@ describe("表紙の一括更新", () => {
     act(() => root.render(<CoverRefresh onUpdated={onUpdated} />));
     await click("表紙を一括更新");
     await click("更新を開始");
-    await click("停止する");
+    await click("中止");
     await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
-    expect(document.body.textContent).toContain("停止　更新 0 件");
+    expect(document.body.textContent).toContain("中止　更新 0 件");
     expect(request).toHaveBeenCalledTimes(2);
     expect(onUpdated).not.toHaveBeenCalled();
     await click("閉じる");

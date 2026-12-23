@@ -60,20 +60,12 @@
 }
 
 .list-pagination-controls button {
-  min-width: 72px;
-}
-
-.workspace-grid .list-pagination-controls button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  min-height: 40px;
+  min-width: 72px;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-  border-radius: var(--radius-full);
-  background: var(--panel);
-  color: var(--accent-strong);
   font-size: 0.88rem;
   font-weight: 700;
 }
@@ -90,23 +82,6 @@
 
 .workspace-grid .list-pagination-prev::before {
   transform: rotate(-135deg);
-}
-
-.workspace-grid .list-pagination-controls button:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.workspace-grid .list-pagination-controls button:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
-}
-
-.workspace-grid .list-pagination-controls button:disabled {
-  border-color: var(--panel-border);
-  background: transparent;
-  color: color-mix(in srgb, var(--text-soft) 70%, transparent);
-  cursor: default;
 }
 
 .library-card,

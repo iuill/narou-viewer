@@ -87,6 +87,7 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   expect(current).toBeLessThan(total);
   await clickReaderActionButton(page, "AI挿絵");
   const dialog = page.getByRole("dialog", { name: "AI挿絵" });
+  await expect.poll(() => dialog.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   const preview = dialog.getByRole("img", { name: "この話のAI挿絵" });
   const generate = dialog.getByRole("button", { name: "画像を生成して保存" });
   await expect(dialog).toBeVisible();
@@ -147,6 +148,7 @@ test("異なる場面のAI挿絵を追加し、本文と作品メモから1枚�
   await expect(inlineImages.nth(1)).not.toBeInViewport();
   await clickReaderActionButton(page, "作品メモ");
   const memo = page.getByRole("dialog", { name: "作品メモ" });
+  await expect.poll(() => memo.evaluate((element) => getComputedStyle(element, "::backdrop").backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   await memo.getByRole("button", { name: `第2話のAI挿絵 — ${scenes[1].scene}`, exact: true }).click();
   const sourceLink = memo.getByRole("link", { name: "元の話を開く" });
   const href = await sourceLink.getAttribute("href");

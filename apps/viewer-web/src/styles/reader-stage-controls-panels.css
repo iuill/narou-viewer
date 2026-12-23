@@ -345,12 +345,17 @@
 }
 
 @media (max-width: 539px) {
+  .reader-center-menu-navigation {
+    grid-template-columns: 1.25fr 1fr 1fr;
+  }
+
   .reader-center-menu-actions .reader-overflow-item {
     min-height: 56px;
     flex-direction: column;
     gap: 0;
   }
 
+  .reader-center-menu-navigation .reader-overflow-item-icon,
   .reader-center-menu-actions .reader-overflow-item-icon {
     --reader-menu-icon-size: 24px;
   }
@@ -460,7 +465,6 @@
 .reader-next-episode-confirm-close:hover,
 .reader-overlay-panel-close:hover,
 .reader-panel-close:hover,
-.reader-overlay-panel .list-pagination-controls button:hover:not(:disabled),
 .reader-panel-list-item:hover:not(:disabled),
 .reader-settings-step-button:hover:not(:disabled) {
   background-image: linear-gradient(var(--state-hover), var(--state-hover));
@@ -642,34 +646,6 @@
   font-size: 0.82rem;
 }
 
-.reader-overlay-panel .list-pagination-controls button {
-  min-height: 40px;
-  padding: 0 14px;
-  border: 1px solid var(--reader-surface-border);
-  border-radius: var(--radius-full);
-  background: var(--surface-raised);
-  color: var(--text);
-  box-shadow: var(--reader-surface-shadow);
-}
-
-.reader-overlay-panel .list-pagination-controls button:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--reader-surface-border) 65%, var(--text) 35%);
-}
-
-.reader-overlay-panel .list-pagination-controls button:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 2px;
-}
-
-.reader-overlay-panel .list-pagination-controls button:disabled {
-  cursor: not-allowed;
-  opacity: 1;
-  color: var(--text-soft);
-  background: color-mix(in srgb, var(--reader-panel-surface) 96%, transparent);
-  border-color: color-mix(in srgb, var(--reader-surface-border) 78%, transparent);
-  box-shadow: none;
-}
-
 .reader-overlay-panel .list-pagination-controls span {
   color: var(--text);
 }
@@ -803,6 +779,7 @@
 }
 
 .reader-panel-link {
+  border: 0;
   display: inline-flex;
   width: fit-content;
   max-width: 100%;
@@ -823,7 +800,6 @@
 }
 
 .reader-panel-link-button {
-  border: none;
   cursor: pointer;
   font: inherit;
 }
@@ -2088,7 +2064,7 @@ label.memo-editor {
   box-shadow: var(--reader-surface-shadow);
 }
 
-.reader-panel-native::backdrop {
+dialog.overlay.reader-panel-native::backdrop {
   background: transparent;
 }
 

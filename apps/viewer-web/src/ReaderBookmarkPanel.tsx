@@ -125,16 +125,16 @@ export const ReaderBookmarkPanel = forwardRef<HTMLElement, Props>(function Reade
                       </span>
                     </div>
                     <div className="reader-actions reader-bookmark-panel-item-actions">
-                      <button onClick={() => onOpenBookmark(bookmark)} type="button">
-                        開く
-                      </button>
                       <button
-                        className="danger"
+                        className="btn btn--danger"
                         disabled={pendingBookmarkId === bookmark.id}
                         onClick={() => onDeleteBookmark(bookmark.id)}
                         type="button"
                       >
                         削除
+                      </button>
+                      <button className="btn" onClick={() => onOpenBookmark(bookmark)} type="button">
+                        開く
                       </button>
                     </div>
                   </div>

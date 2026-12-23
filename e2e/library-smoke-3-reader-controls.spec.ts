@@ -73,6 +73,12 @@ test("読書メニューと端末ごとの下部ボタン設定を使える", as
   await expect(menu.getByText(/小説家になろう.*作者 テスト作者/)).toBeVisible();
   await expect(menu.getByText("全2話中 2話目", { exact: true })).toBeVisible();
   await expect(menu.getByRole("region", { name: "移動" }).getByRole("button")).toHaveText(["一覧へ戻る", "次の話", "前の話"]);
+  const homeLabel = menu.getByText("一覧へ戻る", { exact: true });
+  await expect.poll(() => homeLabel.evaluate((label) => {
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    return range.getClientRects().length;
+  })).toBe(1);
   const readingGroup = menu.getByRole("region", { name: "読書操作" });
   await expect(readingGroup.getByRole("heading", { name: "読書操作", exact: true })).toBeVisible();
   await expect(readingGroup.getByRole("button")).toHaveText(["目次・検索", "移動履歴", "栞一覧", "作品メモ", "読み上げ"]);

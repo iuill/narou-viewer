@@ -224,10 +224,10 @@ export function StorageUsagePopover({ selectedNovelId }: Props): ReactNode {
                   <span>{usage ? `${formatStorageBytes(usage.totalBytes)} / ${formatDate(usage.checkedAt)}` : "確認中"}</span>
                 </div>
                 <div className="storage-usage-actions">
-                  <button disabled={isLoading} onClick={() => void loadStorageUsage()} type="button">
+                  <button className="btn" disabled={isLoading} onClick={() => void loadStorageUsage()} type="button">
                     {isLoading ? "更新中" : "更新"}
                   </button>
-                  <button aria-label="ストレージ使用量を閉じる" onClick={() => setIsOpen(false)} type="button">
+                  <button className="icon-btn icon-btn--close" aria-label="ストレージ使用量を閉じる" onClick={() => setIsOpen(false)} type="button">
                     ×
                   </button>
                 </div>

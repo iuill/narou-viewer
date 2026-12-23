@@ -41,13 +41,13 @@ export function ListPaginationControls({
         {startItemNumber}-{endItemNumber} / {totalItems} 件
       </p>
       <div className="list-pagination-controls">
-        <button className="list-pagination-prev" disabled={currentPage <= 1} onClick={() => changePage(currentPage - 1)} type="button">
+        <button className="btn list-pagination-prev" disabled={currentPage <= 1} onClick={() => changePage(currentPage - 1)} type="button">
           前へ
         </button>
         <span>
           {currentPage} / {totalPages} ページ
         </span>
-        <button className="list-pagination-next" disabled={currentPage >= totalPages} onClick={() => changePage(currentPage + 1)} type="button">
+        <button className="btn list-pagination-next" disabled={currentPage >= totalPages} onClick={() => changePage(currentPage + 1)} type="button">
           次へ
         </button>
       </div>

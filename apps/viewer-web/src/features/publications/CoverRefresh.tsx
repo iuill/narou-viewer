@@ -47,7 +47,7 @@ export function CoverRefresh({ onUpdated }: { onUpdated?: () => void }) {
         await new Promise((resolve) => window.setTimeout(resolve, Math.max(0, 3500 - (Date.now() - start))));
       }
     }
-    setMessage(`${stopped.current ? "停止" : "完了"}　更新 ${updated} 件・未収録 ${missing} 件・失敗 ${failed} 件`);
+    setMessage(`${stopped.current ? "中止" : "完了"}　更新 ${updated} 件・未収録 ${missing} 件・失敗 ${failed} 件`);
     setRunning(false);
     setFinished(true);
     if (updated) onUpdated?.();
@@ -55,7 +55,7 @@ export function CoverRefresh({ onUpdated }: { onUpdated?: () => void }) {
 
   function stop() {
     stopped.current = true;
-    setMessage("処理中の1件が終わり次第、停止します。");
+    setMessage("処理中の1件が終わり次第、中止します。");
   }
 
   return (
@@ -70,7 +70,7 @@ export function CoverRefresh({ onUpdated }: { onUpdated?: () => void }) {
             <p>書誌情報と一覧表紙の選択は変わりません。Google Books には接続しません。</p>
             <p role="status">{message}</p>
             <div className="cover-refresh-actions">
-              {running ? <button type="button" className="btn" onClick={stop}>停止する</button> : (
+              {running ? <button type="button" className="btn btn--danger" onClick={stop}>中止</button> : (
                 <>
                   <button type="button" className="btn" onClick={() => dialog.current?.close()}>閉じる</button>
                   {!finished && isbns.length > 0 ? <button type="button" className="btn btn--primary" onClick={() => void run()}>更新を開始</button> : null}
