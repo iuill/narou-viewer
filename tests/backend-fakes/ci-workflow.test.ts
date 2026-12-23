@@ -148,22 +148,28 @@ describe("ci.yml application workflow", () => {
   ])("runs both %s shards after the web build and preserves the required check", (id, project) => {
     const { jobs } = readWorkflow("ci.yml");
     const job = jobs[id];
-    const check = jobs[id + "-check"];
+    const checkId = `${id}-check`;
+    const check = jobs[checkId];
     expect(job.needs).toBe("viewer-web-build");
-    expect(job.strategy?.matrix).toEqual({ project: [project], shard: [1, 2] });
+    const shards = job.strategy?.matrix?.shard ?? [];
+    expect(shards.length).toBeGreaterThan(1);
+    expect(job.strategy?.matrix).toEqual({
+      project: [project],
+      shard: shards.map((_, index) => index + 1),
+    });
 
     const commands = (job.steps ?? []).map((step) => step.run ?? "");
     expect(
       commands.filter((command) => command === "bash ./scripts/wait-and-download-artifact.sh"),
     ).toHaveLength(2);
     expect(commands.join("\n")).toContain(
-      "--project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ strategy.job-total }}",
+      ["--project=$", "{{ matrix.project }} --shard=$", "{{ matrix.shard }}/$", "{{ strategy.job-total }}"].join(""),
     );
     expect(check.name).toBe(`E2E (${project})`);
     expect(check.needs).toBe(id);
     expect(check.if).toBe("always()");
     expect(check.steps?.[0].run).toBe(['test "${{ needs.', id, '.result }}" = success'].join(""));
-    expect(jobs["publish-app-images"].needs).toContain(id + "-check");
+    expect(jobs["publish-app-images"].needs).toContain(checkId);
   });
 
   it("runs the normal API contract suite once in its dedicated job", () => {

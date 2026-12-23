@@ -274,6 +274,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash ./scripts/wait-and-download-artifact.sh
 
+      # Keep one project per matrix so strategy.job-total equals the shard count for that project.
       - name: Run E2E tests in container
         run: |
           E2E_SERVICE_USER=0:0 bun run e2e:test:container -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}/${{ strategy.job-total }}
@@ -315,6 +316,7 @@ jobs:
     needs: e2e-pc
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     steps:
       - run: test "${{ needs.e2e-pc.result }}" = success
@@ -324,6 +326,7 @@ jobs:
     needs: e2e-iphone
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions: {}
     steps:
       - run: test "${{ needs.e2e-iphone.result }}" = success

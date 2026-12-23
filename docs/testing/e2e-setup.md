@@ -79,7 +79,7 @@ OS package は公開イメージの日次 rebuild で更新される。イメー
 
 コンテナ・ローカルともに Playwright Test を Bun で実行する。失敗時の HTML レポート、スクリーンショット、trace は従来どおり保存する。ただし Bun ではテストコードの `console` 出力は trace に入らないため、実行ログを参照する。画面確認用の `playwright-cli` は別ツールで、この変更の対象外とする。
 
-library smoke suite (`e2e/library-smoke-*.spec.ts`) では `viewer-api-e2e` の `data_e2e/state` を複数シナリオで共有するため、既定では reader の自動既読保存を無効にしている。既読位置そのものを検証するシナリオだけが明示的に自動保存を有効化し、他シナリオの遅延保存が `reading_state.yaml` を上書きして干渉するのを防ぐ。状態変更系の spec は専有 fixture 作品を使い、runner script 側は CI で workers を 2 に制限して同一 project 内の並列実行を許可する。GitHub Actions では各 project の suite 全体を 2 分割し、各 job で 2 workers を使う。
+library smoke suite (`e2e/library-smoke-*.spec.ts`) では `viewer-api-e2e` の `data_e2e/state` を複数シナリオで共有するため、既定では reader の自動既読保存を無効にしている。既読位置そのものを検証するシナリオだけが明示的に自動保存を有効化し、他シナリオの遅延保存が `reading_state.yaml` を上書きして干渉するのを防ぐ。状態変更系の spec は専有 fixture 作品を使い、runner script 側は CI で workers を 2 に制限して同一 project 内の並列実行を許可する。
 
 ## 3. GitHub Codespaces での注意
 
