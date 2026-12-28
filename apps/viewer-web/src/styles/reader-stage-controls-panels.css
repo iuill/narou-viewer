@@ -2110,3 +2110,17 @@ dialog.overlay.reader-panel-native::backdrop {
   height: 4rem;
   object-fit: contain;
 }
+
+.memo-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.memo-choice:has(:checked) {
+  border-color: var(--selected-border);
+  background: var(--selected-bg);
+}

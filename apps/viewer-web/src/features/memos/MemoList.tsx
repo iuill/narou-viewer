@@ -2,13 +2,12 @@ import { useState } from "react";
 import type { Memo } from "./api";
 import { displayMemoTitle, type memoTimeline } from "./model";
 
-export function MemoList({ items, timeline, disabled, append, onSelect }: {
-  items: Memo[];
-  timeline: ReturnType<typeof memoTimeline>;
-  disabled: boolean;
-  append?: boolean;
-  onSelect: (memo: Memo) => void;
-}) {
+export function useMemoList(items: Memo[], timeline: ReturnType<typeof memoTimeline>, current: string | null) {
+  const [state, setState] = useState<{ current: string | null; groups: string[] }>({ current, groups: [] });
+  const expanded = state.current === current ? state.groups : [];
+  function toggle(group: string) {
+    setState({ current, groups: expanded.includes(group) ? expanded.filter((id) => id !== group) : [...expanded, group] });
+  }
   const visible: Memo[] = [];
   const groups = new Map<string, Memo[]>();
   for (const item of items) {
@@ -20,29 +19,74 @@ export function MemoList({ items, timeline, disabled, append, onSelect }: {
       groups.set(group, list);
     }
   }
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const shown = [...visible, ...Array.from(timeline.groups.keys()).flatMap(
+    (group) => expanded.includes(group) ? groups.get(group) ?? [] : []
+  )];
+  const all = [...visible, ...Array.from(timeline.groups.keys()).flatMap((group) => groups.get(group) ?? [])];
+  return { visible, groups, all, shown, expanded, toggle, timeline };
+}
+
+export function MemoList({ list, disabled, append, onRemove, onSelect }: {
+  list: ReturnType<typeof useMemoList>;
+  disabled: boolean;
+  append?: boolean;
+  onRemove?: (items: Memo[]) => Promise<boolean>;
+  onSelect: (memo: Memo) => void;
+}) {
+  const { visible, groups, shown, expanded, toggle, timeline } = list;
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const chosen = shown.filter((item) => selected?.includes(item.id));
+
   function row(item: Memo) {
+    const title = displayMemoTitle(timeline.titleFor(item));
+    if (selected) {
+      return (
+        <label className="reader-panel-card reader-panel-card--compact memo-choice" key={item.id}>
+          <input type="checkbox" disabled={disabled} checked={selected.includes(item.id)}
+            onChange={(event) => setSelected(event.target.checked
+              ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />
+          {title}
+        </label>
+      );
+    }
     return (
       <div className="reader-panel-card reader-panel-card--compact memo-list-item" key={item.id}>
         <button className="reader-panel-link" type="button" disabled={disabled} onClick={() => onSelect(item)}>
-          {displayMemoTitle(timeline.titleFor(item))}{append ? "に追記" : ""}
+          {title}{append ? "に追記" : ""}
         </button>
       </div>
     );
   }
   return (
     <>
+      {onRemove && shown.length > 0 && (
+        <div className="reader-actions">
+          {selected ? (
+            <>
+              <button type="button" disabled={disabled} onClick={() => setSelected(
+                chosen.length === shown.length ? [] : shown.map(({ id }) => id)
+              )}>{chosen.length === shown.length ? "全解除" : "全選択"}</button>
+              <button type="button" disabled={disabled || !chosen.length} onClick={async () => { if (await onRemove(chosen)) setSelected(null); }}>
+                {chosen.length}件を削除
+              </button>
+              <button type="button" disabled={disabled} onClick={() => setSelected(null)}>キャンセル</button>
+            </>
+          ) : (
+            <button type="button" disabled={disabled} onClick={() => setSelected([])}>複数選択</button>
+          )}
+        </div>
+      )}
       {visible.map(row)}
       {Array.from(timeline.groups, ([group, label]) => {
         const memos = groups.get(group);
         if (!memos) return null;
         return (
           <div key={group} className="reader-panel-card reader-panel-card--compact memo-list-item">
-            <button className="btn btn--tonal" type="button" aria-expanded={!!expanded[group]} disabled={disabled}
-              onClick={() => setExpanded((state) => ({ ...state, [group]: !state[group] }))}>
-              {expanded[group] ? "▾" : "▸"} {label} {memos.length}件
+            <button className="btn btn--tonal" type="button" aria-expanded={expanded.includes(group)} disabled={disabled || !!selected}
+              onClick={() => toggle(group)}>
+              {expanded.includes(group) ? "▾" : "▸"} {label} {memos.length}件
             </button>
-            {expanded[group] && memos.map(row)}
+            {expanded.includes(group) && memos.map(row)}
           </div>
         );
       })}
