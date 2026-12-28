@@ -268,15 +268,15 @@ export function ReaderPager({
                     <stop offset="100%" stopColor="color-mix(in srgb, currentColor 12%, white)" />
                   </linearGradient>
                 </defs>
-                <path d="M1 7Q17 4 34 10Q51 4 67 7V43Q50 41 34 46Q18 41 1 43Z" />
+                <path d="M4 7Q1 7 1 9.8V41.6Q1 44.4 3.8 44.1C13 43.1 24.5 42.9 30.6 45.6Q34 47.4 37.4 45.6C43.5 42.9 55 43.1 64.2 44.1Q67 44.4 67 41.6V9.8Q67 7 64 7L34 14Z" />
                 <path
                   className="reader-loading-page"
                   fill={`url(#${paperGradientId}) white`}
-                  d="M4 4Q19 0 34 7Q49 0 64 4V40Q49 36 34 43Q19 36 4 40ZM34 7V43"
+                  d="M34 8.6C38.8 5 45.6 3.4 53 3.4C56.2 3.4 59 3.6 61.8 4.1Q64 4.5 64 6.7V36.8Q64 39.6 61.2 39.3C58.8 39 56 38.8 53 38.8C45.6 38.8 38.8 40 34 43.4C29.2 40 22.4 38.8 15 38.8C12 38.8 9.2 39 6.8 39.3Q4 39.6 4 36.8V6.7Q4 4.5 6.2 4.1C9 3.6 11.8 3.4 15 3.4C22.4 3.4 29.2 5 34 8.6V43.4"
                 />
-                <path d="M4 42Q19 38 33 45M35 45Q49 38 64 42" fill="none" stroke="white" strokeOpacity="0.65" />
-                <path className="reader-loading-lines" d="M10 14H28M10 21H28M10 28H22M40 14H48M40 21H58M40 28H54" />
-                <path d="M52 3H59V17L55.5 14L52 17Z" />
+                <path d="M5 41.8C16 40.6 27.4 41.2 32.6 44.9M63 41.8C52 40.6 40.6 41.2 35.4 44.9" fill="none" stroke="white" strokeLinecap="round" strokeOpacity="0.65" />
+                <path className="reader-loading-lines" d="M10 13.6C16.5 13.1 22.5 13.5 28 14.7M10 20.6C16.5 20.1 22.5 20.5 28 21.7M10 27.6C14.2 27.3 18.2 27.3 22 27.8M40 14.7C42.6 14.1 45.2 13.7 48 13.5M40 21.7C45.5 20.5 51.5 20.1 58 20.6M40 28.7C44.4 27.8 49 27.3 54 27.4" />
+                <path d="M52.4 3.4H58.6V16.2L55.5 13.7L52.4 16.2Z" stroke="currentColor" strokeLinejoin="round" strokeWidth="0.8" />
               </svg>
               <span className="reader-loading-logo-line" />
             </span>
