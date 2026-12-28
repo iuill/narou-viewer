@@ -7,7 +7,8 @@
 :root {
   --surface-panel: #fffaf2;
   --reader-loading-ink: color-mix(in srgb, var(--accent) 78%, var(--text));
-  --reader-loading-glow: var(--accent-soft);
+  --reader-loading-glow-inset: -14px -22px -8px;
+  --reader-loading-glow: radial-gradient(ellipse, var(--accent-soft) 22%, transparent 70%);
   --shadow-color: rgb(73 43 18);
   --accent: #9d4b2f;
   --accent-strong: #6e2811;
@@ -102,7 +103,15 @@
 :root[data-theme="midnight"] {
   --surface-panel: #182534;
   --reader-loading-ink: color-mix(in srgb, var(--accent) 48%, var(--surface-panel));
-  --reader-loading-glow: color-mix(in srgb, var(--accent-strong) 46%, transparent);
+  --reader-loading-glow-inset: -22px -34px -16px;
+  --reader-loading-glow-color: color-mix(in srgb, color-mix(in srgb, var(--accent-strong) 50%, white) 90%, transparent);
+  --reader-loading-glow: radial-gradient(
+    ellipse closest-side,
+    var(--reader-loading-glow-color) 38%,
+    color-mix(in srgb, var(--reader-loading-glow-color) 55%, transparent) 60%,
+    color-mix(in srgb, var(--reader-loading-glow-color) 16%, transparent) 82%,
+    transparent
+  );
   --shadow-color: rgb(0 0 0);
   --primary-bg: #3d74a3;
   --primary-bg-hover: color-mix(in srgb, var(--primary-bg) 75%, var(--accent));
