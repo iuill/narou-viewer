@@ -299,15 +299,15 @@ img.reader-speech-chunk-debug {
 .reader-loading-logo::before {
   content: "";
   position: absolute;
-  inset: -14px -22px -8px;
-  background: radial-gradient(ellipse, var(--accent-soft) 22%, transparent 70%);
+  inset: var(--reader-loading-glow-inset);
+  background: var(--reader-loading-glow);
 }
 
 .reader-loading-book {
   position: relative;
   width: 68px;
   height: 48px;
-  color: color-mix(in srgb, var(--accent) 78%, var(--text));
+  color: var(--reader-loading-ink);
   stroke-width: 2;
 }
 
