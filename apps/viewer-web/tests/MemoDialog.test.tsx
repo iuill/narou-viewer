@@ -469,3 +469,105 @@ describe("作品メモ", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 });
+
+describe("作品メモの表示順と複数選択", () => {
+  const hidden = { ...first, id: "later", title: "先の話", visibleFromEpisodeIndex: "10002" };
+
+  it("折りたたみに関係なく巻をまたぐときだけ双方向で確認する", async () => {
+    const container = await render([
+      { ...first, visibleFromEpisodeIndex: "90001" },
+      { ...second, visibleFromEpisodeIndex: "10001" },
+      hidden
+    ], undefined, undefined, undefined, "90001");
+    await click(container, "最初");
+    await click(container, "前へ");
+    expect(window.confirm).not.toHaveBeenCalled();
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    await click(container, "次へ");
+    expect(window.confirm).toHaveBeenCalledWith("「2 ・ 到着」のメモに移動しますか？");
+    expect(container.querySelector("h3")?.textContent).toBe("最初");
+    await click(container, "次へ");
+    expect(container.querySelector("h3")?.textContent).toBe("次");
+    await click(container, "次へ");
+    await click(container, "次へ");
+    expect(container.querySelector("h3")?.textContent).toBe("先の話");
+    await click(container, "前へ");
+    expect(window.confirm).toHaveBeenCalledTimes(2);
+    await click(container, "前へ");
+    expect(window.confirm).toHaveBeenLastCalledWith("「1 ・ 旅立ち」のメモに移動しますか？");
+    await click(container, "一覧へ");
+    expect(container.textContent).not.toContain("先の話");
+  });
+
+  it("折りたたみを除く全選択から個別に解除し、確認後に削除する", async () => {
+    const container = await render([first, hidden, second]);
+    await click(container, "複数選択");
+    await click(container, "全選択");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click());
+    await click(container, "1件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(1);
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", expect.anything(), first, "DELETE");
+  });
+
+  it("表示中の全件を削除した後も残ったグループを開ける", async () => {
+    const container = await render([first, hidden, second]);
+    await click(container, "複数選択");
+    await click(container, "全選択");
+    await click(container, "2件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(2);
+    await act(async () => container.querySelector<HTMLButtonElement>("button[aria-expanded=false]")?.click());
+    await click(container, "先の話");
+    expect(container.querySelector("h3")?.textContent).toBe("先の話");
+  });
+
+  it("選択中にグループを閉じるとその中の選択だけ解除する", async () => {
+    const container = await render([first, hidden]);
+    const toggle = () => act(async () => container.querySelector<HTMLButtonElement>("button[aria-expanded]")?.click());
+    await click(container, "複数選択");
+    await toggle();
+    await click(container, "全選択");
+    await toggle();
+    await toggle();
+    await click(container, "1件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(1);
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", expect.anything(), first, "DELETE");
+  });
+
+  it("別端末で削除済みのメモを一覧から除いて残りも削除する", async () => {
+    const container = await render();
+    api.writeMemo.mockRejectedValueOnce(new ApiResponseError("削除済み", 404, "NOT_FOUND", null, null, false));
+    await click(container, "複数選択");
+    await click(container, "全選択");
+    await click(container, "2件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(2);
+    expect(api.writeMemo).toHaveBeenLastCalledWith("fixture", expect.anything(), first, "DELETE");
+    expect(container.textContent).toContain("メモはまだありません");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("一括削除中に競合したら最新内容を表示し、後続を削除しない", async () => {
+    const updated = { ...first, version: 2, title: "更新後" };
+    const container = await render([second, first, { ...first, id: "last", title: "残り" }]);
+    api.writeMemo.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ApiResponseError(
+      "競合", 409, "MEMO_VERSION_CONFLICT", { current: updated }, null, false
+    ));
+    await click(container, "複数選択");
+    await click(container, "全選択");
+    await click(container, "3件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("3件中1件");
+    expect(container.querySelector("h3")?.textContent).toBe("更新後");
+    await click(container, "一覧へ");
+    expect([...container.querySelectorAll(".memo-list-item")].map((row) => row.textContent)).toEqual(["更新後", "残り"]);
+  });
+
+  it("途中で失敗したら削除済みの行だけを除く", async () => {
+    api.writeMemo.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("失敗"));
+    const container = await render();
+    await click(container, "複数選択");
+    await click(container, "全選択");
+    await click(container, "2件を削除");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("2件中1件");
+    expect(container.querySelector(".memo-choice")?.textContent).toBe("最初");
+  });
+});

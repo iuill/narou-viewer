@@ -20,7 +20,7 @@ export type MemoEpisode = Pick<TocEpisode, "episodeIndex" | "title" | "volumeId"
 export function memoTimeline(episodes: readonly MemoEpisode[] | undefined, current: string | null) {
   const through = episodes?.findIndex((ep) => ep.episodeIndex === current) ?? -1;
   const groups = new Map<string, string>();
-  const entries = new Map<string, { label: string; volumeLabel?: string; hiddenGroup?: string }>();
+  const entries = new Map<string, { label: string; volume?: { id: number; name: string }; volumeLabel?: string; hiddenGroup?: string }>();
   episodes?.forEach(({ episodeIndex, volumeId, chapter, title }, index) => {
     const volume = volumeId ? chapter?.trim() || "巻名未設定" : "";
     const number = volume ? `通算第${index + 1}話・${volume}` : `第${index + 1}話`;
@@ -28,6 +28,7 @@ export function memoTimeline(episodes: readonly MemoEpisode[] | undefined, curre
     const group = volumeId ? `volume-${volumeId}` : "future";
     if (!read) groups.set(group, volume ? `${volume} のメモ` : "この先のメモ");
     entries.set(episodeIndex, {
+      volume: volumeId ? { id: volumeId, name: volume } : undefined,
       volumeLabel: volumeId ? number : undefined,
       label: read && title ? `${number}　${title}` : number,
       hiddenGroup: read ? undefined : group
@@ -51,5 +52,9 @@ export function memoTimeline(episodes: readonly MemoEpisode[] | undefined, curre
     const generated = `${kind} — ${source.scene}`;
     return title.replace(/^第[0-9]+話の/, "") === generated ? `${generated}（${volume}）` : title;
   }
-  return { entries, groups, hiddenGroup, titleFor };
+  function volumeFor(memo: Memo) {
+    const episode = memo.visibleFromEpisodeIndex ?? memo.source?.episodeIndex;
+    return episode ? entries.get(episode)?.volume : undefined;
+  }
+  return { entries, groups, hiddenGroup, titleFor, volumeFor };
 }

@@ -13,7 +13,7 @@ import {
 } from "./api";
 import { calculateImageViewerWidth, type ImageViewerState } from "../reader/imageViewer";
 import { MemoMarkdown } from "./MemoMarkdown";
-import { MemoList } from "./MemoList";
+import { MemoList, useMemoList } from "./MemoList";
 import { displayMemoTitle, memoTimeline, type MemoEpisode, sortMemos, type MemoSortOrder } from "./model";
 
 const emptyDraft = { title: "", body: "" };
@@ -72,6 +72,10 @@ export function MemoDialog({
   const initialBoundary = episodeImage?.episodeIndex ?? referenceIndex;
   const current = initialBoundary ?? lastReadEpisodeIndex ?? null;
   const timeline = useMemo(() => memoTimeline(episodes, current), [episodes, current]);
+  const list = useMemoList(sortedMemos, timeline, current);
+  const index = list.all.findIndex((item) => item.id === memo?.id);
+  const previous = list.all[index - 1];
+  const next = index < 0 ? undefined : list.all[index + 1];
   const boundary = draft.visibleFromEpisodeIndex;
   const illustrationMemoId = memo?.source?.kind === "episode_illustration" && memo.source.position ? memo.id : undefined;
   const savedDisplayTitle = memo ? timeline.titleFor(memo) : "";
@@ -144,6 +148,14 @@ export function MemoDialog({
     window.addEventListener("beforeunload", protectDraft);
     return () => window.removeEventListener("beforeunload", protectDraft);
   }, [dirty, busy]);
+
+  function navigate(target: Memo) {
+    if (!memo) return;
+    const from = timeline.volumeFor(memo);
+    const to = timeline.volumeFor(target);
+    if (from && to && from.id !== to.id && !window.confirm(`「${to.name}」のメモに移動しますか？`)) return;
+    select(target, "detail");
+  }
 
   function mayLeave() {
     return !busy && (!dirty || window.confirm("未保存の変更を破棄しますか？"));
@@ -301,25 +313,43 @@ export function MemoDialog({
     }
   }
 
-  async function remove(expected: Memo) {
-    const notice = expected.source?.kind === "episode_illustration" ? "本文の挿絵も消えます。"
-      : expected.source?.kind === "episode_recap" ? "AI挿絵パネルの前話の振り返りも消えます。" : "";
-    if (!window.confirm(`「${displayMemoTitle(timeline.titleFor(expected))}」を削除しますか？${notice}`)) return;
+  async function remove(target: Memo | Memo[]) {
+    const items = Array.isArray(target) ? target : [target];
+    const question = Array.isArray(target) ? `選択したメモ${target.length}件を削除しますか？`
+      : `「${displayMemoTitle(timeline.titleFor(target))}」を削除しますか？`;
+    const illustration = items.some((item) => item.source?.kind === "episode_illustration");
+    const recap = items.some((item) => item.source?.kind === "episode_recap");
+    if (!window.confirm(question + (illustration ? "本文の挿絵も消えます。" : "")
+      + (recap ? "AI挿絵パネルの前話の振り返りも消えます。" : ""))) return false;
     setBusy("delete");
     setError("");
+    const removed = new Set<string>();
     try {
-      await writeMemo(novelId, emptyDraft, expected, "DELETE");
-      if (expected.source?.kind === "episode_illustration") notifyEpisodeIllustrationChanged();
-      setMemos((current) => (current ?? []).filter((item) => item.id !== expected.id));
+      for (const item of items) {
+        try {
+          await writeMemo(novelId, emptyDraft, item, "DELETE");
+        } catch (failure) {
+          // 別端末で削除済みなら一覧から除き、残りの処理を続ける。
+          if (!(failure instanceof ApiResponseError && failure.status === 404)) throw failure;
+        }
+        removed.add(item.id);
+      }
       select(null, "list");
+      return true;
     } catch (failure) {
       const latest = conflictMemo(failure);
+      const progress = items.length > 1 ? `${items.length}件中${removed.size}件を削除し、中断しました。` : "";
       if (latest) {
         select(latest, "detail");
         setMemos((current) => (current ?? []).map((item) => item.id === latest.id ? latest : item));
-        setError("別の端末で更新されました。内容を確認してから削除してください。");
-      } else setError(errorMessage(failure));
+        setError(`${progress}別の端末で更新されました。内容を確認してから削除してください。`);
+      } else setError(progress + errorMessage(failure));
+      return false;
     } finally {
+      setMemos((current) => (current ?? []).filter((item) => !removed.has(item.id)));
+      if (items.some((item) => removed.has(item.id) && item.source?.kind === "episode_illustration")) {
+        notifyEpisodeIllustrationChanged();
+      }
       setBusy(null);
     }
   }
@@ -351,6 +381,7 @@ export function MemoDialog({
       ref={dialog}
     >
       <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !viewer.imageViewer && mayLeave()} onClose={close} role="region" title="作品メモ">
+        {busy === "delete" && <p role="status">削除中…</p>}
         {error ? <p role="alert">{error}</p> : null}
         {view === "list" && memoLoadError ? <p role="alert">{memoLoadError}</p> : null}
         {pendingImage ? (
@@ -362,7 +393,7 @@ export function MemoDialog({
               ) : null}
             </div>
             {busy ? <p role="status">画像を取り込み中…</p> : null}
-            <MemoList key={current} items={sortedMemos} timeline={timeline} disabled={!!busy}
+            <MemoList list={list} disabled={!!busy}
               append onSelect={(item) => void pasteImage(item)} />
           </>
         ) : view === "list" ? (
@@ -403,7 +434,9 @@ export function MemoDialog({
                 </select>
               </label>
             ) : null}
-            <MemoList key={current} items={sortedMemos} timeline={timeline} disabled={locked}
+            {/* 開閉状態は親で保持し、読書位置が変わったら一覧内の選択もリセットする。 */}
+            <MemoList key={current} list={list} disabled={locked}
+              onRemove={remove}
               onSelect={(item) => select(item, "detail")} />
           </>
         ) : (
@@ -411,8 +444,10 @@ export function MemoDialog({
             <button disabled={!!busy} onClick={() => { if (mayLeave()) select(null, "list"); }} type="button">一覧へ</button>
             {view === "detail" && memo ? (
               <>
+                <button disabled={!!busy || !previous} onClick={() => previous && navigate(previous)} type="button">前へ</button>
+                <button disabled={!!busy || !next} onClick={() => next && navigate(next)} type="button">次へ</button>
                 <button disabled={!!busy} onClick={() => select(memo, "edit")} type="button">編集</button>
-                <button disabled={!!busy} onClick={() => void remove(memo)} type="button">削除</button>
+                <button className="btn btn--danger" disabled={!!busy} onClick={() => void remove(memo)} type="button">削除</button>
               </>
             ) : null}
             {view === "edit" ? (
