@@ -313,9 +313,10 @@ export function MemoDialog({
     }
   }
 
-  async function remove(items: Memo[]) {
-    const question = view === "list" ? `選択したメモ${items.length}件を削除しますか？`
-      : `「${displayMemoTitle(timeline.titleFor(items[0]))}」を削除しますか？`;
+  async function remove(target: Memo | Memo[]) {
+    const items = Array.isArray(target) ? target : [target];
+    const question = Array.isArray(target) ? `選択したメモ${target.length}件を削除しますか？`
+      : `「${displayMemoTitle(timeline.titleFor(target))}」を削除しますか？`;
     const illustration = items.some((item) => item.source?.kind === "episode_illustration");
     const recap = items.some((item) => item.source?.kind === "episode_recap");
     if (!window.confirm(question + (illustration ? "本文の挿絵も消えます。" : "")
@@ -325,7 +326,12 @@ export function MemoDialog({
     const removed = new Set<string>();
     try {
       for (const item of items) {
-        await writeMemo(novelId, emptyDraft, item, "DELETE");
+        try {
+          await writeMemo(novelId, emptyDraft, item, "DELETE");
+        } catch (failure) {
+          // 別端末で削除済みなら一覧から除き、残りの処理を続ける。
+          if (!(failure instanceof ApiResponseError && failure.status === 404)) throw failure;
+        }
         removed.add(item.id);
       }
       select(null, "list");
@@ -387,7 +393,7 @@ export function MemoDialog({
               ) : null}
             </div>
             {busy ? <p role="status">画像を取り込み中…</p> : null}
-            <MemoList key={current} list={list} disabled={!!busy}
+            <MemoList list={list} disabled={!!busy}
               append onSelect={(item) => void pasteImage(item)} />
           </>
         ) : view === "list" ? (
@@ -428,6 +434,7 @@ export function MemoDialog({
                 </select>
               </label>
             ) : null}
+            {/* 開閉状態は親で保持し、読書位置が変わったら一覧内の選択もリセットする。 */}
             <MemoList key={current} list={list} disabled={locked}
               onRemove={remove}
               onSelect={(item) => select(item, "detail")} />
@@ -440,7 +447,7 @@ export function MemoDialog({
                 <button disabled={!!busy || !previous} onClick={() => previous && navigate(previous)} type="button">前へ</button>
                 <button disabled={!!busy || !next} onClick={() => next && navigate(next)} type="button">次へ</button>
                 <button disabled={!!busy} onClick={() => select(memo, "edit")} type="button">編集</button>
-                <button disabled={!!busy} onClick={() => void remove([memo])} type="button">削除</button>
+                <button className="btn btn--danger" disabled={!!busy} onClick={() => void remove(memo)} type="button">削除</button>
               </>
             ) : null}
             {view === "edit" ? (

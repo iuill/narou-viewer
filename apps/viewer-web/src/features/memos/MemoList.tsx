@@ -59,14 +59,14 @@ export function MemoList({ list, disabled, append, onRemove, onSelect }: {
   }
   return (
     <>
-      {onRemove && shown.length > 0 && (
+      {onRemove && list.all.length > 0 && (
         <div className="reader-actions">
           {selected ? (
             <>
-              <button type="button" disabled={disabled} onClick={() => setSelected(
+              <button type="button" disabled={disabled || !shown.length} onClick={() => setSelected(
                 chosen.length === shown.length ? [] : shown.map(({ id }) => id)
-              )}>{chosen.length === shown.length ? "全解除" : "全選択"}</button>
-              <button type="button" disabled={disabled || !chosen.length} onClick={async () => { if (await onRemove(chosen)) setSelected(null); }}>
+              )}>{shown.length > 0 && chosen.length === shown.length ? "全解除" : "全選択"}</button>
+              <button className="btn btn--danger" type="button" disabled={disabled || !chosen.length} onClick={async () => { if (await onRemove(chosen)) setSelected(null); }}>
                 {chosen.length}件を削除
               </button>
               <button type="button" disabled={disabled} onClick={() => setSelected(null)}>キャンセル</button>
@@ -82,8 +82,13 @@ export function MemoList({ list, disabled, append, onRemove, onSelect }: {
         if (!memos) return null;
         return (
           <div key={group} className="reader-panel-card reader-panel-card--compact memo-list-item">
-            <button className="btn btn--tonal" type="button" aria-expanded={expanded.includes(group)} disabled={disabled || !!selected}
-              onClick={() => toggle(group)}>
+            <button className="btn btn--tonal" type="button" aria-expanded={expanded.includes(group)} disabled={disabled}
+              onClick={() => {
+                if (selected && expanded.includes(group)) {
+                  setSelected(selected.filter((id) => !memos.some((item) => item.id === id)));
+                }
+                toggle(group);
+              }}>
               {expanded.includes(group) ? "▾" : "▸"} {label} {memos.length}件
             </button>
             {expanded.includes(group) && memos.map(row)}

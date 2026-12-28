@@ -520,6 +520,47 @@ describe("作品メモの表示順と複数選択", () => {
     expect(container.querySelector("h3")?.textContent).toBe("先の話");
   });
 
+  it("選択中にグループを閉じるとその中の選択だけ解除する", async () => {
+    const container = await render([first, hidden]);
+    const toggle = () => act(async () => container.querySelector<HTMLButtonElement>("button[aria-expanded]")?.click());
+    await click(container, "複数選択");
+    await toggle();
+    await click(container, "全選択");
+    await toggle();
+    await toggle();
+    await click(container, "1件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(1);
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", expect.anything(), first, "DELETE");
+  });
+
+  it("別端末で削除済みのメモを一覧から除いて残りも削除する", async () => {
+    const container = await render();
+    api.writeMemo.mockRejectedValueOnce(new ApiResponseError("削除済み", 404, "NOT_FOUND", null, null, false));
+    await click(container, "複数選択");
+    await click(container, "全選択");
+    await click(container, "2件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(2);
+    expect(api.writeMemo).toHaveBeenLastCalledWith("fixture", expect.anything(), first, "DELETE");
+    expect(container.textContent).toContain("メモはまだありません");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("一括削除中に競合したら最新内容を表示し、後続を削除しない", async () => {
+    const updated = { ...first, version: 2, title: "更新後" };
+    const container = await render([second, first, { ...first, id: "last", title: "残り" }]);
+    api.writeMemo.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new ApiResponseError(
+      "競合", 409, "MEMO_VERSION_CONFLICT", { current: updated }, null, false
+    ));
+    await click(container, "複数選択");
+    await click(container, "全選択");
+    await click(container, "3件を削除");
+    expect(api.writeMemo).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("3件中1件");
+    expect(container.querySelector("h3")?.textContent).toBe("更新後");
+    await click(container, "一覧へ");
+    expect([...container.querySelectorAll(".memo-list-item")].map((row) => row.textContent)).toEqual(["更新後", "残り"]);
+  });
+
   it("途中で失敗したら削除済みの行だけを除く", async () => {
     api.writeMemo.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("失敗"));
     const container = await render();
