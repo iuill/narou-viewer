@@ -44,7 +44,7 @@ Pull Request のタイトル、本文、通常コメント、review comment は�
 bash .devcontainer/scripts/install-bun-and-deps.sh
 ```
 
-このスクリプトは `bubblewrap` / `ripgrep` の補完、Bun 本体、workspace 依存、`Copilot CLI`、固定版の `@playwright/cli` (`playwright-cli`)、`gopls` をまとめて導入します。Copilot CLIの最新版はDev Container imageのbuild時に導入し、このスクリプトでは重複インストールしません。Codex CLIはホストのstandalone版を使います。`Codex could not find system bubblewrap at /usr/bin/bwrap` という警告が出た場合も、同じスクリプトで `bubblewrap` をインストールできます。インストール後にターミナルや Codex セッションを開き直すと警告が消える想定です。
+このスクリプトは `bubblewrap` / `ripgrep` の補完、Bun 本体、workspace 依存、`Copilot CLI`、固定版の `@playwright/cli` (`playwright-cli`)、`gopls` をまとめて導入します。Copilot CLI は Dev Container のビルド時に固定版を導入します。このスクリプトでは、未導入の場合や指定した版と異なる場合にインストールします。Codex CLIはホストのstandalone版を使います。`Codex could not find system bubblewrap at /usr/bin/bwrap` という警告が出た場合も、同じスクリプトで `bubblewrap` をインストールできます。インストール後にターミナルや Codex セッションを開き直すと警告が消える想定です。
 
 4. ブラウザで `http://localhost:5173` を開きます。`.devcontainer/.env` で `VIEWER_WEB_HOST_PORT` を変更した worktree では、そのポートを使います。
 5. API の疎通確認は `http://localhost:8080/api/health` で行えます。`.devcontainer/.env` で `VIEWER_API_HOST_PORT` を変更した worktree では、そのポートを使います。
@@ -127,8 +127,8 @@ Dev Container 内では、現在の worktree が `/workspaces/${localWorkspaceFo
 - 依存差分のレビューは GitHub Actions の `Dependency Review` workflow を使い、`pull_request` のみで実行します。これは push ごとの再検査ではなく、「その PR が新たに持ち込む依存変更」を確認するためです。
 - 既知の悪性版や脆弱性通知は Dependabot alerts と CI の dependency audit で補完します。
 - Dependabot の version updates は、このリポジトリの `minimumReleaseAge` と運用ノイズの兼ね合いを見て、既定では前提にしません。必要になったときだけ個別に導入を検討します。
-- 開発ツールは Copilot 1.0.124、画面操作用 Playwright CLI 0.1.25、uv 0.13.13、Serena 2.1.0 に固定し、E2E の Playwright とは別に管理します。Bun / uv は installer script を直接実行せず、固定した release archive の SHA-256 を検証して導入します。版を更新するときは `.devcontainer/viewer-dev/install-pinned-tool.sh` の checksum も更新します。Go archive も Dockerfile に固定した SHA-256 で検証します。
-- Serena 2.1.0 が固定する [filelock](https://github.com/advisories/GHSA-v4x8-3wr5-3wq8) と [Werkzeug](https://github.com/advisories/GHSA-g6x2-hccm-hh4m) の脆弱性に対応するため、Serena のインストールに限り [修正版を指定](../.devcontainer/viewer-dev/serena-overrides.txt)します。上流が修正版に移行したら指定を外し、TypeScript と Go の検索を確認します。
+- Copilot CLI、画面操作用 Playwright CLI、uv、Serena の固定版は [Dockerfile](../.devcontainer/viewer-dev/Dockerfile) で確認できます。[セットアップスクリプト](../.devcontainer/scripts/install-bun-and-deps.sh) の既定値も同時に更新してください。`gopls` の版はこのスクリプトでのみ指定します。E2E の Playwright は画面操作用 CLI と別に管理します。Bun / uv は installer script を直接実行せず、固定した release archive の SHA-256 を検証して導入します。版を更新するときは `.devcontainer/viewer-dev/install-pinned-tool.sh` の checksum も更新します。Go archive も Dockerfile に固定した SHA-256 で検証します。
+- Serena が固定する [filelock](https://github.com/advisories/GHSA-v4x8-3wr5-3wq8) と [Werkzeug](https://github.com/advisories/GHSA-g6x2-hccm-hh4m) の脆弱性に対応するため、Serena のインストールに限り [修正版を指定](../.devcontainer/viewer-dev/serena-overrides.txt)します。上流が修正版に移行したら指定を外します。指定を変更・削除したときは Dev Container を再ビルドし、TypeScript と Go の検索を確認してください。
 - Dev Container の再ビルド時に Serena の設定を新規作成するときは、`scripts/serena-query` でシンボルを検索できるように `agent_interface: tools` を選びます。既存の設定は維持します。REPL モードで検索ツールが無効になる場合は、`~/.serena/serena_config.yml` の `agent_interface` を `tools` に変更し、プロジェクトサーバーを再起動してください。ローカルの認証情報はループバック宛てにだけ渡します。
 
 ## Go ツールチェーン方針
