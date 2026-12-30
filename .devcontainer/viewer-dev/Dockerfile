@@ -54,19 +54,19 @@ RUN set -eux; \
 
 ENV PATH=/usr/local/go/bin:${PATH}
 
-COPY --from=node:24.22.3-trixie-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=node:24.24.0-trixie-slim /usr/local/bin/node /usr/local/bin/node
 
 # コンテナ再作成のたびに install-bun-and-deps.sh がツール群を再ダウンロードしないよう
 # イメージに焼き込む。BUN_VERSIONはrootの.bun-version、その他は同スクリプトの
 # デフォルトと一致させる。不一致でもpostCreate側がBunを入れ直すため動作は維持される。
-ARG GITHUB_COPILOT_VERSION=1.0.92
-ARG BUN_VERSION=1.4.4
+ARG GITHUB_COPILOT_VERSION=1.0.124
+ARG BUN_VERSION=1.4.5
 # Coding-agent screenshot/browser-control CLI. This is intentionally separate
 # from E2E Playwright, which is pinned by @playwright/test and the
 # playwright-e2e image tag.
-ARG PLAYWRIGHT_CLI_VERSION=0.1.22
-ARG SERENA_AGENT_VERSION=1.3.0
-ARG UV_VERSION=0.12.23
+ARG PLAYWRIGHT_CLI_VERSION=0.1.25
+ARG SERENA_AGENT_VERSION=2.1.0
+ARG UV_VERSION=0.13.13
 ARG SCC_VERSION=v3.7.0
 ARG SCC_LINUX_X86_64_SHA256=3d9d65b00ca874c2b29151abe7e1480736f5229edc3ce8e4b2791460cdfabf5a
 ARG BETTERLEAKS_VERSION=2.0.3
@@ -113,8 +113,9 @@ RUN bash /tmp/install-pinned-tool.sh bun "${BUN_VERSION}" /home/node/.bun/bin \
  && /home/node/.bun/bin/bun add -g "@github/copilot@${GITHUB_COPILOT_VERSION}" \
  && mkdir -p /home/node/.bun/install/cache /home/node/.codex
 
+COPY serena-overrides.txt /tmp/serena-overrides.txt
 RUN bash /tmp/install-pinned-tool.sh uv "${UV_VERSION}" /home/node/.local/bin \
- && /home/node/.local/bin/uv tool install -p 3.13 "serena-agent==${SERENA_AGENT_VERSION}"
+ && /home/node/.local/bin/uv tool install -p 3.13 --overrides /tmp/serena-overrides.txt "serena-agent==${SERENA_AGENT_VERSION}"
 
 RUN sudo apt-get update \
  && playwright-cli install-browser chromium --with-deps \

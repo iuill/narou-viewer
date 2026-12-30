@@ -8,7 +8,7 @@ Usage:
 
 Environment:
   SERENA_PROJECT  Project name passed to Serena. Default: narou-viewer
-  SERENA_HOST     Project server host. Default: 127.0.0.1
+  SERENA_HOST     Project server host. Default: 127.0.0.1. Local credentials are sent only to loopback.
   SERENA_PORT     Project server port. Default: 24283
   SERENA_AUTO_START     Start a local project server if unreachable. Default: 1
   SERENA_AUTO_REGISTER  Register this repo in Serena config if missing. Default: 1
@@ -31,6 +31,10 @@ tool_params_json=$2
 project_name=${SERENA_PROJECT:-narou-viewer}
 host=${SERENA_HOST:-127.0.0.1}
 port=${SERENA_PORT:-24283}
+if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
+  echo "SERENA_PORT must be a port number between 1 and 65535." >&2
+  exit 64
+fi
 auto_start=${SERENA_AUTO_START:-1}
 auto_register=${SERENA_AUTO_REGISTER:-1}
 lock_host=${host//[^A-Za-z0-9_.-]/_}
@@ -115,7 +119,10 @@ def load_yaml(path):
 project_data = load_yaml(project_config)
 local_data = load_yaml(local_config)
 
-source_languages = local_data.get("languages", project_data.get("languages", []))
+# Serena 2 renamed languages to language_servers. Preserve the key of an existing local override.
+project_key = "language_servers" if "language_servers" in project_data else "languages"
+local_key = next((key for key in ("language_servers", "languages") if key in local_data), project_key)
+source_languages = local_data.get(local_key, project_data.get(project_key, []))
 if not isinstance(source_languages, list):
     source_languages = []
 
@@ -128,9 +135,9 @@ for language in list(source_languages) + ["typescript", "go"]:
     merged_languages.append(language)
     seen_languages.add(language_name)
 
-languages = local_data.get("languages")
+languages = local_data.get(local_key)
 if not isinstance(languages, list):
-    local_data["languages"] = merged_languages
+    local_data[local_key] = merged_languages
     local_config.parent.mkdir(parents=True, exist_ok=True)
     with local_config.open("w", encoding="utf-8") as handle:
         yaml.dump(local_data, handle)
@@ -190,7 +197,11 @@ registered = config.get_registered_project(str(repo_root), autoregister=True)
 if registered is None:
     raise SystemExit(f"Serena project registration did not add {repo_root}.")
 
-languages = {language.value for language in registered.project_config.languages}
+project_config = registered.project_config
+if hasattr(project_config, "language_servers"):
+    languages = {server.get_key() for server in project_config.language_servers}
+else:
+    languages = {language.value for language in project_config.languages}
 missing = {"typescript", "go"} - languages
 if missing:
     raise SystemExit(f"Serena project registration is missing languages: {', '.join(sorted(missing))}.")
@@ -221,8 +232,24 @@ server_base_url() {
   fi
 }
 
+request_serena() {
+  if ! is_local_host || ! command -v serena >/dev/null 2>&1; then
+    curl -q -sS "$@"
+    return
+  fi
+
+  # Serena 2 のローカル認証情報を引数や一時ファイルに残さず、プロキシも経由しない。
+  serena_python -I - <<'PY' | curl -q -sS --noproxy '*' --header @- "$@"
+from serena.config.serena_config import SerenaConfig
+
+secret = getattr(SerenaConfig.from_config_file(), "auth_secret", None)
+if secret:
+    print(f"Authorization: Bearer {secret}")
+PY
+}
+
 run_query() {
-  http_code=$(curl -sS \
+  http_code=$(request_serena \
     -o "$curl_output" \
     -w "%{http_code}" \
     -X POST "$(server_base_url)/query_project" \
@@ -233,7 +260,7 @@ run_query() {
 run_heartbeat() {
   local heartbeat_code
 
-  if ! heartbeat_code=$(curl -sS \
+  if ! heartbeat_code=$(request_serena \
     -o /dev/null \
     -w "%{http_code}" \
     "$(server_base_url)/heartbeat" 2>"$heartbeat_error"); then
@@ -320,6 +347,12 @@ EOF
 fi
 
 case "$response" in
+  "Tool "*" is not active."*)
+    if [[ "$response" == *"serena_repl"* ]]; then
+      echo "Set agent_interface: tools in serena_config.yml and restart the Serena project server." >&2
+    fi
+    exit 1
+    ;;
   Error:*|"Error executing tool:"*)
     exit 1
     ;;

@@ -129,7 +129,7 @@ services:
       - "127.0.0.1:${VIEWER_API_E2E_HOST_PORT:-18080}:18080"
 
   viewer-web-e2e:
-    image: oven/bun:1.4.4
+    image: oven/bun:1.4.5
     init: true
     user: "${E2E_SERVICE_USER:-1000:1000}"
     working_dir: /workspace
@@ -154,7 +154,7 @@ services:
   playwright-e2e:
     profiles:
       - e2e
-    image: ${PLAYWRIGHT_BASE_IMAGE:-ghcr.io/iuill/narou-viewer-playwright:${PLAYWRIGHT_IMAGE_VERSION:-1.65.2-bun1.4.4-trixie-slim-chromium-headless-shell-webkit-curl-amd64}}
+    image: ${PLAYWRIGHT_BASE_IMAGE:-ghcr.io/iuill/narou-viewer-playwright:${PLAYWRIGHT_IMAGE_VERSION:-1.65.2-bun1.4.5-trixie-slim-chromium-headless-shell-webkit-curl-amd64}}
     init: true
     working_dir: /workspace
     command: bash ./scripts/run-playwright-e2e.sh

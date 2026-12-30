@@ -42,15 +42,15 @@ export PATH="${BUN_INSTALL}/bin:${PATH}"
 # 以下のコンテナ導入CLIバージョンは viewer-dev/Dockerfile の ARG と一致させること。
 # Dockerfile 側で焼き込み済みならこのスクリプトはインストールをスキップする。
 BUN_VERSION="${BUN_VERSION:-$(tr -d '[:space:]' <"${REPO_ROOT}/.bun-version")}"
-GITHUB_COPILOT_VERSION="${GITHUB_COPILOT_VERSION:-1.0.92}"
-PLAYWRIGHT_CLI_VERSION="${PLAYWRIGHT_CLI_VERSION:-0.1.22}"
-SERENA_AGENT_VERSION="${SERENA_AGENT_VERSION:-1.3.0}"
-UV_VERSION="${UV_VERSION:-0.12.23}"
+GITHUB_COPILOT_VERSION="${GITHUB_COPILOT_VERSION:-1.0.124}"
+PLAYWRIGHT_CLI_VERSION="${PLAYWRIGHT_CLI_VERSION:-0.1.25}"
+SERENA_AGENT_VERSION="${SERENA_AGENT_VERSION:-2.1.0}"
+UV_VERSION="${UV_VERSION:-0.13.13}"
 SCC_VERSION="${SCC_VERSION:-v3.7.0}"
 SCC_LINUX_X86_64_SHA256="${SCC_LINUX_X86_64_SHA256:-3d9d65b00ca874c2b29151abe7e1480736f5229edc3ce8e4b2791460cdfabf5a}"
 BETTERLEAKS_VERSION="2.0.3"
 # gopls は postCreate 専用で導入する。
-GOPLS_VERSION="${GOPLS_VERSION:-v0.22.0}"
+GOPLS_VERSION="${GOPLS_VERSION:-v0.25.0}"
 CODEX_HOME_DIR="${CODEX_HOME:-${HOME}/.codex}"
 CODEX_SKILLS_DIR="${CODEX_SKILLS_DIR:-${CODEX_HOME_DIR}/skills}"
 LOCAL_BIN_DIR="${HOME}/.local/bin"
@@ -194,6 +194,12 @@ serena_project_config_contains_root() {
 }
 
 ensure_serena() {
+  local config_path="${SERENA_HOME:-${HOME}/.serena}/serena_config.yml"
+  local new_config=false
+  if [[ ! -f "${config_path}" ]]; then
+    new_config=true
+  fi
+
   if ! command -v uv >/dev/null 2>&1 || [[ "$(uv --version | awk '{print $2}')" != "${UV_VERSION}" ]]; then
     bash "${SCRIPT_DIR}/../viewer-dev/install-pinned-tool.sh" uv "${UV_VERSION}" "${LOCAL_BIN_DIR}"
   fi
@@ -203,7 +209,7 @@ ensure_serena() {
   fi
 
   if [ "$(get_serena_version)" != "${SERENA_AGENT_VERSION}" ]; then
-    uv tool install -p 3.13 "serena-agent==${SERENA_AGENT_VERSION}"
+    uv tool install -p 3.13 --overrides "${SCRIPT_DIR}/../viewer-dev/serena-overrides.txt" "serena-agent==${SERENA_AGENT_VERSION}"
   fi
 
   if ! command -v serena >/dev/null 2>&1 && [ -x "${LOCAL_BIN_DIR}/serena" ]; then
@@ -215,6 +221,10 @@ ensure_serena() {
   fi
 
   serena init
+  # Serena 2 の既定の REPL では project server からシンボル検索を呼び出せない。
+  if [[ "${new_config}" == true ]]; then
+    sed -i 's/^agent_interface: REPL$/agent_interface: tools/' "${config_path}"
+  fi
   ensure_serena_project_registered "${REPO_ROOT}"
 }
 

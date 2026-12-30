@@ -12,7 +12,7 @@ for module in "${modules[@]}"; do
   echo "Running govulncheck for ${module}"
   if ! (
     cd "${repo_root}/${module}" || exit 1
-    go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+    go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
   ); then
     status=1
   fi
