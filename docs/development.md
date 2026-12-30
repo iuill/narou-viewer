@@ -120,20 +120,21 @@ Dev Container 内では、現在の worktree が `/workspaces/${localWorkspaceFo
 - CI とリポジトリの検証コマンドでは、ビルド、Vitest、Playwright Test、規模レポートを Bun で実行します。フレームワークやテストランナーは置き換えません。GitHub Actions 自身が管理する JavaScript action の実行環境とは別です。
 - 開発ツールの Node.js 対応はこれと分けて扱います。`playwright-cli` など、Node.js を必要とするツールは開発コンテナに残します。
 - Bun の patch version の正本は root の [`.bun-version`](../.bun-version) とし、`package.json` の `packageManager`、CI、Dev Containerで同じ版を使用します。Dev Container imageの既定版がずれていても、post-create時に`.bun-version`へ揃えます。
-- 開発コンテナ用 Node の patch version の正本は root の [`.node-version`](../.node-version) とします。Dev Container は同じ major の `mcr.microsoft.com/devcontainers/typescript-node:5-24-trixie` ベースの `viewer-dev` イメージを使っており、Bun と Node の両方が使える前提です。Node binary は `.node-version` と同じ24.22.3へ固定しています。`viewer-dev` では `ja_JP.UTF-8` ロケール、`Asia/Tokyo` タイムゾーン、Go 1.27.5 (`GOTOOLCHAIN=local`) を有効化しています。
+- 開発コンテナ用 Node の patch version の正本は root の [`.node-version`](../.node-version) とします。Dev Container は同じ major の `mcr.microsoft.com/devcontainers/typescript-node:5-24-trixie` ベースの `viewer-dev` イメージを使っており、Bun と Node の両方が使える前提です。Node binary は `.node-version` と同じ24.24.0へ固定しています。`viewer-dev` では `ja_JP.UTF-8` ロケール、`Asia/Tokyo` タイムゾーン、Go 1.27.5 (`GOTOOLCHAIN=local`) を有効化しています。
 - 依存更新では公開後21日以上の最新安定版を採用し、メジャー更新も unit / build / E2E で互換性を確認します。Node の型定義は実行環境と同じ major を使います。既知脆弱性を修正する toolchain release と依存、その必須依存は、理由を PR に記載して緊急の例外にできます。
 - `overrides` は、通常の依存解決で修正版を選べない場合に限って使用します。`minimumReleaseAgeExcludes` は package 名単位で全 version に効くため、必要な package に限定し、更新時に採用版を確認してください。修正版が通常の21日ルールで解決できるようになったら、override と不要な exclude を同時に削除します。前提依存であることだけを理由に global override を追加しません。
 - CI では `bun run audit:bun:vulnerabilities` と `bun run audit:go:vulnerabilities` で Bun / Go それぞれの依存脆弱性を常時監査します。Go は一方の module で失敗しても両 module を監査し、いずれかの失敗を終了 status に反映します。Go toolchain の整合性と module の公開後経過日数は、別の `bun run audit:go:toolchain` / `bun run audit:go:module-age` で検査します。
 - 依存差分のレビューは GitHub Actions の `Dependency Review` workflow を使い、`pull_request` のみで実行します。これは push ごとの再検査ではなく、「その PR が新たに持ち込む依存変更」を確認するためです。
 - 既知の悪性版や脆弱性通知は Dependabot alerts と CI の dependency audit で補完します。
 - Dependabot の version updates は、このリポジトリの `minimumReleaseAge` と運用ノイズの兼ね合いを見て、既定では前提にしません。必要になったときだけ個別に導入を検討します。
-- 開発ツールの Copilot は1.0.92、画面操作用 Playwright CLI は0.1.22、uv は0.12.23へ固定し、E2E の Playwright とは別に管理します。Bun / uv は installer script を直接実行せず、固定した release archive の SHA-256 を検証して導入します。版を更新するときは `.devcontainer/viewer-dev/install-pinned-tool.sh` の checksum も更新します。Go archive も Dockerfile に固定した SHA-256 で検証します。
+- 開発ツールは Copilot 1.0.124、画面操作用 Playwright CLI 0.1.25、uv 0.13.13、Serena 2.1.0 に固定し、E2E の Playwright とは別に管理します。Bun / uv は installer script を直接実行せず、固定した release archive の SHA-256 を検証して導入します。版を更新するときは `.devcontainer/viewer-dev/install-pinned-tool.sh` の checksum も更新します。Go archive も Dockerfile に固定した SHA-256 で検証します。
+- Serena 2.1.0 が固定する [filelock](https://github.com/advisories/GHSA-v4x8-3wr5-3wq8) と [Werkzeug](https://github.com/advisories/GHSA-g6x2-hccm-hh4m) の脆弱性に対応するため、Serena のインストールに限り [修正版を指定](../.devcontainer/viewer-dev/serena-overrides.txt)します。上流が修正版に移行したら指定を外し、TypeScript と Go の検索を確認します。
+- Dev Container の再ビルド時に Serena の設定を新規作成するときは、`scripts/serena-query` でシンボルを検索できるように `agent_interface: tools` を選びます。既存の設定は維持します。REPL モードで検索ツールが無効になる場合は、`~/.serena/serena_config.yml` の `agent_interface` を `tools` に変更し、プロジェクトサーバーを再起動してください。ローカルの認証情報はループバック宛てにだけ渡します。
 
 ## Go ツールチェーン方針
 
 - Go patch version の正本は root の [`.go-version`](../.go-version) です。`go.mod`、Docker image tag、Dev Container / E2E compose、CI の `setup-go` がこの値からずれていないことと、Dev Container feature から Go を二重導入していないことを `bun run audit:go:toolchain` で検査します。CI でも脆弱性検査とは別 step で実行するため、どの方針に違反したかを job 上で区別できます。
 - Go module と監査ツールにも公開後21日ルールを適用します。緊急修正の例外は `audit:go:module-age` の allowlist で version 単位に限定し、理由は PR に記載します。通常のルールを満たした例外は更新時に削除します。
-- `GO-2026-7051` と `GO-2026-7052` を修正する `golang.org/x/net@v0.64.0` と、その module graph 上の必須依存 `golang.org/x/crypto@v0.60.0` は、公開後21日未満の例外にしています。各 module が公開後21日を満たしたら allowlist から削除します。
 - Go は `apps/viewer-api-go` と `services/novel-fetcher` で使います。どちらも Bun workspace の package としては扱わず、Go の検証は Go の標準コマンドで行います。
 - Dev Container / sidecar / E2E サービスは named volume `narou-viewer-go-cache` を共有し、`GOCACHE=/go/.cache/go-build-shared`、`GOMODCACHE=/go/pkg/mod-shared` を使います。起動時に短い init service が `/go` 配下を `E2E_SERVICE_USER`、未指定時は `1000:1000` に合わせて初期化します。
 - ただし monorepo ルートからの入口として、薄い alias `bun run verify:novel-fetcher` を用意しています。これは `services/novel-fetcher` へ移動して `gofmt -l .`、`go test ./...`、`go build -o /tmp/novel-fetcher-check ./cmd/novel-fetcher` を実行するだけです。

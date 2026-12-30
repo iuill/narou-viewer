@@ -6,21 +6,21 @@ version="${2:?version is required}"
 install_dir="${3:?install directory is required}"
 
 case "${tool}:${version}:$(uname -m)" in
-  bun:1.4.4:x86_64)
+  bun:1.4.5:x86_64)
     archive="bun-linux-x64.zip"
-    checksum="bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c"
+    checksum="94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb"
     ;;
-  bun:1.4.4:aarch64|bun:1.4.4:arm64)
+  bun:1.4.5:aarch64|bun:1.4.5:arm64)
     archive="bun-linux-aarch64.zip"
-    checksum="baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e"
+    checksum="18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84"
     ;;
-  uv:0.12.23:x86_64)
+  uv:0.13.13:x86_64)
     archive="uv-x86_64-unknown-linux-gnu.tar.gz"
-    checksum="9167d72b3319674b6303c4cbe071854bba13ebdf3d76b1a7cbdc175471fb66d6"
+    checksum="f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9"
     ;;
-  uv:0.12.23:aarch64|uv:0.12.23:arm64)
+  uv:0.13.13:aarch64|uv:0.13.13:arm64)
     archive="uv-aarch64-unknown-linux-gnu.tar.gz"
-    checksum="6524bd338177ed50d035d39354e12545e993bbeba2ecbddf0480c5b3a81d313f"
+    checksum="0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e"
     ;;
   *)
     echo "Unsupported tool version or architecture; review and pin its checksum first: ${tool}@${version}" >&2
