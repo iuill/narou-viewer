@@ -118,7 +118,7 @@ describe("PublicationPanel", () => {
     const { container, root } = await renderPanel(createProps({
       entries: [{ ...novelEntry, imageUrl: undefined, warnings: ["google_books_cover_disabled"] }]
     }));
-    expect(container.textContent).toContain("「管理」→「表紙を一括更新」");
+    expect(container.textContent).toContain("管理パネルの「ライブラリ管理」→「表紙を一括更新」");
     expect(container.querySelector(".publication-warning")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
     await act(async () => { root.unmount(); });

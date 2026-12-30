@@ -10,6 +10,7 @@ type EpisodeIndex = string;
 
 type TocResponse = {
   title: string;
+  story: string;
   episodes: Array<{
     episodeIndex: EpisodeIndex;
     title: string;
@@ -39,13 +40,13 @@ type LibraryResponse = {
   novels: Array<{
     novelId: string;
     title: string;
+    lastReadEpisodeIndex: EpisodeIndex | null;
     siteName: string;
     story?: string | null;
   }>;
 };
 
 export const appTitle = "Web小説ビューア";
-export const novelStoryPreviewLength = 120;
 export const libraryPageSize = 12;
 export const tocPageSize = 50;
 export const illustratedNarouTitle = "E2E ケースA 挿絵表示";
@@ -64,10 +65,6 @@ export function setupLibrarySmokeSuite(test: typeof baseTest) {
   });
 }
 
-export function normalizeStoryText(value: string) {
-  return value.replace(/\s+/g, " ").trim();
-}
-
 export async function loadLibrary(request: APIRequestContext) {
   const response = await request.get("/api/library/novels");
   expect(response.ok(), "failed to load library").toBeTruthy();
@@ -79,28 +76,22 @@ export function buildEpisodeLabel(episode: { title: string; chapter?: string | n
   return chapter.length > 0 ? `${chapter} - ${episode.title}` : episode.title;
 }
 
-export async function gotoLibrary(page: Page, options?: { checkChrome?: boolean }) {
+export async function gotoLibrary(page: Page) {
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: appTitle })).toBeVisible();
   await expect(page.locator(".library-panel .panel-header p")).toContainText(/作品/u);
+}
 
-  if (options?.checkChrome) {
-    const statusButton = page.getByRole("button", { name: /動作状況/ });
-    if (await statusButton.isVisible()) {
-      await expect(statusButton).toContainText(/正常|一部制限あり|要確認/);
-      await expect(page.getByLabel("取得状況")).toBeVisible();
-    } else {
-      await page.getByRole("button", { name: "状況" }).click();
-      const statusPanel = page.locator(".mobile-status-panel");
-      await expect(statusPanel.getByRole("heading", { name: "状況" })).toBeVisible();
-      await expect(statusPanel.getByText("動作状況", { exact: true })).toBeVisible();
-      await expect(statusPanel.getByText("取得状況", { exact: true })).toBeVisible();
-      await expect(statusPanel.getByText("AI機能", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "ライブラリ" }).click();
-      await expect(page.locator(".library-panel")).toBeVisible();
-    }
+export async function openManagementPanel(page: Page, tab: "ダウンロード" | "AI機能" | "ライブラリ管理" | "動作状況") {
+  await page.getByRole("button", { name: "管理", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "管理", exact: true });
+  await expect(panel.getByRole("tab", { name: "ダウンロード", selected: true })).toBeVisible();
+  if (tab !== "ダウンロード") {
+    await panel.getByRole("tab", { name: tab, exact: true }).click();
+    await expect(panel.getByRole("tab", { name: tab, exact: true, selected: true })).toBeVisible();
   }
+  return panel;
 }
 
 export async function ensureLibraryPanelVisible(page: Page) {
@@ -116,12 +107,7 @@ export async function ensureLibraryPanelVisible(page: Page) {
     return;
   }
 
-  const mobileToggle = page.locator(".mobile-workspace-toggle");
-  if ((await mobileToggle.count()) === 0) {
-    throw new Error("library panel is hidden and no mobile workspace toggle is available");
-  }
-
-  await mobileToggle.getByRole("button", { name: "Library" }).click();
+  await page.getByRole("navigation", { name: "トップページ" }).getByRole("button", { name: "ライブラリ" }).click();
   await expect(libraryPanel).toBeVisible();
 }
 
@@ -249,27 +235,15 @@ export async function findNovelIdByTitle(request: APIRequestContext, title: stri
 }
 
 export async function clickLibraryCardPrimaryAction(card: Locator) {
-  const primaryButton = card.getByRole("button").filter({ hasNotText: "あらすじ" }).first();
-  if ((await primaryButton.count()) > 0) {
-    await primaryButton.click();
-    return;
-  }
-
-  await card.click();
+  await card.locator(".library-card-primary-button").click();
 }
 
-async function getSelectedNovelId(page: Page) {
-  await expect
-    .poll(() => new URL(page.url()).searchParams.get("novelId"), {
-      message: "selected novelId should be reflected in the URL"
-    })
-    .not.toBeNull();
-
-  const novelId = new URL(page.url()).searchParams.get("novelId");
-  if (novelId === null) {
-    throw new Error("selected novelId should be reflected in the URL");
+export async function openLibraryCardDetails(card: Locator) {
+  if (await card.page().evaluate(() => window.innerWidth <= 1000)) {
+    await card.getByRole("button", { name: /の目次を開く$/ }).click();
+  } else {
+    await clickLibraryCardPrimaryAction(card);
   }
-  return novelId;
 }
 
 async function waitForNovelSurface(page: Page) {
@@ -299,15 +273,24 @@ async function loadToc(request: APIRequestContext, novelId: string) {
   return (await response.json()) as TocResponse;
 }
 
-export async function openNovelByTitle(page: Page, request: APIRequestContext, title: string) {
+export async function openNovelByTitle(
+  page: Page,
+  request: APIRequestContext,
+  title: string,
+  clickCard = clickLibraryCardPrimaryAction
+) {
   await ensureLibraryPanelVisible(page);
   const card = page.locator(".library-card").filter({ hasText: title }).first();
   await expect(card).toBeVisible();
 
   const info = await getLibraryCardInfo(card);
-  await clickLibraryCardPrimaryAction(card);
+  const novelId = await card.getAttribute("data-novel-id");
+  if (!novelId) {
+    throw new Error(`${title} の作品カードに novelId がありません。`);
+  }
+  await clickCard(card);
 
-  const novelId = await getSelectedNovelId(page);
+  await expect.poll(() => new URL(page.url()).searchParams.get("novelId")).toBe(novelId);
   const toc = await loadToc(request, novelId);
   await waitForNovelSurface(page);
 
@@ -332,13 +315,7 @@ export async function openNovelByTitle(page: Page, request: APIRequestContext, t
 }
 
 export async function openNovelDetailsByTitle(page: Page, request: APIRequestContext, title: string) {
-  const result = await openNovelByTitle(page, request, title);
-
-  if (await page.locator(".reader-shell").isVisible()) {
-    await page.getByRole("button", { name: "一覧へ戻る" }).click();
-  }
-
-  await ensureTocPanelVisible(page);
+  const result = await openNovelByTitle(page, request, title, openLibraryCardDetails);
   await expect(page.locator(".toc-panel .panel-header h2")).toHaveText(result.title);
   return result;
 }

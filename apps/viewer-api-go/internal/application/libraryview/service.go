@@ -158,6 +158,7 @@ func (s *Service) populateNovelStateSummaryWithState(ctx context.Context, novel 
 	novel.LastReadEpisodeIndex = readingState.LastReadEpisodeIndex
 	novel.LastActivityAt = latestActivityTimestamp(novel.UpdatedAt, readingState.UpdatedAt)
 	if readingState.LastReadEpisodeIndex != nil {
+		novel.LastReadAt = readingState.UpdatedAt
 		if episodes == nil && s.library != nil {
 			if toc, err := s.library.GetToc(ctx, novel.NovelID); err == nil && toc != nil {
 				episodes = toc.Episodes

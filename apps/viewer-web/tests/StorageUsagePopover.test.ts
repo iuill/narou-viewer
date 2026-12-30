@@ -251,7 +251,7 @@ describe("StorageUsagePopover", () => {
     });
   });
 
-  it("closes the dialog with Escape", async () => {
+  it("expands storage details in place and returns focus on close", async () => {
     const dom = installDom();
     vi.mocked(fetchStorageUsage).mockResolvedValue({
       checkedAt: "2026-07-02T00:00:00Z",
@@ -281,12 +281,14 @@ describe("StorageUsagePopover", () => {
       trigger.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
       await flushAsyncWork();
     });
-    expect(dom.window.document.querySelector('[role="dialog"]')).toBeTruthy();
-
+    expect(rootElement.querySelector('section[aria-label="ストレージ使用量"]')).toBeTruthy();
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
     await act(async () => {
-      dom.window.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      rootElement.querySelector<HTMLButtonElement>('button[aria-label="ストレージ使用量を閉じる"]')?.click();
     });
-    expect(dom.window.document.querySelector('[role="dialog"]')).toBeNull();
+    expect(rootElement.querySelector('section[aria-label="ストレージ使用量"]')).toBeNull();
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(dom.window.document.activeElement).toBe(trigger);
 
     await act(async () => {
       root.unmount();

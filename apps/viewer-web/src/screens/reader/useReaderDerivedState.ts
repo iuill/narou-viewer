@@ -4,7 +4,6 @@ import { memoAssetUrl } from "../../features/memos/api";
 import { useEpisodeIllustration } from "../../features/illustration/useEpisodeIllustration";
 import type { NovelSummary } from "../../features/library/types";
 import { paginateItems } from "../../features/library/pagination";
-import { createStoryPreview, normalizeStoryText } from "../../features/library/text";
 import {
   canMoveReaderPage,
   getReaderEdgeTapPageMoveDirections,
@@ -26,7 +25,6 @@ import type { ImageViewerState } from "../../ReaderImageViewer";
 import { renderReaderDocumentHtml } from "../../readerDocument";
 import type { ReadingMode } from "../../readerPreferences";
 
-const NOVEL_STORY_PREVIEW_LENGTH = 120;
 const TOC_PAGE_SIZE = 50;
 
 type ScreenMode = "library" | "reader";
@@ -40,7 +38,6 @@ type UseReaderDerivedStateOptions = {
   isEpisodeLayoutReady: boolean;
   isEpisodeLoading: boolean;
   isReaderModalOpen: boolean;
-  isTocStoryExpanded: boolean;
   readerState: ReaderState | null;
   readerSyncConflict: ReaderSyncConflict | null;
   readingMode: ReadingMode;
@@ -62,7 +59,6 @@ export function useReaderDerivedState({
   isEpisodeLayoutReady,
   isEpisodeLoading,
   isReaderModalOpen,
-  isTocStoryExpanded,
   readerState,
   readerSyncConflict,
   readingMode,
@@ -136,14 +132,6 @@ export function useReaderDerivedState({
     () => (toc ? resolveTocPageForEpisode(toc.episodes, selectedEpisodeIndex) : 1),
     [selectedEpisodeIndex, toc]
   );
-  const normalizedTocStory = toc ? normalizeStoryText(toc.story) : "";
-  const tocStoryPreview = createStoryPreview(normalizedTocStory, NOVEL_STORY_PREVIEW_LENGTH);
-  const tocStoryText =
-    normalizedTocStory.length === 0
-      ? "あらすじはありません。"
-      : tocStoryPreview.isTruncated && !isTocStoryExpanded
-        ? tocStoryPreview.text
-        : normalizedTocStory;
   const episodeDisplayLookup = useMemo(
     () => (toc ? buildEpisodeDisplayLookup(toc.episodes) : new Map<EpisodeIndex, EpisodeDisplayReference>()),
     [toc]
@@ -220,8 +208,6 @@ export function useReaderDerivedState({
     savedReadingStateKey,
     selectedTocPage,
     tocPagination,
-    tocStoryPreview,
-    tocStoryText,
     visibleTocEpisodes
   };
 }

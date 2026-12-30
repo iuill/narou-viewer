@@ -43,12 +43,7 @@ export function AiJobsView({
   return <div className="ai-workspace-body">
           {aiGenerationJobsError ? <p className="message error">{aiGenerationJobsError}</p> : null}
           {isAiGenerationJobsLoading && !hasAiGenerationJobs ? <p className="message">AI処理の履歴を読み込み中...</p> : null}
-          <div className="panel-header compact">
-            <div>
-              <h3>AI処理の履歴</h3>
-              <p>人物・用語の抽出、地図、挿絵などの処理状況と失敗を確認します。挿絵は画像生成の最近の実行結果のみ表示します。</p>
-            </div>
-          </div>
+          <p className="ai-job-description">人物・用語の抽出、地図、挿絵などの処理状況と失敗を確認します。挿絵は画像生成の最近の実行結果のみ表示します。</p>
           <fieldset className="ai-job-filters">
             <legend>状態で絞り込み</legend>
             <div className="ai-job-filter-options">

@@ -106,7 +106,7 @@ export function AiUsageView({ aiUsage, aiUsageError, isAiUsageLoading }: AiUsage
               <section className="ai-usage-run-section">
                 <div className="panel-header compact">
                   <div>
-                    <h3>利用状況</h3>
+                    <h3>実行ごとの内訳</h3>
                     <p>機能ごとのリクエスト数、トークン数、料金を確認できます。</p>
                   </div>
                   <p>全体平均 {formatCount(Math.round(aiUsage.summary.averageTotalTokens))} tokens/run</p>

@@ -1,11 +1,13 @@
 import { BookmarkActions } from "./BookmarkActions";
 import { useTabs } from "./shared/ui";
+import { TocDisclosure } from "./shared/TocDisclosure";
 import { isTocEpisodeFetched } from "./features/reader/tocEpisodeAvailability";
 import { MemoDialog } from "./features/memos/MemoDialog";
 import { DisplayTitleEditor } from "./features/library/DisplayTitleEditor";
+import { normalizeStoryText } from "./features/library/text";
 import { VolumeEditor } from "./features/library/VolumeEditor";
 import { VolumeEpisodes } from "./features/reader/VolumeEpisodes";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { formatDate } from "./shared/date";
 import { ListPaginationControls } from "./ListPaginationControls";
 import { PublicationPanel } from "./PublicationPanel";
@@ -15,6 +17,14 @@ import { buildEpisodeLabel, formatEpisodeIndexLabel, formatEpisodeReferenceLabel
 import type { EpisodeDisplayReference } from "./features/reader/episodeLabels";
 import type { Bookmark, TocEpisode, TocResponse } from "./features/reader/types";
 import type { PublicationEntry, PublicationKind } from "./features/publications/types";
+
+const dateOnly = new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium" });
+
+function tocDate(value: string | null) {
+  if (!value) return formatDate(value);
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : <time dateTime={value} title={formatDate(value)}>{dateOnly.format(date)}</time>;
+}
 
 type Pagination = {
   currentPage: number;
@@ -29,11 +39,33 @@ type CurrentNovel = Pick<
   "novelId" | "title" | "displayTitle" | "author" | "fetcherWorkId" | "fetchStatus" | "savedEpisodes" | "totalEpisodes" | "resumeEpisodeId" | "lastReadEpisodeIndex"
 >;
 
-type TocSection = "episodes" | "publications" | "bookmarks";
+type TocSection = "episodes" | "bookmarks" | "memos" | "info";
+
+function StorySection({ story, onCollapse }: { story: string; onCollapse: () => void }) {
+  const [open, setOpen] = useState(false);
+  function toggle() {
+    if (open) onCollapse();
+    setOpen(!open);
+  }
+  return (
+    <TocDisclosure title="あらすじ" meta={open ? "閉じる" : undefined} open={open} onToggle={toggle}>
+      {open && <p className="novel-summary-story">{normalizeStoryText(story) || "あらすじはありません。"}</p>}
+    </TocDisclosure>
+  );
+}
+
+function InfoSection({ title, meta, children }: { title: string; meta?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <TocDisclosure title={title} meta={meta} open={open} onToggle={() => setOpen((value) => !value)}>
+      {children}
+    </TocDisclosure>
+  );
+}
 
 type Props = {
   currentNovel: CurrentNovel | null;
-  initialSection?: TocSection;
+  inert?: boolean;
   isMobileLibraryViewport: boolean;
   isNovelLoading: boolean;
   publicationProps: {
@@ -52,9 +84,6 @@ type Props = {
   };
   toc: TocResponse | null;
   novelsCount: number;
-  tocStoryText: string;
-  isTocStoryTruncated: boolean;
-  isTocStoryExpanded: boolean;
   latestBookmark: Bookmark | null;
   isNovelActionSubmitting: boolean;
   isResumeSubmitting: boolean;
@@ -63,12 +92,10 @@ type Props = {
   pendingBookmarkId: string | null;
   isShowingAllBookmarks: boolean;
   visibleTocEpisodes: TocEpisode[];
-  selectedEpisodeIndex: string | null;
   tocPagination: Pagination;
   episodeDisplayLookup: Map<string, EpisodeDisplayReference>;
   preferFriendlyEpisodeLabels: boolean;
   onBackToLibrary: () => void;
-  onToggleStoryExpanded: () => void;
   onOpenEpisode: (episodeIndex: string) => void;
   onOpenLastRead: (novelId: string) => void;
   onOpenBookmark: (bookmark: Bookmark) => void;
@@ -83,15 +110,12 @@ type Props = {
 
 export function TocPanel({
   currentNovel,
-  initialSection = "episodes",
+  inert,
   isMobileLibraryViewport,
   isNovelLoading,
   publicationProps,
   toc,
   novelsCount,
-  tocStoryText,
-  isTocStoryTruncated,
-  isTocStoryExpanded,
   latestBookmark,
   isNovelActionSubmitting,
   isResumeSubmitting,
@@ -100,12 +124,10 @@ export function TocPanel({
   pendingBookmarkId,
   isShowingAllBookmarks,
   visibleTocEpisodes,
-  selectedEpisodeIndex,
   tocPagination,
   episodeDisplayLookup,
   preferFriendlyEpisodeLabels,
   onBackToLibrary,
-  onToggleStoryExpanded,
   onOpenEpisode,
   onOpenLastRead,
   onOpenBookmark,
@@ -127,86 +149,165 @@ export function TocPanel({
     currentNovel?.fetcherWorkId &&
       (currentNovel.resumeEpisodeId || hasVisibleUnfetchedEpisode || hasIncompleteFetchStatus || hasUnsavedEpisodes)
   );
-  const [activeSection, setActiveSection] = useState<TocSection>(initialSection);
+  const [activeSection, setActiveSection] = useState<TocSection>("episodes");
   const tabs = useTabs(activeSection);
-  const [memoNovelId, setMemoNovelId] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const sectionTabsRef = useRef<HTMLDivElement>(null);
   const tocPagerTopRef = useRef<HTMLElement>(null);
   const tocPagerProps = { ...tocPagination, label: "話一覧", onPageChange: onTocPageChange };
   const currentNovelId = currentNovel?.novelId ?? null;
   const lastReadEpisodeIndex = currentNovel?.lastReadEpisodeIndex ?? null;
+  const lastReadLabel = lastReadEpisodeIndex !== null
+    ? formatEpisodeReferenceLabel(lastReadEpisodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)
+    : "未読";
+  const bookmarkLabel = latestBookmark
+    ? formatBookmarkLocation(latestBookmark, episodeDisplayLookup, preferFriendlyEpisodeLabels)
+    : "なし";
   const publicationCount = publicationProps.entries.filter(
     (entry) => entry.status !== "unknown" && entry.status !== "disabled"
   ).length;
 
   useEffect(() => {
-    if (currentNovelId === null) {
-      return;
-    }
-    setActiveSection(initialSection);
-  }, [currentNovelId, initialSection]);
+    if (currentNovelId) setActiveSection("episodes");
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [currentNovelId]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: A different novel starts at the top of the desktop pane.
-  useEffect(() => {
-    if (!isMobileLibraryViewport && panelRef.current) {
-      panelRef.current.scrollTop = 0;
-    }
-  }, [currentNovelId, isMobileLibraryViewport]);
+  const titleEditor = currentNovel && publicationProps.onSaveDisplayTitle ? (
+    <DisplayTitleEditor key={currentNovel.novelId} novel={currentNovel} onSave={publicationProps.onSaveDisplayTitle}
+      disabled={publicationProps.isLoading || publicationProps.savingEntryId !== null} />
+  ) : null;
+
+  function renderActions() {
+    if (!toc) return null;
+    const volumes = toc.site === "epub" && onVolumesChanged && (
+      <VolumeEditor key={toc.novelId} workId={toc.fetcherWorkId} onSaved={onVolumesChanged} />
+    );
+    const download = toc.site !== "epub" && (
+      <>
+        {canResumeCurrentNovel && (
+          <button
+            className="btn summary-action-button"
+            disabled={isResumeSubmitting}
+            onClick={() => {
+              if (currentNovel) void onResumeNovel(currentNovel.novelId);
+            }}
+            title="保存済みの話は再取得せず、未取得または失敗した話から取得を再開します。"
+            type="button"
+          >
+            {isResumeSubmitting ? "再開中..." : "取得を再開"}
+          </button>
+        )}
+        <button
+          className="btn summary-action-button"
+          disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
+          onClick={() => void onUpdateNovel()}
+          type="button"
+        >
+          {isNovelActionSubmitting ? "処理中..." : "更新"}
+        </button>
+      </>
+    );
+    const remove = (
+      <button
+        className="btn btn--danger summary-action-button danger"
+        disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
+        onClick={() => void onRemoveNovel()}
+        type="button"
+      >
+        削除
+      </button>
+    );
+
+    return (
+      <div className="toc-management">
+        {titleEditor && (
+          <div>
+            <div><strong>表示タイトル</strong><p>原題　{currentNovel?.title}</p></div>
+            {titleEditor}
+          </div>
+        )}
+        {volumes && (
+          <div>
+            <div><strong>EPUB</strong><p>巻名や発売日、巻の順序を変更できます。</p></div>
+            {volumes}
+          </div>
+        )}
+        {download && (
+          <div>
+            <div><strong>ダウンロード</strong><p>新しい話と変更のあった話を取得します。</p></div>
+            {download}
+          </div>
+        )}
+        <div>
+          <div><strong>作品の削除</strong><p>保存した本文や栞、作品メモも削除されます。</p></div>
+          {remove}
+        </div>
+      </div>
+    );
+  }
+
+  function sectionTab(section: TocSection, label: string, count?: number, unit = "件") {
+    return (
+      <button
+        aria-controls={`toc-section-${section}`}
+        {...tabs.tabProps(section)}
+        id={`toc-section-tab-${section}`}
+        onClick={() => setActiveSection(section)}
+        type="button"
+      >
+        {label}
+        {count !== undefined && <span>{count} {unit}</span>}
+      </button>
+    );
+  }
+
+  const publications = (
+    <PublicationPanel novel={currentNovel ?? undefined} key={currentNovelId} {...publicationProps} />
+  );
 
   return (
-    <section className="panel toc-panel" ref={panelRef}>
-      {currentNovelId && memoNovelId === currentNovelId ? <MemoDialog episodes={toc?.novelId === currentNovelId ? toc.episodes : undefined} lastReadEpisodeIndex={lastReadEpisodeIndex} key={currentNovelId} novelId={currentNovelId} onClose={() => setMemoNovelId(null)} /> : null}
+    <section
+      className="panel toc-panel"
+      ref={panelRef}
+      aria-label="作品詳細"
+      tabIndex={isMobileLibraryViewport ? undefined : -1}
+      inert={inert}
+    >
       <div className="panel-header">
         <div>
           <h2>{currentNovel?.displayTitle || currentNovel?.title || "目次"}</h2>
           <p>{currentNovel?.author || "著者未設定"}</p>
         </div>
-        <div className="panel-header-actions toc-panel-header-actions">
-          {isMobileLibraryViewport ? (
-            <button className="btn toc-back-button" onClick={onBackToLibrary} type="button">
-              ライブラリへ
-            </button>
-          ) : null}
-          {currentNovel && publicationProps.onSaveDisplayTitle ? (
-            <DisplayTitleEditor key={currentNovel.novelId} novel={currentNovel} onSave={publicationProps.onSaveDisplayTitle}
-              disabled={publicationProps.isLoading || publicationProps.savingEntryId !== null} />
-          ) : null}
-          {currentNovelId ? <button className="btn summary-action-button" type="button" onClick={() => setMemoNovelId(currentNovelId)}>作品メモ</button> : null}
-          {isNovelLoading ? <p>loading...</p> : null}
-        </div>
+        {isMobileLibraryViewport ? (
+          <button className="btn toc-back-button" onClick={onBackToLibrary} type="button">
+            ライブラリへ
+          </button>
+        ) : (
+          <button className="icon-btn icon-btn--close toc-close-button" type="button" aria-label="作品詳細を閉じる"
+            title="作品詳細を閉じる" onClick={onBackToLibrary}>×</button>
+        )}
       </div>
 
       {toc ? (
         <div className="toc-panel-content">
           <div className="novel-summary">
-            <div className="novel-summary-story">
-              <p>{tocStoryText}</p>
-              {isTocStoryTruncated ? (
-                <button
-                  aria-expanded={isTocStoryExpanded}
-                  className="btn btn--quiet summary-link-button"
-                  onClick={onToggleStoryExpanded}
-                  type="button"
-                >
-                  {isTocStoryExpanded ? "折りたたみ" : "すべて表示"}
-                </button>
-              ) : null}
-            </div>
             <dl>
               <div>
                 <dt>最終既読</dt>
                 <dd>
                   {lastReadEpisodeIndex === null ? (
-                    "未読"
+                    lastReadLabel
                   ) : (
                     <button
+                      aria-label={`最終既読 ${lastReadLabel}`}
                       className="summary-link-button"
                       data-episode-index={lastReadEpisodeIndex}
                       disabled={isNovelLoading || currentNovelId !== toc.novelId}
                       onClick={() => onOpenLastRead(toc.novelId)}
+                      title={lastReadLabel}
                       type="button"
                     >
-                      {formatEpisodeReferenceLabel(lastReadEpisodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
+                      <span>{lastReadLabel}</span>
                     </button>
                   )}
                 </dd>
@@ -215,101 +316,41 @@ export function TocPanel({
                 <dt>最新栞</dt>
                 <dd>
                   {latestBookmark === null ? (
-                    "なし"
+                    bookmarkLabel
                   ) : (
                     <button
+                      aria-label={`最新栞 ${bookmarkLabel}`}
                       className="summary-link-button"
                       data-episode-index={latestBookmark.episodeIndex}
                       onClick={() => onOpenBookmark(latestBookmark)}
+                      title={bookmarkLabel}
                       type="button"
                     >
-                      {formatBookmarkLocation(latestBookmark, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
+                      <span>{bookmarkLabel}</span>
                     </button>
                   )}
                 </dd>
               </div>
               <div>
                 <dt>最終更新</dt>
-                <dd>{formatDate(toc.updatedAt)}</dd>
+                <dd>{tocDate(toc.updatedAt)}</dd>
               </div>
             </dl>
-            <div className="novel-summary-actions">
-              {toc.site === "epub" && onVolumesChanged && <VolumeEditor key={toc.novelId} workId={toc.fetcherWorkId} onSaved={onVolumesChanged} />}
-              {toc.site !== "epub" && <>
-                <button
-                  className="btn summary-action-button"
-                  disabled={isResumeSubmitting || !canResumeCurrentNovel}
-                  onClick={() => {
-                    if (!currentNovel || !canResumeCurrentNovel) {
-                      return;
-                    }
-                    void onResumeNovel(currentNovel.novelId);
-                  }}
-                  title={
-                    canResumeCurrentNovel
-                      ? "保存済みの話は再取得せず、未取得または失敗した話から取得します。既存話も取り直す場合は更新を使います。"
-                      : "未取得または失敗した話がある場合に、保存済みの話をスキップして取得を再開します。"
-                  }
-                  type="button"
-                >
-                  {isResumeSubmitting ? "再開中..." : "再開"}
-                </button>
-                <button
-                  className="btn summary-action-button"
-                  disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
-                  onClick={() => {
-                    void onUpdateNovel();
-                  }}
-                  type="button"
-                >
-                  {isNovelActionSubmitting ? "処理中..." : "更新"}
-                </button>
-              </>}
-              <button
-                className="btn btn--danger summary-action-button danger"
-                disabled={isNovelActionSubmitting || !currentNovel?.fetcherWorkId}
-                onClick={() => {
-                  void onRemoveNovel();
-                }}
-                type="button"
-              >
-                削除
-              </button>
-            </div>
           </div>
 
-          <div aria-label="作品詳細セクション" className="tabs toc-section-tabs" role="tablist" {...tabs.listProps}>
-            <button
-              aria-controls="toc-section-episodes"
-              {...tabs.tabProps("episodes")}
-              id="toc-section-tab-episodes"
-              onClick={() => setActiveSection("episodes")}
-              type="button"
-            >
-              話
-              <span>{tocPagination.totalItems} 件</span>
-            </button>
-            <button
-              aria-controls="toc-section-publications"
-              {...tabs.tabProps("publications")}
-              id="toc-section-tab-publications"
-              onClick={() => setActiveSection("publications")}
-              type="button"
-            >
-              書籍情報
-              <span>{publicationCount} 件</span>
-            </button>
-            <button
-              aria-controls="toc-section-bookmarks"
-              {...tabs.tabProps("bookmarks")}
-              id="toc-section-tab-bookmarks"
-              onClick={() => setActiveSection("bookmarks")}
-              type="button"
-            >
-              栞
-              <span>{bookmarks.length} 件</span>
-            </button>
+          <div aria-label="作品詳細セクション" className="tabs toc-section-tabs" role="tablist" ref={sectionTabsRef} {...tabs.listProps}>
+            {sectionTab("episodes", "目次", tocPagination.totalItems, "話")}
+            {sectionTab("bookmarks", "栞", bookmarks.length)}
+            {sectionTab("memos", "作品メモ")}
+            {sectionTab("info", "作品情報")}
           </div>
+
+          {activeSection === "memos" && (
+            <section aria-labelledby="toc-section-tab-memos" id="toc-section-memos" role="tabpanel">
+              <MemoDialog inline episodes={toc.episodes} lastReadEpisodeIndex={lastReadEpisodeIndex}
+                key={toc.novelId} novelId={toc.novelId} onClose={() => setActiveSection("episodes")} />
+            </section>
+          )}
 
           {activeSection === "episodes" ? (
           <section
@@ -318,29 +359,30 @@ export function TocPanel({
             id="toc-section-episodes"
             role="tabpanel"
           >
-            <div className="panel-header compact">
-              <h3>話</h3>
-              <p>
-                {tocPagination.totalItems > 0
-                  ? `${tocPagination.startItemNumber}-${tocPagination.endItemNumber} / ${tocPagination.totalItems} 件`
-                  : "0 件"}
-              </p>
-            </div>
-            <ListPaginationControls {...tocPagerProps} navRef={tocPagerTopRef} />
+            {tocPagination.totalPages > 1 && (
+              <ListPaginationControls {...tocPagerProps} navRef={tocPagerTopRef} />
+            )}
             {tocPagination.totalItems === 0 ? (
               <p className="message">話データがありません。</p>
             ) : (
               <div className="toc-list">
-                <VolumeEpisodes key={toc.novelId} episodes={toc.episodes} visible={visibleTocEpisodes} current={lastReadEpisodeIndex}>
+                <VolumeEpisodes library key={toc.novelId} episodes={toc.episodes} visible={visibleTocEpisodes} current={lastReadEpisodeIndex}>
                 {(tocEpisode) => {
                   const isFetched = isTocEpisodeFetched(tocEpisode);
-                  const statusLabel = isFetched ? (tocEpisode.updatedAt ? formatDate(tocEpisode.updatedAt) : "更新日未取得") : "未取得";
+                  const lastRead = tocEpisode.episodeIndex === lastReadEpisodeIndex;
+                  const statusLabel = !isFetched
+                    ? "未取得"
+                    : lastRead
+                      ? "最終既読"
+                      : tocEpisode.updatedAt
+                        ? tocDate(tocEpisode.updatedAt)
+                        : "更新日未取得";
 
                   return (
                       <button
                         data-episode-index={tocEpisode.episodeIndex}
                         key={`${tocEpisode.episodeIndex}-${tocEpisode.contentEtag}`}
-                        className={`toc-item ${selectedEpisodeIndex === tocEpisode.episodeIndex ? "selected" : ""} ${isFetched ? "" : "unfetched"}`}
+                        className={`toc-item ${lastRead ? "selected" : ""} ${isFetched ? "" : "unfetched"}`}
                         disabled={!isFetched}
                         onClick={() => onOpenEpisode(tocEpisode.episodeIndex)}
                         type="button"
@@ -349,7 +391,7 @@ export function TocPanel({
                           {formatEpisodeIndexLabel(tocEpisode.episodeIndex, episodeDisplayLookup, preferFriendlyEpisodeLabels)}
                         </span>
                         <strong className="toc-title">{tocEpisode.volumeId ? tocEpisode.title : buildEpisodeLabel(tocEpisode)}</strong>
-                        <span className="toc-status">{statusLabel}</span>
+                        <span className="toc-status" title={lastRead && isFetched ? formatDate(tocEpisode.updatedAt) : undefined}>{statusLabel}</span>
                       </button>
                   );
                 }}
@@ -366,11 +408,13 @@ export function TocPanel({
           </section>
           ) : null}
 
-          {activeSection === "publications" ? (
-            <div aria-labelledby="toc-section-tab-publications" id="toc-section-publications" role="tabpanel">
-              <PublicationPanel novel={currentNovel ?? undefined} key={currentNovelId} {...publicationProps} />
-            </div>
-          ) : null}
+          {activeSection === "info" && (
+            <section aria-labelledby="toc-section-tab-info" className="toc-info" id="toc-section-info" key={toc.novelId} role="tabpanel">
+              <StorySection story={toc.story ?? ""} onCollapse={() => sectionTabsRef.current?.scrollIntoView?.({ block: "nearest" })} />
+              <InfoSection title="書籍情報" meta={`${publicationCount} 件`}>{publications}</InfoSection>
+              <InfoSection title="作品管理">{renderActions()}</InfoSection>
+            </section>
+          )}
 
           {activeSection === "bookmarks" ? (
           <section
@@ -418,6 +462,8 @@ export function TocPanel({
           </section>
           ) : null}
         </div>
+      ) : isNovelLoading ? (
+        <p className="message" role="status">目次を読み込んでいます…</p>
       ) : (
         <p className="message">
           {novelsCount === 0 ? "ライブラリに作品を追加すると、ここに目次が表示されます。" : "作品を選択すると目次が表示されます。"}

@@ -298,6 +298,8 @@ AI settings は schema version 3 でプロファイルに任意の `image_model`
 
 競合方針は個人利用向けの安全な既定として「既存優先」に固定する。既読位置は既存値がない場合だけ復元し、栞は作品・話・位置・labelが同じものを重複追加しない。apply中はviewer-apiのstate facadeで更新を直列化し、既読位置と栞をそれぞれ一括でatomic writeする。`reading_state.yaml` と `bookmarks.yaml` の更新前snapshotを保持し、途中失敗時は両fileをatomic writeで復元する。本文、asset、未取得作品の自動取得は行わない。
 
+書き出した YAML には `readingState.updatedAt` が含まれるが、既読位置を復元した作品の最終既読日時（`lastReadAt`）には復元時のサーバー時刻を使う。既読位置がすでにある作品の日時は変わらない。
+
 ## 5. prune と reconciliation
 
 ### 5.1 現行

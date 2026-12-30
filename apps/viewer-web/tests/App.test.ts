@@ -129,6 +129,11 @@ function installDom(
   const coarsePointer = options?.coarsePointer ?? false;
   const maxTouchPoints = options?.maxTouchPoints ?? 0;
 
+  Object.defineProperties(dom.window.HTMLDialogElement.prototype, {
+    showModal: { value(this: HTMLDialogElement) { this.open = true; } },
+    close: { value(this: HTMLDialogElement) { this.open = false; } }
+  });
+
   Object.defineProperty(dom.window.document, "hidden", {
     configurable: true,
     value: false
@@ -667,6 +672,53 @@ async function click(element: Element, dom: JSDOM, init?: MouseEventInit): Promi
   });
 }
 
+async function openDesktopNovel(container: HTMLElement, dom: JSDOM, title: string) {
+  await click(getButtonByText(container, title, "library-card-primary-button"), dom);
+  await waitFor(() => Boolean(container.querySelector('.toc-panel [role="tablist"]')));
+}
+
+async function openNovelInfo(container: HTMLElement, dom: JSDOM) {
+  const list = container.querySelector<HTMLElement>('.toc-panel [role="tablist"]');
+  if (!list) {
+    throw new Error("作品詳細のタブがありません");
+  }
+  const tab = getButtonByText(list, "作品情報");
+  await click(tab, dom);
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  const panel = container.querySelector<HTMLElement>('.toc-panel [role="tabpanel"]:not([hidden])');
+  if (!panel) {
+    throw new Error("作品情報のパネルがありません");
+  }
+  expect(panel.getAttribute("aria-labelledby")).toBe(tab.id);
+  return panel;
+}
+
+async function clickNovelAction(container: HTMLElement, dom: JSDOM, action: "更新" | "削除") {
+  const panel = await openNovelInfo(container, dom);
+  const toggle = getButtonByText(panel, "作品管理");
+  if (toggle.getAttribute("aria-expanded") === "false") {
+    await click(toggle, dom);
+  }
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  await click(getButtonByText(panel, action, "summary-action-button"), dom);
+}
+
+async function openDownloadPanel(container: HTMLElement, dom: JSDOM) {
+  await click(getButtonByLabel(container, "管理"), dom);
+  await waitFor(() => Boolean(container.querySelector(".management-dialog[open] .library-download-composer")));
+}
+
+async function openAiSettings(container: HTMLElement, dom: JSDOM) {
+  await openDownloadPanel(container, dom);
+  await click(getButtonByLabel(container, "AI機能"), dom);
+  await waitFor(() => Boolean(container.querySelector(".management-dialog[open] #ai-generation-workspace")));
+  if (dom.window.innerWidth <= 1000) {
+    await changeSelect(container.querySelector("#ai-workspace-view") as HTMLSelectElement, "settings", dom);
+  } else {
+    await click(container.querySelector("#ai-workspace-view-settings") as Element, dom);
+  }
+}
+
 async function clickReaderMenuAction(container: HTMLElement, label: string, dom: JSDOM): Promise<void> {
   const selector = ".reader-overlay-panel--center-menu";
   if (!container.querySelector(selector)) {
@@ -843,7 +895,7 @@ describe("App", () => {
     });
   });
 
-  it("初期ロード後に主要 popover と AI 設定ビューを開ける", async () => {
+  it("初期ロード後に管理パネルからダウンロード・動作状況・AI設定を開ける", async () => {
     const fetchHandler: FetchHandler = async (url) => {
       const requestUrl = new URL(url, "http://localhost");
 
@@ -1037,34 +1089,30 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
 
-    expect(container.textContent).toContain("最終既読");
-    expect(container.textContent).toContain("第2話");
+    await openDesktopNovel(container, dom, "小説A");
+    expect(container.querySelector(".toc-panel")?.textContent).toContain("最終既読");
+    expect(container.querySelector(".toc-panel")?.textContent).toContain("第2話");
     expect(container.textContent).toContain("novel-fetcher 3.8.1 が利用できます。現在は 3.8.0 を使用中です。");
     expect(container.textContent).toContain("GOOGLE_BOOKS_API_KEY が未設定です。");
 
-    await click(container.querySelector('button[aria-label="作品を追加"]') as Element, dom);
-    await waitFor(() => container.textContent?.includes("ダウンロード") === true);
-    await click(getButtonByText(container, "閉じる"), dom);
-
-    await click(getButtonByText(container, "動作状況"), dom);
+    await openDownloadPanel(container, dom);
+    await click(getButtonByLabel(container, "動作状況"), dom);
     await waitFor(() => container.textContent?.includes("サービスの状態") === true);
-    await pointerDown(dom.window.document.body, dom);
+    expect(container.querySelector(".management-dialog")?.textContent).toContain("取得状況");
+    await click(getButtonByLabel(container, "管理パネルを閉じる"), dom);
 
-    await click(getButtonByText(container, "取得状況"), dom);
-    await waitFor(() => container.textContent?.includes("取得状況") === true);
-
-    await click(getButtonByText(container, "AI機能"), dom);
-    await waitFor(() => Boolean(container.querySelector(".ai-generation-popover")));
-    await click(getButtonByText(container, "設定", "ai-generation-nav-button"), dom);
-    await waitFor(() => Boolean(container.querySelector("#ai-generation-workspace")));
-    await click(container.querySelector(".ai-workspace-close") as Element, dom);
+    await openAiSettings(container, dom);
+    await waitFor(() => Boolean(container.querySelector("#ai-workspace-panel-settings:not([hidden])")));
+    await click(getButtonByLabel(container, "管理パネルを閉じる"), dom);
+    expect(container.querySelector(".management-dialog[open]")).toBeNull();
+    expect(container.querySelector(".toc-panel")?.textContent).toContain("小説A");
 
     await act(async () => {
       root.unmount();
     });
   });
 
-  it("モバイルの状況タブからAI設定ビューを開くとワークスペースへスクロールとフォーカスを移す", async () => {
+  it("モバイルでAI設定の読み込み前に管理パネルを閉じても遅延応答で開き直さない", async () => {
     let settingsRequestCount = 0;
     let releaseDelayedSettings: (() => void) | null = null;
     const settingsResponse = () =>
@@ -1169,45 +1217,22 @@ describe("App", () => {
       maxTouchPoints: 1,
       viewportWidth: 390
     });
-    const scrollIntoView = vi.spyOn(dom.window.HTMLElement.prototype, "scrollIntoView");
-    scrollIntoView.mockClear();
-
-    await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
-
-    const statusTab = Array.from(container.querySelectorAll(".mobile-home-tabs button")).find((button) =>
-      button.textContent?.includes("状況")
-    );
-    expect(statusTab).toBeInstanceOf(dom.window.HTMLButtonElement);
-    if (!(statusTab instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("mobile status tab not found");
-    }
-
-    await click(statusTab, dom);
-    await waitFor(() => Boolean(container.querySelector(".mobile-status-panel")));
-    await click(getButtonByText(container, "設定", "ai-generation-nav-button"), dom);
-    await waitFor(() => Boolean(container.querySelector("#ai-generation-workspace")));
+    await waitFor(() => container.textContent?.includes("小説A") === true && settingsRequestCount === 1);
+    await openAiSettings(container, dom);
     await waitFor(() => settingsRequestCount >= 2);
-
-    const workspaceHost = container.querySelector(".ai-generation-workspace-host");
-    expect(workspaceHost).toBeInstanceOf(dom.window.HTMLElement);
-    if (!(workspaceHost instanceof dom.window.HTMLElement)) {
-      throw new Error("AI workspace host not found");
-    }
-
-    await waitFor(() => scrollIntoView.mock.contexts.includes(workspaceHost) && dom.window.document.activeElement === workspaceHost);
-    expect(workspaceHost.tabIndex).toBe(-1);
-    const scrollCallIndex = scrollIntoView.mock.contexts.indexOf(workspaceHost);
-    expect(scrollIntoView.mock.calls[scrollCallIndex]).toEqual([{ behavior: "smooth", block: "start" }]);
-
-    releaseDelayedSettings?.();
-    await waitFor(() => Boolean(container.querySelector("#ai-generation-workspace")));
+    await click(getButtonByLabel(container, "管理パネルを閉じる"), dom);
+    await act(async () => {
+      releaseDelayedSettings?.();
+    });
+    expect(container.querySelector(".management-dialog[open]")).toBeNull();
+    expect(container.querySelector(".library-panel")?.textContent).toContain("小説A");
 
     await act(async () => {
       root.unmount();
     });
   });
 
-  it("モバイル取得タブでは同一作品の実行中タスクがある更新と再開を無効化する", async () => {
+  it("モバイルのダウンロードタブでは同一作品の実行中タスクがある更新と再開を無効化する", async () => {
     const fetchHandler: FetchHandler = async (url) => {
       const requestUrl = new URL(url, "http://localhost");
 
@@ -1331,16 +1356,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("更新対象") === true);
 
-    const downloadTab = Array.from(container.querySelectorAll(".mobile-home-tabs button")).find((button) =>
-      button.textContent?.includes("取得")
-    );
-    expect(downloadTab).toBeInstanceOf(dom.window.HTMLButtonElement);
-    if (!(downloadTab instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("mobile download tab not found");
-    }
-
-    await click(downloadTab, dom);
-    await waitFor(() => container.textContent?.includes("保存済み作品の更新") === true);
+    await openDownloadPanel(container, dom);
 
     const rows = Array.from(container.querySelectorAll(".library-maintenance-row"));
     const updateButton = rows.find((row) => row.textContent?.includes("更新対象"))?.querySelector("button");
@@ -1364,7 +1380,7 @@ describe("App", () => {
     });
   });
 
-  it("モバイル取得タブでは古い空ステータスで送信中の更新ボタンを再有効化しない", async () => {
+  it("モバイルのダウンロードタブでは古い空ステータスで送信中の更新ボタンを再有効化しない", async () => {
     const emptyTaskSummary = {
       running: [],
       queued: [],
@@ -1479,16 +1495,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("更新対象") === true);
 
-    const downloadTab = Array.from(container.querySelectorAll(".mobile-home-tabs button")).find((button) =>
-      button.textContent?.includes("取得")
-    );
-    expect(downloadTab).toBeInstanceOf(dom.window.HTMLButtonElement);
-    if (!(downloadTab instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("mobile download tab not found");
-    }
-
-    await click(downloadTab, dom);
-    await waitFor(() => container.textContent?.includes("保存済み作品の更新") === true);
+    await openDownloadPanel(container, dom);
 
     const getUpdateButton = () => {
       const row = Array.from(container.querySelectorAll(".library-maintenance-row")).find((item) =>
@@ -1521,7 +1528,7 @@ describe("App", () => {
     });
   });
 
-  it("モバイル取得タブではactive検出後のdegraded空ステータスで更新ボタンを再有効化しない", async () => {
+  it("モバイルのダウンロードタブではactive検出後のdegraded空ステータスで更新ボタンを再有効化しない", async () => {
     const emptyTaskSummary = {
       running: [],
       queued: [],
@@ -1654,16 +1661,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("更新対象") === true);
 
-    const downloadTab = Array.from(container.querySelectorAll(".mobile-home-tabs button")).find((button) =>
-      button.textContent?.includes("取得")
-    );
-    expect(downloadTab).toBeInstanceOf(dom.window.HTMLButtonElement);
-    if (!(downloadTab instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("mobile download tab not found");
-    }
-
-    await click(downloadTab, dom);
-    await waitFor(() => container.textContent?.includes("保存済み作品の更新") === true);
+    await openDownloadPanel(container, dom);
 
     const getUpdateButton = () => {
       const row = Array.from(container.querySelectorAll(".library-maintenance-row")).find((item) =>
@@ -1689,7 +1687,7 @@ describe("App", () => {
     });
   });
 
-  it("モバイル取得タブでは外部実行中タスクがdegraded空ステータス後も更新ボタンをロックする", async () => {
+  it("モバイルのダウンロードタブでは外部実行中タスクがdegraded空ステータス後も更新ボタンをロックする", async () => {
     const emptyTaskSummary = {
       running: [],
       queued: [],
@@ -1804,16 +1802,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("更新対象") === true);
 
-    const downloadTab = Array.from(container.querySelectorAll(".mobile-home-tabs button")).find((button) =>
-      button.textContent?.includes("取得")
-    );
-    expect(downloadTab).toBeInstanceOf(dom.window.HTMLButtonElement);
-    if (!(downloadTab instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("mobile download tab not found");
-    }
-
-    await click(downloadTab, dom);
-    await waitFor(() => container.textContent?.includes("保存済み作品の更新") === true);
+    await openDownloadPanel(container, dom);
 
     const getUpdateButton = () => {
       const row = Array.from(container.querySelectorAll(".library-maintenance-row")).find((item) =>
@@ -1838,7 +1827,7 @@ describe("App", () => {
     });
   });
 
-  it("モバイル取得タブではbare Nコードのdownload開始後も既存作品の更新ボタンを無効化する", async () => {
+  it("モバイルのダウンロードタブではbare Nコードのdownload開始後も既存作品の更新ボタンを無効化する", async () => {
     const fetchHandler: FetchHandler = async (url, init) => {
       const requestUrl = new URL(url, "http://localhost");
 
@@ -1938,16 +1927,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("更新対象") === true);
 
-    const downloadTab = Array.from(container.querySelectorAll(".mobile-home-tabs button")).find((button) =>
-      button.textContent?.includes("取得")
-    );
-    expect(downloadTab).toBeInstanceOf(dom.window.HTMLButtonElement);
-    if (!(downloadTab instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("mobile download tab not found");
-    }
-
-    await click(downloadTab, dom);
-    await waitFor(() => container.textContent?.includes("保存済み作品の更新") === true);
+    await openDownloadPanel(container, dom);
 
     const composer = container.querySelector(".library-download-composer");
     if (!(composer instanceof dom.window.HTMLDivElement)) {
@@ -2221,7 +2201,7 @@ describe("App", () => {
     });
   });
 
-  it("1000px以下はモバイルUI、1001px以上はPC向け2ペインで表示する", async () => {
+  it("1000pxでは目次で詳細を開いて表紙で読書を再開し、1001pxでは作品名で詳細を開閉する", async () => {
     const fetchHandler: FetchHandler = async (url) => {
       const requestUrl = new URL(url, "http://localhost");
 
@@ -2247,6 +2227,8 @@ describe("App", () => {
               author: "作者A",
               siteName: "小説家になろう",
               tocUrl: "https://example.com/n1",
+              publicationCoverImageUrl: "/synthetic-cover.png",
+              resumeEpisodeId: "3",
               updatedAt: "2026-03-22T10:00:00Z",
               lastReadEpisodeIndex: "2",
               lastReadEpisodeTitle: "第2話",
@@ -2383,16 +2365,33 @@ describe("App", () => {
       throw new Error(`Unhandled fetch: ${requestUrl.pathname}${requestUrl.search}`);
     };
 
-    const { container, root } = await renderApp(fetchHandler, {
+    const { container, root, dom } = await renderApp(fetchHandler, {
       viewportWidth: 1000
     });
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
 
     expect(container.querySelector(".toc-panel")).toBeNull();
-    expect(container.textContent).not.toContain("作品詳細");
-    expect(container.textContent).toContain("あらすじ");
+    expect(container.querySelectorAll(".library-card button")).toHaveLength(2);
+    const tocButton = getButtonByLabel(container, "小説A の目次を開く");
+    expect(tocButton.textContent).toBe("目次");
+    await click(tocButton, dom);
+    await waitFor(() => Boolean(container.querySelector(".toc-panel .toc-item")));
+    expect(container.querySelector(".library-panel")).toBeNull();
     expect(container.querySelector(".reader-shell")).toBeNull();
+    expect(container.querySelector('.toc-panel [role="tab"][aria-selected="true"]')?.textContent).toContain("目次");
+    expect(container.querySelectorAll('.toc-panel [role="tab"]')).toHaveLength(4);
+    const info = await openNovelInfo(container, dom);
+    const management = getButtonByText(info, "作品管理");
+    expect(management.getAttribute("aria-expanded")).toBe("false");
+    await click(management, dom);
+    expect(getButtonByText(info, "取得を再開").disabled).toBe(false);
+    await click(getButtonByText(container, "ライブラリへ"), dom);
+    await waitFor(() => Boolean(container.querySelector(".library-card-cover img")));
+    await click(container.querySelector(".library-card-cover img") as Element, dom);
+    await waitFor(() => container.querySelector(".reader-shell")?.textContent?.includes("本文2です。") === true);
+    expect(dom.window.location.search).toContain("episode=2");
+    expect(dom.window.location.search).toContain("pos=7");
 
     await act(async () => {
       root.unmount();
@@ -2409,11 +2408,44 @@ describe("App", () => {
     );
 
     expect(desktop.container.querySelector(".mobile-home-tabs")).toBeNull();
-    expect(desktop.container.querySelectorAll(".workspace-grid > .panel")).toHaveLength(2);
-    expect(desktop.container.querySelector(".toc-panel")).not.toBeNull();
+    expect(desktop.container.querySelector(".library-card-toc-button")).toBeNull();
+    expect(desktop.container.querySelector(".toc-panel")).toBeNull();
+    await openDesktopNovel(desktop.container, desktop.dom, "小説A");
+    expect(desktop.container.querySelector(".library-panel")).not.toBeNull();
+    expect(desktop.container.querySelector(".toc-panel")?.textContent).toContain("第2話");
+    await click(getButtonByText(desktop.container, "小説A", "library-card-primary-button"), desktop.dom);
+    await waitFor(() => !desktop.container.querySelector(".toc-panel"));
+    expect(desktop.dom.window.location.search).not.toContain("novelId=");
+
+    await click(getButtonByText(desktop.container, "続きを読む"), desktop.dom);
+    await waitFor(() => desktop.container.querySelector(".reader-shell")?.textContent?.includes("本文2です。") === true);
+    expect(desktop.dom.window.location.search).toContain("pos=7");
 
     await act(async () => {
       desktop.root.unmount();
+    });
+  });
+
+  it("PCで作品IDだけを指定したURLでは目次が開き、作品情報からもEscで一覧に戻る", async () => {
+    const { container, dom, root } = await renderApp(createReaderFetchHandler(), {
+      url: "http://localhost/?novelId=n1"
+    });
+    await waitFor(() => Boolean(container.querySelector('.toc-panel .toc-item')));
+    expect(container.querySelector(".reader-shell")).toBeNull();
+    expect(container.querySelector('.toc-panel [role="tab"][aria-selected="true"]')?.textContent).toMatch(/目次\s*2\s*話/);
+    expect(container.querySelector('.toc-panel [role="tabpanel"]')?.textContent).not.toContain("reader speech test story");
+    const info = await openNovelInfo(container, dom);
+    expect(info.textContent).not.toContain("reader speech test story");
+    await click(getButtonByText(info, "あらすじ"), dom);
+    expect(info.textContent).toContain("reader speech test story");
+    expect(getButtonByText(info, "書籍情報").getAttribute("aria-expanded")).toBe("false");
+    expect(getButtonByText(info, "作品管理").getAttribute("aria-expanded")).toBe("false");
+    await keyDownElement(getButtonByLabel(container, "作品詳細を閉じる"), dom, "Escape");
+    await waitFor(() => !container.querySelector(".toc-panel"));
+    expect(container.querySelector(".library-panel")).not.toBeNull();
+    expect(dom.window.location.search).not.toContain("novelId=");
+    await act(async () => {
+      root.unmount();
     });
   });
 
@@ -4481,10 +4513,6 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("本文100です。") === true);
     expect(history).toHaveLength(0);
-    Object.defineProperties(dom.window.HTMLDialogElement.prototype, {
-      showModal: { value(this: HTMLDialogElement) { this.open = true; } },
-      close: { value(this: HTMLDialogElement) { this.open = false; } }
-    });
     await clickReaderMenuAction(container, "作品メモ", dom);
     await waitFor(() => container.textContent?.includes("挿絵のメモ") === true);
     await click(getButtonByText(container, "挿絵のメモ"), dom);
@@ -6724,13 +6752,11 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
 
-    await click(getButtonByText(container, "小説A"), dom);
-    await waitFor(() => container.textContent?.includes("最終更新") === true && container.textContent?.includes("更新") === true);
-
-    await click(getButtonByText(container, "更新", "summary-action-button"), dom);
+    await openDesktopNovel(container, dom, "小説A");
+    await clickNovelAction(container, dom, "更新");
     await waitFor(() => container.textContent?.includes("更新を開始しました。taskId: update-task-1") === true);
 
-    await click(getButtonByText(container, "削除", "summary-action-button"), dom);
+    await clickNovelAction(container, dom, "削除");
     await waitFor(() => container.textContent?.includes("作品を削除しました。") === true);
     await waitFor(() => container.textContent?.includes("まだ作品がありません") === true);
     expect(confirmMock).toHaveBeenCalledTimes(1);
@@ -6852,8 +6878,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
 
-    await click(container.querySelector('button[aria-label="作品を追加"]') as Element, dom);
-    await waitFor(() => container.textContent?.includes("ダウンロード") === true);
+    await openDownloadPanel(container, dom);
 
     const composer = container.querySelector(".library-download-composer");
     if (!(composer instanceof dom.window.HTMLDivElement)) {
@@ -6982,10 +7007,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
 
-    await click(getButtonByText(container, "AI機能"), dom);
-    await waitFor(() => Boolean(container.querySelector(".ai-generation-popover")));
-    await click(getButtonByText(container, "設定", "ai-generation-nav-button"), dom);
-    await waitFor(() => Boolean(container.querySelector("#ai-generation-workspace")));
+    await openAiSettings(container, dom);
 
     await click(getButtonByText(container, "プロファイル設定を保存"), dom);
     await waitFor(() => container.textContent?.includes("保存済み APIキーを復号できませんでした。") === true);
@@ -7177,13 +7199,11 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
 
-    await click(getButtonByText(container, "小説A"), dom);
-    await waitFor(() => container.textContent?.includes("最終更新") === true && container.textContent?.includes("更新") === true);
-
-    await click(getButtonByText(container, "更新", "summary-action-button"), dom);
+    await openDesktopNovel(container, dom, "小説A");
+    await clickNovelAction(container, dom, "更新");
     await waitFor(() => container.textContent?.includes("novel-fetcher 側で更新ジョブを開始できませんでした。") === true);
 
-    await click(getButtonByText(container, "削除", "summary-action-button"), dom);
+    await clickNovelAction(container, dom, "削除");
     await waitFor(() => container.textContent?.includes("作品削除ジョブの開始に失敗しました。") === true);
     expect(confirmMock).toHaveBeenCalledTimes(1);
 
@@ -7300,10 +7320,7 @@ describe("App", () => {
 
     await waitFor(() => container.textContent?.includes("Library") === true && container.textContent?.includes("小説A") === true);
 
-    await click(getButtonByText(container, "AI機能"), dom);
-    await waitFor(() => Boolean(container.querySelector(".ai-generation-popover")));
-    await click(getButtonByText(container, "設定", "ai-generation-nav-button"), dom);
-    await waitFor(() => Boolean(container.querySelector("#ai-generation-workspace")));
+    await openAiSettings(container, dom);
 
     await click(getButtonByText(container, "LLM連携"), dom);
     await waitFor(() => container.textContent?.includes("AI 連携モードの切り替えに失敗しました。") === true);

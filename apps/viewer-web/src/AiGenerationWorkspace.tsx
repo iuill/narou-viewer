@@ -1,4 +1,5 @@
-import { useTabs } from "./shared/ui";
+import { type KeyboardEvent, useRef } from "react";
+import { useMobileLibraryViewport } from "./hooks/useMobileLibraryViewport";
 import { AiJobsView, type AiJobsViewProps } from "./features/ai-generation/AiJobsView";
 import { AiPlaygroundView, type AiPlaygroundViewProps } from "./features/ai-generation/AiPlaygroundView";
 import { AiSettingsView, type AiSettingsViewProps } from "./features/ai-generation/AiSettingsView";
@@ -6,19 +7,37 @@ import { AiUsageView, type AiUsageViewProps } from "./features/ai-generation/AiU
 
 type AiGenerationPanelView = "settings" | "playground" | "jobs" | "usage";
 
-const workspaceTabs: ReadonlyArray<{ view: AiGenerationPanelView; label: string; qualifier?: string }> = [
+const workspaceViews: ReadonlyArray<{ view: AiGenerationPanelView; label: string; qualifier?: string }> = [
   { view: "jobs", label: "AI処理の履歴" },
   { view: "usage", label: "利用状況" },
   { view: "settings", label: "設定" },
   { view: "playground", label: "生成テスト", qualifier: "（開発者向け）" }
 ];
 
-type Props = {
+// 矢印ではフォーカスだけを移し、データ取得は項目を決定した時に行う。
+function moveViewFocus(event: KeyboardEvent<HTMLButtonElement>) {
+  const buttons = Array.from(event.currentTarget.parentElement?.querySelectorAll("button") ?? []);
+  const index = buttons.indexOf(event.currentTarget);
+  if (index < 0) return;
+  let next: number;
+  switch (event.key) {
+    case "ArrowUp":
+    case "ArrowLeft": next = (index + buttons.length - 1) % buttons.length; break;
+    case "ArrowDown":
+    case "ArrowRight": next = (index + 1) % buttons.length; break;
+    case "Home": next = 0; break;
+    case "End": next = buttons.length - 1; break;
+    default: return;
+  }
+  event.preventDefault();
+  buttons[next]?.focus();
+}
+
+export type AiGenerationWorkspaceProps = {
   activeView: AiGenerationPanelView;
   aiGenerationSummaryLabel: string;
   aiGenerationNotice: string | null;
   onOpenView: (view: AiGenerationPanelView) => void | Promise<void>;
-  onClose: () => void;
   settingsViewProps: AiSettingsViewProps;
   playgroundViewProps: AiPlaygroundViewProps;
   jobsViewProps: AiJobsViewProps;
@@ -30,13 +49,13 @@ export function AiGenerationWorkspace({
   aiGenerationSummaryLabel,
   aiGenerationNotice,
   onOpenView,
-  onClose,
   settingsViewProps,
   playgroundViewProps,
   jobsViewProps,
   usageViewProps
-}: Props) {
-  const tabs = useTabs(activeView);
+}: AiGenerationWorkspaceProps) {
+  const compact = useMobileLibraryViewport();
+  const workspace = useRef<HTMLElement>(null);
   const views = {
     jobs: <AiJobsView {...jobsViewProps} />,
     usage: <AiUsageView {...usageViewProps} />,
@@ -44,53 +63,65 @@ export function AiGenerationWorkspace({
     playground: <AiPlaygroundView {...playgroundViewProps} />
   };
 
-  return (
-    <section className="panel ai-workspace-panel" id="ai-generation-workspace">
-      <div className="panel-header">
-        <div>
-          <h2>AI機能</h2>
-          <p>{aiGenerationSummaryLabel}</p>
-        </div>
-        <button className="btn download-cancel-button ai-workspace-close" onClick={onClose} type="button">
-          閉じる
-        </button>
-      </div>
+  function openView(view: AiGenerationPanelView) {
+    const body = workspace.current?.closest(".management-body");
+    if (body) body.scrollTop = 0;
+    void onOpenView(view);
+  }
 
-      <div
-        aria-label="AI機能の画面"
-        className="tabs ai-workspace-tabs"
-        role="tablist" {...tabs.listProps}
-      >
-        {workspaceTabs.map(({ view, label, qualifier }) => (
-          <button
-            aria-controls={`ai-workspace-panel-${view}`}
-            {...tabs.tabProps(view)}
-            id={`ai-workspace-tab-${view}`}
+  return (
+    <section className="ai-workspace-panel" aria-label="AI機能" id="ai-generation-workspace" ref={workspace}>
+      <div className="ai-workspace-navigation">
+        {compact ? (
+          <label className="ai-workspace-picker">
+            <span>画面</span>
+            <select
+              aria-label="AI機能の画面"
+              aria-controls={`ai-workspace-panel-${activeView}`}
+              className="select-field"
+              id="ai-workspace-view"
+              value={activeView}
+              onChange={(event) => openView(event.currentTarget.value as AiGenerationPanelView)}
+            >
+              {workspaceViews.map(({ view, label, qualifier }) => (
+                <option key={view} value={view}>{label}{qualifier}</option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <nav aria-label="AI機能の画面" className="ai-workspace-menu">
+            {workspaceViews.map(({ view, label, qualifier }) => (
+              <button
+                aria-current={activeView === view ? "page" : undefined}
+                aria-label={qualifier ? label + qualifier : undefined}
+                aria-controls={`ai-workspace-panel-${view}`}
+                id={`ai-workspace-view-${view}`}
+                key={view}
+                onClick={() => openView(view)}
+                onKeyDown={moveViewFocus}
+                type="button"
+              >
+                {label}
+                {qualifier && <small>{qualifier}</small>}
+              </button>
+            ))}
+          </nav>
+        )}
+        <p className="ai-workspace-summary">{aiGenerationSummaryLabel}</p>
+      </div>
+      <div className="ai-workspace-content">
+        {aiGenerationNotice ? <p className="message">{aiGenerationNotice}</p> : null}
+        {workspaceViews.map(({ view, label, qualifier }) => (
+          <section
+            aria-label={label + (qualifier ?? "")}
+            hidden={activeView !== view}
+            id={`ai-workspace-panel-${view}`}
             key={view}
-            onClick={() => void onOpenView(view)}
-            type="button"
           >
-            {label}
-            {qualifier ? <><wbr /><span className="ai-workspace-tab-qualifier">{qualifier}</span></> : null}
-          </button>
+            {activeView === view ? views[view] : null}
+          </section>
         ))}
       </div>
-
-      {aiGenerationNotice ? <p className="message">{aiGenerationNotice}</p> : null}
-
-      {workspaceTabs.map(({ view }) => (
-        <div
-          aria-labelledby={`ai-workspace-tab-${view}`}
-          hidden={activeView !== view}
-          id={`ai-workspace-panel-${view}`}
-          key={view}
-          role="tabpanel"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: The APG tabs pattern makes panels with non-focusable opening content tabbable.
-          tabIndex={0}
-        >
-          {activeView === view ? views[view] : null}
-        </div>
-      ))}
     </section>
   );
 }

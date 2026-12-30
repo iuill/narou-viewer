@@ -44,6 +44,10 @@ export function useViewerAppModel(): ViewerAppModel {
     visibleLibraryNovels,
     libraryPagination,
     libraryFilterQuery,
+    libraryOptions,
+    changeLibraryOptions,
+    librarySites,
+    libraryAuthors,
     clearLibraryFilter,
     changeLibraryFilterQuery,
     setLibraryPage,
@@ -55,7 +59,7 @@ export function useViewerAppModel(): ViewerAppModel {
     isInitialLoading
   } = useLibrary({
     initialNovelId: initialSelection.novelId,
-    isSinglePaneLibraryViewport: isMobileLibraryViewport,
+    isMobileLibraryViewport,
     onRuntimeStatusLoaded: setRuntimeStatus,
     onError: setError
   });
@@ -84,6 +88,7 @@ export function useViewerAppModel(): ViewerAppModel {
     isInitialLoading,
     isMobileLibraryViewport,
     libraryFilterQuery,
+    libraryControls: { options: libraryOptions, sites: librarySites, authors: libraryAuthors, onChange: changeLibraryOptions },
     libraryPagination,
     onClearLibraryFilter: clearLibraryFilter,
     onLibraryFilterQueryChange: changeLibraryFilterQuery,

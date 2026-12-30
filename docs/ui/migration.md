@@ -15,12 +15,13 @@
 | `queue-task-action-button`、`queue-task-cancel-button`、`reader-character-actions` 内のボタン | `btn`、`btn--danger` |
 | `summary-link-button`、ボタンに付けた `reader-panel-link` | 操作なら `btn--quiet`、移動ならリンク |
 | `reader-panel-close`、`reader-next-episode-confirm-close`、`reader-settings-step-button` | `icon-btn` |
-| `toc-section-tabs`、`reader-extraction-tabs`、`ai-workspace-tabs` | `tabs` |
+| `toc-section-tabs`、`reader-extraction-tabs` | `tabs` |
+| `ai-workspace-tabs` | 管理パネル内では幅 1000px 超で縦メニュー `ai-workspace-menu`、1000px 以下で選択欄 `ai-workspace-picker` |
 | `ai-job-filter` | `filter-chip` |
 | 設定内の `mode-toggle` | `segmented` |
 | `queue-task-badge`、`status-badge`、`queue-chip`、`library-card-chip`、`reader-panel-chip` | `tag`（属性または状態） |
 | `queue-inline-progress-bar`、`library-queue-progress-bar` | `progress` |
-| `status-popover`、`queue-popover`、`library-management-popover`、`library-download-composer--popover`、`reader-overflow-panel` | 共通の面 `overlay` とメニューまたはポップオーバーの派生 |
-| `epub-dialog`、`cover-refresh-dialog`、`memo-dialog`、`publication-cover-dialog`、`storage-usage-popover`、`client-update-required`、`reader-next-episode-confirm`、`reader-sync-conflict` | 共通の面 `overlay` とダイアログの派生 |
+| `reader-overflow-panel` | 共通の面 `overlay` とメニューの派生 |
+| `epub-dialog`、`cover-refresh-dialog`、`memo-dialog`、`publication-cover-dialog`、`client-update-required`、`reader-next-episode-confirm`、`reader-sync-conflict` | 共通の面 `overlay` とダイアログの派生 |
 
 - 既存の部品を触るときは、その変更範囲から重複した指定を共通化します。本文の組版、画像ビューア内の表示、操作に必要な端末別寸法まで一律に置き換える必要はありません。

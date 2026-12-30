@@ -44,21 +44,20 @@ afterEach(() => {
 });
 
 describe("ReaderRouteController", () => {
-  it("repairs a missing desktop selection to the first filtered novel", () => {
+  it("closes the desktop details when the selection is filtered out", () => {
     installDom();
-    const onSelectNovel = vi.fn();
+    const onClearSelection = vi.fn();
 
     renderController({
       filteredNovels: [{ novelId: "n1" }, { novelId: "n2" }],
       isInitialLoading: false,
       isMobileLibraryViewport: false,
-      onClearSelection: vi.fn(),
-      onSelectNovel,
+      onClearSelection,
       onShowMobileLibraryPanel: vi.fn(),
       selectedNovelId: "missing"
     });
 
-    expect(onSelectNovel).toHaveBeenCalledWith("n1");
+    expect(onClearSelection).toHaveBeenCalledTimes(1);
   });
 
   it("clears mobile selection and returns to the library panel", () => {
@@ -71,7 +70,6 @@ describe("ReaderRouteController", () => {
       isInitialLoading: false,
       isMobileLibraryViewport: true,
       onClearSelection,
-      onSelectNovel: vi.fn(),
       onShowMobileLibraryPanel,
       selectedNovelId: "missing"
     });
@@ -82,18 +80,17 @@ describe("ReaderRouteController", () => {
 
   it("does not repair selection while the initial library load is pending", () => {
     installDom();
-    const onSelectNovel = vi.fn();
+    const onClearSelection = vi.fn();
 
     renderController({
       filteredNovels: [{ novelId: "n1" }],
       isInitialLoading: true,
       isMobileLibraryViewport: false,
-      onClearSelection: vi.fn(),
-      onSelectNovel,
+      onClearSelection,
       onShowMobileLibraryPanel: vi.fn(),
       selectedNovelId: "missing"
     });
 
-    expect(onSelectNovel).not.toHaveBeenCalled();
+    expect(onClearSelection).not.toHaveBeenCalled();
   });
 });

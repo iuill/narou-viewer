@@ -12,14 +12,78 @@ import {
   libraryPageSize,
   loadLibrary,
   listBookmarks,
-  normalizeStoryText,
-  novelStoryPreviewLength,
+  openManagementPanel,
   openNovelDetailsByTitle,
   putReadingState,
   setupLibrarySmokeSuite
 } from "./library-smoke.helpers";
 
 setupLibrarySmokeSuite(test);
+
+test("作品一覧を最終既読日時やタイトルで並べ替え、検索語・サイト・作者・読書状態で絞り込める", async ({ page }) => {
+  const [a, b, c, d, e] = ["A 海の地図", "B 森の地図", "C 山の手紙", "D 空の地図", "E 川の地図"] as const;
+  const novels = [
+    { title: c, siteName: "小説家になろう", author: "春野", lastReadAt: "2026-01-01T09:00:00Z" },
+    { title: b, siteName: "小説家になろう", author: "春野", lastReadAt: null },
+    { title: d, siteName: "カクヨム", author: "春野", lastReadAt: "2026-01-01T12:00:00Z" },
+    { title: e, siteName: "小説家になろう", author: "青島", lastReadAt: "2026-01-03T09:00:00Z" },
+    { title: a, siteName: "小説家になろう", author: "春野", lastReadAt: "2026-01-02T09:00:00Z" }
+  ].map((novel, index) => ({
+    ...novel,
+    novelId: `sorting-${index}`,
+    fetcherWorkId: String(index + 1),
+    tocUrl: null,
+    updatedAt: `2026-02-0${5 - index}T00:00:00Z`,
+    lastReadEpisodeIndex: novel.lastReadAt ? "1" : null,
+    lastReadEpisodeTitle: novel.lastReadAt ? "第1話" : null,
+    latestBookmarkEpisodeIndex: null,
+    bookmarkCount: 0,
+    totalEpisodes: 2
+  }));
+  await page.route("**/api/library/novels", (route) => route.fulfill({ json: { novels } }));
+  await gotoLibrary(page);
+
+  const titles = page.locator(".library-card-title-row strong");
+  const toggle = page.getByRole("button", { name: "並び替え・絞り込み" });
+  const sort = page.getByRole("combobox", { name: "並び順" });
+  const query = page.getByRole("searchbox", { name: "ライブラリ絞り込み" });
+  const reading = page.getByRole("combobox", { name: "読書状態" });
+  await expect(titles).toHaveText([c, b, d, e, a]);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(sort).toHaveValue("activity");
+  await sort.selectOption("read-desc");
+  await expect(titles).toHaveText([e, a, d, c, b]);
+  await sort.selectOption("read-asc");
+  await expect(titles).toHaveText([c, d, a, e, b]);
+  await sort.selectOption("title-asc");
+  await expect(titles).toHaveText([a, b, c, d, e]);
+  await sort.selectOption("title-desc");
+  await expect(titles).toHaveText([e, d, c, b, a]);
+
+  await query.fill("地図");
+  await expect(titles).toHaveText([e, d, b, a]);
+  await page.getByRole("combobox", { name: "サイト" }).selectOption("小説家になろう");
+  await expect(titles).toHaveText([e, b, a]);
+  await page.getByRole("combobox", { name: "作者" }).selectOption("春野");
+  await expect(titles).toHaveText([b, a]);
+  await reading.selectOption("read");
+  await expect(titles).toHaveText([a]);
+  await reading.selectOption("unread");
+  await expect(titles).toHaveText([b]);
+  await toggle.click();
+  await expect(sort).toBeHidden();
+  await expect(titles).toHaveText([b]);
+
+  await page.getByRole("button", { name: "絞り込みを解除" }).click();
+  await expect(query).toHaveValue("");
+  await expect(titles).toHaveText([e, d, c, b, a]);
+  await toggle.click();
+  await expect(reading).toHaveValue("all");
+  await expect(sort).toHaveValue("title-desc");
+  await sort.selectOption("activity");
+  await expect(titles).toHaveText([c, b, d, e, a]);
+});
 
 test.describe("pc-xga 代表の catalog checks", () => {
   test.skip(({ hasTouch }) => hasTouch === true, "catalog の非エンジン依存確認は pc-xga で代表する");
@@ -54,11 +118,11 @@ test.describe("pc-xga 代表の catalog checks", () => {
     try {
       await createBookmark(request, novelId, "1", 12, "E2E export bookmark");
       await gotoLibrary(page);
-      await page.locator(".library-management-menu > summary").click();
+      const management = await openManagementPanel(page, "ライブラリ管理");
 
       const [download] = await Promise.all([
         page.waitForEvent("download"),
-        page.getByRole("button", { name: "ライブラリを書き出す", exact: true }).click()
+        management.getByRole("button", { name: "ライブラリを書き出す", exact: true }).click()
       ]);
       const stream = await download.createReadStream();
 
@@ -122,12 +186,12 @@ test.describe("pc-xga 代表の catalog checks", () => {
         }]
       };
       page.once("dialog", (dialog) => dialog.accept());
-      await page.getByLabel("読み込むライブラリファイルを選択").setInputFiles({
+      await management.getByLabel("読み込むライブラリファイルを選択").setInputFiles({
         name: "library-export.yaml",
         mimeType: "application/x-yaml",
         buffer: Buffer.from(JSON.stringify(importDocument))
       });
-      await expect(page.locator(".message")).toContainText("読み込みました。");
+      await expect(management.getByRole("status").filter({ hasText: "読み込みました。" })).toBeVisible();
       const restoredState = await getReadingState(request, novelId);
       expect(restoredState.lastReadEpisodeIndex).toBe("1");
       const restoredBookmarks = await listBookmarks(request, novelId);
@@ -143,34 +207,44 @@ test.describe("pc-xga 代表の catalog checks", () => {
   });
 });
 
-test("トップページ右ペインの長いあらすじを展開と折りたたみで切り替えられる", async ({ page, request }) => {
-  test.skip(test.info().project.use.hasTouch === true, "モバイルではトップページに作品詳細を表示しない");
+test("作品情報で長いあらすじを展開して目次に戻れる", async ({ page, request }) => {
+  const longStory = Array.from({ length: 100 }, (_, index) => `航海${index + 1}日目、海図に新しい航路を記した。`).join("\n");
+  await page.route("**/api/library/novels/*/toc", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), story: longStory } });
+  });
   await gotoLibrary(page);
-
   await openNovelDetailsByTitle(page, request, illustratedNarouTitle);
+  const infoTab = page.getByRole("tab", { name: "作品情報" });
+  const info = page.getByRole("tabpanel", { name: "作品情報" });
+  const toggle = info.getByRole("button", { name: /^あらすじ/ });
+  const story = info.locator(".novel-summary-story");
+  await infoTab.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(story).toBeHidden();
+  await toggle.click();
+  await expect(toggle).toContainText("閉じる");
+  await expect(story).toHaveText(longStory);
 
-  const summary = page.locator(".novel-summary-story");
-  const story = summary.locator("p");
-  const collapsedStory = normalizeStoryText(await story.innerText());
-  expect(Array.from(collapsedStory).length).toBeLessThanOrEqual(novelStoryPreviewLength + 1);
-  expect(collapsedStory.endsWith("…")).toBeTruthy();
+  await story.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await expect.poll(() => story.evaluate((element) => element.getBoundingClientRect().top)).toBeLessThan(0);
+  await expect(toggle).toBeInViewport({ ratio: 1 });
+  await toggle.click();
+  await expect(story).toBeHidden();
+  await expect(info.getByRole("button", { name: /書籍情報/ })).toBeInViewport();
+  await expect(info.getByRole("button", { name: "作品管理" })).toBeInViewport();
 
-  const expandButton = summary.getByRole("button", { name: "すべて表示" });
-  await expect(expandButton).toHaveAttribute("aria-expanded", "false");
-  await expandButton.click();
-
-  const expandedStory = normalizeStoryText(await summary.locator("p").innerText());
-  expect(Array.from(expandedStory).length).toBeGreaterThan(Array.from(collapsedStory).length);
-  const collapseButton = summary.getByRole("button", { name: "折りたたみ" });
-  await expect(collapseButton).toHaveAttribute("aria-expanded", "true");
-  await collapseButton.click();
-
-  await expect(summary.locator("p")).toHaveText(collapsedStory);
-  await expect(summary.getByRole("button", { name: "すべて表示" })).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(story).toBeVisible();
+  await page.getByRole("tab", { name: /^目次/ }).click();
+  await expect(page.locator(".toc-item").first()).toBeVisible();
+  await infoTab.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(story).toBeHidden();
 });
 
 test("カクヨム作品の話一覧は toc.yaml の順序を保持する", async ({ page, request }) => {
-  test.skip(test.info().project.use.hasTouch === true, "モバイルではトップページに作品詳細を表示しない");
+  test.skip(test.info().project.use.hasTouch === true, "話の並び順は PC で代表する");
   await gotoLibrary(page);
   const { toc } = await openNovelDetailsByTitle(page, request, kakuyomuTitle);
 
@@ -187,7 +261,7 @@ test("カクヨム作品の話一覧は toc.yaml の順序を保持する", asyn
 });
 
 test("カクヨム作品では長い episode ID をタイトルと通し番号で表示する", async ({ page, request }) => {
-  test.skip(test.info().project.use.hasTouch === true, "モバイルではトップページに作品詳細を表示しない");
+  test.skip(test.info().project.use.hasTouch === true, "本文から直接詳細に戻る PC の操作を確認する");
   await gotoLibrary(page);
 
   const { novelId, toc } = await openNovelDetailsByTitle(page, request, kakuyomuTitle);
@@ -226,10 +300,24 @@ test("カクヨム作品では長い episode ID をタイトルと通し番号�
     await expect(page.locator(".reader-page-viewport")).toBeVisible();
     await page.getByRole("button", { name: "一覧へ戻る" }).click();
 
-    await page.getByRole("tab", { name: /話/ }).click();
+    await page.getByRole("tab", { name: /^目次/ }).click();
     await expect(page.locator(`.toc-item[data-episode-index="${firstEpisode.episodeIndex}"] .toc-index`).first()).toHaveText(
       "#1"
     );
+
+    const longTitle = "第一章　古い海図を広げた測量士が夜明けの港で小さな観測船を見つけるまでの記録";
+    await page.route(`**/api/library/novels/${encodeURIComponent(novelId)}/toc`, (route) =>
+      route.fulfill({ json: { ...toc, episodes: [{ ...firstEpisode, title: longTitle }, ...toc.episodes.slice(1)] } })
+    );
+    await page.reload();
+    const summary = page.locator(".novel-summary");
+    await expect(summary.getByRole("button")).toHaveText([longTitle, longTitle]);
+    for (const link of await summary.getByRole("button").all()) {
+      await expect(link).toHaveAttribute("title", longTitle);
+      await expect(link).toBeInViewport({ ratio: 1 });
+    }
+    await expect(summary.locator("time")).toBeInViewport({ ratio: 1 });
+    expect(await summary.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   } finally {
     await clearBookmarks(request, novelId);
     await putReadingState(request, novelId, null);

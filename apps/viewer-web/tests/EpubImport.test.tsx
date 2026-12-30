@@ -184,20 +184,37 @@ it("前巻の末尾を目次順で選び、未読の巻の章題は開いたと�
   try {
     await act(async () => root.render(
       <VolumeEpisodes episodes={episodes} visible={episodes} current={null}>
-        {(episode) => <p>{episode.title}</p>}
+        {(episode) => <p key={episode.episodeIndex}>{episode.title}</p>}
       </VolumeEpisodes>
     ));
     expect(container.textContent).toContain("章1");
     expect(container.textContent).not.toContain("章2");
     await act(async () => root.render(
       <VolumeEpisodes episodes={episodes} visible={episodes} current={episodes[2].episodeIndex}>
-        {(episode) => <p>{episode.title}</p>}
+        {(episode) => <p key={episode.episodeIndex}>{episode.title}</p>}
       </VolumeEpisodes>
     ));
     expect(container.textContent).toContain("章3");
     expect(container.textContent).not.toContain("章4");
     await act(async () => required(container.querySelector<HTMLButtonElement>('[aria-expanded="false"]')).click());
     expect(container.textContent).toContain("章4");
+
+    // The first volume starts on the previous page. Its count still includes every episode.
+    await act(async () => root.render(
+      <VolumeEpisodes library key="library" episodes={episodes} visible={episodes.slice(1)} current={null}>
+        {(episode) => <p key={episode.episodeIndex}>{episode.title}</p>}
+      </VolumeEpisodes>
+    ));
+    const headings = Array.from(container.querySelectorAll("button"));
+    expect(headings.map((button) => button.textContent)).toEqual(["巻3全2話", "巻1全2話", "巻2全1話"]);
+    expect(container.textContent).not.toContain("章0");
+    expect(container.textContent).toContain("章1");
+    await act(async () => headings[1].click());
+    const second = window.document.getElementById(headings[1].getAttribute("aria-controls") ?? "");
+    expect(second?.textContent).toBe("章2章3");
+    await act(async () => headings[0].click());
+    expect(container.textContent).not.toContain("章1");
+    expect(second?.hidden).toBe(false);
   } finally {
     await act(async () => root.unmount());
     window.close();

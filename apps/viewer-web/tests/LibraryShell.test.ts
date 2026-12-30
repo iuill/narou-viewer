@@ -1,4 +1,4 @@
-import { act, createElement, type ReactNode, useRef, useState } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,8 +7,11 @@ import { LibraryShell } from "../src/screens/LibraryShell";
 import { QueuePanel } from "../src/screens/library/QueuePanel";
 
 vi.mock("../src/LibraryScreen", () => ({
-  LibraryScreen: ({ mobileStatusPanel }: { mobileStatusPanel: ReactNode }) =>
-    createElement("section", { "data-component": "library-screen" }, mobileStatusPanel)
+  LibraryScreen: () => createElement("section", { "data-component": "library-screen" })
+}));
+
+vi.mock("../src/LibraryPanel", () => ({
+  LibraryPanel: ({ section }: { section: string }) => createElement("section", { "data-section": section })
 }));
 
 function installDom() {
@@ -26,18 +29,10 @@ function createBaseProps(overrides: Partial<LibraryShellProps> = {}): LibraryShe
   return {
     aiGeneration: {
       activeJobsCount: 0,
-      activeSettingsProfileUpdatedAt: null,
-      failedJobsCount: 0,
-      isOpen: false,
-      jobsError: null,
-      onOpenView: vi.fn(),
-      panelRef: { current: null },
       runtimeErrorDetail: null,
-      setIsOpen: vi.fn(),
-      settingsError: null,
-      summaryLabel: "AI OK",
-      triggerStatus: "ok"
+      workspaceProps: { activeView: null, onClose: vi.fn(), onOpenView: vi.fn() } as unknown as LibraryShellProps["aiGeneration"]["workspaceProps"]
     },
+    onBackToLibrary: vi.fn(),
     isMobileLibraryViewport: false,
     libraryScreenProps: {} as LibraryShellProps["libraryScreenProps"],
     queue: {
@@ -47,66 +42,27 @@ function createBaseProps(overrides: Partial<LibraryShellProps> = {}): LibraryShe
       fetcherStatusError: null,
       fetcherTasksFailedCount: 0,
       fetcherUpdateNotice: null,
-      hasActiveFetcherTasks: false,
       hasFetcherStatus: true,
-      isOpen: false,
-      onScrollToQueueProgress: vi.fn(),
-      panelRef: { current: null },
       queuedTaskPreviewEntries: [],
       queueStatusLabel: "待機中",
       recentFailedFetcherTaskPreviewEntries: [],
-      setIsOpen: vi.fn()
     },
     status: {
       clientUpdateRequired: null,
       error: null,
       formatDate: (value) => value ?? "確認中",
       googleBooksConfigNotice: null,
-      isOpen: false,
-      panelRef: { current: null },
       runtimeStatus: {
         checkedAt: "2026-01-01T00:00:00Z",
         services: [],
         status: "ok"
       },
       runtimeStatusLabel: "正常",
-      setIsOpen: vi.fn(),
       viewerBuildCommitDate: "2026-01-01",
       viewerBuildSummary: "test-build"
     },
     ...overrides
   };
-}
-
-function StatefulLibraryShell() {
-  const [isStatusOpen, setIsStatusOpen] = useState(false);
-  const [isQueueOpen, setIsQueueOpen] = useState(false);
-  const [isAiOpen, setIsAiOpen] = useState(false);
-  const statusRef = useRef<HTMLDivElement | null>(null);
-  const queueRef = useRef<HTMLDivElement | null>(null);
-  const aiRef = useRef<HTMLDivElement | null>(null);
-  const props = createBaseProps({
-    aiGeneration: {
-      ...createBaseProps().aiGeneration,
-      isOpen: isAiOpen,
-      panelRef: aiRef,
-      setIsOpen: setIsAiOpen
-    },
-    queue: {
-      ...createBaseProps().queue,
-      isOpen: isQueueOpen,
-      panelRef: queueRef,
-      setIsOpen: setIsQueueOpen
-    },
-    status: {
-      ...createBaseProps().status,
-      isOpen: isStatusOpen,
-      panelRef: statusRef,
-      setIsOpen: setIsStatusOpen
-    }
-  });
-
-  return createElement(LibraryShell, props);
 }
 
 describe("LibraryShell", () => {
@@ -122,44 +78,55 @@ describe("LibraryShell", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps the status, queue, and AI popovers mutually exclusive", async () => {
+  it("keeps the library mounted while switching tabs and restores focus on cancel", async () => {
     const dom = installDom();
-    const rootElement = dom.window.document.getElementById("root");
-    if (!rootElement) {
-      throw new Error("root element not found");
-    }
-    root = createRoot(rootElement);
-
+    const proto = dom.window.HTMLDialogElement.prototype;
+    proto.showModal = function () { this.open = true; };
+    proto.close = function () { this.open = false; };
+    const container = dom.window.document.getElementById("root") as HTMLElement;
+    const props = createBaseProps();
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(LibraryShell, props)));
+    const screen = container.querySelector("[data-component=library-screen]");
+    expect(container.querySelectorAll('[aria-haspopup="dialog"]')).toHaveLength(1);
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="管理"]');
+    if (!trigger) throw new Error("管理ボタンがありません");
+    await act(async () => trigger.click());
+    const dialog = container.querySelector<HTMLDialogElement>("dialog");
+    if (!dialog) throw new Error("管理パネルがありません");
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector('[aria-selected="true"]')?.textContent).toBe("ダウンロード");
+    await act(async () => dialog.querySelector<HTMLButtonElement>("#management-tab-ai")?.click());
+    expect(props.aiGeneration.workspaceProps.onOpenView).toHaveBeenCalledWith("jobs");
+    expect(container.querySelector("dialog")).toBe(dialog);
+    expect(container.querySelector("[data-component=library-screen]")).toBe(screen);
     await act(async () => {
-      root?.render(createElement(StatefulLibraryShell));
+      dialog.dispatchEvent(new dom.window.Event("cancel", { cancelable: true }));
     });
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(dom.window.document.activeElement).toBe(trigger);
+  });
 
-    const statusButton = dom.window.document.querySelector<HTMLButtonElement>(".hero-status-group .status-trigger");
-    const queueButton = dom.window.document.querySelector<HTMLButtonElement>(".queue-panel .status-trigger");
-    const aiButton = dom.window.document.querySelector<HTMLButtonElement>(".ai-generation-panel .status-trigger");
-    expect(statusButton).toBeTruthy();
-    expect(queueButton).toBeTruthy();
-    expect(aiButton).toBeTruthy();
-
-    await act(async () => {
-      statusButton?.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-    });
-    expect(dom.window.document.querySelector(".status-popover")).toBeTruthy();
-    expect(dom.window.document.querySelector(".queue-popover")).toBeNull();
-
-    await act(async () => {
-      queueButton?.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-    });
-    expect(dom.window.document.querySelector(".status-popover")).toBeNull();
-    expect(dom.window.document.querySelector(".queue-popover:not(.ai-generation-popover)")).toBeTruthy();
-    expect(dom.window.document.querySelector(".ai-generation-popover")).toBeNull();
-
-    await act(async () => {
-      aiButton?.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
-    });
-    expect(dom.window.document.querySelector(".status-popover")).toBeNull();
-    expect(dom.window.document.querySelector(".queue-popover:not(.ai-generation-popover)")).toBeNull();
-    expect(dom.window.document.querySelector(".ai-generation-popover")).toBeTruthy();
+  it("管理ボタンに処理件数を合計して表示し、現在のAI設定エラーや動作異常を優先する", async () => {
+    const dom = installDom();
+    const container = dom.window.document.getElementById("root") as HTMLElement;
+    const props = createBaseProps();
+    props.aiGeneration.activeJobsCount = 2;
+    props.queue.fetcherQueue = { available: true, running: true, total: 3, webWorker: 0, worker: 1 };
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(LibraryShell, props)));
+    const button = container.querySelector('[aria-label="管理"]');
+    expect(button?.querySelector(".management-badge")?.textContent).toBe("5");
+    expect(button?.getAttribute("aria-description")).toBe("ダウンロード 3件、AI処理 2件");
+    props.aiGeneration.runtimeErrorDetail = "AI設定エラー";
+    await act(async () => root?.render(createElement(LibraryShell, props)));
+    expect(button?.querySelector(".management-badge")?.textContent).toBe("!");
+    expect(button?.getAttribute("aria-description")).toContain("AI機能の確認が必要です");
+    props.aiGeneration.runtimeErrorDetail = null;
+    props.status.runtimeStatus = { checkedAt: "2026-01-01T00:01:00Z", services: [], status: "error" };
+    await act(async () => root?.render(createElement(LibraryShell, props)));
+    expect(button?.querySelector(".management-badge")?.textContent).toBe("!");
+    expect(button?.getAttribute("aria-description")).toBe("ダウンロード 3件、AI処理 2件、動作状況の確認が必要です");
   });
 
   it("renders queue detail branches for empty, active, and failed tasks", async () => {
@@ -175,7 +142,7 @@ describe("LibraryShell", () => {
       root?.render(
         createElement(QueuePanel, {
           formatDate: (value: string | null) => value ?? "確認中",
-          onToggle: vi.fn(),
+          onScrollToQueueProgress,
           queue: {
             runningFetcherTasks: [{
               completedAt: null,
@@ -204,11 +171,7 @@ describe("LibraryShell", () => {
             fetcherStatusError: "一部取得失敗",
             fetcherTasksFailedCount: 1,
             fetcherUpdateNotice: null,
-            hasActiveFetcherTasks: true,
             hasFetcherStatus: true,
-            isOpen: true,
-            onScrollToQueueProgress,
-            panelRef: { current: null },
             queuedTaskPreviewEntries: [
               {
                 key: "queued",
@@ -264,7 +227,6 @@ describe("LibraryShell", () => {
                 }
               }
             ],
-            setIsOpen: vi.fn()
           }
         })
       );

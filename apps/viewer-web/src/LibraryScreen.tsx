@@ -1,89 +1,110 @@
-import type { ComponentProps, ReactNode, Ref } from "react";
-import { AiGenerationWorkspaceHost } from "./AiGenerationWorkspaceHost";
+import { type ComponentProps, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { LibraryPanel } from "./LibraryPanel";
 import { TocPanel } from "./TocPanel";
 
 type LibraryScreenProps = {
   activeMobileLibraryPanel: "library" | "details";
-  aiGenerationWorkspaceRef: Ref<HTMLDivElement>;
-  aiGenerationWorkspaceProps: ComponentProps<typeof AiGenerationWorkspaceHost>;
   isInitialLoading: boolean;
   isMobileLibraryViewport: boolean;
   libraryPanelProps: ComponentProps<typeof LibraryPanel>;
-  mobileHomeTab: "library" | "download" | "status";
-  mobileStatusPanel: ReactNode;
-  onMobileHomeTabChange: (tab: "library" | "download" | "status") => void;
   tocPanelProps: ComponentProps<typeof TocPanel> | null;
 };
 
+function DesktopLibrary({ libraryPanelProps, tocPanelProps }: Pick<LibraryScreenProps, "libraryPanelProps" | "tocPanelProps">) {
+  const grid = useRef<HTMLDivElement>(null);
+  const [directReadId, setDirectReadId] = useState<string | null>(null);
+  const isOpeningReader = directReadId !== null && directReadId === libraryPanelProps.selectedNovelId && !tocPanelProps?.toc;
+  const details = isOpeningReader ? null : tocPanelProps;
+  const isOpen = Boolean(details);
+  const [closingPanel, setClosingPanel] = useState<typeof tocPanelProps>(null);
+  const panel = details ?? closingPanel;
+
+  const detailId = details?.currentNovel?.novelId;
+  useLayoutEffect(() => {
+    if (detailId && document.activeElement?.matches(".library-card-primary-button:focus-visible")) {
+      grid.current?.querySelector<HTMLElement>(".toc-panel")?.focus({ preventScroll: true });
+    }
+  }, [detailId]);
+
+  // Keep the outgoing contents inert until the grid finishes sliding back.
+  useLayoutEffect(() => {
+    if (!closingPanel) return;
+    const slide = grid.current?.getAnimations?.().find(
+      (animation) => "transitionProperty" in animation && animation.transitionProperty === "grid-template-columns"
+    );
+    if (isOpen || !slide) {
+      setClosingPanel(null);
+      return;
+    }
+    const finish = () => setClosingPanel((current) => current === closingPanel ? null : current);
+    void slide.finished.then(finish, finish);
+  }, [closingPanel, isOpen]);
+
+  function closeDetails() {
+    grid.current?.querySelector<HTMLButtonElement>(".library-card.selected .library-card-primary-button")?.focus({ preventScroll: true });
+    setClosingPanel(details);
+    details?.onBackToLibrary();
+  }
+
+  const onEscape = useEffectEvent(closeDetails);
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (document.querySelector('dialog[open], [aria-modal="true"]') || document.activeElement?.matches('input[type="search"]')) return;
+      event.preventDefault();
+      onEscape();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen]);
+
+  function selectNovel(novelId: string) {
+    setDirectReadId(null);
+    if (isOpen && novelId === libraryPanelProps.selectedNovelId) {
+      closeDetails();
+    } else {
+      libraryPanelProps.onSelectNovel(novelId);
+    }
+  }
+
+  return (
+    <div className={`workspace-grid workspace-grid--split${isOpen ? " has-detail" : ""}`} ref={grid}>
+      <LibraryPanel
+        {...libraryPanelProps}
+        selectedNovelId={isOpen ? libraryPanelProps.selectedNovelId : null}
+        openingReaderId={isOpeningReader && tocPanelProps?.isNovelLoading ? directReadId : null}
+        onSelectNovel={selectNovel}
+        onOpenLastRead={(novelId) => {
+          setDirectReadId(novelId);
+          libraryPanelProps.onOpenLastRead(novelId);
+        }}
+      />
+      {panel && <TocPanel {...panel} inert={!isOpen} onBackToLibrary={closeDetails} />}
+    </div>
+  );
+}
+
 export function LibraryScreen({
   activeMobileLibraryPanel,
-  aiGenerationWorkspaceRef,
-  aiGenerationWorkspaceProps,
   isInitialLoading,
   isMobileLibraryViewport,
   libraryPanelProps,
-  mobileHomeTab,
-  mobileStatusPanel,
-  onMobileHomeTabChange,
   tocPanelProps
 }: LibraryScreenProps): ReactNode {
   if (isInitialLoading) {
     return <p className="message">初期データを読み込み中...</p>;
   }
 
+  if (!isMobileLibraryViewport) {
+    return <DesktopLibrary libraryPanelProps={libraryPanelProps} tocPanelProps={tocPanelProps} />;
+  }
+
   return (
-    <>
-      <AiGenerationWorkspaceHost {...aiGenerationWorkspaceProps} ref={aiGenerationWorkspaceRef} />
-      {isMobileLibraryViewport ? (
-        <div className={`mobile-home mobile-home-tab-${mobileHomeTab}`}>
-          {mobileHomeTab === "status" ? (
-            mobileStatusPanel
-          ) : (
-            <div className={`workspace-grid mobile-view-${activeMobileLibraryPanel}`}>
-              {activeMobileLibraryPanel === "details" && tocPanelProps ? (
-                <TocPanel {...tocPanelProps} />
-              ) : (
-                <LibraryPanel {...libraryPanelProps} mobileHomeTab={mobileHomeTab} />
-              )}
-            </div>
-          )}
-          <nav aria-label="トップページ" className="mobile-home-tabs">
-            <button
-              aria-current={mobileHomeTab === "library" ? "page" : undefined}
-              className={mobileHomeTab === "library" ? "active" : ""}
-              onClick={() => onMobileHomeTabChange("library")}
-              type="button"
-            >
-              <span aria-hidden="true">本</span>
-              <strong>ライブラリ</strong>
-            </button>
-            <button
-              aria-current={mobileHomeTab === "download" ? "page" : undefined}
-              className={mobileHomeTab === "download" ? "active" : ""}
-              onClick={() => onMobileHomeTabChange("download")}
-              type="button"
-            >
-              <span aria-hidden="true">↓</span>
-              <strong>取得</strong>
-            </button>
-            <button
-              aria-current={mobileHomeTab === "status" ? "page" : undefined}
-              className={mobileHomeTab === "status" ? "active" : ""}
-              onClick={() => onMobileHomeTabChange("status")}
-              type="button"
-            >
-              <span aria-hidden="true">●</span>
-              <strong>状況</strong>
-            </button>
-          </nav>
-        </div>
-      ) : (
-        <div className="workspace-grid workspace-grid--split">
-          <LibraryPanel {...libraryPanelProps} />
-          {tocPanelProps ? <TocPanel {...tocPanelProps} /> : null}
-        </div>
-      )}
-    </>
+    <div className="mobile-home">
+      <div className={`workspace-grid mobile-view-${activeMobileLibraryPanel}`}>
+        {tocPanelProps ? <TocPanel {...tocPanelProps} /> : <LibraryPanel {...libraryPanelProps} />}
+      </div>
+    </div>
   );
 }

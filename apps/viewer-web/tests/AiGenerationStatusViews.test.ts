@@ -6,7 +6,7 @@ import { AiJobsView } from "../src/features/ai-generation/AiJobsView";
 import { fetchAiUsage, fetchAiUsageRunJson } from "../src/features/ai-generation/api";
 import { AiUsageView } from "../src/features/ai-generation/AiUsageView";
 import type { AiUsageResponse } from "../src/features/ai-generation/types";
-import { MobileStatusPanel, type MobileStatusPanelProps } from "../src/screens/library/MobileStatusPanel";
+import { StatusPanel } from "../src/screens/library/StatusPanel";
 
 vi.mock("../src/features/ai-generation/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/features/ai-generation/api")>()),
@@ -113,22 +113,11 @@ function richAiUsage(): AiUsageResponse {
   };
 }
 
-function mobileStatusProps(overrides: Partial<MobileStatusPanelProps> = {}): MobileStatusPanelProps {
+type StatusPanelProps = Parameters<typeof StatusPanel>[0];
+
+function statusProps(overrides: Partial<StatusPanelProps> = {}): StatusPanelProps {
   return {
-    aiGeneration: {
-      activeJobsCount: 2,
-      activeSettingsProfileUpdatedAt: null,
-      failedJobsCount: 1,
-      isOpen: false,
-      jobsError: "履歴取得に失敗",
-      onOpenView: vi.fn(),
-      panelRef: { current: null },
-      runtimeErrorDetail: "ランタイム未接続",
-      setIsOpen: vi.fn(),
-      settingsError: "設定保存に失敗",
-      summaryLabel: "AI注意",
-      triggerStatus: "warning"
-    },
+    onScrollToQueueProgress: vi.fn(),
     queue: {
       runningFetcherTasks: [{
         completedAt: null,
@@ -157,23 +146,16 @@ function mobileStatusProps(overrides: Partial<MobileStatusPanelProps> = {}): Mob
       fetcherStatusError: "取得状態に警告",
       fetcherTasksFailedCount: 1,
       fetcherUpdateNotice: "更新があります",
-      hasActiveFetcherTasks: true,
       hasFetcherStatus: true,
-      isOpen: false,
-      onScrollToQueueProgress: vi.fn(),
-      panelRef: { current: null },
       queuedTaskPreviewEntries: [],
       queueStatusLabel: "取得中",
       recentFailedFetcherTaskPreviewEntries: [],
-      setIsOpen: vi.fn()
     },
     status: {
       clientUpdateRequired: null,
       error: null,
       formatDate: (value) => value ?? "確認中",
       googleBooksConfigNotice: null,
-      isOpen: false,
-      panelRef: { current: null },
       runtimeStatus: {
         checkedAt: "2026-07-01T00:00:00.000Z",
         services: [
@@ -188,7 +170,6 @@ function mobileStatusProps(overrides: Partial<MobileStatusPanelProps> = {}): Mob
         status: "ok"
       },
       runtimeStatusLabel: "正常",
-      setIsOpen: vi.fn(),
       viewerBuildCommitDate: "2026-07-01",
       viewerBuildSummary: "test"
     },
@@ -196,7 +177,7 @@ function mobileStatusProps(overrides: Partial<MobileStatusPanelProps> = {}): Mob
   };
 }
 
-describe("AI generation and mobile status views", () => {
+describe("AI generation and service status views", () => {
   let root: Root | null = null;
 
   afterEach(async () => {
@@ -458,50 +439,34 @@ describe("AI generation and mobile status views", () => {
     expect(dom.window.document.querySelector(".ai-feature-table")?.textContent).toContain("読書AI");
   });
 
-  it("renders mobile status branches for active and pending states", async () => {
+  it("renders service status branches for active and pending states", async () => {
     const dom = installDom();
     root = createRoot(dom.window.document.getElementById("root") as HTMLElement);
     const onScrollToQueueProgress = vi.fn();
-    const onOpenView = vi.fn();
 
     await renderIntoRoot(
       root,
-      createElement(MobileStatusPanel, {
-        ...mobileStatusProps(),
-        aiGeneration: { ...mobileStatusProps().aiGeneration, onOpenView },
-        queue: { ...mobileStatusProps().queue, onScrollToQueueProgress }
+      createElement(StatusPanel, {
+        ...statusProps(),
+        onScrollToQueueProgress
       })
     );
     expect(dom.window.document.body.textContent).toContain("更新があります");
     expect(dom.window.document.body.textContent).toContain("API ready");
     expect(dom.window.document.body.textContent).toContain("実行中: yes");
     expect(dom.window.document.body.textContent).toContain("50%");
-    expect(dom.window.document.body.textContent).toContain("設定保存に失敗");
-    expect(dom.window.document.body.textContent).toContain("ランタイム未接続");
-    expect(dom.window.document.body.textContent).toContain("履歴取得に失敗");
 
     await act(async () => {
       dom.window.document.querySelector<HTMLButtonElement>(".queue-detail-button")?.click();
-      dom.window.document.querySelector<HTMLButtonElement>(".ai-generation-nav-button")?.click();
     });
     expect(onScrollToQueueProgress).toHaveBeenCalledTimes(1);
-    expect(onOpenView).toHaveBeenCalled();
 
     await renderIntoRoot(
       root,
-      createElement(MobileStatusPanel, {
-        ...mobileStatusProps({
-          aiGeneration: {
-            ...mobileStatusProps().aiGeneration,
-            activeJobsCount: 0,
-            failedJobsCount: 0,
-            jobsError: null,
-            runtimeErrorDetail: null,
-            settingsError: null,
-            summaryLabel: "AI OK"
-          },
+      createElement(StatusPanel, {
+        ...statusProps({
           queue: {
-            ...mobileStatusProps().queue,
+            ...statusProps().queue,
             runningFetcherTasks: [],
             fetcherQueue: null,
             fetcherStatusCheckedAt: null,
@@ -509,7 +474,7 @@ describe("AI generation and mobile status views", () => {
             fetcherUpdateNotice: null
           },
           status: {
-            ...mobileStatusProps().status,
+            ...statusProps().status,
             runtimeStatus: null,
             runtimeStatusLabel: "確認中"
           }
@@ -518,6 +483,5 @@ describe("AI generation and mobile status views", () => {
     );
     expect(dom.window.document.body.textContent).toContain("動作状況を確認中");
     expect(dom.window.document.body.textContent).toContain("実行中: no");
-    expect(dom.window.document.body.textContent).toContain("進行中: 0 件");
   });
 });

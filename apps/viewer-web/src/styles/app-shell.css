@@ -14,18 +14,18 @@
   overflow: visible;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: var(--space-5);
   border-radius: var(--radius-lg);
-  padding: 28px;
-  margin-bottom: var(--space-5);
+  padding: 12px 20px;
+  margin-bottom: 16px;
 }
 
 .hero-brand {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 20px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -34,7 +34,7 @@
 }
 
 .hero-logo {
-  width: clamp(72px, 9vw, 104px);
+  width: 56px;
   height: auto;
   display: block;
   flex: 0 0 auto;
@@ -52,7 +52,7 @@
   margin: 0;
   color: var(--accent-strong);
   font-family: "Rampart One", var(--font-sans-ja);
-  font-size: clamp(2.4rem, 6vw, 4.2rem);
+  font-size: clamp(1.7rem, 2.5vw, 2.25rem);
   line-height: 1.04;
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -70,22 +70,14 @@
 }
 
 .hero-version {
-  justify-self: end;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0;
+  margin: var(--space-1) 0 0;
   padding: 0 2px;
   color: var(--text-soft);
-  text-align: right;
   font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Roboto Mono", monospace;
   font-size: 0.8rem;
   line-height: 1.2;
   letter-spacing: 0.02em;
   opacity: 0.9;
-}
-
-.hero-version--mobile-home {
-  display: none;
 }
 
 .hero-update-notice {
@@ -112,25 +104,11 @@
   display: grid;
   justify-items: end;
   align-content: start;
-  gap: 12px;
+  gap: 6px;
   width: fit-content;
   max-width: 100%;
-}
-
-.hero-status.open {
-  z-index: 3;
 }
 
 .hero-status p {
   margin: 0;
-}
-
-.hero-status-controls {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 12px;
-  width: fit-content;
-  max-width: 100%;
 }

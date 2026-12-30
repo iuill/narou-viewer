@@ -1,21 +1,17 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useLayoutEffect, useRef, useState } from "react";
 import { LibraryScreen } from "../LibraryScreen";
-import { AiGenerationMenu, type AiGenerationMenuProps } from "./library/AiGenerationMenu";
-import { MobileStatusPanel } from "./library/MobileStatusPanel";
-import { QueuePanel, type QueuePanelProps } from "./library/QueuePanel";
-import { StatusPanel, type LibraryStatusPanelProps } from "./library/StatusPanel";
+import type { AiGenerationWorkspaceModel } from "./ai-generation/useAiGenerationWorkspaceModel";
+import { ManagementBadge, ManagementDialog, type ManagementTab } from "./library/ManagementDialog";
+import type { QueuePanelProps } from "./library/QueuePanel";
+import type { LibraryStatusPanelProps } from "./library/StatusPanel";
 
-export type { AiGenerationMenuProps } from "./library/AiGenerationMenu";
-export type { MobileStatusPanelProps } from "./library/MobileStatusPanel";
-export type { FetcherTaskListEntry, QueuePanelProps } from "./library/QueuePanel";
-export type { LibraryStatusPanelProps } from "./library/StatusPanel";
-
-export type LibraryScreenShellProps = Omit<ComponentProps<typeof LibraryScreen>, "mobileStatusPanel">;
+export type LibraryScreenShellProps = ComponentProps<typeof LibraryScreen>;
 
 export type LibraryShellProps = {
-  aiGeneration: AiGenerationMenuProps;
+  aiGeneration: AiGenerationWorkspaceModel;
   isMobileLibraryViewport: boolean;
   libraryScreenProps: LibraryScreenShellProps;
+  onBackToLibrary: () => void;
   queue: QueuePanelProps;
   status: LibraryStatusPanelProps;
 };
@@ -24,38 +20,66 @@ export function LibraryShell({
   aiGeneration,
   isMobileLibraryViewport,
   libraryScreenProps,
+  onBackToLibrary,
   queue,
   status
 }: LibraryShellProps) {
-  const {
-    clientUpdateRequired,
-    error,
-    formatDate,
-    googleBooksConfigNotice,
-    viewerBuildCommitDate,
-    viewerBuildSummary
-  } = status;
+  const { clientUpdateRequired, error, googleBooksConfigNotice, viewerBuildCommitDate, viewerBuildSummary } = status;
   const { fetcherUpdateNotice } = queue;
+  const [active, setActive] = useState<ManagementTab | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
 
-  const handleStatusPanelToggle = () => {
-    status.setIsOpen((current) => !current);
-    queue.setIsOpen(false);
-    aiGeneration.setIsOpen(false);
-  };
+  function selectTab(tab: ManagementTab) {
+    setActive(tab);
+    if (tab === "ai" && !aiGeneration.workspaceProps.activeView) {
+      void aiGeneration.workspaceProps.onOpenView("jobs");
+    }
+  }
 
-  const handleQueuePanelToggle = () => {
-    queue.setIsOpen((current) => !current);
-    status.setIsOpen(false);
-    aiGeneration.setIsOpen(false);
-  };
+  function closeManagement() {
+    setActive(null);
+    aiGeneration.workspaceProps.onClose();
+  }
 
-  const handleAiGenerationMenuToggle = () => {
-    aiGeneration.setIsOpen((current) => !current);
-    status.setIsOpen(false);
-    queue.setIsOpen(false);
-  };
+  useLayoutEffect(() => {
+    if (!active && opener.current) {
+      opener.current.focus({ preventScroll: true });
+      opener.current = null;
+    }
+  }, [active]);
 
-  const mobileStatusPanel = <MobileStatusPanel aiGeneration={aiGeneration} queue={queue} status={status} />;
+  const downloads = queue.fetcherQueue?.total ?? 0;
+  const jobs = aiGeneration.activeJobsCount;
+  const aiWarning = Boolean(aiGeneration.runtimeErrorDetail);
+  const statusWarning = status.runtimeStatus && status.runtimeStatus.status !== "ok";
+  const indicators = {
+    download: downloads,
+    ai: aiWarning ? "!" : jobs,
+    status: statusWarning ? "!" : 0
+  } as const;
+  const managementButton = (
+    <button
+      aria-haspopup="dialog"
+      aria-label="管理"
+      aria-description={[
+        downloads && `ダウンロード ${downloads}件`,
+        jobs && `AI処理 ${jobs}件`,
+        aiWarning && "AI機能の確認が必要です",
+        statusWarning && "動作状況の確認が必要です"
+      ].filter(Boolean).join("、") || undefined}
+      className={isMobileLibraryViewport ? undefined : "btn management-trigger"}
+      onClick={(event) => {
+        opener.current = event.currentTarget;
+        selectTab("download");
+      }}
+      title="ダウンロード、AI機能、ライブラリ管理、動作状況"
+      type="button"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4" /></svg>
+      <strong>管理</strong>
+      <ManagementBadge value={aiWarning || statusWarning ? "!" : downloads + jobs} />
+    </button>
+  );
 
   return (
     <main className={`app-shell ${isMobileLibraryViewport ? "mobile-home-shell" : "library-split-shell"}`}>
@@ -64,19 +88,11 @@ export function LibraryShell({
           <img alt="" className="hero-logo" height="180" src="/apple-touch-icon.png" width="180" />
           <div className="hero-heading">
             <h1 className="hero-title">Web小説ビューア</h1>
-            <p className="hero-version hero-version--mobile-home">{`${viewerBuildSummary} / ${viewerBuildCommitDate}`}</p>
+            <p className="hero-version">{`${viewerBuildSummary} / ${viewerBuildCommitDate}`}</p>
           </div>
         </div>
-        <div className={`hero-status ${status.isOpen || queue.isOpen || aiGeneration.isOpen ? "open" : ""}`}>
-          <div className="hero-status-controls">
-            <StatusPanel onToggle={handleStatusPanelToggle} status={status} />
-            <QueuePanel formatDate={formatDate} onToggle={handleQueuePanelToggle} queue={queue} />
-            <AiGenerationMenu
-              aiGeneration={aiGeneration}
-              formatDate={formatDate}
-              onToggle={handleAiGenerationMenuToggle}
-            />
-          </div>
+        <div className="hero-status">
+          {!isMobileLibraryViewport && managementButton}
           {fetcherUpdateNotice ? (
             <p className="hero-update-notice" role="status">
               {fetcherUpdateNotice}
@@ -87,7 +103,6 @@ export function LibraryShell({
               {googleBooksConfigNotice}
             </p>
           ) : null}
-          <p className="hero-version">{`${viewerBuildSummary} / ${viewerBuildCommitDate}`}</p>
         </div>
       </section>
 
@@ -114,7 +129,28 @@ export function LibraryShell({
         </div>
       ) : null}
 
-      <LibraryScreen {...libraryScreenProps} mobileStatusPanel={mobileStatusPanel} />
+      <LibraryScreen {...libraryScreenProps} />
+      {isMobileLibraryViewport && (
+        <nav aria-label="トップページ" className="mobile-home-tabs">
+          <button aria-current="page" className="active" onClick={onBackToLibrary} type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15" /></svg>
+            <strong>ライブラリ</strong>
+          </button>
+          {managementButton}
+        </nav>
+      )}
+      {active && !clientUpdateRequired && (
+        <ManagementDialog
+          active={active}
+          indicators={indicators}
+          onSelect={selectTab}
+          onClose={closeManagement}
+          aiGeneration={aiGeneration}
+          libraryScreenProps={libraryScreenProps}
+          queue={queue}
+          status={status}
+        />
+      )}
     </main>
   );
 }

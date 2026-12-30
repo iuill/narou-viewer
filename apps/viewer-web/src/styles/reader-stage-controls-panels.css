@@ -1955,6 +1955,66 @@
   background: rgb(0 0 0 / 45%);
 }
 
+.memo-inline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.memo-inline > :not(.reader-actions, .reader-settings-field) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.memo-inline .reader-settings-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.memo-inline .reader-settings-field select {
+  width: auto;
+}
+
+.memo-inline .memo-list-item {
+  --reader-panel-card-padding: var(--space-1) var(--space-2);
+}
+
+.memo-inline .memo-list-item .reader-panel-link {
+  width: 100%;
+  min-height: var(--control-height);
+  align-items: center;
+  text-align: left;
+}
+
+.memo-inline article {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.memo-inline :is(h3, h4, p) {
+  margin-block: var(--space-1);
+}
+
+/* 拡大画像の背景と操作は ReaderImageViewer に任せる。 */
+.memo-image-dialog {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+}
+
+.memo-image-dialog,
+.memo-image-dialog::backdrop {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
 .memo-dialog .reader-overlay-panel--memo {
   position: relative;
   inset: auto;

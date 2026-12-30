@@ -1,3 +1,4 @@
+import { defaultLibraryOptions } from "../src/features/library/search";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { JSDOM } from "jsdom";
@@ -68,10 +69,9 @@ function createFetcherModel() {
     handleRemoveCurrentNovel: vi.fn(),
     handleResumeNovel: vi.fn(),
     handleUpdateCurrentNovel: vi.fn(),
-    handleUpdateNovel: vi.fn(),
+    handleUpdateNovels: vi.fn(),
     hasActiveFetcherTasks: false,
     hasFetcherStatus: true,
-    isDownloadComposerOpen: false,
     isDownloadDropActive: false,
     isDownloadSubmitting: false,
     isLibraryExporting: false,
@@ -82,7 +82,6 @@ function createFetcherModel() {
     resumableNovels: [],
     setDownloadForce: vi.fn(),
     setDownloadTarget: vi.fn(),
-    setIsDownloadComposerOpen: vi.fn(),
     setIsDownloadDropActive: vi.fn(),
     updatableNovels: []
   };
@@ -92,24 +91,7 @@ function createInput(overrides: Record<string, unknown> = {}) {
   const fetcher = createFetcherModel();
   return {
     activeMobileLibraryPanel: "details",
-    aiGeneration: {
-      aiGeneration: {
-        activeJobsCount: 0,
-        activeSettingsProfileUpdatedAt: null,
-        failedJobsCount: 0,
-        isOpen: false,
-        jobsError: null,
-        onOpenView: vi.fn(),
-        panelRef: { current: null },
-        runtimeErrorDetail: null,
-        setIsOpen: vi.fn(),
-        settingsError: null,
-        summaryLabel: "AI OK",
-        triggerStatus: "ok"
-      },
-      workspaceProps: null,
-      workspaceRef: { current: null }
-    },
+    aiGeneration: { activeJobsCount: 0, runtimeErrorDetail: null, workspaceProps: {} },
     clientUpdateRequired: null,
     currentNovel: { novelId: "novel-a", title: "作品" },
     error: null,
@@ -121,12 +103,10 @@ function createInput(overrides: Record<string, unknown> = {}) {
     isMobileLibraryViewport: false,
     isNovelLoading: false,
     isShowingAllBookmarks: false,
-    isTocStoryExpanded: false,
+    libraryControls: { options: defaultLibraryOptions, sites: [], authors: [], onChange: vi.fn() },
     libraryFilterQuery: "",
     libraryNotice: null,
     libraryPagination: { currentPage: 1, totalPages: 1, totalItems: 1, startItemNumber: 1, endItemNumber: 1 },
-    mobileDetailInitialSection: "episodes",
-    mobileHomeTab: "library",
     novelPublications: {
       displayCoverEntryId: null,
       entries: [],
@@ -142,16 +122,11 @@ function createInput(overrides: Record<string, unknown> = {}) {
     onDeleteBookmark: vi.fn(),
     onLibraryFilterQueryChange: vi.fn(),
     onLibraryPageChange: vi.fn(),
-    onMobileHomeTabChange: vi.fn(),
     onOpenBookmark: vi.fn(),
     onOpenEpisode: vi.fn(),
     onOpenLastRead: vi.fn(),
-    onOpenNovelPublications: vi.fn(),
+    onOpenNovelToc: vi.fn(),
     onSelectNovel: vi.fn(),
-    panels: {
-      queue: { isOpen: true, panelRef: { current: null }, setIsOpen: vi.fn() },
-      status: { isOpen: false, panelRef: { current: null }, setIsOpen: vi.fn() }
-    },
     readerBookmarks: {
       bookmarks: [],
       latestBookmark: null,
@@ -159,20 +134,15 @@ function createInput(overrides: Record<string, unknown> = {}) {
       visibleBookmarks: []
     },
     readerToc: {
-      isTocStoryTruncated: false,
       preferFriendlyEpisodeLabels: false,
-      selectedEpisodeIndex: null,
       toc: null,
       tocPagination: { currentPage: 1, totalPages: 1, totalItems: 0, startItemNumber: 0, endItemNumber: 0 },
-      tocStoryText: "",
       visibleTocEpisodes: []
     },
     runtimeStatus: { checkedAt: "2026-07-01T00:00:00.000Z", services: [], status: "ok" },
     runtimeStatusLabel: "正常",
     selectedNovelId: "novel-a",
     setIsShowingAllBookmarks: vi.fn(),
-    setIsTocStoryExpanded: vi.fn(),
-    setMobileHomeTab: vi.fn(),
     setTocPage: vi.fn(),
     viewerBuildCommitDate: "2026-07-01",
     viewerBuildSummary: "build",
@@ -194,44 +164,50 @@ describe("useLibraryShellModel", () => {
     vi.restoreAllMocks();
   });
 
-  it("assembles desktop props and scrolls queue progress from the status popover action", async () => {
-    const dom = installDom();
+  it("assembles desktop management and library props", async () => {
+    installDom();
     const input = createInput();
-    const scrollIntoView = vi.fn();
-    const queueProgress = dom.window.document.createElement("div");
-    queueProgress.id = "library-queue-progress";
-    Object.defineProperty(queueProgress, "scrollIntoView", { configurable: true, value: scrollIntoView });
-    dom.window.document.body.append(queueProgress);
-
     const rendered = await renderHookHarness(input);
     root = rendered.root;
     const model = rendered.model;
-    expect(model.libraryScreenProps.tocPanelProps?.initialSection).toBe("episodes");
-    expect(model.libraryScreenProps.libraryPanelProps.onOpenNovelPublications).toBeUndefined();
+    expect(model.libraryScreenProps.tocPanelProps?.currentNovel).toBe(input.currentNovel);
+    expect(model.libraryScreenProps.libraryPanelProps.onOpenNovelToc).toBeUndefined();
 
-    model.queue.onScrollToQueueProgress();
-    expect(input.setMobileHomeTab).toHaveBeenCalledWith("download");
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
-    expect(input.panels.queue.setIsOpen).toHaveBeenCalledWith(false);
+    expect(model.libraryScreenProps.libraryPanelProps.onUpdateNovels).toBe(input.fetcher.handleUpdateNovels);
+    expect(model.queue.fetcherQueue).toBe(input.fetcher.fetcherQueue);
   });
 
-  it("uses mobile tabs and hides details when another mobile panel is active", async () => {
+  it("does not show the previous novel's episodes while switching works", async () => {
+    installDom();
+    const input = createInput();
+    input.readerToc.toc = { novelId: "previous" } as NonNullable<typeof input.readerToc.toc>;
+    const rendered = await renderHookHarness(input);
+    root = rendered.root;
+    expect(rendered.model.libraryScreenProps.tocPanelProps?.toc).toBeNull();
+  });
+
+  it("keeps the mobile list separate from work details", async () => {
     installDom();
     const input = createInput({
-      activeMobileLibraryPanel: "home",
+      activeMobileLibraryPanel: "library",
       isMobileLibraryViewport: true,
-      mobileHomeTab: "download"
     });
     const rendered = await renderHookHarness(input);
     root = rendered.root;
     const model = rendered.model;
 
     expect(model.libraryScreenProps.tocPanelProps).toBeNull();
-    expect(model.libraryScreenProps.libraryPanelProps.mobileHomeTab).toBe("download");
-    expect(model.libraryScreenProps.libraryPanelProps.onOpenNovelPublications).toBe(input.onOpenNovelPublications);
+    expect(model.libraryScreenProps.libraryPanelProps.onOpenNovelToc).toBe(input.onOpenNovelToc);
+  });
 
-    model.libraryScreenProps.libraryPanelProps.onToggleDownloadComposer();
-    expect(input.setMobileHomeTab).toHaveBeenCalledWith("download");
-    expect(input.fetcher.setIsDownloadDropActive).toHaveBeenCalledWith(false);
+  it("passes the selected work to the single-pane table of contents", async () => {
+    installDom();
+    const input = createInput({ isMobileLibraryViewport: true, activeMobileLibraryPanel: "details" });
+    const rendered = await renderHookHarness(input);
+    root = rendered.root;
+    const details = rendered.model.libraryScreenProps.tocPanelProps;
+    expect(details?.currentNovel).toBe(input.currentNovel);
+    expect(details?.isMobileLibraryViewport).toBe(true);
+    expect(details?.onBackToLibrary).toBe(input.onBackToLibrary);
   });
 });

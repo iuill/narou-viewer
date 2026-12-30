@@ -1,5 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchStorageUsage, fetchStorageUsageProgress } from "./features/storage/api";
 import type { NovelStorageUsage, StorageUsageCategory, StorageUsageProgressResponse, StorageUsageResponse } from "./features/storage/types";
 import { formatDate } from "./shared/date";
@@ -131,6 +130,7 @@ function visibleNovelEntries(novels: NovelStorageUsage[], selectedNovel: NovelSt
 }
 
 export function StorageUsagePopover({ selectedNovelId }: Props): ReactNode {
+  const trigger = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [usage, setUsage] = useState<StorageUsageResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -178,19 +178,6 @@ export function StorageUsagePopover({ selectedNovelId }: Props): ReactNode {
   }, [error, isOpen, usage]);
 
   useEffect(() => {
-    if (!isOpen || typeof document === "undefined") {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
-
-  useEffect(() => {
     if (!isOpen || !isLoading || !activeRequestId) {
       return;
     }
@@ -213,135 +200,132 @@ export function StorageUsagePopover({ selectedNovelId }: Props): ReactNode {
     };
   }, [activeRequestId, isLoading, isOpen]);
 
-  const popover =
-    isOpen && typeof document !== "undefined"
-      ? createPortal(
-          <div className="storage-usage-overlay">
-            <section aria-label="ストレージ使用量" aria-modal="true" className="overlay overlay--dialog storage-usage-popover" role="dialog">
-              <header className="storage-usage-header">
+  const details = isOpen && (
+    <section aria-label="ストレージ使用量" className="storage-usage-popover">
+      <header className="storage-usage-header">
+        <div>
+          <strong>ストレージ使用量</strong>
+          <span>{usage ? `${formatStorageBytes(usage.totalBytes)} / ${formatDate(usage.checkedAt)}` : "確認中"}</span>
+        </div>
+        <div className="storage-usage-actions">
+          <button className="btn" disabled={isLoading} onClick={() => void loadStorageUsage()} type="button">
+            {isLoading ? "更新中" : "更新"}
+          </button>
+          <button className="icon-btn icon-btn--close" aria-label="ストレージ使用量を閉じる" onClick={() => {
+            setIsOpen(false);
+            trigger.current?.focus();
+          }} type="button">
+            ×
+          </button>
+        </div>
+      </header>
+      {error ? <p className="message">{error}</p> : null}
+      {isLoading ? <StorageUsageLoadingProgress progress={progress} /> : null}
+      {usage ? (
+        <>
+          <section className="storage-usage-overview">
+            <div aria-label={`全体 ${formatStorageBytes(usage.totalBytes)}`} className="storage-usage-donut" role="img">
+              <svg aria-hidden="true" viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}>
+                <defs>
+                  {usage.categories.map((category) => (
+                    <radialGradient id={`storage-usage-donut-${category.id}`} key={category.id} cx="36%" cy="28%" fx="24%" fy="16%" r="82%">
+                      <stop offset="0%" stopColor={categoryGradient(category.id).start} />
+                      <stop offset="56%" stopColor={categoryGradient(category.id).mid} />
+                      <stop offset="100%" stopColor={categoryGradient(category.id).end} />
+                    </radialGradient>
+                  ))}
+                </defs>
+                <circle cx={DONUT_CENTER} cy={DONUT_CENTER} fill="none" r={DONUT_RADIUS} stroke={DONUT_TRACK_COLOR} strokeWidth={DONUT_STROKE} />
+                <g transform={`rotate(-90 ${DONUT_CENTER} ${DONUT_CENTER})`}>
+                  {categoryDonutArcs(usage.categories, usage.totalBytes).map((arc) => (
+                    <circle
+                      cx={DONUT_CENTER}
+                      cy={DONUT_CENTER}
+                      className="storage-usage-donut-arc"
+                      fill="none"
+                      key={arc.id}
+                      r={DONUT_RADIUS}
+                      stroke={arc.color}
+                      strokeDasharray={`${arc.length} ${DONUT_CIRCUMFERENCE - arc.length}`}
+                      strokeDashoffset={-arc.offset}
+                      strokeWidth={DONUT_STROKE}
+                    />
+                  ))}
+                </g>
+              </svg>
+              <span>
+                <strong>全体</strong>
+                {formatStorageBytes(usage.totalBytes)}
+              </span>
+            </div>
+            <div className="storage-usage-overview-copy">
+              <strong>全体内訳</strong>
+              <span>円はカテゴリ比率、下の棒は詳細なサイズとファイル数です。</span>
+            </div>
+          </section>
+          <div className="storage-usage-category-list">
+            {usage.categories.map((category) => (
+              <article className={`storage-usage-category ${categoryTone(category.id)}`} key={category.id}>
                 <div>
-                  <strong>ストレージ使用量</strong>
-                  <span>{usage ? `${formatStorageBytes(usage.totalBytes)} / ${formatDate(usage.checkedAt)}` : "確認中"}</span>
+                  <strong>
+                    <i aria-hidden="true" className={`storage-usage-swatch ${categoryTone(category.id)}`} />
+                    {category.label}
+                  </strong>
+                  <span>
+                    {formatStorageBytes(category.bytes)} / {formatPercent(category.bytes, usage.totalBytes)}
+                  </span>
                 </div>
-                <div className="storage-usage-actions">
-                  <button className="btn" disabled={isLoading} onClick={() => void loadStorageUsage()} type="button">
-                    {isLoading ? "更新中" : "更新"}
-                  </button>
-                  <button className="icon-btn icon-btn--close" aria-label="ストレージ使用量を閉じる" onClick={() => setIsOpen(false)} type="button">
-                    ×
-                  </button>
+                <div aria-hidden="true" className="storage-usage-bar">
+                  <span style={{ width: percentWidth(category.bytes, usage.totalBytes) }} />
                 </div>
-              </header>
-              {error ? <p className="message">{error}</p> : null}
-              {isLoading ? <StorageUsageLoadingProgress progress={progress} /> : null}
-              {usage ? (
-                <>
-                  <section className="storage-usage-overview">
-                    <div aria-label={`全体 ${formatStorageBytes(usage.totalBytes)}`} className="storage-usage-donut" role="img">
-                      <svg aria-hidden="true" viewBox={`0 0 ${DONUT_SIZE} ${DONUT_SIZE}`}>
-                        <defs>
-                          {usage.categories.map((category) => (
-                            <radialGradient id={`storage-usage-donut-${category.id}`} key={category.id} cx="36%" cy="28%" fx="24%" fy="16%" r="82%">
-                              <stop offset="0%" stopColor={categoryGradient(category.id).start} />
-                              <stop offset="56%" stopColor={categoryGradient(category.id).mid} />
-                              <stop offset="100%" stopColor={categoryGradient(category.id).end} />
-                            </radialGradient>
-                          ))}
-                        </defs>
-                        <circle cx={DONUT_CENTER} cy={DONUT_CENTER} fill="none" r={DONUT_RADIUS} stroke={DONUT_TRACK_COLOR} strokeWidth={DONUT_STROKE} />
-                        <g transform={`rotate(-90 ${DONUT_CENTER} ${DONUT_CENTER})`}>
-                          {categoryDonutArcs(usage.categories, usage.totalBytes).map((arc) => (
-                            <circle
-                              cx={DONUT_CENTER}
-                              cy={DONUT_CENTER}
-                              className="storage-usage-donut-arc"
-                              fill="none"
-                              key={arc.id}
-                              r={DONUT_RADIUS}
-                              stroke={arc.color}
-                              strokeDasharray={`${arc.length} ${DONUT_CIRCUMFERENCE - arc.length}`}
-                              strokeDashoffset={-arc.offset}
-                              strokeWidth={DONUT_STROKE}
-                            />
-                          ))}
-                        </g>
-                      </svg>
-                      <span>
-                        <strong>全体</strong>
-                        {formatStorageBytes(usage.totalBytes)}
-                      </span>
-                    </div>
-                    <div className="storage-usage-overview-copy">
-                      <strong>全体内訳</strong>
-                      <span>円はカテゴリ比率、下の棒は詳細なサイズとファイル数です。</span>
-                    </div>
-                  </section>
-                  <div className="storage-usage-category-list">
-                    {usage.categories.map((category) => (
-                      <article className={`storage-usage-category ${categoryTone(category.id)}`} key={category.id}>
-                        <div>
-                          <strong>
-                            <i aria-hidden="true" className={`storage-usage-swatch ${categoryTone(category.id)}`} />
-                            {category.label}
-                          </strong>
-                          <span>
-                            {formatStorageBytes(category.bytes)} / {formatPercent(category.bytes, usage.totalBytes)}
-                          </span>
-                        </div>
-                        <div aria-hidden="true" className="storage-usage-bar">
-                          <span style={{ width: percentWidth(category.bytes, usage.totalBytes) }} />
-                        </div>
-                        <small>{category.fileCount} files</small>
-                      </article>
-                    ))}
-                  </div>
-                  <section className="storage-usage-selected">
-                    <div className="storage-usage-section-heading">
-                      <strong>選択作品</strong>
-                      <span>{selectedNovelLabel(selectedNovel)}</span>
-                    </div>
-                    {selectedNovel ? <NovelStorageBreakdown novel={selectedNovel} totalBytes={selectedNovel.totalBytes} /> : null}
-                  </section>
-                  <section className="storage-usage-novel-list">
-                    <div className="storage-usage-section-heading">
-                      <strong>作品別</strong>
-                      <span>
-                        {visibleNovels.length} / {usage.novels.length} 作品
-                      </span>
-                    </div>
-                    {visibleNovels.length > 0 ? (
-                      visibleNovels.map((novel) => (
-                        <NovelStorageBreakdown key={novel.novelId} novel={novel} totalBytes={usage.totalBytes} />
-                      ))
-                    ) : (
-                      <p className="message">作品単位で表示できるデータはありません。</p>
-                    )}
-                  </section>
-                  {usage.warnings && usage.warnings.length > 0 ? (
-                    <p className="storage-usage-warning">一部のファイルは読み取り時に警告がありました。</p>
-                  ) : null}
-                </>
-              ) : (
-                isLoading ? null : <p className="message">ストレージ使用量は未取得です。</p>
-              )}
-            </section>
-          </div>,
-          document.body
-        )
-      : null;
+                <small>{category.fileCount} files</small>
+              </article>
+            ))}
+          </div>
+          <section className="storage-usage-selected">
+            <div className="storage-usage-section-heading">
+              <strong>選択作品</strong>
+              <span>{selectedNovelLabel(selectedNovel)}</span>
+            </div>
+            {selectedNovel ? <NovelStorageBreakdown novel={selectedNovel} totalBytes={selectedNovel.totalBytes} /> : null}
+          </section>
+          <section className="storage-usage-novel-list">
+            <div className="storage-usage-section-heading">
+              <strong>作品別</strong>
+              <span>
+                {visibleNovels.length} / {usage.novels.length} 作品
+              </span>
+            </div>
+            {visibleNovels.length > 0 ? (
+              visibleNovels.map((novel) => (
+                <NovelStorageBreakdown key={novel.novelId} novel={novel} totalBytes={usage.totalBytes} />
+              ))
+            ) : (
+              <p className="message">作品単位で表示できるデータはありません。</p>
+            )}
+          </section>
+          {usage.warnings && usage.warnings.length > 0 ? (
+            <p className="storage-usage-warning">一部のファイルは読み取り時に警告がありました。</p>
+          ) : null}
+        </>
+      ) : (
+        isLoading ? null : <p className="message">ストレージ使用量は未取得です。</p>
+      )}
+    </section>
+  );
 
   return (
     <div className="storage-usage-panel">
       <button
         aria-expanded={isOpen}
-        aria-haspopup="dialog"
+        ref={trigger}
         className="btn library-export-button storage-usage-trigger"
         onClick={() => setIsOpen((current) => !current)}
         type="button"
       >
         ストレージ
       </button>
-      {popover}
+      {details}
     </div>
   );
 }

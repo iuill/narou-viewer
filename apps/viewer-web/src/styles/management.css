@@ -1,0 +1,136 @@
+.management-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.94rem;
+  padding-inline: var(--space-4);
+}
+
+:is(.management-trigger, .mobile-home-tabs) svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.management-badge {
+  background: var(--progress-soft);
+  color: var(--progress);
+  border-radius: var(--radius-xs);
+  font-weight: 700;
+  padding: 0 5px;
+}
+
+.management-badge[data-warning="true"] {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.management-tabs .management-badge {
+  margin-inline-start: var(--space-1);
+}
+
+html:has(.management-dialog[open]) {
+  overflow: hidden;
+}
+
+.management-dialog {
+  width: min(1120px, 92vw);
+  height: min(920px, 90dvh);
+  max-width: none;
+  max-height: none;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.management-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.management-dialog > .panel-header {
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.management-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.management-body {
+  min-height: 0;
+  padding: 16px 8px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.management-body > .message {
+  margin-bottom: var(--space-3);
+}
+
+/* Only the active import/cover dialog should be visible in the top layer. */
+body:has(:is(.epub-dialog, .cover-refresh-dialog)[open]) .management-dialog {
+  visibility: hidden;
+}
+
+.management-dialog .epub-dialog[open] {
+  visibility: visible;
+}
+
+@media (max-width: 1000px) {
+  .management-dialog {
+    width: calc(100vw - 32px);
+    height: calc(100dvh - 32px);
+  }
+}
+
+@media (max-width: 600px) {
+  dialog.overlay.management-dialog {
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: max(12px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+  }
+
+  .management-tabs {
+    grid-template-columns: 1.35fr 0.85fr 0.8fr 1fr;
+  }
+
+  .management-tabs .management-prefix {
+    display: none;
+  }
+
+  .management-body .ai-settings-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .library-download-composer .download-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .library-download-composer .download-form-field {
+    grid-column: 1 / -1;
+  }
+
+  .library-download-composer .download-form-actions button {
+    padding-inline: 10px;
+  }
+
+  .management-tabs button {
+    font-size: clamp(0.75rem, 3.4vw, 0.88rem);
+    padding: 4px 1px;
+  }
+
+  .management-body {
+    padding-inline: 4px;
+  }
+}

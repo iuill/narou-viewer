@@ -13,6 +13,7 @@ export type NovelSummary = {
   story?: string | null;
   updatedAt: string | null;
   lastActivityAt?: string | null;
+  lastReadAt?: string | null;
   lastReadEpisodeIndex: EpisodeIndex | null;
   lastReadEpisodeTitle: string | null;
   latestBookmarkEpisodeIndex: EpisodeIndex | null;

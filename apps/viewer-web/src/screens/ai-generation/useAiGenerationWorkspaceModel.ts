@@ -1,45 +1,36 @@
 import type { useAiSettings } from "../../features/ai-generation/useAiSettings";
-import { type RefObject, useCallback, useRef } from "react";
-import type { AiGenerationWorkspaceHostProps } from "../../AiGenerationWorkspaceHost";
+import type { AiGenerationWorkspaceProps } from "../../AiGenerationWorkspace";
 import type { NovelSummary } from "../../features/library/types";
 import type { RuntimeStatusService } from "../../features/runtime/types";
-import { type AiGenerationPanelView, useAiGeneration } from "../../hooks/useAiGeneration";
-import type { LibraryShellProps } from "../LibraryShell";
+import { useAiGeneration } from "../../hooks/useAiGeneration";
 
 type UseAiGenerationWorkspaceModelInput = {
-  isMobileLibraryViewport: boolean;
-  isPanelOpen: boolean;
   isPaused: boolean;
   libraryReloadKey: number;
   novels: NovelSummary[];
-  onClosePanel: () => void;
   onOpenNovelFromJob: (novelId: string) => void;
-  panelRef: RefObject<HTMLDivElement | null>;
   settings: ReturnType<typeof useAiSettings>;
   runtimeService: RuntimeStatusService | null;
   selectedNovelId: string | null;
-  setIsPanelOpen: (value: boolean | ((current: boolean) => boolean)) => void;
 };
 
 export type AiGenerationWorkspaceModel = {
-  menu: LibraryShellProps["aiGeneration"];
-  workspaceProps: AiGenerationWorkspaceHostProps;
-  workspaceRef: RefObject<HTMLDivElement | null>;
+  activeJobsCount: number;
+  runtimeErrorDetail: string | null;
+  workspaceProps: Omit<AiGenerationWorkspaceProps, "activeView"> & {
+    activeView: AiGenerationWorkspaceProps["activeView"] | null;
+    onClose: () => void;
+  };
 };
 
 export function useAiGenerationWorkspaceModel({
-  isMobileLibraryViewport,
-  isPanelOpen,
   isPaused,
   libraryReloadKey,
   novels,
-  onClosePanel,
   onOpenNovelFromJob,
   settings,
   runtimeService,
-  selectedNovelId,
-  panelRef,
-  setIsPanelOpen
+  selectedNovelId
 }: UseAiGenerationWorkspaceModelInput): AiGenerationWorkspaceModel {
   const aiGeneration = useAiGeneration({
     isPaused,
@@ -48,43 +39,9 @@ export function useAiGenerationWorkspaceModel({
     settings,
     selectedNovelId
   });
-  const workspaceRef = useRef<HTMLDivElement | null>(null);
-  const moveToWorkspace = useCallback(() => {
-    if (!isMobileLibraryViewport) {
-      return;
-    }
-
-    window.requestAnimationFrame(() => {
-      const workspace = workspaceRef.current;
-      workspace?.scrollIntoView({ behavior: "smooth", block: "start" });
-      workspace?.focus({ preventScroll: true });
-    });
-  }, [isMobileLibraryViewport]);
-  const handleOpenView = useCallback(
-    async (view: AiGenerationPanelView) => {
-      onClosePanel();
-      const openPromise = aiGeneration.openView(view);
-      moveToWorkspace();
-      await openPromise;
-    },
-    [aiGeneration.openView, moveToWorkspace, onClosePanel]
-  );
-
   return {
-    menu: {
-      activeSettingsProfileUpdatedAt: aiGeneration.activeSettingsProfile?.updatedAt ?? null,
-      activeJobsCount: aiGeneration.activeJobs.length,
-      failedJobsCount: aiGeneration.failedJobs.filter((job) => !job.kind || job.kind === "extraction").length,
-      isOpen: isPanelOpen,
-      jobsError: aiGeneration.jobsError,
-      onOpenView: handleOpenView,
-      panelRef,
-      runtimeErrorDetail: runtimeService?.status === "error" ? runtimeService.detail : null,
-      setIsOpen: setIsPanelOpen,
-      settingsError: aiGeneration.settingsError,
-      summaryLabel: aiGeneration.summaryLabel,
-      triggerStatus: runtimeService?.status ?? "loading"
-    },
+    activeJobsCount: aiGeneration.activeJobs.length,
+    runtimeErrorDetail: runtimeService?.status === "error" ? runtimeService.detail : null,
     workspaceProps: {
       activeView: aiGeneration.activeView,
       aiGenerationNotice: aiGeneration.notice,
@@ -159,7 +116,6 @@ export function useAiGenerationWorkspaceModel({
         aiUsageError: aiGeneration.usageError,
         isAiUsageLoading: aiGeneration.isUsageLoading
       }
-    },
-    workspaceRef
+    }
   };
 }

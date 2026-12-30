@@ -52,10 +52,10 @@ body.reader-active #root,
   overflow-y: auto;
 }
 
-:where(.scroll-area, .status-popover, .queue-popover, .ai-generation-popover, .reader-overlay-panel-body, .workspace-grid--split > .panel) {
+:where(.scroll-area, .reader-overlay-panel-body, .workspace-grid--split > .panel) {
   scrollbar-color: var(--border-control) transparent;
 }
 
-:where(.scroll-area, .status-popover, .queue-popover, .ai-generation-popover, .reader-overlay-panel-body, .workspace-grid--split > .panel):is(:hover, :focus-within) {
+:where(.scroll-area, .reader-overlay-panel-body, .workspace-grid--split > .panel):is(:hover, :focus-within) {
   scrollbar-color: var(--focus-color) transparent;
 }

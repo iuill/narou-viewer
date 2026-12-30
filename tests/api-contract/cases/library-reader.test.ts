@@ -204,7 +204,7 @@ describe("library and episode read contract", () => {
   });
 
   it.runIf(MUTATING_CONTRACT_TESTS_ENABLED)(
-    "uses reader state as the same lastActivityAt in list and toc responses",
+    "reflects a new reading position in lastReadAt and lastActivityAt in list and toc responses",
     async () => {
       const fixtureEpisode = await findFixtureEpisode(
         "library last activity contract",
@@ -244,7 +244,8 @@ describe("library and episode read contract", () => {
         );
         expect(novel).toBeTruthy();
         expectNovelSummaryShape(novel);
-        expect(novel?.lastActivityAt).toBe(updated.json.updatedAt);
+        expect(novel.lastReadAt).toBe(updated.json.updatedAt);
+        expect(novel.lastActivityAt).toBe(updated.json.updatedAt);
 
         const tocResponse = await requestJson<{
           novelId: string;
@@ -252,6 +253,7 @@ describe("library and episode read contract", () => {
         }>(`/api/library/novels/${encodeURIComponent(fixtureEpisode.novelId)}/toc`);
         expectJsonResponse(tocResponse);
         expectNovelSummaryShape(tocResponse.json);
+        expect(tocResponse.json.lastReadAt).toBe(updated.json.updatedAt);
         expect(tocResponse.json.lastActivityAt).toBe(updated.json.updatedAt);
       } finally {
         const current = await requestJson<ReaderStateContract>(stateUrl);

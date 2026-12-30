@@ -10,7 +10,6 @@ import {
   gotoLibrary,
   listBookmarks,
   openEpisodeByIndex,
-  openNovelDetailsByTitle,
   openNovelByTitle,
   putReadingState,
   readPageIndicator,
@@ -84,7 +83,7 @@ test("栞を作成すると一覧に反映され、栞位置へ移動できる",
       await page.locator(".bookmark-item").first().getByRole("button", { name: "削除" }).click();
       await expect(page.locator(".bookmark-item")).toHaveCount(0);
     } else {
-      await openNovelDetailsByTitle(page, request, bookmarksNarouTitle);
+      await expect(page.locator(".toc-panel .panel-header h2")).toHaveText(bookmarksNarouTitle);
       const latestBookmarkRow = page.locator(".novel-summary dl div").filter({ hasText: "最新栞" }).first();
       const latestBookmarkButton = latestBookmarkRow.getByRole("button");
       await expect(latestBookmarkButton).toBeVisible();

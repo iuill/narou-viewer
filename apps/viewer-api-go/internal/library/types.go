@@ -13,6 +13,7 @@ type NovelSummary struct {
 	Story                      string  `json:"story"`
 	UpdatedAt                  *string `json:"updatedAt"`
 	LastActivityAt             *string `json:"lastActivityAt"`
+	LastReadAt                 *string `json:"lastReadAt"`
 	LastReadEpisodeIndex       *string `json:"lastReadEpisodeIndex"`
 	LastReadEpisodeTitle       *string `json:"lastReadEpisodeTitle"`
 	LatestBookmarkEpisodeIndex *string `json:"latestBookmarkEpisodeIndex"`

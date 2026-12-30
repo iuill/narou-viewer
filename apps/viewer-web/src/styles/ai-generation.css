@@ -1,21 +1,117 @@
 .ai-workspace-panel {
-  margin-bottom: 16px;
-}
-
-.ai-workspace-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-block: var(--space-3) var(--space-4);
+  grid-template-columns: clamp(10rem, 18%, 12rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
-.ai-workspace-tab-qualifier {
-  display: inline-block;
-  max-width: 100%;
+.ai-workspace-navigation {
+  align-self: start;
 }
 
-@media (max-width: 720px) {
-  .ai-workspace-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (min-height: 480px) {
+  .ai-workspace-navigation {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.ai-workspace-menu {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.ai-workspace-menu button {
+  min-height: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: var(--font-sm);
+}
+
+.ai-workspace-menu button:hover {
+  background-color: var(--surface-sunken);
+}
+
+.ai-workspace-menu button[aria-current="page"] {
+  border-color: var(--selected-border);
+  background-color: var(--selected-bg);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.ai-workspace-menu small {
+  display: block;
+  font-size: var(--font-xs);
+}
+
+.ai-workspace-summary {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-soft);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
+.ai-workspace-content {
+  min-width: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+  padding-inline-start: var(--space-4);
+}
+
+.ai-workspace-content > .message {
+  margin: 0 0 var(--space-3);
+}
+
+.ai-workspace-body,
+.ai-usage-run-section,
+.ai-playground-result-main,
+.ai-playground-json-panels {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ai-settings-form .download-form-field {
+  min-width: 0;
+}
+
+@media (max-width: 1000px) {
+  .ai-workspace-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .ai-workspace-navigation {
+    display: contents;
+  }
+
+  .ai-workspace-picker {
+    position: sticky;
+    top: calc(-1 * var(--space-4));
+    z-index: 2;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    margin-block: calc(-1 * var(--space-2));
+    padding-block: var(--space-2);
+    background: var(--surface-panel);
+    color: var(--text-soft);
+    font-size: var(--font-sm);
+  }
+
+  .ai-workspace-picker select {
+    min-width: 0;
+  }
+
+  .ai-workspace-summary,
+  .ai-workspace-content {
+    border: 0;
+    margin: 0;
+    padding: 0;
   }
 }
 
@@ -95,6 +191,11 @@
 
 .ai-api-key-inline-status {
   margin-top: 2px;
+}
+
+.ai-job-description {
+  margin: 0;
+  color: var(--text-soft);
 }
 
 .ai-job-filters {

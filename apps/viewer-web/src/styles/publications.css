@@ -75,6 +75,7 @@
 }
 
 .publication-body {
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -189,13 +190,21 @@
     width: 72px;
   }
 
-  .publication-form {
-    display: grid;
+  .publication-meta,
+  .publication-form--add {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .publication-meta,
-  .publication-form {
-    grid-template-columns: minmax(0, 1fr);
+  .publication-card .publication-form input {
+    flex-basis: 100%;
+  }
+
+  .publication-card .publication-form button {
+    flex: 1 0 auto;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: var(--space-1);
+    font-size: var(--font-sm);
   }
 
   .publication-form--add {
@@ -205,10 +214,7 @@
   .publication-display-cover-button {
     justify-self: stretch;
     max-width: none;
-  }
-
-  .publication-form button {
-    width: 100%;
+    font-size: var(--font-sm);
   }
 }
 
