@@ -284,7 +284,7 @@ export function PublicationPanel({
                       ) : null}
                       {visibleEntry?.warnings?.includes("google_books_cover_disabled") ? (
                         <p className="publication-provider-note">
-                          Google Books が無効のため表紙を表示できません。「管理」→「表紙を一括更新」で Open Library に収録されている表紙に差し替えられます。
+                          Google Books が無効のため表紙を表示できません。管理パネルの「ライブラリ管理」→「表紙を一括更新」で Open Library に収録されている表紙に差し替えられます。
                         </p>
                       ) : null}
                       {visibleEntry && warningMessages.length > 0 ? (

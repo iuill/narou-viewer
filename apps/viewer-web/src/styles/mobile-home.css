@@ -1,5 +1,5 @@
 .mobile-home-shell {
-  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
 }
 
 .mobile-home-shell .hero {
@@ -9,14 +9,6 @@
 
 .mobile-home-shell .hero-status {
   display: none;
-}
-
-.mobile-home-shell .hero-version--mobile-home {
-  display: block;
-  justify-self: start;
-  width: 100%;
-  margin-top: 4px;
-  text-align: left;
 }
 
 .mobile-home {
@@ -29,10 +21,10 @@
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  width: min(520px, calc(100vw - 20px));
-  padding: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1);
+  width: min(320px, calc(100vw - 24px));
+  padding: var(--space-1);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   background: var(--surface-panel);
@@ -41,12 +33,13 @@
 }
 
 .mobile-home-tabs button {
-  display: grid;
-  place-items: center;
-  gap: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
   min-width: 0;
-  min-height: 54px;
-  padding: 6px 4px;
+  min-height: 44px;
+  padding: var(--space-1);
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
@@ -59,18 +52,9 @@
   color: var(--accent-text);
 }
 
-.mobile-home-tabs span {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  font-weight: 700;
-  line-height: 1;
-}
-
 .mobile-home-tabs strong {
   min-width: 0;
-  font-size: 0.78rem;
+  font-size: 0.94rem;
   line-height: 1.2;
 }
 
@@ -78,8 +62,43 @@
   padding: 14px;
 }
 
-.mobile-home-shell .library-panel > .panel-header {
-  margin-bottom: 12px;
+@media (max-width: 760px) {
+  .library-list-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-1);
+  }
+
+  .library-list-header .library-filter-field {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+
+  .library-options-button {
+    grid-row: 1;
+    grid-column: 2;
+    padding-inline: var(--space-2);
+  }
+
+  .library-options:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .library-options-button svg {
+    display: none;
+  }
+}
+
+@media (max-width: 352px) {
+  .library-options:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .library-options label {
+    grid-template-columns: 4.5em minmax(0, 1fr);
+    align-items: center;
+  }
 }
 
 .mobile-home-shell .library-list {
@@ -91,7 +110,10 @@
 }
 
 .mobile-home-shell .library-card {
-  gap: 8px;
+  --library-card-cover-size: 76px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
   border: 0;
   border-radius: 0;
   border-bottom: 1px solid var(--border-subtle);
@@ -103,55 +125,33 @@
   border-bottom: 0;
 }
 
-.mobile-home-shell .library-card:hover,
-.mobile-home-shell .library-card:focus-within {
-  transform: none;
+.mobile-home-shell .library-card-primary-button {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.mobile-home-shell .library-card-primary-button,
-.mobile-home-shell .library-card:not(article) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 5px 10px;
+.mobile-home-shell .library-card-primary-button.has-cover {
+  grid-template-columns: var(--library-card-cover-size) minmax(0, 1fr);
+  column-gap: var(--space-3);
 }
 
-.mobile-home-shell .library-card-primary-button.has-cover,
-.mobile-home-shell .library-card-primary-button:has(.library-card-cover),
-.mobile-home-shell .library-card.has-cover:not(article),
-.mobile-home-shell .library-card:not(article):has(.library-card-cover) {
-  grid-template-columns: 72px minmax(0, 1fr);
-  align-items: start;
-  column-gap: 12px;
-}
-
-.mobile-home-shell .library-card-cover {
-  width: 72px;
-}
-
-.mobile-home-shell .library-card.has-cover {
-  --library-card-cover-size: 72px;
+.mobile-home-shell .library-card-toc-button {
+  min-height: 44px;
+  padding-inline: var(--space-4);
+  font-size: var(--font-sm);
+  white-space: nowrap;
 }
 
 .mobile-home-shell .library-card-main {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
+  align-items: baseline;
+  gap: 5px var(--space-3);
 }
 
 .mobile-home-shell .library-card-title-row {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-}
-
-.mobile-home-shell .library-card.has-cover .library-card-title-row,
-.mobile-home-shell .library-card:has(.library-card-cover) .library-card-title-row,
-.mobile-home-shell .library-card-primary-button.has-cover .library-card-title-row,
-.mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-title-row {
-  grid-column: auto;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 3px;
 }
 
 .mobile-home-shell .library-card-title-row strong {
@@ -159,18 +159,6 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-.mobile-home-shell .library-site {
-  white-space: nowrap;
-}
-
-.mobile-home-shell .library-card.has-cover .library-site,
-.mobile-home-shell .library-card:has(.library-card-cover) .library-site,
-.mobile-home-shell .library-card-primary-button.has-cover .library-site,
-.mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-site {
-  justify-self: start;
-  white-space: normal;
 }
 
 .mobile-home-shell .library-card-author {
@@ -187,129 +175,47 @@
 .mobile-home-shell .library-card-updated,
 .mobile-home-shell .library-fetch-status {
   grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 
-.mobile-home-shell .library-card-actions {
-  gap: 8px;
-}
-
-.mobile-home-shell .library-card-actions .summary-link-button {
-  min-height: 34px;
-  padding: 0 12px;
-}
-
-.mobile-home-shell .library-card-summary {
-  font-size: 0.92rem;
+.mobile-home-shell .library-card-cover-source-link {
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 24px;
+  height: 24px;
+  font-size: var(--font-xs);
 }
 
 @media (max-width: 699px) {
-  .mobile-home-shell .library-card-primary-button,
-  .mobile-home-shell .library-card:not(article) {
-    align-items: start;
+  .mobile-home-shell .library-card {
+    --library-card-cover-size: 52px;
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
   }
 
-  .mobile-home-shell .library-card-primary-button.has-cover,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover),
-  .mobile-home-shell .library-card.has-cover:not(article),
-  .mobile-home-shell .library-card:not(article):has(.library-card-cover) {
-    grid-template-columns: 64px minmax(0, 1fr);
-    column-gap: 10px;
+  .mobile-home-shell .library-card-toc-button {
+    padding-inline: var(--space-3);
   }
 
-  .mobile-home-shell .library-card-cover {
-    width: 64px;
+  .mobile-home-shell .library-card-primary-button.has-cover {
+    column-gap: var(--space-2);
   }
 
-  .mobile-home-shell .library-card.has-cover {
-    --library-card-cover-size: 64px;
+  .mobile-home-shell .library-card-title-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .mobile-home-shell .library-card-title-row strong {
+    -webkit-line-clamp: 3;
+  }
+
+  .mobile-home-shell .library-card-main {
+    gap: var(--space-1);
   }
 
   .mobile-home-shell .library-card-chip {
     line-height: 1.25;
-  }
-
-  .mobile-home-shell .library-card-chip.reading {
-    justify-self: start;
-  }
-
-  .mobile-home-shell .library-card-meta {
-    justify-content: flex-start;
-    gap: 5px;
-  }
-
-  .mobile-home-shell .library-card.has-cover .library-card-main,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-main,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-main,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-main {
-    display: contents;
-  }
-
-  .mobile-home-shell .library-card.has-cover .library-card-title-row,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-title-row,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-title-row,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-title-row,
-  .mobile-home-shell .library-card.has-cover .library-card-author,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-author,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-author,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-author {
-    grid-column: 1 / -1;
-  }
-
-  .mobile-home-shell .library-card.has-cover .library-card-cover,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-cover,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-cover,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-cover {
-    grid-column: 1;
-    grid-row: 3 / span 3;
-  }
-
-  .mobile-home-shell .library-card.has-cover .library-site,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-site,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-site,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-site {
-    white-space: nowrap;
-  }
-
-  .mobile-home-shell .library-card.has-cover .library-card-chip.reading,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-chip.reading,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-chip.reading,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-chip.reading,
-  .mobile-home-shell .library-card.has-cover .library-card-meta,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-meta,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-meta,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-meta,
-  .mobile-home-shell .library-card.has-cover .library-card-updated,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-updated,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-updated,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-updated,
-  .mobile-home-shell .library-card.has-cover .library-fetch-status,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-fetch-status,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-fetch-status,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-fetch-status {
-    grid-column: 2;
-  }
-
-  .mobile-home-shell .library-card.has-cover .library-card-meta,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-meta,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-meta,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-meta,
-  .mobile-home-shell .library-card.has-cover .library-card-updated,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-updated,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-updated,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-updated,
-  .mobile-home-shell .library-card.has-cover .library-fetch-status,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-fetch-status,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-fetch-status,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-fetch-status {
-    justify-self: stretch;
-    width: 100%;
-  }
-
-  .mobile-home-shell .library-card-cover-source-link {
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    font-size: 0.76rem;
   }
 
   .mobile-home-shell .library-provider-credit summary {
@@ -324,94 +230,6 @@
   .mobile-home-shell .library-provider-credit a {
     justify-self: start;
   }
-}
-
-@media (min-width: 700px) and (max-width: 1000px) {
-  .mobile-home-shell .library-card {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 8px 14px;
-  }
-
-  .mobile-home-shell .library-card-primary-button {
-    grid-column: 1;
-  }
-
-  .mobile-home-shell .library-card-actions {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: center;
-  }
-
-  .mobile-home-shell .library-card-summary {
-    grid-column: 1 / -1;
-  }
-
-  .mobile-home-shell .library-card-primary-button.has-cover,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) {
-    grid-template-columns: 76px minmax(0, 1fr);
-  }
-
-  .mobile-home-shell .library-card-cover {
-    width: 76px;
-  }
-
-  .mobile-home-shell .library-card.has-cover {
-    --library-card-cover-size: 76px;
-  }
-
-  .mobile-home-shell .library-card-main {
-    grid-template-columns: minmax(0, 1fr) fit-content(50%);
-    align-items: baseline;
-    column-gap: 12px;
-  }
-
-  .mobile-home-shell .library-card-title-row,
-  .mobile-home-shell .library-card.has-cover .library-card-title-row,
-  .mobile-home-shell .library-card:has(.library-card-cover) .library-card-title-row,
-  .mobile-home-shell .library-card-primary-button.has-cover .library-card-title-row,
-  .mobile-home-shell .library-card-primary-button:has(.library-card-cover) .library-card-title-row {
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: baseline;
-  }
-
-  .mobile-home-shell .library-card-author {
-    grid-column: 1;
-  }
-
-  .mobile-home-shell .library-card-chip.reading {
-    grid-column: 2;
-    grid-row: 2;
-  }
-
-  .mobile-home-shell .library-card-meta,
-  .mobile-home-shell .library-card-updated,
-  .mobile-home-shell .library-fetch-status {
-    grid-column: 1 / -1;
-  }
-}
-
-.mobile-home-shell .library-download-composer,
-.mobile-home-shell .library-queue-section {
-  border-radius: var(--radius-md);
-}
-
-.mobile-home-shell .download-form.inline {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.mobile-home-shell .download-form.inline .download-form-options,
-.mobile-home-shell .download-form.inline .download-form-actions {
-  grid-column: auto;
-}
-
-.mobile-home-shell .download-form-actions {
-  justify-content: stretch;
-}
-
-.mobile-home-shell .download-form-actions button {
-  width: 100%;
 }
 
 @media (max-width: 560px) {

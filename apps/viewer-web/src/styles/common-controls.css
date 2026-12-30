@@ -5,15 +5,13 @@
   flex-wrap: wrap;
 }
 
-.library-card,
-.toc-item {
+.library-card {
   border: 1px solid var(--border-subtle);
   transition: background-color var(--duration) ease, border-color var(--duration) ease;
 }
 
 .library-card:hover,
-.library-card:focus-within,
-.toc-item:hover:not(.unfetched) {
+.library-card:focus-within {
   border-color: var(--border-accent);
   background: var(--accent-soft);
 }
@@ -222,55 +220,6 @@
     grid-template-columns: 1fr;
   }
 
-  .hero-status-controls {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    width: 100%;
-  }
-
-  .hero-status-group,
-  .queue-panel,
-  .ai-generation-panel {
-    display: contents;
-  }
-
-  .status-trigger,
-  .queue-trigger,
-  .ai-generation-trigger {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .status-trigger {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .queue-trigger {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .ai-generation-trigger {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .status-popover,
-  .queue-popover,
-  .ai-generation-popover {
-    position: static;
-    left: auto;
-    right: auto;
-    width: 100%;
-    grid-column: 1 / -1;
-    grid-row: 3;
-    max-width: none;
-    margin-top: 12px;
-  }
-
-  .status-popover header,
   .status-item-heading {
     align-items: flex-start;
     flex-direction: column;

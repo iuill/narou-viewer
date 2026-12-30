@@ -9,7 +9,7 @@ import {
 import { extractDroppedDownloadTarget } from "../src/features/library/downloadTarget";
 import { paginateItems } from "../src/features/library/pagination";
 import { filterNovelsByQuery } from "../src/features/library/search";
-import { createStoryPreview, normalizeStoryText } from "../src/features/library/text";
+import { normalizeStoryText } from "../src/features/library/text";
 import {
   buildEpisodeDisplayLookup,
   buildEpisodeLabel,
@@ -70,15 +70,8 @@ describe("frontend utility modules", () => {
     });
   });
 
-  it("normalizes story preview text and truncates safely", () => {
-    const normalized = normalizeStoryText("  第一行\n\n 第二行\t第三行 ");
-    const preview = createStoryPreview(normalized, 6);
-
-    expect(normalized).toBe("第一行\n第二行 第三行");
-    expect(preview).toEqual({
-      text: "第一行\n第二…",
-      isTruncated: true
-    });
+  it("normalizes whitespace in story text", () => {
+    expect(normalizeStoryText("  第一行\n\n 第二行\t第三行 ")).toBe("第一行\n第二行 第三行");
   });
 
   it("normalizes HTML fragments in story text", () => {

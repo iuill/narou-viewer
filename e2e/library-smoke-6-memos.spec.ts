@@ -7,15 +7,73 @@ import {
   kakuyomuTitle,
   openEpisodeByIndex,
   openNovelByTitle,
+  openNovelDetailsByTitle,
   readerControlsNarouTitle,
   setupLibrarySmokeSuite
 } from "./library-smoke.helpers";
 
 setupLibrarySmokeSuite(test);
 
-test.describe("作品メモの背景操作", () => {
+const syntheticMemoImage = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJElEQVR4nGO4/+YbTRHDqAWjFoxaMGrBqAWjFoxaMGrB0LAAAJumQ3mVbMY9AAAAAElFTkSuQmCC", "base64");
+
+test.describe("作品メモの開閉と未保存の変更", () => {
   // Let Playwright intercept the autosave request so the draft stays unsaved.
   test.use({ serviceWorkers: "block" });
+
+  test("作品メモタブでは一覧と閲覧を維持し、新規・編集だけをダイアログで開く", async ({ page, request }) => {
+    const image = `${"a".repeat(64)}.png`;
+    const memo = {
+      id: "existing", title: "航海記のメモ", body: `合成メモの本文\n\n![](memo-asset:${image})`,
+      version: 1, createdAt: "2026-01-02T00:00:00Z", updatedAt: "2026-01-02T00:00:00Z"
+    };
+    await page.route("**/api/library/novels/*/memos", (route) => route.request().method() === "GET"
+      ? route.fulfill({ json: { memos: [memo], memoCount: 1, assetCount: 1 } })
+      : route.fulfill({ status: 500, json: { message: "合成の保存エラー" } }));
+    await page.route(`**/memo-assets/${image}`, (route) =>
+      route.fulfill({ body: syntheticMemoImage, contentType: "image/png" }));
+    await gotoLibrary(page);
+    await openNovelDetailsByTitle(page, request, readerControlsNarouTitle);
+    await page.getByRole("tab", { name: "作品メモ" }).click();
+    const panel = page.getByRole("tabpanel", { name: "作品メモ" });
+    const entry = panel.getByRole("button", { name: memo.title });
+    const editor = page.getByRole("dialog", { name: "作品メモ", exact: true });
+    await expect(entry).toBeVisible();
+    await expect(editor).toBeHidden();
+
+    await panel.getByRole("button", { name: "新規メモ" }).click();
+    const title = editor.getByLabel("タイトル");
+    await title.fill("下書き");
+    await expect(editor.getByRole("alert")).toHaveText("合成の保存エラー");
+    const [message] = await Promise.all([
+      page.waitForEvent("dialog").then(async (confirmation) => {
+        await confirmation.dismiss();
+        return confirmation.message();
+      }),
+      page.keyboard.press("Escape")
+    ]);
+    expect(message).toBe("未保存の変更を破棄しますか？");
+    await expect(title).toHaveValue("下書き");
+    page.once("dialog", (confirmation) => confirmation.accept());
+    await editor.getByRole("button", { name: "作品メモを閉じる" }).click();
+    await expect(editor).toBeHidden();
+    await expect(entry).toBeVisible();
+
+    await entry.click();
+    await expect(panel).toContainText("合成メモの本文");
+    await expect(editor).toBeHidden();
+    await panel.getByRole("button", { name: "メモ画像を拡大" }).click();
+    const viewer = page.getByRole("dialog", { name: "画像拡大表示" });
+    await expect(viewer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
+    await panel.getByRole("button", { name: "編集", exact: true }).click();
+    await expect(title).toHaveValue(memo.title);
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await expect(panel).toContainText("合成メモの本文");
+    await panel.getByRole("button", { name: "一覧へ", exact: true }).click();
+    await expect(entry).toBeVisible();
+  });
 
   test("作品メモは背景クリックで閉じ、未保存の変更は確認する", async ({ page, request }, testInfo) => {
     await gotoLibrary(page);
@@ -227,13 +285,12 @@ test.describe("話の資料候補", () => {
     await openEpisodeByIndex(page, index);
     const sourceUrl = `https://example.test/synthetic-reference/${testInfo.project.name}`;
     const base = `/api/library/novels/${encodeURIComponent(novelId)}`;
-    const image = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJElEQVR4nGO4/+YbTRHDqAWjFoxaMGrBqAWjFoxaMGrB0LAAAJumQ3mVbMY9AAAAAElFTkSuQmCC", "base64");
     await page.route(`**${base}/episodes/${index}/references`, (route) =>
       route.fulfill({ json: [{ id: "123", sourceUrl }] }));
     let imageRequests = 0;
     await page.route(`**${base}/episodes/${index}/references/123`, (route) => {
       imageRequests++;
-      return route.fulfill({ body: image, contentType: "image/png" });
+      return route.fulfill({ body: syntheticMemoImage, contentType: "image/png" });
     });
     const existingTitle = `資料追記先 ${testInfo.project.name}`;
     const created = await request.post(`${base}/memos`, {

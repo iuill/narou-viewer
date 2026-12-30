@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { fetchInitialData, fetchLibraryNovels } from "../features/library/api";
 import type { NovelSummary } from "../features/library/types";
 import type { RuntimeStatusResponse } from "../features/runtime/types";
 import { paginateItems, type PaginationResult } from "../features/library/pagination";
-import { filterNovelsByQuery } from "../features/library/search";
+import { defaultLibraryOptions, libraryFilterChoices, selectLibraryNovels, type LibraryOptions } from "../features/library/search";
 
 const LIBRARY_PAGE_SIZE = 12;
 
@@ -14,7 +14,6 @@ type InitialLibraryData = {
 
 type UseLibraryOptions = {
   initialNovelId: string | null;
-  isSinglePaneLibraryViewport: boolean;
   onRuntimeStatusLoaded: (status: RuntimeStatusResponse) => void;
   onError: (message: string | null) => void;
   fetchData?: () => Promise<InitialLibraryData>;
@@ -27,6 +26,10 @@ type UseLibraryResult = {
   visibleLibraryNovels: NovelSummary[];
   libraryPagination: PaginationResult<NovelSummary>;
   libraryFilterQuery: string;
+  libraryOptions: LibraryOptions;
+  changeLibraryOptions: (value: LibraryOptions) => void;
+  librarySites: string[];
+  libraryAuthors: string[];
   setLibraryFilterQuery: Dispatch<SetStateAction<string>>;
   clearLibraryFilter: () => void;
   changeLibraryFilterQuery: (query: string) => void;
@@ -46,29 +49,37 @@ function toErrorMessage(error: unknown): string {
 
 export function useLibrary({
   initialNovelId,
-  isSinglePaneLibraryViewport,
   onRuntimeStatusLoaded,
   onError,
   fetchData = fetchInitialData
 }: UseLibraryOptions): UseLibraryResult {
   const [novels, setNovels] = useState<NovelSummary[]>([]);
   const [libraryFilterQuery, setLibraryFilterQuery] = useState("");
+  const [libraryOptions, setLibraryOptions] = useState(defaultLibraryOptions);
   const [libraryPage, setLibraryPage] = useState(1);
   const [libraryReloadKey, setLibraryReloadKey] = useState(0);
   const [selectedNovelId, setSelectedNovelId] = useState<string | null>(initialNovelId);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
-  const isSinglePaneLibraryViewportRef = useRef(isSinglePaneLibraryViewport);
 
   const requestLibraryReload = useCallback(() => setLibraryReloadKey((current) => current + 1), []);
   const clearLibraryFilter = useCallback(() => {
     setLibraryFilterQuery("");
+    setLibraryOptions((current) => ({ ...defaultLibraryOptions, sort: current.sort }));
     setLibraryPage(1);
   }, []);
   const changeLibraryFilterQuery = useCallback((query: string) => {
     setLibraryFilterQuery(query);
     setLibraryPage(1);
   }, []);
-  const filteredNovels = useMemo(() => filterNovelsByQuery(novels, libraryFilterQuery), [libraryFilterQuery, novels]);
+  const changeLibraryOptions = useCallback((value: LibraryOptions) => {
+    setLibraryOptions(value);
+    setLibraryPage(1);
+  }, []);
+  const { librarySites, libraryAuthors } = useMemo(() => libraryFilterChoices(novels), [novels]);
+  const filteredNovels = useMemo(
+    () => selectLibraryNovels(novels, libraryFilterQuery, libraryOptions),
+    [novels, libraryFilterQuery, libraryOptions]
+  );
   const libraryPagination = useMemo(
     () => paginateItems(filteredNovels, libraryPage, LIBRARY_PAGE_SIZE),
     [filteredNovels, libraryPage]
@@ -77,10 +88,6 @@ export function useLibrary({
     () => novels.find((novel) => novel.novelId === selectedNovelId) ?? null,
     [novels, selectedNovelId]
   );
-
-  useEffect(() => {
-    isSinglePaneLibraryViewportRef.current = isSinglePaneLibraryViewport;
-  }, [isSinglePaneLibraryViewport]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: libraryReloadKey intentionally reloads library data.
   useEffect(() => {
@@ -98,13 +105,7 @@ export function useLibrary({
 
         onRuntimeStatusLoaded(runtimeStatus);
         setNovels(nextNovels);
-        setSelectedNovelId((current) =>
-          current && nextNovels.some((novel) => novel.novelId === current)
-            ? current
-            : isSinglePaneLibraryViewportRef.current
-              ? null
-              : nextNovels[0]?.novelId ?? null
-        );
+        setSelectedNovelId((current) => current && nextNovels.some((novel) => novel.novelId === current) ? current : null);
       } catch (loadError) {
         if (!cancelled) {
           onError(toErrorMessage(loadError));
@@ -139,7 +140,7 @@ export function useLibrary({
 
     const nextPage = Math.floor(selectedNovelIndex / LIBRARY_PAGE_SIZE) + 1;
     setLibraryPage((currentPage) => (currentPage === nextPage ? currentPage : nextPage));
-  }, [libraryFilterQuery, selectedNovelId, selectedNovelIndex]);
+  }, [libraryFilterQuery, libraryOptions, selectedNovelId, selectedNovelIndex]);
 
   return {
     novels,
@@ -148,6 +149,10 @@ export function useLibrary({
     visibleLibraryNovels: libraryPagination.items,
     libraryPagination,
     libraryFilterQuery,
+    libraryOptions,
+    changeLibraryOptions,
+    librarySites,
+    libraryAuthors,
     setLibraryFilterQuery,
     clearLibraryFilter,
     changeLibraryFilterQuery,
@@ -185,6 +190,7 @@ export function useLibraryReadingRefresh(
           !latest ||
           requestedNovels.get(novel.novelId) !== novel ||
           (novel.lastReadEpisodeIndex === latest.lastReadEpisodeIndex &&
+            novel.lastReadAt === latest.lastReadAt &&
             novel.lastReadEpisodeTitle === latest.lastReadEpisodeTitle)
         ) {
           return novel;
@@ -193,6 +199,7 @@ export function useLibraryReadingRefresh(
         return {
           ...novel,
           lastReadEpisodeIndex: latest.lastReadEpisodeIndex,
+          lastReadAt: latest.lastReadAt,
           lastReadEpisodeTitle: latest.lastReadEpisodeTitle
         };
       });

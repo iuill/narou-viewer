@@ -138,13 +138,9 @@
 }
 
 @media (max-width: 1000px) {
-  .library-card,
-  .toc-item {
+  .library-card {
     padding: 12px 14px;
     border-radius: 16px;
-  }
-
-  .library-card {
     gap: 4px;
   }
 
@@ -153,36 +149,7 @@
     font-size: 0.84rem;
   }
 
-  .toc-panel-content {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .toc-panel-content .episode-block {
-    order: 1;
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .toc-panel-content .novel-summary {
-    order: 2;
-    margin-bottom: 0;
-  }
-
-  .toc-panel-content .bookmark-block {
-    order: 3;
-  }
-
-  .novel-summary dl {
-    grid-template-columns: 1fr;
-  }
-
-  .novel-summary-actions {
-    justify-content: flex-start;
-  }
-
-  .summary-action-button {
+  .panel-header-actions .summary-action-button {
     flex: 1 1 140px;
     max-width: 100%;
   }

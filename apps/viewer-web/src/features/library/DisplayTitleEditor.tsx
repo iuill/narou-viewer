@@ -26,14 +26,12 @@ export function DisplayTitleEditor({ novel, onSave, disabled }: Props) {
 
   return (
     <>
-      <button type="button" className="icon-btn summary-action-button display-title-edit" aria-label="表示タイトルを編集" title="表示タイトルを編集" aria-haspopup="dialog" disabled={disabled} onClick={() => {
+      <button type="button" className="btn" aria-label="表示タイトルを編集" title="表示タイトルを編集" aria-haspopup="dialog" disabled={disabled} onClick={() => {
         setValue(novel.displayTitle || novel.title);
         setError(false);
         dialog.current?.showModal();
       }}>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m15 5 4 4M4 16 17 3a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L8 20l-5 1Z" />
-        </svg>
+        表示タイトルを編集
       </button>
       {createPortal(
         <dialog className="overlay overlay--dialog cover-refresh-dialog" ref={dialog} aria-label="表示タイトルを編集" {...backdrop}

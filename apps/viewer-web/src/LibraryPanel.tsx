@@ -1,7 +1,9 @@
+import { LibraryListHeader, type LibraryControls } from "./features/library/LibraryListHeader";
 import { StatusTag, progressTone } from "./shared/ui";
+import { SavedNovelUpdates } from "./features/library/SavedNovelUpdates";
 import { CoverRefresh } from "./features/publications/CoverRefresh";
 import { EpubImport } from "./features/library/EpubImport";
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
+import { useRef, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import {
   formatFetcherTaskProgress,
   formatFetcherTaskStepProgress,
@@ -14,13 +16,10 @@ import {
   type FetcherTask
 } from "./features/fetcher/model";
 import { formatNovelLastReadLabel } from "./features/library/bookmarkSummary";
-import { normalizeStoryText, createStoryPreview } from "./features/library/text";
 import { formatDate } from "./shared/date";
 import { ListPaginationControls } from "./ListPaginationControls";
 import { StorageUsagePopover } from "./StorageUsagePopover";
 import type { NovelSummary } from "./features/library/types";
-
-const LIBRARY_STORY_PREVIEW_LENGTH = 120;
 
 type Pagination = {
   currentPage: number;
@@ -85,9 +84,9 @@ function formatPublicationKindLabel(kind: NovelSummary["publicationCoverKind"]):
 type Props = {
   novelsCount: number;
   filteredNovelsCount: number;
+  libraryControls: LibraryControls;
   libraryFilterQuery: string;
-  mobileHomeTab?: "library" | "download";
-  isDownloadComposerOpen: boolean;
+  section?: "download" | "management";
   isDownloadDropActive: boolean;
   downloadTarget: string;
   downloadForce: boolean;
@@ -111,13 +110,11 @@ type Props = {
   updatableNovels?: NovelSummary[];
   visibleLibraryNovels: NovelSummary[];
   selectedNovelId: string | null;
-  showStoryAction: boolean;
-  onToggleDownloadComposer: () => void;
+  openingReaderId?: string | null;
   onDownloadTargetChange: (value: string) => void;
   onDownloadForceChange: (checked: boolean) => void;
   onCoversUpdated?: () => void;
   onEpubImported?: (count: number) => void;
-  onCloseDownloadComposer: () => void;
   onDownloadSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>;
   onExportLibrary?: () => void | Promise<void>;
   onImportLibrary?: (file: File) => void | Promise<void>;
@@ -131,18 +128,19 @@ type Props = {
   onLibraryFilterQueryChange: (value: string) => void;
   onClearLibraryFilter: () => void;
   onLibraryPageChange: (page: number) => void;
-  onOpenNovelPublications?: (novelId: string) => void;
+  onOpenLastRead: (novelId: string) => void;
+  onOpenNovelToc?: (novelId: string) => void;
   onSelectNovel: (novelId: string) => void;
   onResumeNovel: (novelId: string) => void | Promise<void>;
-  onUpdateNovel?: (novelId: string) => void | Promise<void>;
+  onUpdateNovels: (novelIds: string[]) => Promise<boolean>;
 };
 
 export function LibraryPanel({
   novelsCount,
   filteredNovelsCount,
+  libraryControls,
   libraryFilterQuery,
-  mobileHomeTab,
-  isDownloadComposerOpen,
+  section,
   isDownloadDropActive,
   downloadTarget,
   downloadForce,
@@ -166,11 +164,9 @@ export function LibraryPanel({
   updatableNovels = [],
   visibleLibraryNovels,
   selectedNovelId,
-  showStoryAction,
-  onToggleDownloadComposer,
+  openingReaderId,
   onDownloadTargetChange,
   onDownloadForceChange,
-  onCloseDownloadComposer,
   onCoversUpdated,
   onEpubImported,
   onDownloadSubmit,
@@ -186,102 +182,14 @@ export function LibraryPanel({
   onLibraryFilterQueryChange,
   onClearLibraryFilter,
   onLibraryPageChange,
-  onOpenNovelPublications,
+  onOpenLastRead,
+  onOpenNovelToc,
   onSelectNovel,
   onResumeNovel,
-  onUpdateNovel = () => {}
+  onUpdateNovels
 }: Props) {
-  const [openStoryNovelId, setOpenStoryNovelId] = useState<string | null>(null);
-  const [expandedStoryNovelId, setExpandedStoryNovelId] = useState<string | null>(null);
-  const addButtonRef = useRef<HTMLButtonElement>(null);
-  const downloadComposerRef = useRef<HTMLDivElement>(null);
-  const managementMenuRef = useRef<HTMLDetailsElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const libraryPagerTopRef = useRef<HTMLElement>(null);
-  const isMobileDownloadTab = mobileHomeTab === "download";
-
-  useEffect(() => {
-    const ownerDocument = managementMenuRef.current?.ownerDocument;
-    if (!ownerDocument) {
-      return;
-    }
-    const nodeConstructor = ownerDocument.defaultView?.Node;
-
-    function closeManagementMenu({ restoreFocus = false } = {}) {
-      const menu = managementMenuRef.current;
-      if (!menu?.open) {
-        return;
-      }
-      menu.removeAttribute("open");
-      if (restoreFocus) {
-        menu.querySelector("summary")?.focus();
-      }
-    }
-
-    function handlePointerDown(event: PointerEvent) {
-      const menu = managementMenuRef.current;
-      if (nodeConstructor && event.target instanceof nodeConstructor && menu?.open && !menu.contains(event.target)) {
-        closeManagementMenu();
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (!event.isComposing && event.keyCode !== 229 && event.key === "Escape") {
-        closeManagementMenu({ restoreFocus: true });
-      }
-    }
-
-    ownerDocument.addEventListener("pointerdown", handlePointerDown);
-    ownerDocument.addEventListener("keydown", handleKeyDown);
-    return () => {
-      ownerDocument.removeEventListener("pointerdown", handlePointerDown);
-      ownerDocument.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isDownloadComposerOpen || isMobileDownloadTab) {
-      return;
-    }
-    const ownerDocument = addButtonRef.current?.ownerDocument;
-    if (!ownerDocument) {
-      return;
-    }
-    const nodeConstructor = ownerDocument.defaultView?.Node;
-
-    function closeDownloadComposer({ restoreFocus = false } = {}) {
-      onCloseDownloadComposer();
-      if (restoreFocus) {
-        addButtonRef.current?.focus();
-      }
-    }
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!nodeConstructor || !(event.target instanceof nodeConstructor)) {
-        return;
-      }
-      if (!addButtonRef.current?.contains(event.target) && !downloadComposerRef.current?.contains(event.target)) {
-        closeDownloadComposer();
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (!downloadComposerRef.current?.querySelector("dialog[open]") && !event.isComposing && event.keyCode !== 229 && event.key === "Escape") {
-        closeDownloadComposer({ restoreFocus: true });
-      }
-    }
-
-    ownerDocument.addEventListener("pointerdown", handlePointerDown);
-    ownerDocument.addEventListener("keydown", handleKeyDown);
-    return () => {
-      ownerDocument.removeEventListener("pointerdown", handlePointerDown);
-      ownerDocument.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isDownloadComposerOpen, isMobileDownloadTab, onCloseDownloadComposer]);
-  const shouldShowQueueSection = fetcherTaskEntries.length > 0 || fetcherStatusError || isMobileDownloadTab;
-  const shouldShowLibraryList = !isMobileDownloadTab;
-  const hasResumableNovels = resumableNovels.length > 0;
-  const hasUpdatableNovels = updatableNovels.length > 0;
   const libraryPagerProps = {
     ...libraryPagination,
     label: "ライブラリ一覧",
@@ -295,6 +203,7 @@ export function LibraryPanel({
       void onImportLibrary(file);
     }
   }
+  const showCoverColumn = visibleLibraryNovels.some((novel) => novel.publicationCoverImageUrl);
   const googleBooksCoverNovels = visibleLibraryNovels.filter(isGoogleBooksCover);
   const googleBooksCoverCredit =
     googleBooksCoverNovels.length > 0 ? (
@@ -321,144 +230,121 @@ export function LibraryPanel({
       </details>
     ) : null;
 
-  function handleToggleStory(novelId: string) {
-    const isClosingCurrentStory = openStoryNovelId === novelId;
-    setOpenStoryNovelId(isClosingCurrentStory ? null : novelId);
-    if (isClosingCurrentStory || expandedStoryNovelId !== novelId) {
-      setExpandedStoryNovelId(null);
-    }
-  }
-
-  function handleToggleExpandedStory(novelId: string) {
-    setExpandedStoryNovelId((current) => (current === novelId ? null : novelId));
-  }
-
-  function renderDownloadComposer(isPopover: boolean) {
+  if (section === "management") {
     return (
-      <div
-        className={`library-download-composer ${isPopover ? "overlay overlay--popover library-download-composer--popover" : ""} ${isDownloadDropActive ? "drag-active" : ""}`}
-        onDragEnterCapture={onDownloadDragEnter}
-        onDragLeaveCapture={onDownloadDragLeave}
-        onDragOverCapture={onDownloadDragOver}
-        onDropCapture={onDownloadDrop}
-        ref={downloadComposerRef}
-      >
-        <form className="download-form inline" onSubmit={(event) => void onDownloadSubmit(event)}>
-          <label className="download-form-field">
-            <span>対象</span>
-            <input
-              onChange={(event) => onDownloadTargetChange(event.target.value)}
-              placeholder="Nコード、作品URL、またはここへ URL をドロップ"
-              type="text"
-              value={downloadTarget}
-            />
-          </label>
-          <div className="download-form-options">
-            <label className="download-form-checkbox">
-              <input checked={downloadForce} onChange={(event) => onDownloadForceChange(event.target.checked)} type="checkbox" />
-              <span>既存分も再取得</span>
-            </label>
-          </div>
-          <div className="download-form-actions">
-            {isMobileDownloadTab ? null : (
-              <button className="btn download-cancel-button" onClick={onCloseDownloadComposer} type="button">
-                閉じる
-              </button>
-            )}
-            <button className="btn btn--primary" disabled={isDownloadSubmitting || downloadTarget.trim().length === 0} type="submit">
-              {isDownloadSubmitting ? "開始中..." : "ダウンロード"}
+      <div className="library-maintenance">
+        {libraryNotice && <p role="status" className="message">{libraryNotice}</p>}
+        <section className="library-maintenance-section">
+          <h3>ライブラリの移行</h3>
+          <p>作品の一覧と既読位置、栞を YAML でやりとりします。本文や作品メモは含みません。</p>
+          <div className="library-maintenance-actions">
+            <button
+              aria-label="ライブラリを書き出す"
+              className="btn"
+              disabled={isLibraryExporting || novelsCount === 0}
+              onClick={() => void onExportLibrary()}
+              type="button"
+            >
+              {isLibraryExporting ? "出力中..." : "書き出す"}
             </button>
+            <button
+              aria-label="ライブラリを読み込む"
+              className="btn"
+              disabled={isLibraryImporting}
+              onClick={() => importInputRef.current?.click()}
+              type="button"
+            >
+              {isLibraryImporting ? "読込中..." : "読み込む"}
+            </button>
+            <input
+              accept=".yaml,.yml,application/x-yaml,text/yaml"
+              aria-label="読み込むライブラリファイルを選択"
+              hidden
+              onChange={handleImportFileChange}
+              ref={importInputRef}
+              type="file"
+            />
           </div>
-        </form>
-        <EpubImport onImported={onEpubImported} />
-        <p className="download-drop-hint">URL のドラッグ＆ドロップにも対応します。</p>
+        </section>
+        <section className="library-maintenance-section">
+          <h3>表紙</h3>
+          <p>登録済みの ISBN から、手動登録と非表示を除く表紙を更新します。</p>
+          <div className="library-maintenance-actions"><CoverRefresh onUpdated={onCoversUpdated} /></div>
+        </section>
+        <StorageUsagePopover selectedNovelId={selectedNovelId} />
       </div>
     );
   }
 
-  return (
-    <section className={`panel library-panel ${isMobileDownloadTab ? "library-panel-download" : ""}`}>
-      <div className="panel-header">
-        <h2>{isMobileDownloadTab ? "取得" : "Library"}</h2>
-        <div className="panel-header-actions">
-          <p>
-            {isMobileDownloadTab
-              ? "URLから追加し、停止した取得を再開します"
-              : libraryFilterQuery.trim().length > 0
-                ? `${filteredNovelsCount} / ${novelsCount} 作品`
-                : `${novelsCount} 作品`}
-          </p>
-          {isMobileDownloadTab ? null : (
-            <div className="library-header-buttons">
-              {mobileHomeTab === undefined ? (
-                <div className="library-add-menu">
-                  <button
-                    aria-expanded={isDownloadComposerOpen}
-                    aria-label="作品を追加"
-                    className="btn btn--tonal library-add-button"
-                    onClick={onToggleDownloadComposer}
-                    ref={addButtonRef}
-                    title="作品を追加"
-                    type="button"
-                  >
-                    <span aria-hidden="true">＋</span>
-                    作品を追加
-                  </button>
-                  {isDownloadComposerOpen ? renderDownloadComposer(true) : null}
-                </div>
-              ) : null}
-              <details className="library-management-menu" ref={managementMenuRef}>
-                <summary className="btn library-export-button">管理</summary>
-                <div
-                  className="overlay overlay--menu library-management-popover"
-                  onClickCapture={(event) => {
-                    const elementConstructor = event.currentTarget.ownerDocument.defaultView?.Element;
-                    if (
-                      elementConstructor &&
-                      event.target instanceof elementConstructor &&
-                      event.target.closest("button")
-                    ) {
-                      managementMenuRef.current?.removeAttribute("open");
-                    }
-                  }}
-                >
-                  <StorageUsagePopover selectedNovelId={selectedNovelId} />
-                  <CoverRefresh onUpdated={onCoversUpdated} />
-                  <button
-                    aria-label="ライブラリを書き出す"
-                    className={`btn library-export-button ${isLibraryExporting ? "is-exporting" : ""}`}
-                    disabled={isLibraryExporting || novelsCount === 0}
-                    onClick={() => void onExportLibrary()}
-                    type="button"
-                  >
-                    {isLibraryExporting ? "出力中..." : "書き出す"}
-                  </button>
-                  <button
-                    aria-label="ライブラリを読み込む"
-                    className={`btn library-export-button ${isLibraryImporting ? "is-exporting" : ""}`}
-                    disabled={isLibraryImporting}
-                    onClick={() => importInputRef.current?.click()}
-                    type="button"
-                  >
-                    {isLibraryImporting ? "読込中..." : "読み込む"}
-                  </button>
-                </div>
-              </details>
-              <input
-                accept=".yaml,.yml,application/x-yaml,text/yaml"
-                aria-label="読み込むライブラリファイルを選択"
-                hidden
-                onChange={handleImportFileChange}
-                ref={importInputRef}
-                type="file"
-              />
+  if (section === "download") {
+    return (
+      <div className="library-maintenance">
+        {libraryNotice && <p role="status" className="message">{libraryNotice}</p>}
+        <section className="library-maintenance-section">
+          <h3>作品を追加</h3>
+          <div
+            className={`library-download-composer ${isDownloadDropActive ? "drag-active" : ""}`}
+            onDragEnterCapture={onDownloadDragEnter}
+            onDragLeaveCapture={onDownloadDragLeave}
+            onDragOverCapture={onDownloadDragOver}
+            onDropCapture={onDownloadDrop}
+          >
+            <form className="download-form" onSubmit={(event) => void onDownloadSubmit(event)}>
+              <label className="download-form-field">
+                <span>対象</span>
+                <input
+                  onChange={(event) => onDownloadTargetChange(event.target.value)}
+                  placeholder="Nコードまたは作品URL（ドロップ可）"
+                  type="text"
+                  value={downloadTarget}
+                />
+              </label>
+              <div className="download-form-options">
+                <label className="download-form-checkbox">
+                  <input checked={downloadForce} onChange={(event) => onDownloadForceChange(event.target.checked)} type="checkbox" />
+                  <span>既存分も再取得</span>
+                </label>
+              </div>
+              <div className="download-form-actions">
+                <button className="btn btn--primary" disabled={isDownloadSubmitting || downloadTarget.trim().length === 0} type="submit">
+                  {isDownloadSubmitting ? "開始中..." : "ダウンロード"}
+                </button>
+              </div>
+            </form>
+            <EpubImport onImported={onEpubImported} />
+          </div>
+        </section>
+        <SavedNovelUpdates novels={updatableNovels} busyIds={updatingNovelIds} onUpdate={onUpdateNovels} />
+        <section className="library-maintenance-section">
+          <div className="panel-header compact">
+            <div>
+              <h3>再開待ち</h3>
+              <p>{resumableNovels.length > 0 ? `${resumableNovels.length} 作品` : "中断中の作品はありません"}</p>
             </div>
+          </div>
+          {resumableNovels.length > 0 ? (
+            <div className="library-maintenance-list">
+              {resumableNovels.map((novel) => (
+                <article className="library-maintenance-row" key={novel.novelId}>
+                  <div>
+                    <strong>{novel.displayTitle || novel.title}</strong>
+                    <span>{formatFetchStatusDetail(novel)}</span>
+                  </div>
+                  <button
+                    className="btn"
+                    disabled={resumingNovelIds.has(novel.novelId) || !canResumeNovel(novel)}
+                    onClick={() => void onResumeNovel(novel.novelId)}
+                    type="button"
+                  >
+                    {resumingNovelIds.has(novel.novelId) ? "再開中..." : "再開"}
+                  </button>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="message">失敗や中断がある作品は、ここからすぐ再開できます。</p>
           )}
-        </div>
-      </div>
-      {isMobileDownloadTab ? renderDownloadComposer(false) : null}
-      {libraryNotice ? <p className="message">{libraryNotice}</p> : null}
-      {shouldShowQueueSection ? (
+        </section>
         <section className="library-queue-section" id="library-queue-progress">
           <div className="panel-header compact library-queue-header">
             <div>
@@ -565,272 +451,141 @@ export function LibraryPanel({
             <p className="message">現在表示できる進行中タスクはありません。</p>
           )}
         </section>
-      ) : null}
-      {isMobileDownloadTab ? (
-        <>
-          <section className="library-maintenance-section">
-            <div className="panel-header compact">
-              <div>
-                <h3>保存済み作品の更新</h3>
-                <p>{hasUpdatableNovels ? `${updatableNovels.length} 作品` : "更新できる作品はありません"}</p>
-              </div>
-            </div>
-            {hasUpdatableNovels ? (
-              <div className="library-maintenance-list">
-                {updatableNovels.map((novel) => (
-                  <article className="library-maintenance-row" key={novel.novelId}>
-                    <div>
-                      <strong>{novel.displayTitle || novel.title}</strong>
-                      <span>追加話や目次の変更を確認します。既存話は変更がない限りスキップします。</span>
-                    </div>
-                    <button
-                      disabled={updatingNovelIds.has(novel.novelId) || !novel.fetcherWorkId}
-                      onClick={() => void onUpdateNovel(novel.novelId)}
-                      type="button"
-                    >
-                      {updatingNovelIds.has(novel.novelId) ? "更新中..." : "更新"}
-                    </button>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="message">保存済みの作品があると、追加話の確認をここから開始できます。</p>
-            )}
-          </section>
-          <section className="library-maintenance-section">
-            <div className="panel-header compact">
-              <div>
-                <h3>再開待ち</h3>
-                <p>{hasResumableNovels ? `${resumableNovels.length} 作品` : "中断中の作品はありません"}</p>
-              </div>
-            </div>
-            {hasResumableNovels ? (
-              <div className="library-maintenance-list">
-                {resumableNovels.map((novel) => (
-                  <article className="library-maintenance-row" key={novel.novelId}>
-                    <div>
-                      <strong>{novel.displayTitle || novel.title}</strong>
-                      <span>{formatFetchStatusDetail(novel)}</span>
-                    </div>
-                    <button
-                      disabled={resumingNovelIds.has(novel.novelId) || !canResumeNovel(novel)}
-                      onClick={() => void onResumeNovel(novel.novelId)}
-                      type="button"
-                    >
-                      {resumingNovelIds.has(novel.novelId) ? "再開中..." : "再開"}
-                    </button>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="message">失敗や中断がある作品は、ここからすぐ再開できます。</p>
-            )}
-          </section>
-        </>
-      ) : null}
-      {shouldShowLibraryList ? (
-        <>
-          <div className="library-filter-bar">
-            <label className="library-filter-field">
-              <span>絞り込み{libraryFilterQuery.trim() && `（${filteredNovelsCount} / ${novelsCount} 件）`}</span>
-              <input
-                aria-label="ライブラリ絞り込み"
-                onChange={(event) => onLibraryFilterQueryChange(event.target.value)}
-                placeholder="作品名・作者名・サイト名で絞り込み"
-                type="search"
-                value={libraryFilterQuery}
-              />
-            </label>
-            {libraryFilterQuery.trim().length > 0 ? (
-              <button className="btn btn--quiet filter-clear-button" onClick={onClearLibraryFilter} type="button">
-                絞り込みを解除
-              </button>
-            ) : null}
-          </div>
-          <ListPaginationControls {...libraryPagerProps} navRef={libraryPagerTopRef} />
-          <div className="library-list">
-            {filteredNovelsCount === 0 ? (
-              <div className="library-empty-card">
-                <strong>{novelsCount === 0 ? "まだ作品がありません" : "条件に一致する作品がありません"}</strong>
-                <p>
-                  {novelsCount === 0
-                    ? "`＋` から Nコードや作品 URL を追加できます。保存済みデータが入ると、ここに一覧が表示されます。"
-                    : "絞り込み条件を変えると、別の作品も表示できます。"}
-                </p>
-              </div>
-            ) : (
-              visibleLibraryNovels.map((novel) => {
-              const normalizedStory = normalizeStoryText(novel.story ?? "");
-              const storyPreview = createStoryPreview(normalizedStory, LIBRARY_STORY_PREVIEW_LENGTH);
-              const isStoryOpen = showStoryAction && openStoryNovelId === novel.novelId;
-              const isStoryExpanded = expandedStoryNovelId === novel.novelId;
-              const hasStory = normalizedStory.length > 0;
-              const hasCover = Boolean(novel.publicationCoverImageUrl);
-              const hasGoogleBooksCover = isGoogleBooksCover(novel);
-              const storyText = hasStory
-                ? isStoryExpanded
-                  ? normalizedStory
-                  : storyPreview.text
-                : "あらすじはありません。";
+      </div>
+    );
+  }
 
-              const lastReadLabel = formatNovelLastReadLabel(novel);
-              const cardTextContents = (
-                <>
-                  <span className="library-card-title-row">
-                    <strong>{novel.displayTitle || novel.title}</strong>
-                    <span className="library-site">{novel.siteName}</span>
-                  </span>
-                  <span className="library-card-author">{novel.author || "著者未設定"}</span>
-                  <span className="library-card-chip reading" title={`既読: ${lastReadLabel}`}>
-                    既読: {lastReadLabel}
-                  </span>
-                  <span className="library-card-meta">
-                    <span className="library-card-chip compact episodes">話数: {novel.totalEpisodes}</span>
-                    {novel.fetchStatus && novel.fetchStatus !== "complete" ? (
-                      <StatusTag status={novel.fetchStatus}>{formatFetchStatusLabel(novel)}</StatusTag>
-                    ) : null}
-                    <span className="library-card-chip compact bookmarks">栞: {novel.bookmarkCount}</span>
-                  </span>
-                  <span className="library-card-updated">更新: {formatDate(novel.updatedAt)}</span>
+  return (
+    <section className="panel library-panel">
+      <LibraryListHeader
+        {...libraryControls}
+        total={novelsCount}
+        count={filteredNovelsCount}
+        query={libraryFilterQuery}
+        onQueryChange={onLibraryFilterQueryChange}
+        onClear={onClearLibraryFilter}
+      />
+      {libraryNotice ? <p className="message">{libraryNotice}</p> : null}
+      {libraryPagination.totalPages > 1 && <ListPaginationControls {...libraryPagerProps} navRef={libraryPagerTopRef} />}
+      <div className="library-list">
+        {filteredNovelsCount === 0 ? (
+          <div className="library-empty-card">
+            <strong>{novelsCount === 0 ? "まだ作品がありません" : "条件に一致する作品がありません"}</strong>
+            <p>
+              {novelsCount === 0
+                ? "「管理」→「ダウンロード」から Nコードや作品 URL を追加できます。"
+                : "絞り込み条件を変えると、別の作品も表示できます。"}
+            </p>
+          </div>
+        ) : (
+          visibleLibraryNovels.map((novel) => {
+            const hasGoogleBooksCover = isGoogleBooksCover(novel);
+            const lastReadLabel = novel.lastReadEpisodeIndex ? `既読: ${formatNovelLastReadLabel(novel)}` : "未読";
+            const cardTextContents = (
+              <>
+                <span className="library-card-title-row">
+                  <strong>{novel.displayTitle || novel.title}</strong>
+                  <span className="library-site">{novel.siteName}</span>
+                </span>
+                <span className="library-card-author">{novel.author || "著者未設定"}</span>
+                <span className="library-card-chip reading" title={lastReadLabel}>
+                  {lastReadLabel}
+                </span>
+                <span className="library-card-meta">
+                  <span className="library-card-chip compact episodes">話数: {novel.totalEpisodes}</span>
                   {novel.fetchStatus && novel.fetchStatus !== "complete" ? (
-                    <span className="library-fetch-status">
-                      {formatFetchStatusDetail(novel)}
-                    </span>
+                    <StatusTag status={novel.fetchStatus}>{formatFetchStatusLabel(novel)}</StatusTag>
                   ) : null}
-                </>
-              );
-              const cardContents = (
-                <>
-                  {novel.publicationCoverImageUrl ? (
-                    <span className="library-card-cover" aria-hidden="true">
+                  <span className="library-card-chip compact bookmarks">栞: {novel.bookmarkCount}</span>
+                </span>
+                <span className="library-card-updated">
+                  {libraryControls.options.sort.startsWith("read-") && novel.lastReadEpisodeIndex !== null
+                    ? `最終既読: ${formatDate(novel.lastReadAt ?? null)}`
+                    : `更新: ${formatDate(novel.updatedAt)}`}
+                </span>
+                {novel.fetchStatus && novel.fetchStatus !== "complete" ? (
+                  <span className="library-fetch-status">
+                    {formatFetchStatusDetail(novel)}
+                  </span>
+                ) : null}
+              </>
+            );
+            const cardContents = (
+              <>
+                {showCoverColumn ? (
+                  <span className="library-card-cover" aria-hidden="true">
+                    {novel.publicationCoverImageUrl ? (
                       <img alt="" src={novel.publicationCoverImageUrl} />
-                    </span>
-                  ) : null}
-                  <span className="library-card-main">{cardTextContents}</span>
-                </>
-              );
-              const coverSourceLink = hasGoogleBooksCover ? (
-                <a
-                  aria-label={`${novel.displayTitle || novel.title} ${formatPublicationKindLabel(novel.publicationCoverKind)}を Google Books で見る`}
-                  className="library-card-cover-source-link"
-                  href={novel.publicationCoverSourceUrl}
-                  onClick={(event) => event.stopPropagation()}
-                  rel="noreferrer"
-                  target="_blank"
-                  title="Google Books で見る"
+                    ) : (
+                      <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
+                        <path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15" />
+                      </svg>
+                    )}
+                  </span>
+                ) : null}
+                <span className="library-card-main">{cardTextContents}</span>
+              </>
+            );
+            const coverSourceLink = hasGoogleBooksCover ? (
+              <a
+                aria-label={`${novel.displayTitle || novel.title} ${formatPublicationKindLabel(novel.publicationCoverKind)}を Google Books で見る`}
+                className="library-card-cover-source-link"
+                href={novel.publicationCoverSourceUrl}
+                onClick={(event) => event.stopPropagation()}
+                rel="noreferrer"
+                target="_blank"
+                title="Google Books で見る"
+              >
+                ⧉
+              </a>
+            ) : null;
+            return (
+              <article
+                key={novel.novelId}
+                className={`library-card ${showCoverColumn ? "has-cover" : ""} ${novel.novelId === selectedNovelId ? "selected" : ""}`}
+                data-novel-id={novel.novelId}
+              >
+                <button
+                  aria-expanded={onOpenNovelToc ? undefined : novel.novelId === selectedNovelId}
+                  className={`library-card-primary-button ${showCoverColumn ? "has-cover" : ""}`}
+                  onClick={() => onSelectNovel(novel.novelId)}
+                  type="button"
                 >
-                  ⧉
-                </a>
-              ) : null;
-
-              if (!showStoryAction) {
-                if (coverSourceLink) {
-                  return (
-                    <article
-                      key={novel.novelId}
-                      className={`library-card ${hasCover ? "has-cover" : ""} ${novel.novelId === selectedNovelId ? "selected" : ""}`}
-                      data-novel-id={novel.novelId}
-                    >
-                      <button
-                        className={`library-card-primary-button ${hasCover ? "has-cover" : ""}`}
-                        onClick={() => onSelectNovel(novel.novelId)}
-                        type="button"
-                      >
-                        {cardContents}
-                      </button>
-                      {coverSourceLink}
-                    </article>
-                  );
-                }
-                return (
+                  {cardContents}
+                </button>
+                {coverSourceLink}
+                {onOpenNovelToc ? (
                   <button
-                    key={novel.novelId}
-                    className={`library-card ${hasCover ? "has-cover" : ""} ${novel.novelId === selectedNovelId ? "selected" : ""}`}
-                    data-novel-id={novel.novelId}
-                    onClick={() => onSelectNovel(novel.novelId)}
+                    aria-label={`${novel.displayTitle || novel.title} の目次を開く`}
+                    className="btn library-card-toc-button"
+                    onClick={() => onOpenNovelToc(novel.novelId)}
                     type="button"
                   >
-                    {cardContents}
+                    目次
                   </button>
-                );
-              }
-
-              return (
-                <article
-                  key={novel.novelId}
-                  className={`library-card ${hasCover ? "has-cover" : ""} ${novel.novelId === selectedNovelId ? "selected" : ""}`}
-                  data-novel-id={novel.novelId}
-                >
+                ) : (
                   <button
-                    className={`library-card-primary-button ${hasCover ? "has-cover" : ""}`}
-                    onClick={() => onSelectNovel(novel.novelId)}
+                    className="btn library-card-read-button"
+                    disabled={openingReaderId === novel.novelId}
+                    onClick={() => onOpenLastRead(novel.novelId)}
                     type="button"
                   >
-                    {cardContents}
+                    {openingReaderId === novel.novelId ? "読み込み中" : novel.lastReadEpisodeIndex ? "続きを読む" : "読み始める"}
                   </button>
-                  {coverSourceLink}
-                  <div className="library-card-actions">
-                    {onOpenNovelPublications ? (
-                      <button
-                        aria-label={`${novel.displayTitle || novel.title} の書籍情報を開く`}
-                        className="summary-link-button library-card-publication-button"
-                        onClick={() => onOpenNovelPublications(novel.novelId)}
-                        type="button"
-                      >
-                        書籍情報
-                      </button>
-                    ) : null}
-                    {novel.resumeEpisodeId ? (
-                      <button
-                        aria-label={`${novel.displayTitle || novel.title} の未取得話を再開`}
-                        className="btn btn--quiet summary-link-button"
-                        disabled={resumingNovelIds.has(novel.novelId)}
-                        onClick={() => void onResumeNovel(novel.novelId)}
-                        title="保存済みの話は再取得せず、未取得または失敗した話から取得します。既存話も取り直す場合は更新を使います。"
-                        type="button"
-                      >
-                        {resumingNovelIds.has(novel.novelId) ? "再開中..." : "再開"}
-                      </button>
-                    ) : null}
-                    <button
-                      aria-expanded={isStoryOpen}
-                      className="btn btn--quiet summary-link-button library-card-story-button"
-                      onClick={() => handleToggleStory(novel.novelId)}
-                      type="button"
-                    >
-                      {isStoryOpen ? "あらすじを閉じる" : "あらすじ"}
-                    </button>
-                  </div>
-                  {isStoryOpen ? (
-                    <div className="library-card-summary novel-summary-story">
-                      <p>{storyText}</p>
-                      {hasStory && storyPreview.isTruncated ? (
-                        <button
-                          aria-expanded={isStoryExpanded}
-                          className="btn btn--quiet summary-link-button"
-                          onClick={() => handleToggleExpandedStory(novel.novelId)}
-                          type="button"
-                        >
-                          {isStoryExpanded ? "折りたたみ" : "続きを読む"}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </article>
-              );
-              })
-            )}
-          </div>
-          {libraryPagination.totalPages > 1 ? (
-            <ListPaginationControls
-              {...libraryPagerProps}
-              ariaLabel="ライブラリ一覧ページ切り替え（下部）"
-              returnFocusTo={libraryPagerTopRef}
-            />
-          ) : null}
-          {googleBooksCoverCredit}
-        </>
+                )}
+              </article>
+            );
+          })
+        )}
+      </div>
+      {libraryPagination.totalPages > 1 ? (
+        <ListPaginationControls
+          {...libraryPagerProps}
+          ariaLabel="ライブラリ一覧ページ切り替え（下部）"
+          returnFocusTo={libraryPagerTopRef}
+        />
       ) : null}
+      {googleBooksCoverCredit}
     </section>
   );
 }

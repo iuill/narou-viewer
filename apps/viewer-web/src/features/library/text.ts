@@ -48,18 +48,3 @@ function formatHtmlEntityCodePoint(codePoint: number, fallback: string): string 
   }
   return String.fromCodePoint(codePoint);
 }
-
-export function createStoryPreview(value: string, maxLength: number): { text: string; isTruncated: boolean } {
-  const characters = Array.from(value);
-  if (characters.length <= maxLength) {
-    return {
-      text: value,
-      isTruncated: false
-    };
-  }
-
-  return {
-    text: `${characters.slice(0, maxLength).join("")}…`,
-    isTruncated: true
-  };
-}

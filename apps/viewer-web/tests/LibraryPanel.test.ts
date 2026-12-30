@@ -1,3 +1,4 @@
+import { defaultLibraryOptions } from "../src/features/library/search";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -42,11 +43,10 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     downloadForce: true,
     downloadTarget: "n1234ab",
     filteredNovelsCount: 2,
-    hasActiveFetcherTasks: true,
-    isDownloadComposerOpen: true,
     isDownloadDropActive: true,
     isDownloadSubmitting: false,
     isLibraryExporting: false,
+    libraryControls: { options: defaultLibraryOptions, sites: [], authors: [], onChange: vi.fn() },
     libraryFilterQuery: "小説",
     libraryNotice: "ダウンロードを準備中です。",
     libraryPagination: {
@@ -61,7 +61,6 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     fetcherStatusError: null,
     novelsCount: 3,
     onClearLibraryFilter: vi.fn(),
-    onCloseDownloadComposer: vi.fn(),
     onDownloadDragEnter: vi.fn(),
     onDownloadDragLeave: vi.fn(),
     onDownloadDragOver: vi.fn(),
@@ -74,12 +73,12 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onLibraryFilterQueryChange: vi.fn(),
     onLibraryPageChange: vi.fn(),
     onResumeNovel: vi.fn(),
+    onOpenLastRead: vi.fn(),
     onSelectNovel: vi.fn(),
-    onToggleDownloadComposer: vi.fn(),
+    onUpdateNovels: vi.fn(),
     queueStatusLabel: "実行中",
     resumingNovelIds: new Set(),
     selectedNovelId: "n1",
-    showStoryAction: false,
     visibleLibraryNovels: [
       {
         novelId: "n1",
@@ -198,29 +197,34 @@ afterEach(() => {
 });
 
 describe("LibraryPanel", () => {
-  it("composer と進捗と一覧を描画して主要操作を処理する", async () => {
+  it("ダウンロード操作と作品一覧を別々に表示する", async () => {
     const props = createProps();
-    const { container, root, dom } = await renderPanel(props);
-
-    expect(container.textContent).toContain("Library");
+    const { container, root, dom } = await renderPanel({ ...props, section: "download" });
+    expect(container.querySelector(".library-list")).toBeNull();
     expect(container.textContent).toContain("ダウンロードを準備中です。");
     expect(container.textContent).toContain("ダウンロード進捗");
     expect(container.textContent).toContain("小説A");
 
     const textInput = container.querySelector('input[type="text"]');
     const checkbox = container.querySelector('input[type="checkbox"]');
-    const searchInput = container.querySelector('input[type="search"]');
     const form = container.querySelector("form");
 
-    if (!(textInput instanceof dom.window.HTMLInputElement) || !(checkbox instanceof dom.window.HTMLInputElement) || !(searchInput instanceof dom.window.HTMLInputElement) || !(form instanceof dom.window.HTMLFormElement)) {
+    if (!(textInput instanceof dom.window.HTMLInputElement) || !(checkbox instanceof dom.window.HTMLInputElement) || !(form instanceof dom.window.HTMLFormElement)) {
       throw new Error("form controls not found");
     }
 
     await changeInput(textInput, "n9999xy", dom);
     await changeCheckbox(checkbox, false, dom);
-    await changeInput(searchInput, "作者A", dom);
     await submitForm(form, dom);
-    await click(getButtonByText(container, "閉じる"), dom);
+    expect(props.onDownloadSubmit).toHaveBeenCalledTimes(1);
+
+    await act(async () => root.render(createElement(LibraryPanel, props)));
+    expect(container.textContent).toContain("Library");
+    expect(container.querySelector(".library-download-composer")).toBeNull();
+    expect(container.querySelector("#library-queue-progress")).toBeNull();
+    const searchInput = container.querySelector('input[type="search"]');
+    if (!(searchInput instanceof dom.window.HTMLInputElement)) throw new Error("search input not found");
+    await changeInput(searchInput, "作者A", dom);
     await click(getButtonByText(container, "絞り込みを解除"), dom);
     const topPager = container.querySelector<HTMLElement>('nav[aria-label="ライブラリ一覧ページ切り替え"]');
     const bottomPager = container.querySelector<HTMLElement>('nav[aria-label="ライブラリ一覧ページ切り替え（下部）"]');
@@ -234,18 +238,19 @@ describe("LibraryPanel", () => {
     await click(getButtonByText(bottomPager, "次へ"), dom);
     expect(document.activeElement).toBe(topPager);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
-    await click(getButtonByText(container, "書き出す"), dom);
     await click(getButtonByText(container, "小説B"), dom);
-    await click(container.querySelector('button[aria-label="作品を追加"]') as Element, dom);
-
-    expect(props.onDownloadSubmit).toHaveBeenCalledTimes(1);
-    expect(props.onCloseDownloadComposer).toHaveBeenCalledTimes(1);
     expect(props.onClearLibraryFilter).toHaveBeenCalledTimes(1);
     expect(props.onLibraryPageChange).toHaveBeenNthCalledWith(1, 1);
     expect(props.onLibraryPageChange).toHaveBeenNthCalledWith(2, 3);
-    expect(props.onExportLibrary).toHaveBeenCalledTimes(1);
+    expect(container.querySelector(".library-card-toc-button")).toBeNull();
+    expect(getButtonByText(container, "小説A").getAttribute("aria-expanded")).toBe("true");
+    expect(getButtonByText(container, "小説B").getAttribute("aria-expanded")).toBe("false");
+    await click(getButtonByText(container, "続きを読む"), dom);
+    await click(getButtonByText(container, "読み始める"), dom);
+    expect(props.onOpenLastRead).toHaveBeenNthCalledWith(1, "n1");
+    expect(props.onOpenLastRead).toHaveBeenNthCalledWith(2, "n2");
+    expect(props.onSelectNovel).toHaveBeenCalledTimes(1);
     expect(props.onSelectNovel).toHaveBeenCalledWith("n2");
-    expect(props.onToggleDownloadComposer).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       root.unmount();
@@ -257,8 +262,6 @@ describe("LibraryPanel", () => {
       activeFetcherTaskEntries: [],
       activeFetcherTasksCount: 0,
       filteredNovelsCount: 0,
-      hasActiveFetcherTasks: false,
-      isDownloadComposerOpen: false,
       libraryFilterQuery: "",
       novelsCount: 0,
       visibleLibraryNovels: []
@@ -266,28 +269,22 @@ describe("LibraryPanel", () => {
     const { container, root } = await renderPanel(props);
 
     expect(container.textContent).toContain("まだ作品がありません");
-    expect(container.textContent).toContain("`＋` から Nコードや作品 URL を追加できます。");
+    expect(container.textContent).toContain("「管理」→「ダウンロード」から Nコードや作品 URL を追加できます。");
 
     await act(async () => {
       root.unmount();
     });
   });
 
-  it("書籍化カバーがある作品は一覧カードに表紙を表示する", async () => {
-    const props = createProps({
+  it.each([false, true])("表示中の作品に表紙があれば全行の表紙欄を揃える (モバイル=%s)", async (mobile) => {
+    const props = createProps({ onOpenNovelToc: mobile ? vi.fn() : undefined });
+    const [withoutCover, withCover] = props.visibleLibraryNovels;
+    const { container, root, dom } = await renderPanel({
+      ...props,
       visibleLibraryNovels: [
+        withoutCover,
         {
-          novelId: "n1",
-          title: "小説A",
-          author: "作者A",
-          siteName: "小説家になろう",
-          tocUrl: "https://example.com/n1",
-          story: "小説Aのあらすじです。",
-          updatedAt: "2026-03-22T10:00:00Z",
-          lastReadEpisodeIndex: "12",
-          lastReadEpisodeTitle: "第12話",
-          bookmarkCount: 2,
-          totalEpisodes: 30,
+          ...withCover,
           publicationCoverImageUrl: "https://example.test/cover.jpg",
           publicationCoverKind: "novel",
           publicationCoverSource: "Google Books",
@@ -295,10 +292,12 @@ describe("LibraryPanel", () => {
         }
       ]
     });
-    const { container, root, dom } = await renderPanel(props);
     const cover = container.querySelector(".library-card-cover img");
     const coverSourceLink = container.querySelector(".library-card-cover-source-link");
 
+    expect(container.querySelectorAll(".library-card-primary-button.has-cover > .library-card-cover")).toHaveLength(2);
+    expect(container.querySelector('[data-novel-id="n1"] .library-card-cover[aria-hidden="true"] svg')).not.toBeNull();
+    expect(container.querySelector('[data-novel-id="n1"] .library-card-cover-source-link')).toBeNull();
     expect(cover).toBeInstanceOf(dom.window.HTMLImageElement);
     expect(cover?.getAttribute("src")).toBe("https://example.test/cover.jpg");
     expect(cover?.getAttribute("alt")).toBe("");
@@ -309,6 +308,9 @@ describe("LibraryPanel", () => {
     expect(container.textContent).toContain("Powered by Google");
     expect(container.textContent).toContain("Google Books で見る");
 
+    await act(async () => root.render(createElement(LibraryPanel, props)));
+    expect(container.querySelector(".library-card-cover, .has-cover")).toBeNull();
+
     await act(async () => {
       root.unmount();
     });
@@ -317,11 +319,10 @@ describe("LibraryPanel", () => {
   it("作品がないときと出力中は書き出しボタンを無効化する", async () => {
     const onExportLibrary = vi.fn();
     const emptyProps = createProps({
+      section: "management",
       activeFetcherTaskEntries: [],
       activeFetcherTasksCount: 0,
       filteredNovelsCount: 0,
-      hasActiveFetcherTasks: false,
-      isDownloadComposerOpen: false,
       novelsCount: 0,
       onExportLibrary,
       visibleLibraryNovels: []
@@ -334,7 +335,7 @@ describe("LibraryPanel", () => {
     expect(onExportLibrary).not.toHaveBeenCalled();
 
     await act(async () => {
-      root.render(createElement(LibraryPanel, createProps({ isLibraryExporting: true, onExportLibrary })));
+      root.render(createElement(LibraryPanel, createProps({ section: "management", isLibraryExporting: true, onExportLibrary })));
     });
 
     const exportingButton = getButtonByText(container, "出力中...");
@@ -347,206 +348,94 @@ describe("LibraryPanel", () => {
     });
   });
 
-  it("作品追加とライブラリ管理を分け、モバイルでは追加を取得タブへ一本化する", async () => {
-    const { container, root, dom } = await renderPanel(createProps({ isDownloadComposerOpen: false }));
-
-    expect(container.querySelector('button[aria-label="作品を追加"]')).not.toBeNull();
-    const managementMenu = container.querySelector(".library-management-menu");
-    const managementSummary = managementMenu?.querySelector("summary");
-    expect(managementMenu).not.toBeNull();
-    expect(managementSummary?.textContent).toBe("管理");
-    expect(container.querySelector('button[aria-label="ライブラリを書き出す"]')).not.toBeNull();
+  it("ライブラリ管理では入出力・表紙・ストレージの操作を直接表示する", async () => {
+    const props = createProps({ section: "management" });
+    const { container, root, dom } = await renderPanel(props);
+    expect(container.querySelector(".library-list")).toBeNull();
+    expect(container.querySelector(".library-download-composer")).toBeNull();
     expect(container.querySelector('button[aria-label="ライブラリを読み込む"]')).not.toBeNull();
-
-    await click(managementSummary as Element, dom);
-    expect(managementMenu?.hasAttribute("open")).toBe(true);
-
-    await act(async () => {
-      dom.window.document.body.dispatchEvent(new dom.window.MouseEvent("pointerdown", { bubbles: true }));
-    });
-    expect(managementMenu?.hasAttribute("open")).toBe(false);
-
-    await click(managementSummary as Element, dom);
-    await act(async () => {
-      dom.window.document.dispatchEvent(
-        new dom.window.KeyboardEvent("keydown", { bubbles: true, isComposing: true, key: "Escape" })
-      );
-    });
-    expect(managementMenu?.hasAttribute("open")).toBe(true);
-
-    await act(async () => {
-      dom.window.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
-    });
-    expect(managementMenu?.hasAttribute("open")).toBe(false);
-    expect(dom.window.document.activeElement).toBe(managementSummary);
-
-    await act(async () => {
-      root.render(createElement(LibraryPanel, createProps({ isDownloadComposerOpen: false, mobileHomeTab: "library" })));
-    });
-
-    expect(container.querySelector('button[aria-label="作品を追加"]')).toBeNull();
-    expect(container.querySelector(".library-management-menu")).not.toBeNull();
-
-    await act(async () => {
-      root.unmount();
-    });
+    expect(container.textContent).toContain("表紙を一括更新");
+    expect(container.textContent).toContain("ストレージ");
+    await click(getButtonByText(container, "書き出す"), dom);
+    expect(props.onExportLibrary).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
   });
 
-  it("PCの作品追加をポップアップ表示し、外側クリックとEscapeで閉じる", async () => {
-    const onCloseDownloadComposer = vi.fn();
-    const props = createProps({ onCloseDownloadComposer });
-    const { container, root, dom } = await renderPanel(props);
-
-    expect(container.querySelector(".library-download-composer--popover")).not.toBeNull();
-
-    await act(async () => {
-      dom.window.document.body.dispatchEvent(new dom.window.MouseEvent("pointerdown", { bubbles: true }));
-    });
-    expect(onCloseDownloadComposer).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      root.render(createElement(LibraryPanel, createProps({ isDownloadComposerOpen: false, onCloseDownloadComposer })));
-    });
-    await act(async () => {
-      root.render(createElement(LibraryPanel, createProps({ isDownloadComposerOpen: true, onCloseDownloadComposer })));
-    });
-    await act(async () => {
-      dom.window.document.dispatchEvent(
-        new dom.window.KeyboardEvent("keydown", { bubbles: true, isComposing: true, key: "Escape" })
-      );
-    });
-    expect(onCloseDownloadComposer).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      dom.window.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
-    });
-    expect(onCloseDownloadComposer).toHaveBeenCalledTimes(2);
-    expect(dom.window.document.activeElement).toBe(container.querySelector('button[aria-label="作品を追加"]'));
-
-    await act(async () => {
-      root.render(createElement(LibraryPanel, createProps({ mobileHomeTab: "download", onCloseDownloadComposer })));
-    });
-    expect(container.querySelector(".library-download-composer")).not.toBeNull();
-    expect(container.querySelector(".library-download-composer--popover")).toBeNull();
-
-    await act(async () => {
-      root.unmount();
-    });
-  });
-
-  it("モバイル向けにはカード内のあらすじを開閉できる", async () => {
+  it("表示中の更新可能な作品を選び、受付失敗時は選択を維持する", async () => {
+    const onUpdateNovels = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const props = createProps({
-      showStoryAction: true,
-      visibleLibraryNovels: [
-        {
-          novelId: "n1",
-          title: "小説A",
-          author: "作者A",
-          siteName: "小説家になろう",
-          tocUrl: "https://example.com/n1",
-          story: "これはとても長いあらすじです。".repeat(10),
-          updatedAt: "2026-03-22T10:00:00Z",
-          lastReadEpisodeIndex: "12",
-          lastReadEpisodeTitle: "第12話",
-          bookmarkCount: 2,
-          totalEpisodes: 30
-        }
-      ]
+      section: "download",
+      onUpdateNovels,
+      updatableNovels: [
+        ...createProps().visibleLibraryNovels,
+        { ...createProps().visibleLibraryNovels[0], novelId: "n3", title: "対象外" }
+      ],
+      updatingNovelIds: new Set(["n3"])
     });
     const { container, root, dom } = await renderPanel(props);
-
-    await click(getButtonByText(container, "あらすじ"), dom);
-    expect(props.onSelectNovel).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("これはとても長いあらすじです。");
-    expect(container.textContent).toContain("続きを読む");
-
-    await click(getButtonByText(container, "続きを読む"), dom);
-    expect(container.textContent).toContain("折りたたみ");
-
-    await click(getButtonByText(container, "あらすじを閉じる"), dom);
-    expect(container.textContent).not.toContain("折りたたみ");
-
-    await act(async () => {
-      root.unmount();
-    });
+    const submit = getButtonByText(container, "選択した作品を更新");
+    const filter = container.querySelector('input[type="search"]');
+    const busy = container.querySelector('input[aria-label="対象外 を選択"]');
+    if (!(filter instanceof dom.window.HTMLInputElement) || !(busy instanceof dom.window.HTMLInputElement)) throw new Error("checkbox or filter missing");
+    expect(submit.disabled).toBe(true);
+    expect(busy.disabled).toBe(true);
+    await click(getButtonByText(container, "全選択"), dom);
+    await click(submit, dom);
+    expect(onUpdateNovels).toHaveBeenCalledWith(["n1", "n2"]);
+    expect(submit.disabled).toBe(false);
+    await changeInput(filter, "カクヨム", dom);
+    expect(submit.disabled).toBe(true);
+    await click(getButtonByText(container, "全選択"), dom);
+    await click(submit, dom);
+    expect(onUpdateNovels).toHaveBeenLastCalledWith(["n2"]);
+    expect(submit.disabled).toBe(true);
+    await act(async () => root.unmount());
   });
 
-  it("モバイル向けにはカードから書籍化情報を開ける", async () => {
-    const onOpenNovelPublications = vi.fn();
+  it("モバイルは本文を開く作品名・表紙と目次ボタンを分け、管理用の再開や詳細項目を並べない", async () => {
+    const [first, second] = createProps().visibleLibraryNovels;
+    const onOpenNovelToc = vi.fn();
     const props = createProps({
-      onOpenNovelPublications,
-      showStoryAction: true,
+      onOpenNovelToc,
       visibleLibraryNovels: [
         {
-          novelId: "n1",
-          title: "小説A",
-          author: "作者A",
-          siteName: "小説家になろう",
-          tocUrl: "https://example.com/n1",
-          story: "小説Aのあらすじです。",
-          updatedAt: "2026-03-22T10:00:00Z",
-          lastReadEpisodeIndex: "12",
-          lastReadEpisodeTitle: "第12話",
-          bookmarkCount: 2,
-          totalEpisodes: 30
-        }
-      ]
-    });
-    const { container, root, dom } = await renderPanel(props);
-
-    await click(getButtonByText(container, "書籍情報"), dom);
-    expect(onOpenNovelPublications).toHaveBeenCalledWith("n1");
-    expect(props.onSelectNovel).not.toHaveBeenCalled();
-
-    await act(async () => {
-      root.unmount();
-    });
-  });
-
-  it("再開中の作品は再開ボタンを無効化する", async () => {
-    const props = createProps({
-      resumingNovelIds: new Set(["n1"]),
-      showStoryAction: true,
-      visibleLibraryNovels: [
-        {
-          novelId: "n1",
-          title: "小説A",
-          author: "作者A",
-          siteName: "小説家になろう",
-          tocUrl: "https://example.com/n1",
-          story: "小説Aのあらすじです。",
-          updatedAt: "2026-03-22T10:00:00Z",
-          lastReadEpisodeIndex: "12",
-          lastReadEpisodeTitle: "第12話",
-          bookmarkCount: 2,
-          totalEpisodes: 30,
+          ...first,
+          displayTitle: "表示名A",
+          publicationCoverImageUrl: "/cover.jpg",
           fetchStatus: "failed",
           savedEpisodes: 12,
-          failedEpisodeId: "13",
           resumeEpisodeId: "13"
-        }
+        },
+        second
       ]
     });
     const { container, root, dom } = await renderPanel(props);
+    const tocButtons = container.querySelectorAll(".library-card > .library-card-toc-button");
+    expect(Array.from(tocButtons, (button) => button.getAttribute("aria-label"))).toEqual([
+      "表示名A の目次を開く", "小説B の目次を開く"
+    ]);
+    expect(container.querySelectorAll(".library-card button")).toHaveLength(4);
+    expect(container.querySelector(".library-card-read-button")).toBeNull();
+    expect(container.textContent).not.toMatch(/書籍情報|あらすじ/);
+    expect(getButtonByText(container, "表示名A").hasAttribute("aria-expanded")).toBe(false);
 
-    const resumeButton = container.querySelector('button[aria-label="小説A の未取得話を再開"]');
-    expect(resumeButton?.textContent).toContain("再開中...");
-    expect(resumeButton).toBeInstanceOf(dom.window.HTMLButtonElement);
-    if (!(resumeButton instanceof dom.window.HTMLButtonElement)) {
-      throw new Error("resume button not found");
-    }
-    expect(resumeButton.disabled).toBe(true);
-    await click(resumeButton, dom);
+    await click(tocButtons[0], dom);
+    expect(onOpenNovelToc).toHaveBeenCalledExactlyOnceWith("n1");
+    expect(props.onSelectNovel).not.toHaveBeenCalled();
+    const cover = container.querySelector(".library-card-cover img");
+    if (!cover) throw new Error("表紙画像がありません");
+    await click(cover, dom);
+    await click(getButtonByText(container, "小説B"), dom);
+    expect(props.onSelectNovel).toHaveBeenNthCalledWith(1, "n1");
+    expect(props.onSelectNovel).toHaveBeenNthCalledWith(2, "n2");
+    expect(onOpenNovelToc).toHaveBeenCalledOnce();
     expect(props.onResumeNovel).not.toHaveBeenCalled();
-
-    await act(async () => {
-      root.unmount();
-    });
+    await act(async () => root.unmount());
   });
 
   it("取得タブでは更新と再開の全対象を操作できる", async () => {
     const onResumeNovel = vi.fn();
-    const onUpdateNovel = vi.fn();
+    const onUpdateNovels = vi.fn();
     const updatableNovels = Array.from({ length: 9 }, (_, index) => {
       const sequence = index + 1;
 
@@ -588,11 +477,9 @@ describe("LibraryPanel", () => {
     const props = createProps({
       activeFetcherTaskEntries: [],
       activeFetcherTasksCount: 0,
-      hasActiveFetcherTasks: false,
-      isDownloadComposerOpen: false,
-      mobileHomeTab: "download",
+      section: "download",
       onResumeNovel,
-      onUpdateNovel,
+      onUpdateNovels,
       resumableNovels,
       updatableNovels
     });
@@ -618,7 +505,7 @@ describe("LibraryPanel", () => {
     await click(updateButton, dom);
     await click(resumeButton, dom);
 
-    expect(onUpdateNovel).toHaveBeenCalledWith("u9");
+    expect(onUpdateNovels).toHaveBeenCalledWith(["u9"]);
     expect(onResumeNovel).toHaveBeenCalledWith("r9");
 
     await act(async () => {
@@ -628,16 +515,14 @@ describe("LibraryPanel", () => {
 
   it("取得タブではタスク中の作品の更新と再開を無効化する", async () => {
     const onResumeNovel = vi.fn();
-    const onUpdateNovel = vi.fn();
+    const onUpdateNovels = vi.fn();
     const busyNovelIds = new Set(["busy-update", "busy-resume"]);
     const props = createProps({
       activeFetcherTaskEntries: [],
       activeFetcherTasksCount: 0,
-      hasActiveFetcherTasks: false,
-      isDownloadComposerOpen: false,
-      mobileHomeTab: "download",
+      section: "download",
       onResumeNovel,
-      onUpdateNovel,
+      onUpdateNovels,
       resumingNovelIds: busyNovelIds,
       resumableNovels: [
         {
@@ -694,7 +579,7 @@ describe("LibraryPanel", () => {
     await click(updateButton, dom);
     await click(resumeButton, dom);
 
-    expect(onUpdateNovel).not.toHaveBeenCalled();
+    expect(onUpdateNovels).not.toHaveBeenCalled();
     expect(onResumeNovel).not.toHaveBeenCalled();
 
     await act(async () => {

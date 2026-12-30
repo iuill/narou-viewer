@@ -161,7 +161,6 @@ export function useFetcherLibraryModel({
   const [isDownloadSubmitting, setIsDownloadSubmitting] = useState(false);
   const [isLibraryExporting, setIsLibraryExporting] = useState(false);
   const [isLibraryImporting, setIsLibraryImporting] = useState(false);
-  const [isDownloadComposerOpen, setIsDownloadComposerOpen] = useState(false);
   const [isDownloadDropActive, setIsDownloadDropActive] = useState(false);
   const [isNovelActionSubmitting, setIsNovelActionSubmitting] = useState(false);
   const notifiedFetcherWarningKeysRef = useRef(new Set<string>());
@@ -211,7 +210,6 @@ export function useFetcherLibraryModel({
         );
       }
       setDownloadTarget("");
-      setIsDownloadComposerOpen(false);
       setIsDownloadDropActive(false);
       setLibraryNotice(firstTaskId ? `ダウンロードを開始しました。taskId: ${firstTaskId}` : result.message);
       requestLibraryReload();
@@ -239,41 +237,54 @@ export function useFetcherLibraryModel({
     }
 
     onError(null);
-    setIsDownloadComposerOpen(true);
     setDownloadTarget(droppedTarget);
   }
 
-  async function handleUpdateNovel(novelId: string) {
-    if (fetcherActionBusyNovelIds.has(novelId)) {
-      return;
-    }
+  async function handleUpdateNovels(requested: string[]): Promise<boolean> {
+    const eligible = new Set(updatableNovels.map((novel) => novel.novelId));
+    const novelIds = [...new Set(requested)].filter((id) => eligible.has(id) && !fetcherActionBusyNovelIds.has(id));
+    if (!novelIds.length) return false;
 
-    setUpdatingNovelIds((current) => new Set(current).add(novelId));
-    setIsNovelActionSubmitting(true);
+    setUpdatingNovelIds((current) => new Set([...current, ...novelIds]));
     onError(null);
     setLibraryNotice(null);
 
     try {
       const result = await updateFetcherWorks({
-        novelIds: [novelId],
+        novelIds,
         forceRedownload: false,
         skipUnchanged: true
       });
 
+      // The fetcher creates one task per work in request order. Release each row independently.
+      setPendingFetcherActionTasks((current) => {
+        const next = [...current];
+        novelIds.forEach((novelId, index) => {
+          const taskId = result.taskIds[index];
+          if (taskId) next.push({ novelId, taskIds: [taskId], seenInTasks: false });
+        });
+        return next;
+      });
       const firstTaskId = result.taskIds[0];
-      setPendingFetcherActionTasks((current) => mergePendingFetcherActionTask(current, novelId, result.taskIds));
-      setLibraryNotice(firstTaskId ? `更新を開始しました。taskId: ${firstTaskId}` : result.message);
+      setLibraryNotice(novelIds.length > 1
+        ? `${novelIds.length} 作品の更新を受け付けました。`
+        : firstTaskId ? `更新を開始しました。taskId: ${firstTaskId}` : result.message);
       requestLibraryReload();
+      return true;
     } catch (updateError) {
       onError(updateError instanceof Error ? updateError.message : "Unknown error");
+      return false;
     } finally {
       setUpdatingNovelIds((current) => {
         const next = new Set(current);
-        next.delete(novelId);
+        for (const id of novelIds) next.delete(id);
         return next;
       });
-      setIsNovelActionSubmitting(false);
     }
+  }
+
+  async function handleUpdateNovel(novelId: string) {
+    await handleUpdateNovels([novelId]);
   }
 
   async function handleUpdateCurrentNovel() {
@@ -694,7 +705,6 @@ export function useFetcherLibraryModel({
       requestLibraryReload();
     },
     handleEpubImported: (count: number) => {
-      setIsDownloadComposerOpen(false);
       setLibraryNotice(`EPUB を ${count} 冊取り込みました。`);
       requestLibraryReload();
     },
@@ -704,11 +714,11 @@ export function useFetcherLibraryModel({
     handleResumeNovel,
     handleUpdateCurrentNovel,
     handleUpdateNovel,
+    handleUpdateNovels,
     hasActiveFetcherTasks,
     hasFetcherTaskActivity,
     hasFetcherStatus,
     interruptedFetcherTaskPreviewEntries,
-    isDownloadComposerOpen,
     isDownloadDropActive,
     isDownloadSubmitting,
     isLibraryExporting,
@@ -721,7 +731,6 @@ export function useFetcherLibraryModel({
     resumableNovels,
     setDownloadForce,
     setDownloadTarget,
-    setIsDownloadComposerOpen,
     setIsDownloadDropActive,
     updatableNovels
   };

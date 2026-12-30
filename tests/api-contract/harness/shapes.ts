@@ -7,6 +7,7 @@ export type NovelSummary = {
   author: string;
   totalEpisodes: number;
   lastActivityAt: string | null;
+  lastReadAt: string | null;
 };
 
 export function expectNovelSummaryShape(value: unknown): asserts value is NovelSummary {
@@ -29,8 +30,13 @@ export function expectNovelSummaryShape(value: unknown): asserts value is NovelS
   expect(record).toHaveProperty("lastReadEpisodeTitle");
   expect(record).toHaveProperty("latestBookmarkEpisodeIndex");
   expect(record).toHaveProperty("lastActivityAt");
+  expect(record).toHaveProperty("lastReadAt");
   expectIsoStringOrNull(record.updatedAt);
   expectIsoStringOrNull(record.lastActivityAt);
+  expectIsoStringOrNull(record.lastReadAt);
+  if (record.lastReadEpisodeIndex === null) {
+    expect(record.lastReadAt).toBeNull();
+  }
 }
 
 export function expectReaderStateShape(value: unknown): void {

@@ -28,6 +28,7 @@ type PendingImage = { kind: "episode"; image: EpisodeMemoImage } | ReferenceImag
 type ReferencePreview = { image: ImageViewerState; attachment: ReferenceImage };
 
 export function MemoDialog({
+  inline = false,
   episodes,
   lastReadEpisodeIndex,
   novelId,
@@ -36,6 +37,7 @@ export function MemoDialog({
   episodeImage,
   referenceEpisode
 }: {
+  inline?: boolean;
   episodes?: readonly MemoEpisode[];
   lastReadEpisodeIndex?: string | null;
   novelId: string;
@@ -58,6 +60,7 @@ export function MemoDialog({
   const [memo, setMemo] = useState<Memo | null>(null);
   const [draft, setDraft] = useState<MemoDraft>(emptyDraft);
   const [view, setView] = useState<"list" | "detail" | "edit">("list");
+  const [returnView, setReturnView] = useState<"list" | "detail">("list");
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState<"save" | "upload" | "delete" | null>(null);
   const [error, setError] = useState("");
@@ -118,11 +121,15 @@ export function MemoDialog({
   const dirty = view === "edit" && (draft.title !== (memo?.title ?? "") || draft.body !== (memo?.body ?? "") ||
     (memo !== null && boundary !== memo.visibleFromEpisodeIndex));
 
+  const showPanel = !inline || view === "edit";
+  const showDialog = showPanel || !!viewer.imageViewer;
+
   useEffect(() => {
+    if (!showDialog) return;
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
-  }, []);
+  }, [showDialog]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -162,6 +169,8 @@ export function MemoDialog({
   }
 
   function select(next: Memo | null, nextView: typeof view) {
+    // 自動保存で新規メモにも ID が付くので、戻り先は編集に入った時点で決める。
+    if (inline && nextView === "edit" && view !== "edit") setReturnView(view);
     setMemo(next);
     setDraft(next
       ? { title: next.title, body: next.body, visibleFromEpisodeIndex: next.visibleFromEpisodeIndex }
@@ -355,35 +364,29 @@ export function MemoDialog({
   }
 
   function closeImage() {
+    if (!showPanel) dialog.current?.close();
     setOpenReferenceId(null);
     viewer.closeImageViewer();
   }
 
   function close() {
-    if (viewer.imageViewer) closeImage();
-    else if (mayLeave()) onClose();
+    if (viewer.imageViewer) {
+      closeImage();
+      return;
+    }
+    if (!mayLeave()) return;
+    if (inline) {
+      dialog.current?.close();
+      select(returnView === "detail" ? memo : null, returnView);
+    } else onClose();
   }
 
-  return (
-    <dialog
-      aria-label="作品メモ"
-      className={inReaderWorkspace ? "overlay overlay--dialog memo-dialog reader-panel-native" : "overlay overlay--dialog memo-dialog"}
-      data-reader-panel-interactive
-      {...backdropEvents}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && viewer.imageViewer) {
-          event.preventDefault();
-          event.stopPropagation();
-          closeImage();
-        }
-      }}
-      onCancel={(event) => { event.preventDefault(); close(); }}
-      ref={dialog}
-    >
-      <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !viewer.imageViewer && mayLeave()} onClose={close} role="region" title="作品メモ">
+  function renderContent(mode: typeof view) {
+    return (
+      <>
         {busy === "delete" && <p role="status">削除中…</p>}
-        {error ? <p role="alert">{error}</p> : null}
-        {view === "list" && memoLoadError ? <p role="alert">{memoLoadError}</p> : null}
+        {mode === view && error ? <p role="alert">{error}</p> : null}
+        {mode === "list" && memoLoadError ? <p role="alert">{memoLoadError}</p> : null}
         {pendingImage ? (
           <>
             <div className="reader-actions">
@@ -396,10 +399,10 @@ export function MemoDialog({
             <MemoList list={list} disabled={!!busy}
               append onSelect={(item) => void pasteImage(item)} />
           </>
-        ) : view === "list" ? (
+        ) : mode === "list" ? (
           <>
             <div className="reader-actions">
-              <button disabled={!memos || locked} onClick={() => select(null, "edit")} type="button">新規メモ</button>
+              <button aria-haspopup={inline ? "dialog" : undefined} disabled={!memos || locked} onClick={() => select(null, "edit")} type="button">新規メモ</button>
             </div>
             {activeReferences?.failed ? <p role="status">この話の資料候補を読み込めませんでした。</p> : null}
             {referenceIndex && activeReferences?.items.length ? (
@@ -439,23 +442,23 @@ export function MemoDialog({
               onRemove={remove}
               onSelect={(item) => select(item, "detail")} />
           </>
-        ) : (
+        ) : mode === "detail" || !inline ? (
           <div className="reader-actions">
             <button disabled={!!busy} onClick={() => { if (mayLeave()) select(null, "list"); }} type="button">一覧へ</button>
-            {view === "detail" && memo ? (
+            {mode === "detail" && memo ? (
               <>
                 <button disabled={!!busy || !previous} onClick={() => previous && navigate(previous)} type="button">前へ</button>
                 <button disabled={!!busy || !next} onClick={() => next && navigate(next)} type="button">次へ</button>
-                <button disabled={!!busy} onClick={() => select(memo, "edit")} type="button">編集</button>
+                <button aria-haspopup={inline ? "dialog" : undefined} disabled={!!busy} onClick={() => select(memo, "edit")} type="button">編集</button>
                 <button className="btn btn--danger" disabled={!!busy} onClick={() => void remove(memo)} type="button">削除</button>
               </>
             ) : null}
-            {view === "edit" ? (
+            {mode === "edit" ? (
               <button disabled={!!busy || !memo || dirty} onClick={() => select(memo, "detail")} type="button">閲覧へ</button>
             ) : null}
           </div>
-        )}
-        {view === "edit" ? (
+        ) : null}
+        {mode === "edit" ? (
           <div className="memo-editor">
             <label>表示開始
               <select disabled={busy === "upload"} value={boundary ?? ""} onChange={(event) => {
@@ -538,9 +541,9 @@ export function MemoDialog({
             </p>
           </div>
         ) : null}
-        {view === "detail" || (view === "edit" && preview) ? (
+        {mode === "detail" || (mode === "edit" && preview) ? (
           <article className="reader-panel-card">
-            <h3>{displayMemoTitle(editorTitle)}</h3>
+            <h3>{displayMemoTitle(mode === "detail" ? savedDisplayTitle : editorTitle)}</h3>
             {(memo?.source?.kind === "episode_illustration" || memo?.source?.kind === "episode_recap") && memo.source.episodeIndex !== null ? (
               <a
                 className="reader-panel-link"
@@ -561,10 +564,35 @@ export function MemoDialog({
                 <p>{memo.source.summary}</p>
               </>
             ) : null}
-            <MemoMarkdown body={draft.body} novelId={novelId} onOpenImage={viewer.openImageViewer} />
+            <MemoMarkdown body={mode === "detail" ? memo?.body ?? "" : draft.body} novelId={novelId} onOpenImage={viewer.openImageViewer} />
           </article>
         ) : null}
-      </ReaderFloatingPanel>
+      </>
+    );
+  }
+
+  const panelClass = inReaderWorkspace ? "overlay overlay--dialog memo-dialog reader-panel-native" : "overlay overlay--dialog memo-dialog";
+  const modal = showDialog && (
+    <dialog
+      aria-label={showPanel ? "作品メモ" : "メモ画像"}
+      className={showPanel ? panelClass : "memo-image-dialog"}
+      data-reader-panel-interactive
+      {...backdropEvents}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && viewer.imageViewer) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeImage();
+        }
+      }}
+      onCancel={(event) => { event.preventDefault(); close(); }}
+      ref={dialog}
+    >
+      {showPanel && (
+        <ReaderFloatingPanel className="reader-overlay-panel--memo" onBeforeBack={() => !viewer.imageViewer && mayLeave()} onClose={close} role="region" title="作品メモ">
+          {renderContent(view)}
+        </ReaderFloatingPanel>
+      )}
       {viewer.imageViewer ? (
         <ReaderImageViewer
           imageViewer={viewer.imageViewer}
@@ -586,6 +614,13 @@ export function MemoDialog({
         />
       ) : null}
     </dialog>
+  );
+
+  return (
+    <>
+      {inline && <div className="memo-inline">{renderContent(view === "edit" ? returnView : view)}</div>}
+      {modal}
+    </>
   );
 }
 

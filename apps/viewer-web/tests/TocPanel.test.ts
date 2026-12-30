@@ -74,8 +74,6 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
       onSetDisplayCover: vi.fn()
     },
     isShowingAllBookmarks: false,
-    isTocStoryExpanded: false,
-    isTocStoryTruncated: true,
     latestBookmark: {
       id: "b1",
       novelId: "n1",
@@ -94,13 +92,12 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
     onResumeNovel: vi.fn(),
     onTocPageChange: vi.fn(),
     onToggleShowingAllBookmarks: vi.fn(),
-    onToggleStoryExpanded: vi.fn(),
     onUpdateNovel: vi.fn(),
     pendingBookmarkId: null,
     preferFriendlyEpisodeLabels: false,
-    selectedEpisodeIndex: "12",
     toc: {
       novelId: "n1",
+      story: "",
       updatedAt: "2026-03-22T10:00:00Z"
     },
     tocPagination: {
@@ -110,7 +107,6 @@ function createProps(overrides: Partial<PanelProps> = {}): PanelProps {
       totalItems: 18,
       totalPages: 3
     },
-    tocStoryText: "長いあらすじです。",
     visibleBookmarks: [
       {
         id: "b1",
@@ -202,6 +198,12 @@ function getButtonByText(container: HTMLElement, text: string): HTMLButtonElemen
   return button;
 }
 
+function buttonWithLabel(container: HTMLElement, label: string) {
+  const button = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  if (!button) throw new Error(`button not found: ${label}`);
+  return button;
+}
+
 async function click(element: Element, dom: JSDOM): Promise<void> {
   await act(async () => {
     element.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
@@ -213,10 +215,106 @@ afterEach(() => {
 });
 
 describe("TocPanel", () => {
-  it("目次と栞と話一覧を描画して主要操作を処理する", async () => {
+  it("PC では作品情報にあらすじ・書籍情報・作品管理をまとめ、4 タブから切り替える", async () => {
+    const defaults = createProps();
+    const props = createProps({
+      isMobileLibraryViewport: false,
+      toc: { ...defaults.toc, story: "冒頭<br>末尾" },
+      publicationProps: { ...defaults.publicationProps, onSaveDisplayTitle: vi.fn() }
+    });
+    const { container, root, dom } = await renderPanel(props);
+    const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    expect(tabs.map((tab) => tab.firstChild?.textContent)).toEqual([
+      "目次", "栞", "作品メモ", "作品情報"
+    ]);
+    expect(container.querySelectorAll(".toc-panel > .panel-header button")).toHaveLength(1);
+    expect(container.textContent).not.toContain("冒頭");
+    expect(container.querySelector(".toc-management")).toBeNull();
+    expect(container.querySelector(".episode-block h3")).toBeNull();
+    expect(container.querySelectorAll(".episode-block .list-pagination")).toHaveLength(2);
+    expect(container.querySelector(".toc-item.selected .toc-status")?.textContent).toBe("最終既読");
+
+    await click(tabs[3], dom);
+    const info = container.querySelector('[role="tabpanel"]');
+    expect(info?.id).toBe(tabs[3].getAttribute("aria-controls"));
+    expect(info?.getAttribute("aria-labelledby")).toBe(tabs[3].id);
+    const story = getButtonByText(container, "あらすじ");
+    expect(story.getAttribute("aria-expanded")).toBe("false");
+    expect(info?.textContent).not.toContain("冒頭");
+    await click(story, dom);
+    expect(story.getAttribute("aria-expanded")).toBe("true");
+    expect(story.textContent).toContain("閉じる");
+    expect(info?.querySelector(".novel-summary-story")?.textContent).toBe("冒頭\n末尾");
+    await click(story, dom);
+    expect(story.getAttribute("aria-expanded")).toBe("false");
+    expect(info?.textContent).not.toContain("冒頭");
+    expect(container.querySelector(".episode-block")).toBeNull();
+
+    const management = getButtonByText(container, "作品管理");
+    expect(management.getAttribute("aria-expanded")).toBe("false");
+    await click(management, dom);
+    expect(management.getAttribute("aria-expanded")).toBe("true");
+    expect(getButtonByText(container, "書籍情報").getAttribute("aria-expanded")).toBe("false");
+    expect(tabs[3].getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(1);
+    expect(container.querySelector(".toc-management")?.textContent).not.toContain("取得を再開");
+    expect(buttonWithLabel(container, "表示タイトルを編集").disabled).toBe(false);
+
+    await click(tabs[0], dom);
+    expect(container.querySelector(".toc-management")).toBeNull();
+    expect(container.querySelector(".episode-block")).not.toBeNull();
+    await click(buttonWithLabel(container, "作品詳細を閉じる"), dom);
+    expect(props.onBackToLibrary).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+  });
+
+  it("PC は未取得があるときに取得を再開でき、1ページならページ切り替えを省く", async () => {
+    const defaults = createProps();
+    const props = createProps({
+      isMobileLibraryViewport: false,
+      currentNovel: { ...defaults.currentNovel, savedEpisodes: 11 },
+      tocPagination: { currentPage: 1, totalPages: 1, startItemNumber: 1, endItemNumber: 18, totalItems: 18 }
+    });
+    const { container, root, dom } = await renderPanel(props);
+    expect(container.querySelector(".episode-block .list-pagination")).toBeNull();
+    await click(getButtonByText(container, "作品情報"), dom);
+    const actions = getButtonByText(container, "作品管理");
+
+    await click(actions, dom);
+    await click(getButtonByText(container, "取得を再開"), dom);
+    expect(props.onResumeNovel).toHaveBeenCalledWith("n1");
+    expect(actions.getAttribute("aria-expanded")).toBe("true");
+    await click(getButtonByText(container, "更新"), dom);
+    expect(props.onUpdateNovel).toHaveBeenCalledOnce();
+    await click(getButtonByText(container, "削除"), dom);
+    expect(props.onRemoveNovel).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+  });
+
+  it("PC では EPUB の作品操作に巻の管理を表示し、更新・再開を表示しない", async () => {
+    const props = createProps({
+      isMobileLibraryViewport: false,
+      toc: { ...createProps().toc, site: "epub", fetcherWorkId: "epub-1" },
+      onVolumesChanged: vi.fn()
+    });
+    const { container, root, dom } = await renderPanel(props);
+    await click(getButtonByText(container, "作品情報"), dom);
+    await click(getButtonByText(container, "作品管理"), dom);
+    const buttons = container.querySelectorAll(".toc-management > div > button");
+    expect(Array.from(buttons, (button) => button.textContent)).toEqual(["巻を管理", "削除"]);
+    await click(getButtonByText(container, "作品管理"), dom);
+    expect(container.querySelector(".toc-management")?.parentElement?.hidden).toBe(true);
+    await act(async () => root.unmount());
+  });
+
+  it("モバイルでも目次、栞、作品メモ、作品情報の4タブで主要操作を処理する", async () => {
     const props = createProps();
     const { container, root, dom } = await renderPanel(props);
 
+    const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
+    expect(tabs.map((tab) => tab.firstChild?.textContent)).toEqual(["目次", "栞", "作品メモ", "作品情報"]);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector(".toc-item.selected .toc-status")?.textContent).toBe("最終既読");
     expect(container.textContent).toContain("小説A");
     expect(container.textContent).toContain("最終既読");
     expect(container.textContent).toContain("最新栞");
@@ -226,8 +324,11 @@ describe("TocPanel", () => {
     expect(container.querySelector(".bookmark-block")).toBeNull();
 
     await click(getButtonByText(container, "ライブラリへ"), dom);
-    await click(getButtonByText(container, "すべて表示"), dom);
-    expect(getButtonByText(container, "再開").disabled).toBe(true);
+    await click(tabs[3], dom);
+    await click(getButtonByText(container, "あらすじ"), dom);
+    expect(container.textContent).toContain("あらすじはありません。");
+    await click(getButtonByText(container, "作品管理"), dom);
+    expect(container.querySelector(".toc-management")?.textContent).not.toContain("取得を再開");
     await click(getButtonByText(container, "更新"), dom);
     await click(getButtonByText(container, "削除"), dom);
     await click(getButtonByText(container, "書籍情報"), dom);
@@ -243,13 +344,12 @@ describe("TocPanel", () => {
     }
     await click(getButtonByText(container, "開く"), dom);
     await click(bookmarkDeleteButton, dom);
-    await click(getButtonByText(container, "話"), dom);
+    await click(tabs[0], dom);
     await click(getButtonByText(container, "前へ"), dom);
     await click(getButtonByText(container, "次へ"), dom);
     await click(getButtonByText(container, "第一章 - 第12話"), dom);
 
     expect(props.onBackToLibrary).toHaveBeenCalledTimes(1);
-    expect(props.onToggleStoryExpanded).toHaveBeenCalledTimes(1);
     expect(props.onResumeNovel).not.toHaveBeenCalled();
     expect(props.onUpdateNovel).toHaveBeenCalledTimes(1);
     expect(props.onRemoveNovel).toHaveBeenCalledTimes(1);
@@ -310,12 +410,13 @@ describe("TocPanel", () => {
     });
   });
 
-  it("作品が切り替わったら話タブへ戻る", async () => {
+  it("作品が切り替わったら目次タブへ戻る", async () => {
     const props = createProps();
     const { container, root, dom } = await renderPanel(props);
 
+    await click(getButtonByText(container, "作品情報"), dom);
     await click(getButtonByText(container, "書籍情報"), dom);
-    expect(container.querySelector(".publication-block")).toBeTruthy();
+    expect(container.querySelector(".publication-block")?.parentElement?.hidden).toBe(false);
 
     await act(async () => {
       root.render(
@@ -357,6 +458,8 @@ describe("TocPanel", () => {
     });
     const { container, root, dom } = await renderPanel(props);
 
+    await click(getButtonByText(container, "作品情報"), dom);
+    await click(getButtonByText(container, "作品管理"), dom);
     const resumeButton = getButtonByText(container, "再開中...");
     expect(resumeButton.disabled).toBe(true);
     await click(resumeButton, dom);
@@ -383,6 +486,8 @@ describe("TocPanel", () => {
     });
     const { container, root, dom } = await renderPanel(props);
 
+    await click(getButtonByText(container, "作品情報"), dom);
+    await click(getButtonByText(container, "作品管理"), dom);
     const resumeButton = getButtonByText(container, "再開");
     expect(resumeButton.disabled).toBe(false);
     await click(resumeButton, dom);
@@ -417,6 +522,8 @@ describe("TocPanel", () => {
     });
     const { container, root, dom } = await renderPanel(props);
 
+    await click(getButtonByText(container, "作品情報"), dom);
+    await click(getButtonByText(container, "作品管理"), dom);
     const resumeButton = getButtonByText(container, "再開");
     expect(resumeButton.disabled).toBe(false);
     await click(resumeButton, dom);
@@ -427,16 +534,18 @@ describe("TocPanel", () => {
     });
   });
 
-  it("初期表示セクションを書籍情報にできる", async () => {
-    const props = createProps({ initialSection: "publications" });
-    const { container, root } = await renderPanel(props);
-
-    expect(container.querySelector(".publication-block")).toBeTruthy();
-    expect(container.querySelector(".episode-block")).toBeNull();
-    expect(container.querySelector(".bookmark-block")).toBeNull();
-
-    await act(async () => {
-      root.unmount();
-    });
+  it("モバイルでは作品情報の中で書籍情報を開閉し、書籍情報のパネルを維持する", async () => {
+    const { container, root, dom } = await renderPanel(createProps());
+    await click(getButtonByText(container, "作品情報"), dom);
+    const button = getButtonByText(container, "書籍情報");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    await click(button, dom);
+    const publications = container.querySelector(".publication-block");
+    expect(publications?.parentElement?.hidden).toBe(false);
+    await click(button, dom);
+    expect(publications?.parentElement?.hidden).toBe(true);
+    await click(button, dom);
+    expect(container.querySelector(".publication-block")).toBe(publications);
+    await act(async () => root.unmount());
   });
 });

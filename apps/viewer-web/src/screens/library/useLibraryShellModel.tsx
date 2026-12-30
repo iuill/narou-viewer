@@ -1,25 +1,18 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { useNovelPublications } from "../../hooks/useNovelPublications";
-import type { ReaderRouteControllerProps } from "../../routes/ReaderRouteController";
 import { formatDate } from "../../shared/date";
 import type { LibraryScreenShellProps, LibraryShellProps } from "../LibraryShell";
 import type { useFetcherLibraryModel } from "./useFetcherLibraryModel";
-import type { useLibraryShellPanels } from "./useLibraryShellPanels";
 
 type LibraryPanelProps = LibraryScreenShellProps["libraryPanelProps"];
 type TocPanelProps = NonNullable<LibraryScreenShellProps["tocPanelProps"]>;
 type MobileLibraryPanel = LibraryScreenShellProps["activeMobileLibraryPanel"];
-type MobileHomeTab = LibraryScreenShellProps["mobileHomeTab"];
 type FetcherLibraryModel = ReturnType<typeof useFetcherLibraryModel>;
-type LibraryShellPanels = ReturnType<typeof useLibraryShellPanels>;
 type NovelPublicationsModel = ReturnType<typeof useNovelPublications>;
 
 type UseLibraryShellModelInput = {
   activeMobileLibraryPanel: MobileLibraryPanel;
-  aiGeneration: Pick<LibraryShellProps, "aiGeneration"> & {
-    workspaceProps: LibraryScreenShellProps["aiGenerationWorkspaceProps"];
-    workspaceRef: LibraryScreenShellProps["aiGenerationWorkspaceRef"];
-  };
+  aiGeneration: LibraryShellProps["aiGeneration"];
   clientUpdateRequired: LibraryShellProps["status"]["clientUpdateRequired"];
   currentNovel: TocPanelProps["currentNovel"];
   error: LibraryShellProps["status"]["error"];
@@ -31,12 +24,10 @@ type UseLibraryShellModelInput = {
   isMobileLibraryViewport: boolean;
   isNovelLoading: boolean;
   isShowingAllBookmarks: boolean;
-  isTocStoryExpanded: boolean;
+  libraryControls: LibraryPanelProps["libraryControls"];
   libraryFilterQuery: LibraryPanelProps["libraryFilterQuery"];
   libraryNotice: LibraryPanelProps["libraryNotice"];
   libraryPagination: LibraryPanelProps["libraryPagination"];
-  mobileDetailInitialSection: TocPanelProps["initialSection"];
-  mobileHomeTab: MobileHomeTab;
   novelPublications: NovelPublicationsModel;
   novelsCount: number;
   onBackToLibrary: () => void;
@@ -44,30 +35,16 @@ type UseLibraryShellModelInput = {
   onDeleteBookmark: TocPanelProps["onDeleteBookmark"];
   onLibraryFilterQueryChange: LibraryPanelProps["onLibraryFilterQueryChange"];
   onLibraryPageChange: LibraryPanelProps["onLibraryPageChange"];
-  onMobileHomeTabChange: LibraryScreenShellProps["onMobileHomeTabChange"];
   onOpenBookmark: TocPanelProps["onOpenBookmark"];
   onOpenEpisode: TocPanelProps["onOpenEpisode"];
   onOpenLastRead: TocPanelProps["onOpenLastRead"];
-  onOpenNovelPublications: (novelId: string) => void;
-  onSelectNovel: ReaderRouteControllerProps["onSelectNovel"];
-  panels: LibraryShellPanels;
+  onOpenNovelToc: (novelId: string) => void;
+  onSelectNovel: LibraryPanelProps["onSelectNovel"];
   readerBookmarks: Pick<TocPanelProps, "bookmarks" | "latestBookmark" | "pendingBookmarkId" | "visibleBookmarks">;
-  readerToc: Pick<
-    TocPanelProps,
-    | "preferFriendlyEpisodeLabels"
-    | "selectedEpisodeIndex"
-    | "toc"
-    | "tocPagination"
-    | "tocStoryText"
-    | "visibleTocEpisodes"
-  > & {
-    isTocStoryTruncated: boolean;
-  };
+  readerToc: Pick<TocPanelProps, "preferFriendlyEpisodeLabels" | "toc" | "tocPagination" | "visibleTocEpisodes">;
   runtimeStatus: LibraryShellProps["status"]["runtimeStatus"];
   runtimeStatusLabel: string;
   setIsShowingAllBookmarks: Dispatch<SetStateAction<boolean>>;
-  setIsTocStoryExpanded: Dispatch<SetStateAction<boolean>>;
-  setMobileHomeTab: Dispatch<SetStateAction<MobileHomeTab>>;
   setTocPage: TocPanelProps["onTocPageChange"];
   selectedNovelId: string | null;
   viewerBuildCommitDate: string;
@@ -89,12 +66,10 @@ export function useLibraryShellModel({
   isMobileLibraryViewport,
   isNovelLoading,
   isShowingAllBookmarks,
-  isTocStoryExpanded,
+  libraryControls,
   libraryFilterQuery,
   libraryNotice,
   libraryPagination,
-  mobileDetailInitialSection,
-  mobileHomeTab,
   novelPublications,
   novelsCount,
   onBackToLibrary,
@@ -102,48 +77,30 @@ export function useLibraryShellModel({
   onDeleteBookmark,
   onLibraryFilterQueryChange,
   onLibraryPageChange,
-  onMobileHomeTabChange,
   onOpenBookmark,
   onOpenEpisode,
   onOpenLastRead,
-  onOpenNovelPublications,
+  onOpenNovelToc,
   onSelectNovel,
-  panels,
   readerBookmarks,
   readerToc,
   runtimeStatus,
   runtimeStatusLabel,
   selectedNovelId,
   setIsShowingAllBookmarks,
-  setIsTocStoryExpanded,
-  setMobileHomeTab,
   setTocPage,
   viewerBuildCommitDate,
   viewerBuildSummary,
   visibleLibraryNovels
 }: UseLibraryShellModelInput): LibraryShellProps {
-  function handleScrollToQueueProgress() {
-    setMobileHomeTab("download");
-    window.requestAnimationFrame(() => {
-      document.getElementById("library-queue-progress")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-      });
-    });
-    panels.queue.setIsOpen(false);
-  }
-
   return {
-    aiGeneration: aiGeneration.aiGeneration,
+    aiGeneration,
+    onBackToLibrary,
     isMobileLibraryViewport,
     libraryScreenProps: {
       activeMobileLibraryPanel,
-      aiGenerationWorkspaceRef: aiGeneration.workspaceRef,
-      aiGenerationWorkspaceProps: aiGeneration.workspaceProps,
       isInitialLoading,
       isMobileLibraryViewport,
-      mobileHomeTab,
-      onMobileHomeTabChange,
       libraryPanelProps: {
         activeFetcherTaskEntries: fetcher.activeFetcherTaskEntries,
         activeFetcherTasksCount: fetcher.activeFetcherTasks.length,
@@ -152,11 +109,11 @@ export function useLibraryShellModel({
         downloadForce: fetcher.downloadForce,
         downloadTarget: fetcher.downloadTarget,
         filteredNovelsCount,
-        isDownloadComposerOpen: fetcher.isDownloadComposerOpen,
         isDownloadDropActive: fetcher.isDownloadDropActive,
         isDownloadSubmitting: fetcher.isDownloadSubmitting,
         isLibraryExporting: fetcher.isLibraryExporting,
         isLibraryImporting: fetcher.isLibraryImporting,
+        libraryControls,
         libraryFilterQuery,
         libraryNotice,
         libraryPagination,
@@ -164,15 +121,10 @@ export function useLibraryShellModel({
         fetcherStatusCheckedAt: fetcher.fetcherStatusCheckedAt,
         fetcherStatusError: fetcher.fetcherStatusError,
         fetcherTaskEntries: fetcher.fetcherTaskEntries,
-        mobileHomeTab: isMobileLibraryViewport ? (mobileHomeTab === "download" ? "download" : "library") : undefined,
         novelsCount,
         onClearLibraryFilter,
         onCoversUpdated: novelPublications.reloadCovers,
         onEpubImported: fetcher.handleEpubImported,
-        onCloseDownloadComposer: () => {
-          fetcher.setIsDownloadComposerOpen(false);
-          fetcher.setIsDownloadDropActive(false);
-        },
         onDownloadDragEnter: (event) => {
           event.preventDefault();
           fetcher.setIsDownloadDropActive(true);
@@ -198,36 +150,26 @@ export function useLibraryShellModel({
         onResumeFetcherTask: fetcher.handleResumeFetcherTask,
         onLibraryFilterQueryChange,
         onLibraryPageChange,
-        onOpenNovelPublications: isMobileLibraryViewport ? onOpenNovelPublications : undefined,
+        onOpenLastRead,
+        onOpenNovelToc: isMobileLibraryViewport ? onOpenNovelToc : undefined,
         onResumeNovel: fetcher.handleResumeNovel,
         onSelectNovel,
-        onToggleDownloadComposer: () => {
-          if (isMobileLibraryViewport) {
-            setMobileHomeTab("download");
-            fetcher.setIsDownloadDropActive(false);
-            return;
-          }
-          fetcher.setIsDownloadComposerOpen((current) => !current);
-          fetcher.setIsDownloadDropActive(false);
-        },
         queueStatusLabel: fetcher.queueStatusLabel,
         resumingNovelIds: fetcher.fetcherActionBusyNovelIds,
         resumableNovels: fetcher.resumableNovels,
         selectedNovelId,
-        showStoryAction: isMobileLibraryViewport,
-        onUpdateNovel: fetcher.handleUpdateNovel,
+        onUpdateNovels: fetcher.handleUpdateNovels,
         updatableNovels: fetcher.updatableNovels,
         updatingNovelIds: fetcher.fetcherActionBusyNovelIds,
         visibleLibraryNovels
       },
       tocPanelProps:
-        isMobileLibraryViewport && activeMobileLibraryPanel !== "details"
+        !selectedNovelId || (isMobileLibraryViewport && activeMobileLibraryPanel !== "details")
           ? null
           : {
               bookmarks: readerBookmarks.bookmarks,
               currentNovel,
               episodeDisplayLookup,
-              initialSection: isMobileLibraryViewport ? mobileDetailInitialSection : "episodes",
               isMobileLibraryViewport,
               isNovelActionSubmitting:
                 fetcher.isNovelActionSubmitting || (currentNovel ? fetcher.fetcherActionBusyNovelIds.has(currentNovel.novelId) : false),
@@ -251,8 +193,6 @@ export function useLibraryShellModel({
               },
               isResumeSubmitting: currentNovel ? fetcher.fetcherActionBusyNovelIds.has(currentNovel.novelId) : false,
               isShowingAllBookmarks,
-              isTocStoryExpanded,
-              isTocStoryTruncated: readerToc.isTocStoryTruncated,
               latestBookmark: readerBookmarks.latestBookmark,
               novelsCount,
               onBackToLibrary,
@@ -264,15 +204,12 @@ export function useLibraryShellModel({
               onResumeNovel: fetcher.handleResumeNovel,
               onTocPageChange: setTocPage,
               onToggleShowingAllBookmarks: () => setIsShowingAllBookmarks((current) => !current),
-              onToggleStoryExpanded: () => setIsTocStoryExpanded((current) => !current),
               onUpdateNovel: fetcher.handleUpdateCurrentNovel,
               pendingBookmarkId: readerBookmarks.pendingBookmarkId,
               preferFriendlyEpisodeLabels: readerToc.preferFriendlyEpisodeLabels,
-              selectedEpisodeIndex: readerToc.selectedEpisodeIndex,
               onVolumesChanged: fetcher.handleVolumesChanged,
-              toc: readerToc.toc,
+              toc: readerToc.toc?.novelId === selectedNovelId ? readerToc.toc : null,
               tocPagination: readerToc.tocPagination,
-              tocStoryText: readerToc.tocStoryText,
               visibleBookmarks: readerBookmarks.visibleBookmarks,
               visibleTocEpisodes: readerToc.visibleTocEpisodes
             }
@@ -286,28 +223,20 @@ export function useLibraryShellModel({
       fetcherTasksPausedCount: fetcher.fetcherTasks?.pausedCount ?? 0,
       fetcherTasksInterruptedCount: fetcher.fetcherTasks?.interruptedCount ?? 0,
       fetcherUpdateNotice: fetcher.fetcherUpdateNotice,
-      hasActiveFetcherTasks: fetcher.hasFetcherTaskActivity,
       hasFetcherStatus: fetcher.hasFetcherStatus,
-      isOpen: panels.queue.isOpen,
-      onScrollToQueueProgress: handleScrollToQueueProgress,
-      panelRef: panels.queue.panelRef,
       queuedTaskPreviewEntries: fetcher.queuedTaskPreviewEntries,
       queueStatusLabel: fetcher.queueStatusLabel,
       pausedFetcherTaskPreviewEntries: fetcher.pausedFetcherTaskPreviewEntries,
       interruptedFetcherTaskPreviewEntries: fetcher.interruptedFetcherTaskPreviewEntries,
       recentFailedFetcherTaskPreviewEntries: fetcher.recentFailedFetcherTaskPreviewEntries,
-      setIsOpen: panels.queue.setIsOpen
     },
     status: {
       clientUpdateRequired,
       error,
       formatDate,
       googleBooksConfigNotice,
-      isOpen: panels.status.isOpen,
-      panelRef: panels.status.panelRef,
       runtimeStatus,
       runtimeStatusLabel,
-      setIsOpen: panels.status.setIsOpen,
       viewerBuildCommitDate,
       viewerBuildSummary
     }

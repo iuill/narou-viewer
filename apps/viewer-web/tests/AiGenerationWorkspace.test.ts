@@ -61,7 +61,6 @@ function createProps(overrides: WorkspaceOverrides = {}): WorkspaceProps {
     aiGenerationSummaryLabel: overrides.aiGenerationSummaryLabel ?? "既定: Default",
     aiGenerationNotice: overrides.aiGenerationNotice ?? "AI機能設定を見直してください。",
     onOpenView: overrides.onOpenView ?? vi.fn(),
-    onClose: overrides.onClose ?? vi.fn(),
     settingsViewProps: {
       aiGenerationSettingsError: "設定の読み込みに失敗しました。",
       aiGenerationPreferredMode: "llm",
@@ -174,8 +173,13 @@ function installDom(): JSDOM {
   return dom;
 }
 
-async function renderWorkspace(props: WorkspaceProps): Promise<{ container: HTMLElement; root: Root; dom: JSDOM }> {
+async function renderWorkspace(props: WorkspaceProps, compact = false): Promise<{ container: HTMLElement; root: Root; dom: JSDOM }> {
   const dom = installDom();
+  if (compact) {
+    Object.defineProperty(dom.window, "matchMedia", {
+      value: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    });
+  }
   const container = dom.window.document.getElementById("root");
 
   if (!container) {
@@ -273,6 +277,28 @@ afterEach(() => {
 });
 
 describe("AiGenerationWorkspace", () => {
+  it("狭い画面では現在の画面をセレクトに表示し、選択した項目だけを開く", async () => {
+    const props = createProps({ activeView: "jobs" });
+    const { container, root, dom } = await renderWorkspace(props, true);
+    expect(container.querySelector("nav, [role=tablist]")).toBeNull();
+    const picker = container.querySelector<HTMLSelectElement>('select[aria-label="AI機能の画面"]');
+    if (!picker) throw new Error("AI機能の画面を切り替えるセレクトがありません");
+    expect(picker.value).toBe("jobs");
+    expect(Array.from(picker.options, (option) => option.label)).toEqual([
+      "AI処理の履歴", "利用状況", "設定", "生成テスト（開発者向け）"
+    ]);
+    expect(props.onOpenView).not.toHaveBeenCalled();
+    await changeSelect(picker, "usage", dom);
+    expect(props.onOpenView).toHaveBeenCalledExactlyOnceWith("usage");
+    await act(async () => {
+      root.render(createElement(AiGenerationWorkspace, { ...props, activeView: "usage" }));
+    });
+    expect(picker.value).toBe("usage");
+    expect(picker.getAttribute("aria-controls")).toBe("ai-workspace-panel-usage");
+    expect(container.querySelector("#ai-workspace-panel-usage")?.hasAttribute("hidden")).toBe(false);
+    await act(async () => root.unmount());
+  });
+
   it.each([
     ["isAiGenerationSettingsLoading", "設定を読み込んでいます。"],
     ["isAiGenerationSettingsSaving", "プロファイル設定を保存しています。"],
@@ -304,22 +330,23 @@ describe("AiGenerationWorkspace", () => {
     expect(container.textContent).toContain("`LLM連携` は viewer-api 内の Go internal AI module から OpenRouter のモデルを使います。");
     expect(container.textContent).toContain("並列処理数");
 
-    const settingsTab = getButtonByText(container, "設定");
-    const playgroundTab = getButtonByText(container, "生成テスト（開発者向け）");
-    expect(settingsTab.getAttribute("role")).toBe("tab");
-    expect(settingsTab.getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector('[role="tablist"], #ai-workspace-view')).toBeNull();
+    const menu = container.querySelector<HTMLElement>('nav[aria-label="AI機能の画面"]');
+    if (!menu) throw new Error("AI機能のメニューがありません");
+    const settingsItem = getButtonByText(menu, "設定");
+    const playgroundItem = getButtonByText(menu, "生成テスト（開発者向け）");
+    expect(settingsItem.getAttribute("aria-current")).toBe("page");
     await act(async () => {
-      settingsTab.focus();
-      settingsTab.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      settingsItem.focus();
+      settingsItem.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     });
-    expect(dom.window.document.activeElement).toBe(playgroundTab);
-    expect(playgroundTab.tabIndex).toBe(0);
-    expect(settingsTab.getAttribute("aria-selected")).toBe("true");
+    expect(dom.window.document.activeElement).toBe(playgroundItem);
+    expect(settingsItem.getAttribute("aria-current")).toBe("page");
+    expect(playgroundItem.hasAttribute("aria-current")).toBe(false);
     expect(props.onOpenView).not.toHaveBeenCalled();
-    const settingsPanel = dom.window.document.getElementById(settingsTab.getAttribute("aria-controls") ?? "");
+    const settingsPanel = dom.window.document.getElementById(settingsItem.getAttribute("aria-controls") ?? "");
     expect(settingsPanel?.hidden).toBe(false);
-    await click(playgroundTab, dom);
-    await click(getButtonByText(container, "閉じる"), dom);
+    await click(playgroundItem, dom);
     const heuristicMode = getButtonByText(container, "ヒューリスティック");
     expect(getButtonByText(container, "LLM連携").getAttribute("aria-pressed")).toBe("true");
     expect(heuristicMode.getAttribute("aria-pressed")).toBe("false");
@@ -360,7 +387,6 @@ describe("AiGenerationWorkspace", () => {
     await submitForm(form, dom);
 
     expect(props.onOpenView).toHaveBeenCalledWith("playground");
-    expect(props.onClose).toHaveBeenCalledTimes(1);
     expect(props.settingsViewProps.onAiGenerationPreferredModeChange).toHaveBeenCalledWith("heuristic");
     expect(props.settingsViewProps.onToggleAiGenerationHelp).toHaveBeenCalledWith("preferredMode");
     expect(props.settingsViewProps.onToggleAiGenerationHelp).toHaveBeenCalledWith("parallelRequestConcurrency");
@@ -566,7 +592,7 @@ describe("AiGenerationWorkspace", () => {
     expect(container.textContent).toContain("小説A");
     expect(container.textContent).toContain("rate limited");
 
-    expect(getButtonByText(container, "AI処理の履歴").getAttribute("aria-selected")).toBe("true");
+    expect(getButtonByText(container, "AI処理の履歴").getAttribute("aria-current")).toBe("page");
     expect(getButtonByText(container, "失敗 1").getAttribute("aria-pressed")).toBe("true");
     expect(getButtonByText(container, "進行中 2").getAttribute("aria-pressed")).toBe("false");
     await click(getButtonByText(container, "進行中 2"), dom);

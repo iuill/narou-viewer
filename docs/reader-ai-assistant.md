@@ -61,7 +61,7 @@
 - `POST /api/library/novels/{novelId}/reader-assistant/chat/stream`
   - `application/x-ndjson` で `status`、`tool_call`、`tool_result`、`result`、`error` を返す。
 - request の `currentEpisodeIndex` は実際に開いている話、`spoilerBoundaryEpisodeIndex` は参照上限を表す。response の `currentEpisodeIndex` は実際の現在話、`maxEpisodeIndex` は参照上限を表す。
-- 読書AIの run / request 単位の usage は AI機能ワークスペースの「読書AI利用統計」で確認できる。
+- 読書AIの run / request 単位の usage は、ライブラリの「管理」→「AI機能」→「利用状況」で「表示する機能」を「読書AI」に絞って確認できる。
 
 ## テスト観点
 

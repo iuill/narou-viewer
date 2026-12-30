@@ -160,6 +160,40 @@ describe("useReaderStateSync", () => {
     vi.restoreAllMocks();
   });
 
+  it("採用した読書位置の保存日時を作品一覧へ反映し、未読に戻したら既読日を消す", async () => {
+    installDom();
+    let sync!: HookResult;
+    let novels!: NovelSummary[];
+    await act(async () => {
+      renderHookHarness({
+        onRender: (result, _, current) => {
+          sync = result;
+          novels = current;
+        }
+      });
+    });
+    const initial = createReaderState();
+    await act(async () => { sync.reconcileIncomingReaderState(initial); });
+    expect(novels[0].lastReadAt).toBe(initial.updatedAt);
+
+    const updatedAt = "2026-06-16T00:00:00Z";
+    vi.mocked(putReaderState).mockResolvedValueOnce(createReaderState({ updatedAt, stateVersion: 2 }));
+    await act(async () => {
+      await sync.putReaderState({ novelId: "novel-a", episodeIndex: "2", position: 12 });
+      sync.reconcileIncomingReaderState(initial);
+    });
+    expect(novels[0].lastReadAt).toBe(updatedAt);
+
+    vi.mocked(putReaderState).mockResolvedValueOnce(createReaderState({
+      updatedAt: "2026-06-17T00:00:00Z", stateVersion: 3, lastReadEpisodeIndex: null
+    }));
+    await act(async () => {
+      await sync.putReaderState({ novelId: "novel-a", episodeIndex: null, position: 0 });
+    });
+    expect(novels[0].lastReadAt).toBeNull();
+    expect(novels[0].lastReadEpisodeIndex).toBeNull();
+  });
+
   it("serializes per-novel saves and uses the latest acknowledged version", async () => {
     installDom();
     const initialState = createReaderState({ stateVersion: 1, position: 12 });

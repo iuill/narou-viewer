@@ -100,6 +100,7 @@ func (f fakePublications) ListByNovelIDs(novelIDs []string) (map[string]publicat
 
 func TestListNovelsEnrichesAndSortsByActivity(t *testing.T) {
 	activityAt := "2026-06-02T00:00:00.000Z"
+	readAt := "2026-06-01T00:00:00.000Z"
 	lastRead := "2"
 	service := NewService(
 		fakeLibrary{
@@ -113,7 +114,7 @@ func TestListNovelsEnrichesAndSortsByActivity(t *testing.T) {
 		},
 		fakeState{
 			readingStates: map[string]store.ReadingState{
-				"novel-a": {NovelID: "novel-a", LastReadEpisodeIndex: &lastRead, UpdatedAt: &activityAt},
+				"novel-a": {NovelID: "novel-a", LastReadEpisodeIndex: &lastRead, UpdatedAt: &readAt},
 				"novel-b": {NovelID: "novel-b", UpdatedAt: &activityAt},
 			},
 			bookmarks: map[string][]store.Bookmark{
@@ -139,6 +140,12 @@ func TestListNovelsEnrichesAndSortsByActivity(t *testing.T) {
 		t.Fatalf("same activity timestamp should be sorted by novelId: %+v", result.Novels)
 	}
 	novel := result.Novels[0]
+	if novel.LastReadAt == nil || *novel.LastReadAt != readAt || novel.LastActivityAt == nil || *novel.LastActivityAt != activityAt {
+		t.Fatalf("a newer download should not replace the reading timestamp: %+v", novel)
+	}
+	if result.Novels[1].LastReadAt != nil {
+		t.Fatalf("unread novel has lastReadAt = %q, want nil", *result.Novels[1].LastReadAt)
+	}
 	if novel.BookmarkCount != 1 || novel.LatestBookmarkEpisodeIndex == nil || *novel.LatestBookmarkEpisodeIndex != "3" {
 		t.Fatalf("bookmark summary should be populated: %+v", novel)
 	}

@@ -10,7 +10,7 @@ ISBN13 を手動登録すると、NDL サーチで書誌を確認し、Open Libr
 
 ## ライブラリの表示タイトル
 
-作品詳細の「表示タイトルを編集」から、書籍や ISBN がなくても一覧と詳細の表示タイトルを指定できる。空欄で保存すると取得元のタイトルに戻る。取得元を更新しても表示タイトルは維持する。検索は両方が対象。保存容量の表示にも表示タイトルを使い、作品の削除確認には原題を併記する。表示タイトルは定型・AI 表紙のタイトル初期値として書誌名より優先する。保存済み画像は変更しない。
+作品詳細の「作品情報」タブで「作品管理」を開き、「表示タイトルを編集」を選ぶ。書籍や ISBN がなくても一覧と詳細の表示タイトルを指定できる。空欄で保存すると取得元のタイトルに戻る。取得元を更新しても表示タイトルは維持する。検索は両方が対象。保存容量の表示にも表示タイトルを使い、作品の削除確認には原題を併記する。表示タイトルは定型・AI 表紙のタイトル初期値として書誌名より優先する。保存済み画像は変更しない。
 
 `PUT /api/library/novels/{novelId}/publications/display-title` は `{"displayTitle":"表示タイトル"}`（空文字を含む500文字以内の1行）を受け取り、更新後の書籍情報を返す。一覧と書籍情報の `displayTitle` は未設定時に省略する。元の `title` は維持する。書籍情報の YAML v1 に作品単位の任意項目 `display_title` として保存する。
 
@@ -33,7 +33,7 @@ ISBN13 を手動登録すると、NDL サーチで書誌を確認し、Open Libr
 
 - `data/state/publications.yaml` に作品ごとの `entries` と `display_cover_entry_id` を保存する。
 - `kind` は `novel` と `comic` の 2 種類に限定する。ただし同じ `kind` の entry は複数持てる。
-- 作品詳細画面の `書籍情報` タブで、小説版 / コミック版ごとに複数カードを表示する。
+- 作品詳細の「書籍情報」では、小説版 / コミック版ごとに複数カードを表示する。
 - ISBN13 を手動登録すると、サーバー側で NDL サーチ OpenSearch の ISBN lookup を行い、取得できた title / creator / publisher / issued / detail link を書誌情報として保存する。
 - Google Books による補完時は `q=isbn:<isbn13>` lookup を行い、imageLinks と Google Books link、NDL で不足した補助書誌を保存する。
 - 各提供元の一時障害で手動 ISBN 登録自体を失敗させない。外部補完失敗は entry の warning として保存し、取得できた provider metadata だけを表示する。
@@ -41,17 +41,16 @@ ISBN13 を手動登録すると、NDL サーチで書誌を確認し、Open Libr
 - YAML には画像 URL のみ保存する。Google Books の画像は従来どおり直接参照する。
 - `PUBLICATION_PROVIDER_NDL_ENABLED=0` の場合は NDL lookup を行わない。
 - Web UI 保存値と `GOOGLE_BOOKS_API_KEY` の両方が未設定の場合は Google Books へ通信せず、Google Books 補完は warning として扱う。
-- Google Books API key 未設定かつ Google Books provider 有効時は `/api/system/status` でも warning を返し、トップ画面の動作状況 warning として表示する。
+- Google Books API key 未設定かつ Google Books provider 有効時は `/api/system/status` でも warning を返し、トップ画面の「管理」→「動作状況」に警告を表示する。
 - `PUBLICATION_PROVIDER_OPEN_LIBRARY_ENABLED=0` で Open Library の取得・表示・一括更新を無効にできる。無効な提供元の既存画像 URL は YAML に残し、API の表示用 URL から除外する。
 - `NDL_SEARCH_API_BASE_URL` と `GOOGLE_BOOKS_API_BASE_URL` はテストや検証で endpoint を差し替える場合だけ使う。
 - 書籍情報内の表紙を押すと、同じ画像を画面に収まる大きさで表示する。右上の「×」、外側のクリック・タップ、Esc で戻る。
 - UI では、NDLサーチ API を用いた metadata であることを明記し、Google Books 由来の表紙・書誌情報には Google Books へのリンク付き attribution を表示する。
 - ライブラリ一覧では Google Books attribution は一覧単位にまとめ、Google Books 由来の各カバーには出典リンク一覧から個別の Google Books link を持たせる。
 - ライブラリ一覧に表示するカバーは、ユーザーが `displayCoverEntryId` として選択できる。未選択時は表紙ありの entry から小説版、コミック版の順に deterministic fallback する。
-- 作品詳細では `話 / 書籍情報 / 栞` のタブで補助情報を切り替え、初期表示は読書導線を優先して `話` とする。
-- ISBN 追加後も `書籍情報` タブを開いたまま、追加されたカードの表紙欄を表示し、ライブラリ一覧の代表カバーはバックグラウンドで更新する。
-- タブレット・スマホではライブラリカードの `書籍情報` ボタンから詳細画面の `書籍情報` タブへ直接移動できる。
-- 書籍情報と栞は、50 話単位の話一覧の下に埋もれないよう、同じ位置のタブから切り替えて表示する。
+- 同じページに表紙のある作品とない作品が混在するときは、表紙のない作品に本のアイコンを表示してタイトルの位置を揃える。どの作品にも表紙がないページでは表紙欄を省く。
+- 画面幅が 1000px を超える場合は作品名、1000px 以下の場合は作品の右側にある「目次」を選んで作品詳細を開く。「作品情報」タブであらすじの下にある「書籍情報」の行を押すと、その場で書籍情報を開閉できる。
+- ISBN 追加後も「書籍情報」を開いたまま、追加されたカードの表紙欄を表示し、ライブラリ一覧の代表カバーはバックグラウンドで更新する。
 
 ## 手動表紙と表紙の作成
 
@@ -66,7 +65,7 @@ ISBN13 を手動登録すると、NDL サーチで書誌を確認し、Open Libr
 
 ## 一括更新とキャッシュ
 
-- トップ画面の「管理」→「表紙を一括更新」で対象数を確認し、「更新を開始」を押す。非表示と手動表紙を除く登録済み ISBN を重複なく順に Open Library に送る。表紙未登録の書籍も含む。Google Books と NDL には問い合わせない。
+- トップ画面の「管理」を押し、「ライブラリ管理」タブ（狭い画面では「管理」）で「表紙を一括更新」を開く。対象数を確認し、「更新を開始」を押す。非表示と手動表紙を除く登録済み ISBN を重複なく順に Open Library に送る。表紙未登録の書籍も含む。Google Books と NDL には問い合わせない。
 - 取得できた場合だけ同じ ISBN の有効な書籍の表紙と出典・確認日時を更新する。書誌と一覧の選択は維持する。未収録や失敗時は元のデータを保持する。途中停止しても更新済みの分は残る。処理中は画面を開いておく。
 - 既存の Google 表紙は自動移行しない。Google Books 無効時は未移行分が表示されず、該当する書籍情報に一括更新への案内（警告コード `google_books_cover_disabled`）を表示する。更新に成功すると元の表紙 URL は置き換わる。
 - 個人用サーバー向け。登録時・表示時・一括更新時で同じメモリキャッシュを使い、有効期限内は再利用する。public の応答は max-age（未指定時は Expires）と Date・Age を考慮して最長3時間保持する。404 は最長10分で、Cache-Control・Expires・Vary・Age のない404もサーバー内で10分保持する。上限128件、1画像256 KiB。再起動時に消える。ブラウザには残り時間以内の private キャッシュを指定する。

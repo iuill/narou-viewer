@@ -144,7 +144,7 @@ describe("useFetcherLibraryModel", () => {
     mocks.fetcherStatus.tasks = null;
   });
 
-  it("closes the download composer and marks the matched novel busy after starting a download", async () => {
+  it("clears the download form and marks the matched novel busy after starting a download", async () => {
     const requestLibraryReload = vi.fn();
     const setLibraryNotice = vi.fn();
     const onError = vi.fn();
@@ -153,7 +153,6 @@ describe("useFetcherLibraryModel", () => {
     const latest = () => snapshots[snapshots.length - 1];
 
     await act(async () => {
-      latest().setIsDownloadComposerOpen(true);
       latest().setIsDownloadDropActive(true);
       latest().setDownloadTarget("https://ncode.syosetu.com/n1234ab/");
     });
@@ -166,7 +165,6 @@ describe("useFetcherLibraryModel", () => {
       force: false,
       targets: ["https://ncode.syosetu.com/n1234ab/"]
     });
-    expect(latest().isDownloadComposerOpen).toBe(false);
     expect(latest().isDownloadDropActive).toBe(false);
     expect(latest().downloadTarget).toBe("");
     expect(latest().fetcherActionBusyNovelIds.has("novel-1")).toBe(true);
@@ -174,6 +172,43 @@ describe("useFetcherLibraryModel", () => {
     expect(requestLibraryReload).toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith(null);
 
+  });
+
+  it("queues one batch of eligible works and tracks each task independently", async () => {
+    const works = [
+      novels[0],
+      { ...novels[0], novelId: "novel-2", fetcherWorkId: "work-2" },
+      { ...novels[0], novelId: "novel-3", fetcherWorkId: "work-3", site: "epub" }
+    ];
+    const setLibraryNotice = vi.fn();
+    const { snapshots, root } = await renderHookHost({ novels: works, setLibraryNotice });
+    const latest = () => snapshots[snapshots.length - 1];
+    mocks.updateFetcherWorks.mockResolvedValue({ message: "ok", taskIds: ["task-1", "task-2"] });
+    await act(async () => {
+      await latest().handleUpdateNovels(["novel-1", "novel-1", "novel-2", "novel-3"]);
+    });
+    expect(mocks.updateFetcherWorks).toHaveBeenCalledWith({
+      novelIds: ["novel-1", "novel-2"],
+      skipUnchanged: true,
+      forceRedownload: false
+    });
+    expect(setLibraryNotice).toHaveBeenCalledWith("2 作品の更新を受け付けました。");
+    expect(latest().fetcherActionBusyNovelIds).toEqual(new Set(["novel-1", "novel-2"]));
+    await act(async () => {
+      await latest().handleUpdateNovel("novel-2");
+    });
+    expect(mocks.updateFetcherWorks).toHaveBeenCalledOnce();
+    mocks.fetcherStatus.tasks = {
+      running: [], queued: [], interrupted: [], paused: [], recentFailed: [],
+      recentCompleted: [{ id: "task-1", warnings: [] }]
+    } as never;
+    await act(async () => {
+      root.render(createElement(HookHost, {
+        onSnapshot: (snapshot) => snapshots.push(snapshot),
+        overrides: { novels: works }
+      }));
+    });
+    expect(latest().fetcherActionBusyNovelIds).toEqual(new Set(["novel-2"]));
   });
 
   it("removes the current novel through fetcher and clears reader selection/cache", async () => {

@@ -1,4 +1,3 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
 import {
   type FetcherTask,
   formatFetcherTask,
@@ -23,26 +22,21 @@ export type QueuePanelProps = {
   fetcherTasksPausedCount?: number;
   fetcherTasksInterruptedCount?: number;
   fetcherUpdateNotice: string | null;
-  hasActiveFetcherTasks: boolean;
   hasFetcherStatus: boolean;
-  isOpen: boolean;
-  onScrollToQueueProgress: () => void;
-  panelRef: RefObject<HTMLDivElement | null>;
   queuedTaskPreviewEntries: FetcherTaskListEntry[];
   pausedFetcherTaskPreviewEntries?: FetcherTaskListEntry[];
   interruptedFetcherTaskPreviewEntries?: FetcherTaskListEntry[];
   queueStatusLabel: string;
   recentFailedFetcherTaskPreviewEntries: FetcherTaskListEntry[];
-  setIsOpen: Dispatch<SetStateAction<boolean>>;
 };
 
 export type QueuePanelComponentProps = {
   formatDate: (value: string | null) => string;
-  onToggle: () => void;
   queue: QueuePanelProps;
+  onScrollToQueueProgress: () => void;
 };
 
-export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentProps) {
+export function QueuePanel({ formatDate, onScrollToQueueProgress, queue }: QueuePanelComponentProps) {
   const {
     runningFetcherTasks,
     fetcherQueue,
@@ -51,11 +45,7 @@ export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentP
     fetcherTasksFailedCount,
     fetcherTasksPausedCount = 0,
     fetcherTasksInterruptedCount = 0,
-    hasActiveFetcherTasks,
     hasFetcherStatus,
-    isOpen,
-    onScrollToQueueProgress,
-    panelRef,
     queuedTaskPreviewEntries,
     pausedFetcherTaskPreviewEntries = [],
     interruptedFetcherTaskPreviewEntries = [],
@@ -64,102 +54,82 @@ export function QueuePanel({ formatDate, onToggle, queue }: QueuePanelComponentP
   } = queue;
 
   return (
-    <div className="queue-panel" ref={panelRef}>
-      <button
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-        aria-label="取得状況"
-        className={`status-trigger queue-trigger ${fetcherQueue?.running ? "active" : ""}`}
-        onClick={onToggle}
-        type="button"
-      >
-        <span aria-hidden="true" className="status-trigger-icon queue-trigger-icon" />
-        <span className="status-trigger-copy queue-trigger-copy">
+    <section aria-label="取得状況詳細" className="mobile-status-section">
+      <header className="queue-card-header">
+        <div>
           <strong>取得状況</strong>
-          <small>{fetcherQueue?.total ?? 0}</small>
+          <small>{queueStatusLabel}</small>
+        </div>
+        <span>{fetcherStatusCheckedAt ? formatDate(fetcherStatusCheckedAt) : "確認中"}</span>
+      </header>
+      <div className="queue-card-metrics">
+        <span className={`queue-chip ${fetcherQueue?.running ? "active" : ""}`}>
+          実行中: {fetcherQueue?.running ? "yes" : "no"}
         </span>
-      </button>
-      {isOpen ? (
-        <section aria-label="取得状況詳細" className="overlay overlay--popover queue-popover">
-          <header className="queue-card-header">
-            <div>
-              <strong>取得状況</strong>
-              <small>{queueStatusLabel}</small>
-            </div>
-            <span>{fetcherStatusCheckedAt ? formatDate(fetcherStatusCheckedAt) : "確認中"}</span>
-          </header>
-          <div className="queue-card-metrics">
-            <span className={`queue-chip ${fetcherQueue?.running ? "active" : ""}`}>
-              実行中: {fetcherQueue?.running ? "yes" : "no"}
-            </span>
-            <span className="queue-chip">待機: {fetcherQueue?.queued ?? fetcherQueue?.total ?? 0}</span>
-            <span className="queue-chip">一時停止: {fetcherQueue?.paused ?? 0}</span>
-            <span className="queue-chip">中断: {fetcherQueue?.interrupted ?? 0}</span>
-            <span className="queue-chip">worker: {fetcherQueue?.worker ?? 0}</span>
-            <span className="queue-chip">web: {fetcherQueue?.webWorker ?? 0}</span>
+        <span className="queue-chip">待機: {fetcherQueue?.queued ?? fetcherQueue?.total ?? 0}</span>
+        <span className="queue-chip">一時停止: {fetcherQueue?.paused ?? 0}</span>
+        <span className="queue-chip">中断: {fetcherQueue?.interrupted ?? 0}</span>
+        <span className="queue-chip">worker: {fetcherQueue?.worker ?? 0}</span>
+        <span className="queue-chip">web: {fetcherQueue?.webWorker ?? 0}</span>
+      </div>
+      {fetcherStatusError ? <p className="queue-card-message">{fetcherStatusError}</p> : null}
+      {hasFetcherStatus ? (
+        <div className="queue-card-body">
+          <FetcherRunningTasks tasks={runningFetcherTasks} />
+          <div className="queue-card-block">
+            <strong>待機列</strong>
+            {queuedTaskPreviewEntries.length > 0 ? (
+              <ul className="queue-task-list">
+                {queuedTaskPreviewEntries.map((entry) => (
+                  <li key={entry.key}>
+                    {formatFetcherTask(entry.task)}
+                    {formatFetcherTaskStepProgress(entry.task) ? ` (${formatFetcherTaskStepProgress(entry.task)})` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>待機中のタスクはありません。</p>
+            )}
           </div>
-          {fetcherStatusError ? <p className="queue-card-message">{fetcherStatusError}</p> : null}
-          {hasFetcherStatus ? (
-            <div className="queue-card-body">
-              <FetcherRunningTasks tasks={runningFetcherTasks} />
-              <div className="queue-card-block">
-                <strong>待機列</strong>
-                {queuedTaskPreviewEntries.length > 0 ? (
-                  <ul className="queue-task-list">
-                    {queuedTaskPreviewEntries.map((entry) => (
-                      <li key={entry.key}>
-                        {formatFetcherTask(entry.task)}
-                        {formatFetcherTaskStepProgress(entry.task) ? ` (${formatFetcherTaskStepProgress(entry.task)})` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>待機中のタスクはありません。</p>
-                )}
-              </div>
-              <div className="queue-card-block">
-                <strong>一時停止・中断</strong>
-                <p>
-                  一時停止: {fetcherTasksPausedCount} 件 / 中断: {fetcherTasksInterruptedCount} 件
-                </p>
-                {pausedFetcherTaskPreviewEntries.length > 0 || interruptedFetcherTaskPreviewEntries.length > 0 ? (
-                  <ul className="queue-task-list">
-                    {pausedFetcherTaskPreviewEntries.map((entry) => (
-                      <li key={entry.key}>{formatFetcherTask(entry.task)}</li>
-                    ))}
-                    {interruptedFetcherTaskPreviewEntries.map((entry) => (
-                      <li key={entry.key}>{formatFetcherTask(entry.task)}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>再開できるタスクはありません。</p>
-                )}
-              </div>
-              <div className="queue-card-block compact">
-                <strong>直近失敗・中止</strong>
-                <p>{fetcherTasksFailedCount} 件</p>
-                {recentFailedFetcherTaskPreviewEntries.length > 0 ? (
-                  <ul className="queue-task-list">
-                    {recentFailedFetcherTaskPreviewEntries.map((entry) => (
-                      <li key={entry.key}>
-                        {getFetcherTaskTargetLabel(entry.task) ?? "対象未取得"}: {formatFetcherTaskFailure(entry.task)}
-                        {formatFetcherTaskStepProgress(entry.task) ? ` (${formatFetcherTaskStepProgress(entry.task)})` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>失敗履歴はありません。</p>
-                )}
-              </div>
-            </div>
-          ) : null}
-          {hasActiveFetcherTasks ? (
-            <button className="btn btn--tonal queue-detail-button" onClick={onScrollToQueueProgress} type="button">
-              ライブラリで進捗を見る
-            </button>
-          ) : null}
-        </section>
+          <div className="queue-card-block">
+            <strong>一時停止・中断</strong>
+            <p>
+              一時停止: {fetcherTasksPausedCount} 件 / 中断: {fetcherTasksInterruptedCount} 件
+            </p>
+            {pausedFetcherTaskPreviewEntries.length > 0 || interruptedFetcherTaskPreviewEntries.length > 0 ? (
+              <ul className="queue-task-list">
+                {pausedFetcherTaskPreviewEntries.map((entry) => (
+                  <li key={entry.key}>{formatFetcherTask(entry.task)}</li>
+                ))}
+                {interruptedFetcherTaskPreviewEntries.map((entry) => (
+                  <li key={entry.key}>{formatFetcherTask(entry.task)}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>再開できるタスクはありません。</p>
+            )}
+          </div>
+          <div className="queue-card-block compact">
+            <strong>直近失敗・中止</strong>
+            <p>{fetcherTasksFailedCount} 件</p>
+            {recentFailedFetcherTaskPreviewEntries.length > 0 ? (
+              <ul className="queue-task-list">
+                {recentFailedFetcherTaskPreviewEntries.map((entry) => (
+                  <li key={entry.key}>
+                    {getFetcherTaskTargetLabel(entry.task) ?? "対象未取得"}: {formatFetcherTaskFailure(entry.task)}
+                    {formatFetcherTaskStepProgress(entry.task) ? ` (${formatFetcherTaskStepProgress(entry.task)})` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>失敗履歴はありません。</p>
+            )}
+          </div>
+        </div>
       ) : null}
-    </div>
+      <button className="btn btn--tonal queue-detail-button" onClick={onScrollToQueueProgress} type="button">
+        ダウンロードで進捗を見る
+      </button>
+    </section>
   );
 }

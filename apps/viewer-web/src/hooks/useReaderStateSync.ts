@@ -101,6 +101,7 @@ function updateNovelReadingActivity(novels: NovelSummary[], nextReaderState: Rea
     return {
       ...novel,
       lastReadEpisodeIndex: nextReaderState.lastReadEpisodeIndex,
+      lastReadAt: nextReaderState.lastReadEpisodeIndex === null ? null : nextReaderState.updatedAt,
       lastActivityAt: latestTimestamp(novel.lastActivityAt ?? novel.updatedAt, nextReaderState.updatedAt)
     };
   });

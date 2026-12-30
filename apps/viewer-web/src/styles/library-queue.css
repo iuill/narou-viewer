@@ -113,34 +113,6 @@
 }
 
 @media (max-width: 1280px) {
-  .hero {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-
-  .hero-status {
-    justify-items: start;
-    width: 100%;
-  }
-
-  .hero-status-controls {
-    justify-content: flex-start;
-    width: 100%;
-  }
-
-  .status-popover,
-  .queue-popover,
-  .ai-generation-popover {
-    left: 0;
-    right: auto;
-    max-width: calc(100vw - 48px);
-  }
-
-  .hero-version {
-    width: 100%;
-    text-align: left;
-  }
-
   .library-queue-header-meta,
   .library-queue-progress-copy {
     justify-content: flex-start;

@@ -318,7 +318,6 @@ export function useReaderWorkspaceModel({
   const isReaderKeyboardPagingBlocked =
     imageViewer !== null || activeReaderPanel !== null || isReaderOverflowOpen || readerSyncConflict !== null;
   const [isShowingAllBookmarks, setIsShowingAllBookmarks] = useState(false);
-  const [isTocStoryExpanded, setIsTocStoryExpanded] = useState(false);
   const {
     canMoveForwardReaderPage,
     canOpenNextEpisode,
@@ -351,8 +350,6 @@ export function useReaderWorkspaceModel({
     savedReadingStateKey,
     selectedTocPage,
     tocPagination,
-    tocStoryPreview,
-    tocStoryText,
     visibleTocEpisodes
   } = useReaderDerivedState({
     currentNovel,
@@ -363,7 +360,6 @@ export function useReaderWorkspaceModel({
     isEpisodeLayoutReady,
     isEpisodeLoading,
     isReaderModalOpen,
-    isTocStoryExpanded,
     readerState,
     readerSyncConflict,
     readingMode,
@@ -427,11 +423,6 @@ export function useReaderWorkspaceModel({
   // biome-ignore lint/correctness/useExhaustiveDependencies: bookmark expansion resets when the selected novel changes.
   useEffect(() => {
     setIsShowingAllBookmarks(false);
-  }, [selectedNovelId]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: TOC story expansion resets when the selected novel changes.
-  useEffect(() => {
-    setIsTocStoryExpanded(false);
   }, [selectedNovelId]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reader AI state resets when the selected novel changes.
@@ -887,16 +878,12 @@ export function useReaderWorkspaceModel({
       episodeDisplayLookup,
       isNovelLoading,
       isShowingAllBookmarks,
-      isTocStoryExpanded,
       latestBookmark,
       pendingBookmarkId,
       preferFriendlyEpisodeLabels,
       setIsShowingAllBookmarks,
-      setIsTocStoryExpanded,
       setTocPage,
       tocPagination,
-      tocStoryPreview,
-      tocStoryText,
       visibleBookmarks,
       visibleTocEpisodes
     },

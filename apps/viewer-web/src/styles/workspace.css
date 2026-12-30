@@ -2,8 +2,8 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
@@ -13,38 +13,52 @@
   padding: 20px;
 }
 
-@media (max-width: 1240px) {
-  .workspace-grid {
-    grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 1000px) {
-  .workspace-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (width > 1000px) {
   .library-split-shell {
     display: flex;
     flex-direction: column;
     height: 100dvh;
-    padding-bottom: 16px;
+    padding-block: 16px;
   }
 
   .workspace-grid--split {
+    --list-width: clamp(360px, 39%, 540px);
+    --detail-width: calc(100% - var(--list-width) - 16px);
     flex: 1 1 0;
+    grid-template-columns: 100% var(--detail-width);
     grid-template-rows: minmax(0, 1fr);
     min-height: min(16rem, 50dvh);
     align-items: stretch;
+    overflow-x: clip;
+    overflow-clip-margin: 12px;
+  }
+
+  .workspace-grid--split.has-detail {
+    grid-template-columns: var(--list-width) var(--detail-width);
   }
 
   .workspace-grid--split > .panel {
     overflow-y: auto;
+    backdrop-filter: none;
+    padding: var(--space-4);
   }
 
   .workspace-grid--split > .library-panel {
     container-type: inline-size;
+  }
+
+  /* WebKit の sticky 見出しの上に本文が覗かないよう、上の余白は作品名側に持たせる。 */
+  .workspace-grid--split > .toc-panel {
+    padding-top: 0;
+  }
+
+  .workspace-grid--split > .toc-panel > .panel-header {
+    padding-top: var(--space-4);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .workspace-grid--split {
+      transition: grid-template-columns 280ms cubic-bezier(.2, .82, .27, 1);
+    }
   }
 }

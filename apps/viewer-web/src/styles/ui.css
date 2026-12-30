@@ -247,7 +247,7 @@ button.icon-btn:disabled {
   box-shadow: var(--shadow-md);
 }
 
-.overlay.library-download-composer.drag-active {
+.library-download-composer.drag-active {
   outline: 2px solid var(--focus-color);
 }
 
@@ -256,7 +256,6 @@ button.icon-btn:disabled {
 }
 
 dialog.overlay::backdrop,
-.storage-usage-overlay,
 .reader-sync-conflict-backdrop,
 .reader-next-episode-confirm-backdrop,
 .client-update-required-backdrop {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { gotoLibrary, setupLibrarySmokeSuite } from "./library-smoke.helpers";
+import { gotoLibrary, openLibraryCardDetails, openManagementPanel, setupLibrarySmokeSuite } from "./library-smoke.helpers";
 
 setupLibrarySmokeSuite(test);
 
@@ -14,7 +14,7 @@ test("管理から表紙を一括更新し、未収録の件数を確認でき�
     }
   });
   await gotoLibrary(page);
-  await page.getByText("管理", { exact: true }).click();
+  await openManagementPanel(page, "ライブラリ管理");
   await page.getByRole("button", { name: "表紙を一括更新" }).click();
   const dialog = page.getByRole("dialog", { name: "表紙を一括更新" });
   await expect(dialog.getByRole("status")).toContainText("2件");
@@ -29,12 +29,13 @@ test("管理から表紙を一括更新し、未収録の件数を確認でき�
 test("ISBNなしで表紙を作成し、手動表紙を差し替えて解除できる", async ({ page }) => {
   await gotoLibrary(page);
   const card = page.locator(".library-card").first();
-  await card.waitFor();
-  if (await card.getByRole("button", { name: /書籍情報を開く/ }).count()) {
-    await card.getByRole("button", { name: /書籍情報を開く/ }).click();
-  } else {
-    await page.getByRole("tab", { name: /書籍情報/ }).click();
-  }
+  const useTouch = test.info().project.use.hasTouch === true;
+  const info = page.getByRole("tabpanel", { name: "作品情報" });
+  const management = info.getByRole("button", { name: "作品管理" });
+  const publications = info.getByRole("button", { name: /書籍情報/ });
+  await openLibraryCardDetails(card);
+  await page.getByRole("tab", { name: "作品情報" }).click();
+  await management.click();
   const editTitle = page.getByRole("button", { name: "表示タイトルを編集" });
   await editTitle.click();
   const titleDialog = page.getByRole("dialog", { name: "表示タイトルを編集" });
@@ -54,6 +55,9 @@ test("ISBNなしで表紙を作成し、手動表紙を差し替えて解除で�
   await name.fill("旅人の航海記");
   await titleDialog.getByRole("button", { name: "保存" }).click();
   await expect(page.getByRole("heading", { name: "旅人の航海記", exact: true })).toBeVisible();
+  await management.click();
+  await publications.click();
+  await expect(publications).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("button", { name: "小説版の表紙だけ追加" }).click();
   const dialog = page.getByRole("dialog", { name: /小説版の表紙/ });
   await expect(dialog.getByText("旅人の航海記", { exact: true })).toBeVisible();
@@ -82,6 +86,21 @@ test("ISBNなしで表紙を作成し、手動表紙を差し替えて解除で�
   const cover = page.locator(".publication-cover img").first();
   await expect(cover).toHaveAttribute("src", /manual-cover/);
   await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640);
+  if (await page.evaluate(() => window.innerWidth <= 720)) {
+    const actions = page.locator(".publication-card.has-cover form.publication-form").first().getByRole("button");
+    await expect(actions).toHaveText(["更新", "解除", "非表示"]);
+    const bounds = await actions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+    expect(new Set(bounds.map(({ top }) => top)).size).toBe(1);
+    expect(bounds.every(({ width, height }) => width >= 44 && height >= 44)).toBe(true);
+  }
+  if (!useTouch) {
+    await expect(page.locator(".library-card.selected .library-card-cover img")).toHaveAttribute("src", /manual-cover/);
+    await expect(page.locator(".library-card:not(:has(.library-card-cover img))").first()).toBeVisible();
+    const leftEdges = await page.locator(".library-card-title-row strong").evaluateAll((titles) =>
+      titles.map((title) => title.getBoundingClientRect().left)
+    );
+    expect(Math.max(...leftEdges) - Math.min(...leftEdges), "表紙の有無にかかわらず作品名の左端を揃える").toBeLessThan(1);
+  }
   const enlarged = page.getByRole("dialog", { name: "表紙の拡大表示" });
   await cover.click();
   await expect(enlarged).toBeVisible();
@@ -173,6 +192,9 @@ test("ISBNなしで表紙を作成し、手動表紙を差し替えて解除で�
   await dialog.getByRole("button", { name: "手動表紙を削除…" }).click();
   await dialog.getByRole("button", { name: "削除する" }).click();
   await expect(edit).not.toBeVisible();
+  await publications.click();
+  await expect(publications).toHaveAttribute("aria-expanded", "false");
+  await management.click();
   await editTitle.click();
   await expect(name).toHaveValue("旅人の航海記");
   await name.fill("");

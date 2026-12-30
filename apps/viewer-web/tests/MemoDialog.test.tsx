@@ -29,7 +29,8 @@ async function render(
   episodeImage?: EpisodeMemoImage,
   onClose = vi.fn(),
   referenceEpisode?: { index: string; label: string },
-  lastReadEpisodeIndex?: string
+  lastReadEpisodeIndex?: string,
+  inline = false
 ) {
   const browser = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
   dom = browser;
@@ -39,7 +40,10 @@ async function render(
   vi.stubGlobal("navigator", browser.window.navigator);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 1; });
-  Object.assign(browser.window.HTMLDialogElement.prototype, { showModal: vi.fn(), close: vi.fn() });
+  Object.assign(browser.window.HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) { this.open = true; },
+    close(this: HTMLDialogElement) { this.open = false; }
+  });
   browser.window.confirm = vi.fn(() => true);
   api.listMemos.mockResolvedValue({ memos });
   const container = browser.window.document.getElementById("root");
@@ -52,7 +56,7 @@ async function render(
     { episodeIndex: "10001", title: "到着", volumeId: 1, chapter: "2 ・ 到着" },
     { episodeIndex: "10002", title: "結末", volumeId: 1, chapter: "2 ・ 到着" }
   ];
-  await act(async () => root?.render(<MemoDialog episodes={episodes} lastReadEpisodeIndex={lastReadEpisodeIndex} novelId="fixture" onClose={onClose} episodeImage={episodeImage} referenceEpisode={referenceEpisode} />));
+  await act(async () => root?.render(<MemoDialog inline={inline} episodes={episodes} lastReadEpisodeIndex={lastReadEpisodeIndex} novelId="fixture" onClose={onClose} episodeImage={episodeImage} referenceEpisode={referenceEpisode} />));
   return container;
 }
 
@@ -90,6 +94,82 @@ afterEach(async () => {
 
 describe("作品メモ", () => {
   const episodeImage = { episodeIndex: "1", imageUrl: "/api/library/novels/fixture/assets/assets/episodes/1/synthetic.png", caption: "第1話より" };
+
+  it("タブ内でメモを閲覧・削除でき、編集中の破棄確認を経て元の詳細に戻る", async () => {
+    const onClose = vi.fn();
+    const container = await render([first, second], undefined, onClose, undefined, "90001", true);
+    expect(container.querySelector("dialog")).toBeNull();
+    await click(container, "次");
+    await click(container, "次へ");
+    expect(container.querySelector(".memo-inline h3")?.textContent).toBe("最初");
+    await click(container, "前へ");
+    expect(container.querySelector(".memo-inline h3")?.textContent).toBe("次");
+    expect(container.querySelector("dialog")).toBeNull();
+    await click(container, "編集");
+    const dialog = container.querySelector<HTMLDialogElement>('dialog[open][aria-label="作品メモ"]');
+    const input = dialog?.querySelector("input");
+    if (!dialog || !input) throw new Error("編集ダイアログがありません");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, "未保存の題名");
+      input.dispatchEvent(new window.InputEvent("input", { bubbles: true }));
+    });
+    expect(container.querySelector(".memo-inline h3")?.textContent).toBe("次");
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    await act(async () => { dialog.dispatchEvent(new window.Event("cancel", { cancelable: true })); });
+    expect(window.confirm).toHaveBeenCalledWith("未保存の変更を破棄しますか？");
+    expect(dialog.open).toBe(true);
+    await act(async () => { dialog.dispatchEvent(new window.Event("cancel", { cancelable: true })); });
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(container.querySelector(".memo-inline h3")?.textContent).toBe("次");
+    expect(api.writeMemo).not.toHaveBeenCalled();
+    await click(container, "削除");
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", { title: "", body: "" }, second, "DELETE");
+    expect(container.querySelector(".memo-inline .memo-list-item")?.textContent).toBe("最初");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("タブから新規メモを自動保存した後も閉じると一覧に戻る", async () => {
+    const onClose = vi.fn();
+    const container = await render([], undefined, onClose, undefined, undefined, true);
+    await click(container, "新規メモ");
+    const input = container.querySelector("dialog[open] input");
+    if (!input) throw new Error("新規メモのタイトル欄がありません");
+    const timers = vi.spyOn(window, "setTimeout");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(input, first.title);
+      input.dispatchEvent(new window.InputEvent("input", { bubbles: true }));
+    });
+    const save = timers.mock.calls.find(([, delay]) => delay === 1500)?.[0];
+    timers.mockRestore();
+    if (typeof save !== "function") throw new Error("自動保存が予約されていません");
+    api.writeMemo.mockResolvedValueOnce(first);
+    await act(async () => { save(); });
+    expect(api.writeMemo).toHaveBeenCalledWith("fixture", expect.objectContaining({ title: first.title }), null);
+    await click(container, "作品メモを閉じる");
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(container.querySelector(".memo-inline .memo-list-item")?.textContent).toBe(first.title);
+    expect(api.listMemos).toHaveBeenCalledOnce();
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("タブ内で画像を拡大した時の Escape は画像だけ閉じる", async () => {
+    const withImage = { ...first, body: `![](memo-asset:${"a".repeat(64)}.png)` };
+    const container = await render([withImage], undefined, vi.fn(), undefined, undefined, true);
+    await click(container, first.title);
+    await act(async () => container.querySelector<HTMLButtonElement>(".memo-image-button")?.click());
+    const image = container.querySelector('dialog[open] [aria-label="画像拡大表示"]');
+    if (!image) throw new Error("画像が拡大されていません");
+    const parent = vi.fn();
+    document.addEventListener("keydown", parent);
+    await act(async () => {
+      image.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    document.removeEventListener("keydown", parent);
+    expect(parent).not.toHaveBeenCalled();
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(container.querySelector(".memo-inline h3")?.textContent).toBe(first.title);
+  });
 
   it("ライブラリでは最終読書位置より先を巻ごとに畳み、削除済みと出典のみのメモを区別する", async () => {
     const container = await render([

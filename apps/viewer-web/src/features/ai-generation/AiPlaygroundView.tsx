@@ -44,6 +44,7 @@ export function AiPlaygroundView({
   aiGenerationPlaygroundResponseJson
 }: AiPlaygroundViewProps) {
   return <div className="ai-workspace-body">
+          <p className="message">開発者向けの生成テストです。LLM連携時は本文や抜粋、要約用のテキストが外部サービスに送信され、料金が発生する場合があります。</p>
           {aiGenerationPlaygroundError ? <p className="message error">{aiGenerationPlaygroundError}</p> : null}
           <form
             className="download-form ai-settings-form"

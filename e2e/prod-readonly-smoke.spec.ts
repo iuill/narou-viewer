@@ -1,5 +1,5 @@
-import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { clickLibraryCardPrimaryAction, disableReaderStateSave } from "./library-smoke.helpers";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { clickLibraryCardPrimaryAction, disableReaderStateSave, openManagementPanel } from "./library-smoke.helpers";
 
 type RuntimeStatusResponse = {
   status: "ok" | "warn" | "error";
@@ -56,6 +56,7 @@ type FetcherTasksSummaryResponse = {
 type NovelSummary = {
   novelId: string;
   title: string;
+  displayTitle?: string;
   siteName: string;
   story?: string | null;
   totalEpisodes: number;
@@ -132,18 +133,11 @@ async function loadFirstNovelContext(request: APIRequestContext) {
   throw new Error("episode API で読める fixture が見つかりませんでした。");
 }
 
-async function gotoLibrary(page: Page, expectedCardCount: number): Promise<Locator | null> {
+async function gotoLibrary(page: Page, expectedCardCount: number) {
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: appTitle })).toBeVisible();
-  const statusButton = page.getByRole("button", { name: /動作状況/ });
-  if (await statusButton.isVisible()) {
-    await expect(statusButton).toContainText(/正常|一部制限あり|要確認/);
-  } else {
-    await expect(page.getByRole("button", { name: "状況" })).toBeVisible();
-  }
   await expect.poll(async () => page.locator(".library-card").count()).toBe(Math.min(expectedCardCount, libraryPageSize));
-  return (await statusButton.isVisible()) ? statusButton : null;
 }
 
 async function getSelectedNovelId(page: Page) {
@@ -275,32 +269,18 @@ test("top page shows the library and opens the selected novel surface", async ({
   const useTouch = testInfo.project.use.hasTouch === true;
   const { library, novel, toc } = await loadFirstNovelContext(request);
   await disableReaderStateSave(page);
-  const statusButton = await gotoLibrary(page, library.novels.length);
-
-  if (statusButton) {
-    await statusButton.click();
-    const statusPopover = page.getByLabel("サービスの動作状況");
-    await expect(statusPopover).toBeVisible();
-    await expect(statusPopover.getByText("viewer-api", { exact: true })).toBeVisible();
-    await expect(statusPopover.getByText("novel-fetcher", { exact: true })).toBeVisible();
-    await expect(statusPopover.getByText("Go internal AI", { exact: true })).toBeVisible();
-    await expect(statusPopover.getByText("ローカルライブラリ", { exact: true })).toBeVisible();
-    await statusButton.click();
-    await expect(statusPopover).toBeHidden();
-  } else {
-    await page.getByRole("button", { name: "状況" }).click();
-    const statusPanel = page.locator(".mobile-status-panel");
-    await expect(statusPanel).toBeVisible();
-    await expect(statusPanel.getByText("viewer-api", { exact: true })).toBeVisible();
-    await expect(statusPanel.getByText("novel-fetcher", { exact: true })).toBeVisible();
-    await expect(statusPanel.getByText("Go internal AI", { exact: true })).toBeVisible();
-    await expect(statusPanel.getByText("ローカルライブラリ", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "ライブラリ" }).click();
-    await expect(page.locator(".library-panel")).toBeVisible();
+  await gotoLibrary(page, library.novels.length);
+  const statusPanel = await openManagementPanel(page, "動作状況");
+  await expect(statusPanel).toContainText(/正常|一部制限あり|要確認/);
+  for (const name of ["viewer-api", "novel-fetcher", "Go internal AI", "ローカルライブラリ"]) {
+    await expect(statusPanel.getByText(name, { exact: true })).toBeVisible();
   }
+  await statusPanel.getByRole("button", { name: "管理パネルを閉じる" }).click();
+  await expect(statusPanel).toBeHidden();
 
-  const targetCard = page.locator(".library-card").filter({ hasText: novel.title }).first();
-  await expect(targetCard).toContainText(novel.title);
+  const title = novel.displayTitle || novel.title;
+  const targetCard = page.locator(".library-card").filter({ hasText: title }).first();
+  await expect(targetCard).toContainText(title);
   await expect(targetCard).toContainText(novel.siteName);
   await expect(targetCard).toContainText(`話数: ${novel.totalEpisodes}`);
   expect(novel.totalEpisodes).toBe(toc.episodes.length);
@@ -319,6 +299,11 @@ test("top page shows the library and opens the selected novel surface", async ({
     return;
   }
 
-  await expect(page.locator(".toc-panel .panel-header h2")).toHaveText(novel.title);
-  await expect.poll(async () => page.locator(".toc-item").count()).toBe(Math.min(toc.episodes.length, tocPageSize));
+  await expect(page.locator(".toc-panel .panel-header h2")).toHaveText(title);
+  await expect(page.locator(".toc-list")).toBeVisible();
+  // Unread EPUB volumes start collapsed. Expand them before counting the page's chapters.
+  for (const volume of await page.locator(".toc-list button[aria-expanded]").all()) {
+    if (await volume.getAttribute("aria-expanded") === "false") await volume.click();
+  }
+  await expect(page.locator(".toc-item")).toHaveCount(Math.min(toc.episodes.length, tocPageSize));
 });

@@ -33,7 +33,7 @@ task summary の `targets` / `novelIds` は Service API 契約との互換性の
 
 ## 通常の確認
 
-1. viewer の取得状況で、実行中の task、待機列、一時停止・中断件数を確認する。
+1. ライブラリの「管理」→「動作状況」で実行中の task と待機・一時停止・中断の件数を確認する。「ダウンロード」タブに切り替えると、一括更新の進捗も作品ごとに確認できる。
 2. task card の進捗、対象、`resumeEpisodeId` を確認する。
 3. `paused` / `interrupted` / `failed` は、原因と保存済み話数を確認してから「再開」または「再試行」を押す。
 4. 再開後は同じ task ID のまま queue 末尾へ入り、同じ task の有効な episode checkpoint は再取得されないことを確認する。

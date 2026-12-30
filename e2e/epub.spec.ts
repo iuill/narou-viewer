@@ -1,6 +1,6 @@
 import { book } from "./epub.fixture";
 import { expect, test } from "@playwright/test";
-import { clickLibraryCardPrimaryAction, clickReaderActionButton, gotoLibrary, loadLibrary, setupLibrarySmokeSuite } from "./library-smoke.helpers";
+import { clickLibraryCardPrimaryAction, clickReaderActionButton, gotoLibrary, loadLibrary, openManagementPanel, setupLibrarySmokeSuite } from "./library-smoke.helpers";
 
 setupLibrarySmokeSuite(test);
 
@@ -20,7 +20,7 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
   }));
   try {
     await gotoLibrary(page);
-    await page.getByRole("button", { name: "作品を追加" }).click();
+    await openManagementPanel(page, "ダウンロード");
     await page.getByRole("button", { name: "EPUB を取り込む" }).click();
     const dialog = page.getByRole("dialog", { name: "EPUB の取り込み" });
     await dialog.locator('input[type="file"]').setInputFiles([book(`${series}原題`, 1), book(`${series}原題`, 1), book(`${series}原題`, 1), book(`${series}原題`, 2), book(`${series}別作品`, 3)]);
@@ -51,9 +51,10 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await expect(dialog.getByLabel("シリーズ名")).toHaveValue(`${series}別作品`);
     await expect(dialog.getByLabel("取り込み先")).toHaveValue("");
     await dialog.getByRole("button", { name: "閉じる" }).click();
+    await page.getByRole("button", { name: "管理パネルを閉じる" }).click();
     await expect(page.locator(".library-card").filter({ hasText: series })).toBeVisible();
     await gotoLibrary(page);
-    await page.getByRole("button", { name: "作品を追加" }).click();
+    await openManagementPanel(page, "ダウンロード");
     await page.getByRole("button", { name: "EPUB を取り込む" }).click();
     await dialog.locator('input[type="file"]').setInputFiles(book(series, 3));
     await expect(dialog.getByRole("heading", { name: "同名のシリーズがあります" })).toBeFocused();
@@ -61,10 +62,23 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await dialog.getByRole("button", { name: "既存のシリーズに取り込む" }).click();
     await expect(dialog.getByLabel("取り込み先").locator("option:checked")).toHaveText(series);
     await dialog.getByRole("button", { name: "閉じる" }).click();
-    await page.locator(".library-download-composer").getByRole("button", { name: "閉じる", exact: true }).click();
+    await page.getByRole("button", { name: "管理パネルを閉じる" }).click();
     await clickLibraryCardPrimaryAction(page.locator(".library-card").filter({ hasText: series }));
-    await expect(page.getByRole("button", { name: /合成第2巻/ })).toHaveAttribute("aria-expanded", "false");
-    await expect(page.locator(".toc-item")).toHaveText([/第1章/]);
+    const toc = page.getByRole("tabpanel", { name: /^目次/ });
+    const firstVolume = toc.getByRole("button", { name: /合成第1巻/ });
+    const secondVolume = toc.getByRole("button", { name: /合成第2巻/ });
+    const chapters = toc.locator(".toc-item");
+    await expect(firstVolume).toHaveAttribute("aria-expanded", "true");
+    await expect(secondVolume).toHaveAttribute("aria-expanded", "false");
+    await expect(chapters).toHaveText([/第1章/]);
+    await secondVolume.click();
+    await expect(secondVolume).toHaveAttribute("aria-expanded", "true");
+    await expect(chapters).toHaveText([/第1章/, /第2章/]);
+    await firstVolume.click();
+    await expect(firstVolume).toHaveAttribute("aria-expanded", "false");
+    await expect(chapters).toHaveText([/第2章/]);
+    await page.getByRole("tab", { name: "作品情報" }).click();
+    await page.getByRole("button", { name: "作品管理" }).click();
     await page.getByRole("button", { name: "巻を管理" }).click();
     const editor = page.getByRole("dialog", { name: "巻を管理" });
     const first = editor.getByRole("button", { name: /volume1.epub/ });
@@ -78,9 +92,10 @@ test("EPUB を二巻取り込み巻をまたいで読める", async ({ page, req
     await editor.getByLabel("巻の題名").fill(longTitle);
     await editor.getByRole("button", { name: "変更を保存", exact: true }).click();
     await expect(editor).not.toBeVisible();
+    await page.getByRole("tab", { name: /^目次/ }).click();
     await expect(page.getByRole("button", { name: /合成の上巻/ })).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator(".toc-item")).toHaveCount(1);
-    await page.locator(".toc-item").first().click();
+    await expect(chapters).toHaveText([/第1章/]);
+    await chapters.click();
     await expect(page.locator(".reader-shell")).toContainText(/巻番号は[1１]です/);
     const paragraphs = page.locator(".reader-section-body > p");
     expect(await paragraphs.first().textContent()).toMatch(/^　これは/);
