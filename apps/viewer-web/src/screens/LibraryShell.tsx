@@ -50,7 +50,7 @@ export function LibraryShell({
 
   const downloads = queue.fetcherQueue?.total ?? 0;
   const jobs = aiGeneration.activeJobsCount;
-  const aiWarning = Boolean(aiGeneration.runtimeErrorDetail || aiGeneration.failedJobsCount);
+  const aiWarning = Boolean(aiGeneration.runtimeErrorDetail);
   const statusWarning = status.runtimeStatus && status.runtimeStatus.status !== "ok";
   const indicators = {
     download: downloads,

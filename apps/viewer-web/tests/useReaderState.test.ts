@@ -237,6 +237,38 @@ describe("useReaderState", () => {
     });
   });
 
+  it.each([null, "1"])("保存失敗時は一覧の既読話と日時を維持し、保存に成功したら一緒に更新する（前回 %s）", async (previous) => {
+    installDom();
+    const initial = createReaderState({ lastReadEpisodeIndex: previous, updatedAt: previous ? "2026-06-12T10:00:00Z" : null });
+    const saved = createReaderState({ stateVersion: 2, updatedByClientId: "client-a" });
+    vi.mocked(fetchNovelContext).mockResolvedValue({
+      toc: createToc(), readerState: initial, bookmarks: [], readerSettings: createReaderSettings()
+    });
+    vi.mocked(fetchEpisode).mockImplementation(async (_, episodeIndex) =>
+      createEpisode({ episodeIndex, title: episodeIndex === "1" ? "一" : "二" })
+    );
+    vi.mocked(putReaderState).mockRejectedValueOnce(new Error("保存失敗")).mockResolvedValueOnce(saved);
+    let latest: HookResult;
+    let library: NovelSummary[] = [];
+    let root: Root | null = null;
+    await act(async () => {
+      root = renderHookHarness({ onRender: (result, novels) => { latest = result; library = novels; } });
+    });
+    await act(async () => latest.setSelectedEpisodeIndex("2"));
+    const input = { novelId: "novel-a", episodeIndex: "2", position: 12 };
+    const summary = () => library.find((item) => item.novelId === input.novelId);
+    await act(async () => {
+      expect(latest.episode?.episodeIndex).toBe("2");
+      await expect(latest.putReaderState(input)).rejects.toThrow("保存失敗");
+    });
+    expect(summary()).toMatchObject({
+      lastReadEpisodeIndex: previous, lastReadEpisodeTitle: previous ? "一" : null, lastReadAt: initial.updatedAt
+    });
+    await act(async () => { await latest.putReaderState(input); });
+    expect(summary()).toMatchObject({ lastReadEpisodeIndex: "2", lastReadEpisodeTitle: "二", lastReadAt: saved.updatedAt });
+    await act(async () => root?.unmount());
+  });
+
   it("updates the local library order when a reader state save becomes the latest activity", async () => {
     installDom();
     const initialState = createReaderState({

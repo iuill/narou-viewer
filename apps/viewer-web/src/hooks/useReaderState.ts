@@ -280,6 +280,20 @@ export function useReaderState({
   const readerSettingsNovelId = readerSettings?.novelId ?? null;
   const readerSettingsCorrection = readerSettings?.correction ?? null;
 
+  // 本文の先読みや保存失敗で既読話だけが進まないよう、保存済みの位置に対応する話名を補う。
+  const savedEpisodeIndex = readerState?.lastReadEpisodeIndex;
+  const savedNovelId = readerState?.novelId;
+  useEffect(() => {
+    if (!toc || toc.novelId !== savedNovelId || !savedEpisodeIndex) return;
+    const title = toc.episodes.find((item) => item.episodeIndex === savedEpisodeIndex)?.title;
+    if (!title) return;
+    setNovels((current) => current.map((novel) =>
+      novel.novelId === savedNovelId && novel.lastReadEpisodeIndex === savedEpisodeIndex
+        ? { ...novel, lastReadEpisodeTitle: title }
+        : novel
+    ));
+  }, [savedEpisodeIndex, savedNovelId, setNovels, toc]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: libraryReloadKey intentionally reloads the current episode content.
   useEffect(() => {
     if (screenMode !== "reader" || !selectedNovelId || selectedEpisodeIndex === null) {
@@ -312,17 +326,6 @@ export function useReaderState({
         }
 
         setEpisode(nextEpisode);
-        setNovels((current) =>
-          current.map((novel) =>
-            novel.novelId === novelId
-              ? {
-                  ...novel,
-                  lastReadEpisodeIndex: episodeIndex,
-                  lastReadEpisodeTitle: nextEpisode.title
-                }
-              : novel
-          )
-        );
       } catch (loadError) {
         if (!cancelled) {
           onError(toErrorMessage(loadError));
@@ -353,7 +356,6 @@ export function useReaderState({
     screenMode,
     selectedEpisodeIndex,
     selectedNovelId,
-    setNovels,
     toc
   ]);
 

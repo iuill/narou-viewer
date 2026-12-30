@@ -33,32 +33,40 @@ async function expectNovelBefore(page: Page, earlierNovelId: string, laterNovelI
   expect(earlierIndex, `${earlierNovelId} should be listed before ${laterNovelId}`).toBeLessThan(laterIndex);
 }
 
-test("未読で絞り込んだ作品を読み始めても本文は閉じず、一覧に戻ると未読の対象から外れる", async ({ page, hasTouch }) => {
-  await gotoLibrary(page);
-  await page.getByRole("searchbox", { name: "ライブラリ絞り込み" }).fill(illustratedNarouTitle);
-  const toggle = page.getByRole("button", { name: "並び替え・絞り込み" });
-  const reading = page.getByRole("combobox", { name: "読書状態" });
-  await toggle.click();
-  await reading.selectOption("unread");
-  await toggle.click();
+test("未読で絞り込んだ作品を読み始めても本文は閉じず、一覧に戻ると未読の対象から外れる", async ({ page, request, hasTouch }) => {
+  await enableReaderStateSave(page);
+  const novelId = await findNovelIdByTitle(request, illustratedNarouTitle);
+  try {
+    await gotoLibrary(page);
+    await page.getByRole("searchbox", { name: "ライブラリ絞り込み" }).fill(illustratedNarouTitle);
+    const toggle = page.getByRole("button", { name: "並び替え・絞り込み" });
+    const reading = page.getByRole("combobox", { name: "読書状態" });
+    await toggle.click();
+    await reading.selectOption("unread");
+    await toggle.click();
 
-  const card = page.locator(".library-card").filter({ hasText: illustratedNarouTitle });
-  await expect(card.locator(".library-card-chip.reading")).toHaveText("未読");
-  if (hasTouch) {
-    await card.locator(".library-card-title-row strong").tap();
-  } else {
-    await card.getByRole("button", { name: "読み始める", exact: true }).click();
+    const card = page.locator(".library-card").filter({ hasText: illustratedNarouTitle });
+    await expect(card.locator(".library-card-chip.reading")).toHaveText("未読");
+    if (hasTouch) {
+      await card.locator(".library-card-title-row strong").tap();
+    } else {
+      await card.getByRole("button", { name: "読み始める", exact: true }).click();
+    }
+    await expect(page.locator(".reader-prose-paged p").first()).toBeAttached();
+    await expect(page.locator(".reader-page-viewport")).toBeVisible();
+    await expect.poll(async () => (await getReadingState(request, novelId)).lastReadEpisodeIndex).not.toBeNull();
+    await page.getByRole("button", { name: "一覧へ戻る" }).click();
+
+    await expect(page.getByText("条件に一致する作品がありません", { exact: true })).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await toggle.click();
+    await expect(reading).toHaveValue("unread");
+    await reading.selectOption("read");
+    await expect(card.locator(".library-card-chip.reading")).toHaveText(/^既読: .+/);
+  } finally {
+    await disableReaderStateSave(page);
+    await putReadingState(request, novelId, null);
   }
-  await expect(page.locator(".reader-prose-paged p").first()).toBeAttached();
-  await expect(page.locator(".reader-page-viewport")).toBeVisible();
-  await page.getByRole("button", { name: "一覧へ戻る" }).click();
-
-  await expect(page.getByText("条件に一致する作品がありません", { exact: true })).toBeVisible();
-  await expect(card).toHaveCount(0);
-  await toggle.click();
-  await expect(reading).toHaveValue("unread");
-  await reading.selectOption("read");
-  await expect(card.locator(".library-card-chip.reading")).toHaveText(/^既読: .+/);
 });
 
 test("既読位置が保存・復元され、一覧へ戻ると対象作品が活動順の先頭へ移動する", async ({ page, request }, testInfo) => {

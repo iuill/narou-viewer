@@ -16,7 +16,6 @@ type UseAiGenerationWorkspaceModelInput = {
 
 export type AiGenerationWorkspaceModel = {
   activeJobsCount: number;
-  failedJobsCount: number;
   runtimeErrorDetail: string | null;
   workspaceProps: Omit<AiGenerationWorkspaceProps, "activeView"> & {
     activeView: AiGenerationWorkspaceProps["activeView"] | null;
@@ -42,7 +41,6 @@ export function useAiGenerationWorkspaceModel({
   });
   return {
     activeJobsCount: aiGeneration.activeJobs.length,
-    failedJobsCount: aiGeneration.failedJobs.filter((job) => !job.kind || job.kind === "extraction").length,
     runtimeErrorDetail: runtimeService?.status === "error" ? runtimeService.detail : null,
     workspaceProps: {
       activeView: aiGeneration.activeView,

@@ -29,7 +29,6 @@ function createBaseProps(overrides: Partial<LibraryShellProps> = {}): LibraryShe
   return {
     aiGeneration: {
       activeJobsCount: 0,
-      failedJobsCount: 0,
       runtimeErrorDetail: null,
       workspaceProps: { activeView: null, onClose: vi.fn(), onOpenView: vi.fn() } as unknown as LibraryShellProps["aiGeneration"]["workspaceProps"]
     },
@@ -108,7 +107,7 @@ describe("LibraryShell", () => {
     expect(dom.window.document.activeElement).toBe(trigger);
   });
 
-  it("管理ボタンに処理件数を合計して表示し、警告があればそちらを優先する", async () => {
+  it("管理ボタンに処理件数を合計して表示し、現在のAI設定エラーや動作異常を優先する", async () => {
     const dom = installDom();
     const container = dom.window.document.getElementById("root") as HTMLElement;
     const props = createBaseProps();
@@ -119,9 +118,15 @@ describe("LibraryShell", () => {
     const button = container.querySelector('[aria-label="管理"]');
     expect(button?.querySelector(".management-badge")?.textContent).toBe("5");
     expect(button?.getAttribute("aria-description")).toBe("ダウンロード 3件、AI処理 2件");
-    props.aiGeneration.failedJobsCount = 1;
+    props.aiGeneration.runtimeErrorDetail = "AI設定エラー";
     await act(async () => root?.render(createElement(LibraryShell, props)));
     expect(button?.querySelector(".management-badge")?.textContent).toBe("!");
+    expect(button?.getAttribute("aria-description")).toContain("AI機能の確認が必要です");
+    props.aiGeneration.runtimeErrorDetail = null;
+    props.status.runtimeStatus = { checkedAt: "2026-01-01T00:01:00Z", services: [], status: "error" };
+    await act(async () => root?.render(createElement(LibraryShell, props)));
+    expect(button?.querySelector(".management-badge")?.textContent).toBe("!");
+    expect(button?.getAttribute("aria-description")).toBe("ダウンロード 3件、AI処理 2件、動作状況の確認が必要です");
   });
 
   it("renders queue detail branches for empty, active, and failed tasks", async () => {

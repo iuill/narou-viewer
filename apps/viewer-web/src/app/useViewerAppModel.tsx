@@ -59,6 +59,7 @@ export function useViewerAppModel(): ViewerAppModel {
     isInitialLoading
   } = useLibrary({
     initialNovelId: initialSelection.novelId,
+    isMobileLibraryViewport,
     onRuntimeStatusLoaded: setRuntimeStatus,
     onError: setError
   });

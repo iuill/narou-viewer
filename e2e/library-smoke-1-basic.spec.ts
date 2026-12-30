@@ -55,6 +55,23 @@ test("トップの入口は管理ボタンにまとまり、ダウンロード�
   await expect(submitButton).toBeEnabled();
 });
 
+test("過去の失敗・中止はAI処理履歴に残し、管理のバッジには進行中の件数を表示する", async ({ page }) => {
+  const jobs = ["failed", "canceled", "running"].map((status) => ({
+    jobId: `fixture-${status}`, novelId: "fixture", kind: "extraction", status,
+    novelTitle: "合成作品", requestedUpToEpisodeIndex: "1", createdAt: "2026-07-01T00:00:00Z"
+  }));
+  await page.route("**/api/ai-generation/jobs", (route) => route.fulfill({ json: { jobs } }));
+  await gotoLibrary(page);
+  const button = page.getByRole("button", { name: "管理", exact: true });
+  await expect(button.locator(".management-badge")).toHaveText("1");
+  const panel = await openManagementPanel(page, "AI機能");
+  await expect(panel.getByRole("tab", { name: "AI機能" }).locator(".management-badge")).toHaveText("1");
+  const failed = panel.getByRole("button", { name: /^失敗/ });
+  await expect(failed).toContainText("2");
+  await failed.click();
+  await expect(panel.locator(".ai-job-card")).toHaveCount(2);
+});
+
 test("AI設定や管理タブを切り替えても背後の一覧を押し下げず、閉じると元の絞り込みに戻る", async ({ page }) => {
   await gotoLibrary(page);
   const filter = page.getByRole("searchbox", { name: "ライブラリ絞り込み" });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { fetchInitialData, fetchLibraryNovels } from "../features/library/api";
 import type { NovelSummary } from "../features/library/types";
 import type { RuntimeStatusResponse } from "../features/runtime/types";
@@ -14,6 +14,7 @@ type InitialLibraryData = {
 
 type UseLibraryOptions = {
   initialNovelId: string | null;
+  isMobileLibraryViewport: boolean;
   onRuntimeStatusLoaded: (status: RuntimeStatusResponse) => void;
   onError: (message: string | null) => void;
   fetchData?: () => Promise<InitialLibraryData>;
@@ -49,6 +50,7 @@ function toErrorMessage(error: unknown): string {
 
 export function useLibrary({
   initialNovelId,
+  isMobileLibraryViewport,
   onRuntimeStatusLoaded,
   onError,
   fetchData = fetchInitialData
@@ -131,16 +133,24 @@ export function useLibrary({
   }, [libraryPage, libraryPagination.currentPage]);
 
   const selectedNovelIndex = filteredNovels.findIndex((novel) => novel.novelId === selectedNovelId);
+  const previousSelection = useRef({ selectedNovelId, libraryFilterQuery, libraryOptions });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: selection and filter changes still align the page when the index stays the same.
   useEffect(() => {
+    const previous = previousSelection.current;
+    previousSelection.current = { selectedNovelId, libraryFilterQuery, libraryOptions };
     if (selectedNovelIndex < 0) {
+      return;
+    }
+
+    // 1ペインでは本文から戻っても選択が残る。条件変更時は一覧の先頭を優先する。
+    const filtersChanged = previous.libraryFilterQuery !== libraryFilterQuery || previous.libraryOptions !== libraryOptions;
+    if (isMobileLibraryViewport && previous.selectedNovelId === selectedNovelId && filtersChanged) {
       return;
     }
 
     const nextPage = Math.floor(selectedNovelIndex / LIBRARY_PAGE_SIZE) + 1;
     setLibraryPage((currentPage) => (currentPage === nextPage ? currentPage : nextPage));
-  }, [libraryFilterQuery, libraryOptions, selectedNovelId, selectedNovelIndex]);
+  }, [isMobileLibraryViewport, libraryFilterQuery, libraryOptions, selectedNovelId, selectedNovelIndex]);
 
   return {
     novels,

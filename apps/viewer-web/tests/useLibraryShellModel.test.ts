@@ -91,7 +91,7 @@ function createInput(overrides: Record<string, unknown> = {}) {
   const fetcher = createFetcherModel();
   return {
     activeMobileLibraryPanel: "details",
-    aiGeneration: { activeJobsCount: 0, failedJobsCount: 0, runtimeErrorDetail: null, workspaceProps: {} },
+    aiGeneration: { activeJobsCount: 0, runtimeErrorDetail: null, workspaceProps: {} },
     clientUpdateRequired: null,
     currentNovel: { novelId: "novel-a", title: "作品" },
     error: null,

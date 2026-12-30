@@ -29,6 +29,7 @@ async function flushAsyncWork(): Promise<void> {
 
 function renderHookHarness(props: {
   initialNovelId?: string | null;
+  isMobileLibraryViewport?: boolean;
   fetchData: () => Promise<{ runtimeStatus: RuntimeStatusResponse; novels: NovelSummary[] }>;
   onRuntimeStatusLoaded?: (status: RuntimeStatusResponse) => void;
   onError?: (message: string | null) => void;
@@ -45,6 +46,7 @@ function renderHookHarness(props: {
   function Harness() {
     const result = useLibrary({
       initialNovelId: props.initialNovelId ?? null,
+      isMobileLibraryViewport: props.isMobileLibraryViewport ?? false,
       fetchData: props.fetchData,
       onRuntimeStatusLoaded,
       onError
@@ -262,6 +264,51 @@ describe("useLibrary", () => {
     expect(latest.libraryOptions).toEqual(sorted);
     expect(latest.libraryPage).toBe(2);
     expect(latest.selectedNovelId).toBe("n1");
+    await act(async () => root.unmount());
+  });
+
+  it("1ペインでは選択作品の移動に追従し、並べ替えや絞り込みの変更時は先頭に戻る", async () => {
+    installDom();
+    const novels = Array.from({ length: 30 }, (_, index) => ({
+      ...createNovel(`n${index + 1}`, `題名${index + 1}`),
+      author: index === 0 ? "別の作者" : "著者",
+      lastReadEpisodeIndex: index === 1 ? "1" : null
+    }));
+    let latest!: HookResult;
+    let root!: Root;
+    await act(async () => {
+      root = renderHookHarness({
+        fetchData: vi.fn().mockResolvedValue({ runtimeStatus: createRuntimeStatus(), novels }),
+        initialNovelId: "n30",
+        isMobileLibraryViewport: true,
+        onRender: (result) => { latest = result; }
+      });
+    });
+    expect(latest.libraryPage).toBe(3);
+    await act(async () => latest.setNovels([novels[29], ...novels.slice(0, 29)]));
+    expect(latest.libraryPage).toBe(1);
+
+    const sorted = { ...defaultLibraryOptions, sort: "title-asc" } as const;
+    await act(async () => latest.changeLibraryOptions(sorted));
+    expect(latest.libraryPage).toBe(1);
+    expect(latest.visibleLibraryNovels[0].novelId).toBe("n1");
+
+    await act(async () => latest.setSelectedNovelId("n29"));
+    expect(latest.libraryPage).toBe(3);
+    await act(async () => latest.changeLibraryFilterQuery("著者"));
+    expect(latest.libraryPage).toBe(1);
+    expect(latest.visibleLibraryNovels[0].novelId).toBe("n2");
+
+    await act(async () => latest.setLibraryPage(3));
+    await act(async () => latest.changeLibraryOptions({ ...sorted, reading: "unread" }));
+    expect(latest.libraryPage).toBe(1);
+    expect(latest.visibleLibraryNovels[0].novelId).toBe("n3");
+
+    await act(async () => latest.setLibraryPage(3));
+    await act(async () => latest.clearLibraryFilter());
+    expect(latest.libraryPage).toBe(1);
+    expect(latest.selectedNovelId).toBe("n29");
+    expect(latest.visibleLibraryNovels[0].novelId).toBe("n1");
     await act(async () => root.unmount());
   });
 
