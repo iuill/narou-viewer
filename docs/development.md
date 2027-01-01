@@ -86,7 +86,8 @@ Dev Container 内では、現在の worktree が `/workspaces/${localWorkspaceFo
 - default branch（現在は `main`）は repository ruleset `main-protection` で保護し、変更を Pull Request と required checks 経由に限定します。approval は solo 運用のため 0 件とし、未解決の review conversation は merge 前に解決します。管理者や GitHub App を含む常設 bypass は設定しません。
 - required check の context または workflow job 名を変更・削除する場合は、repository ruleset の設定も同じ作業で更新してください。現在の対象条件、required checks と expected source、loose mode の採用理由、変更履歴、緊急時手順は [Issue #13 の適用結果](https://github.com/iuill/narou-viewer/issues/13#issuecomment-4979908781) を参照してください。
 - Pull Request の merge には squash merge を使い、merge commit / rebase merge は使いません。GitHub repository settings は squash merge だけを許可する運用とします。エージェントはユーザーから明示的に依頼された場合だけ merge を実行します。
-- merge 後は PR の base repository から対象 branch ref だけを fetchし、base branchへのfast-forwardと不要になったremote / local branchの削除確認までを一続きの作業として扱います。dirty worktree、別worktreeで使用中のbranch、ほかのopen PRが使うbranchは勝手に変更・削除しません。
+- merge 後は PR の base repository から対象 branch ref だけを fetch し、base branch の fast-forward と不要な remote / local branch の整理まで行います。ほかの open PR が使う branch は残します。
+- メイン worktree から見た `../worktrees/` 配下は使い捨てです。[PR マージ手順](../.agents/skills/pr-merge/SKILL.md) の削除条件を満たす作業 branch と PR head SHA に一致する clean な worktree は、local branch の削除前に自動削除します。使用中・ロック中のものは残します。**Git が無視するファイル（`.env` や `data/` など）も一緒に消えるため、残したいデータはこの配下に置かないでください。**
 
 ## ランタイムメモ
 

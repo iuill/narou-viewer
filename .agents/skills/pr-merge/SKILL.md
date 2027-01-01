@@ -1,6 +1,6 @@
 ---
 name: pr-merge
-description: Use when the user explicitly asks to merge a narou-viewer Pull Request, or asks to finish cleanup after a confirmed merge. Verify merge readiness, use squash merge, update the local base branch to the remote HEAD, and safely remove merged remote and local work branches.
+description: Use when the user explicitly asks to merge a narou-viewer Pull Request, or asks to finish cleanup after a confirmed merge. Verify merge readiness, use squash merge, update the local base branch to the remote HEAD, and safely remove merged remote and local work branches and disposable worktrees.
 ---
 
 # PR Merge
@@ -20,7 +20,7 @@ description: Use when the user explicitly asks to merge a narou-viewer Pull Requ
 - `git remote get-url --all` で各 remote の fetch URL を列挙し、PR の base repository と一意に対応する `base_remote` と `validated_base_fetch_url` を決める。決められなければ base 同期を行わず報告する。
 - 同一 repository の head branch を削除するときだけ、`git remote get-url --push --all` の結果が単一で head repository と一致する `head_remote` と `validated_head_push_url` を要求する。fork では head remote 未設定を正常として cleanup を省略する。
 - 未コミット変更を stash、破棄、別 branch へ持ち越さない。切り替えが必要な worktree が dirty なら後処理を止め、残件を報告する。
-- branch を削除する前に `git worktree list --porcelain` で別 worktree の使用有無を確認する。worktree 自体は明示依頼なしに削除しない。
+- branch を削除する前に `git worktree list --porcelain` で別 worktree の使用有無を確認する。明示依頼なしに削除できるのは手順 4 の使い捨て worktree に限る。
 
 ## 1. merge 前確認
 
@@ -49,6 +49,8 @@ gh pr merge "$pr_url" --squash --match-head-commit "$head_sha"
 
 ## 3. base branch を最新化
 
+現在地が削除予定の worktree 内なら、先にメイン worktree へ移動し、以降の操作は削除対象の外から行う。削除対象では branch を切り替えない。
+
 base branch が現在の clean worktree で切り替え可能な場合は、次を実行する。
 
 ```bash
@@ -62,7 +64,7 @@ git merge --ff-only "refs/remotes/$base_remote/$base_branch"
 - `git rev-parse "refs/heads/$base_branch"` と `git rev-parse "refs/remotes/$base_remote/$base_branch"` が一致することを確認する。
 - `git merge-base --is-ancestor "$squash_commit_sha" "refs/remotes/$base_remote/$base_branch"` が成功することを確認する。
 
-## 4. branch cleanup
+## 4. branch と worktree の整理
 
 - remote head branch は同一 repository の PR だけを削除対象とし、確認と削除を分離せず次の lease 付き push で処理する。remote tip が記録済み PR head SHA から進んでいれば削除は拒否される。
 
@@ -82,13 +84,21 @@ git update-ref -d \
   "$head_sha"
 ```
 
-- local head branch は別 worktree で未使用であり、local tip が記録済み PR head SHA と一致することを確認する。squash 後の head commit は base branch の ancestor にならないため、通常の `git branch -d` は使わない。
+### 使い捨て worktree の削除
+
+1. 手順 1 の branch 削除条件を満たし、base 同期が成功したら、`git worktree list --porcelain` の先頭にあるメイン worktree を基準に、隣の `../worktrees/`（例 `/workspaces/worktrees/`）を特定する。
+2. 削除直前に、登録済みの linked worktree の実パスがこのディレクトリ配下にあり、branch が `refs/heads/$head_branch`、HEAD が記録済み PR head SHA と一致することを確認する。メイン worktree、別の作業や Dev Container で使用中のもの、locked のもの、判定できないものは残す。
+3. `git -C "$worktree_path" status --porcelain --untracked-files=all` が成功し出力が空なら、追加確認なしで `git worktree remove -- "$worktree_path"` を実行する。失敗時は強制削除や直接のディレクトリ削除をせず、理由を報告する。
+
+### local branch の削除
+
+- `git worktree list --porcelain` を再取得し、local head branch は全 worktree で未使用であり、local tip が記録済み PR head SHA と一致することを確認する。squash 後の head commit は base branch の ancestor にならないため、通常の `git branch -d` は使わない。
 
 ```bash
 git branch -D "$head_branch"
 ```
 
-- `git branch -D` は、PR が squash merge 済み、squash commit が最新 `refs/remotes/$base_remote/$base_branch` の ancestor、`refs/heads/$head_branch` が記録済み PR head SHA と一致する、別 worktree で未使用、という全条件を満たす場合だけ許可する。
+- `git branch -D` は、PR が squash merge 済み、squash commit が最新 `refs/remotes/$base_remote/$base_branch` の ancestor、`refs/heads/$head_branch` が記録済み PR head SHA と一致する、全 worktree で未使用、という全条件を満たす場合だけ許可する。
 - SHA 不一致、dirty worktree、別 worktree での使用、権限不足などで削除できない場合は、その状態を残して理由を報告する。
 
 ## 5. 完了報告
@@ -101,4 +111,4 @@ git branch -D "$head_branch"
 - `Repository size report` または fork PR の変更差分による規模確認の結果
 - base branch の local / remote HEAD 一致
 - remote / remote-tracking / local head branch の削除結果
-- 安全上残した branch や worktree と、その理由
+- 削除した worktree のパス、残した branch や worktree とその理由
