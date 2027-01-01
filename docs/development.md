@@ -75,6 +75,8 @@ Dev Container 内では、現在の worktree が `/workspaces/${localWorkspaceFo
 
 作成した worktree は Windows 側からも `C:\path\to\repos\narou-viewer\narou-viewer-feature-x` として見える想定です。そのフォルダを別 VS Code window で開き、Dev Container で reopen してください。
 
+上の `../narou-viewer-feature-x` は別の Dev Container で並行開発する配置で、自動削除の対象外です。エージェントの一時作業には、メインの Dev Container 内でメイン worktree のルートから `git worktree add ../worktrees/feature-x -b feature-x origin/main` を使います。この配置を別の Dev Container で直接開くと親フォルダのマウント範囲からメインの `.git` が外れるため、同じコンテナ内で作業します。
+
 ## 開発運用ルール
 
 - UI の新設・変更では [UI デザインガイドライン](ui-design-guidelines.md) を参照し、画面固有スタイルを追加する前に既存の共通部品とトークンを確認してください。機能検証とは別に、ガイドラインに沿って画面を確認してください。
@@ -86,7 +88,8 @@ Dev Container 内では、現在の worktree が `/workspaces/${localWorkspaceFo
 - default branch（現在は `main`）は repository ruleset `main-protection` で保護し、変更を Pull Request と required checks 経由に限定します。approval は solo 運用のため 0 件とし、未解決の review conversation は merge 前に解決します。管理者や GitHub App を含む常設 bypass は設定しません。
 - required check の context または workflow job 名を変更・削除する場合は、repository ruleset の設定も同じ作業で更新してください。現在の対象条件、required checks と expected source、loose mode の採用理由、変更履歴、緊急時手順は [Issue #13 の適用結果](https://github.com/iuill/narou-viewer/issues/13#issuecomment-4979908781) を参照してください。
 - Pull Request の merge には squash merge を使い、merge commit / rebase merge は使いません。GitHub repository settings は squash merge だけを許可する運用とします。エージェントはユーザーから明示的に依頼された場合だけ merge を実行します。
-- merge 後は PR の base repository から対象 branch ref だけを fetchし、base branchへのfast-forwardと不要になったremote / local branchの削除確認までを一続きの作業として扱います。dirty worktree、別worktreeで使用中のbranch、ほかのopen PRが使うbranchは勝手に変更・削除しません。
+- merge 後は PR の base repository から対象 branch ref だけを fetch し、base branch の fast-forward と不要な remote / local branch の整理まで行います。未コミット変更のある worktree には手を加えず、ほかの open PR が使う branch は残します。
+- メイン worktree から見た `../worktrees/` 配下は使い捨てです。[PR マージ手順](../.agents/skills/pr-merge/SKILL.md) の削除条件を満たす作業 branch と PR head SHA に一致する clean な worktree は、local branch の削除前に自動削除します。未追跡ファイルや、Git が無視する `.env`・`data/` 内の保存データなど再生成できないファイルがあれば残します。保持したい worktree は `git worktree lock <path>` で保護してください。Git は他のプロセスによる使用を自動検出しません。
 
 ## ランタイムメモ
 
