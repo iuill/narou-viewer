@@ -54,13 +54,13 @@ Dev Container では一覧取得から後処理まで `/workspaces/...` 側で�
 まず remote-tracking ref を更新する。
 
 ```bash
-git fetch --no-prune --no-tags "$validated_base_fetch_url" \
+git fetch --no-tags "$validated_base_fetch_url" \
   "+refs/heads/$base_branch:refs/remotes/$base_remote/$base_branch"
 ```
 
 - base branch が checkout 済みなら、その worktree が clean かつ別作業で使用中でない場合だけ、そこで `git merge --ff-only "refs/remotes/$base_remote/$base_branch"` を実行する。それ以外は同期を止めて報告する。
 - base branch が未使用で、現在の clean なメイン worktree が対象 PR の head branch なら、`git switch "$base_branch"` 後に同じ fast-forward を行う。
-- それ以外で base branch が未使用なら、現在の checkout を維持し、`git fetch --no-prune --no-tags "$validated_base_fetch_url" "refs/heads/$base_branch:refs/heads/$base_branch"` で local branch を更新する。拒否されたら強制更新せず後処理を止める。
+- それ以外で base branch が未使用なら、現在の checkout を維持し、`git fetch --no-tags "$validated_base_fetch_url" "refs/heads/$base_branch:refs/heads/$base_branch"` で local branch を更新する。拒否されたら強制更新せず後処理を止める。
 - `git rev-parse "refs/heads/$base_branch"` と `git rev-parse "refs/remotes/$base_remote/$base_branch"` が一致することを確認する。
 - `git merge-base --is-ancestor "$squash_commit_sha" "refs/remotes/$base_remote/$base_branch"` が成功することを確認する。
 
