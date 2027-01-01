@@ -13,12 +13,8 @@
    - `viewer-dev` には Dev Containers の `github-cli` feature 経由で `GitHub CLI` (`gh`) もインストールされます。
    - Docker CLI は `docker-outside-of-docker` feature の `moby: false` を指定して Docker 公式パッケージから導入します。Debian trixie では、この feature の既定値である `moby: true` は利用できません。
    - `viewer-dev` は `mcr.microsoft.com/devcontainers/typescript-node:5-24-trixie` を薄く拡張したイメージを使い、`ja_JP.UTF-8` ロケールを生成して `LANG` / `LC_ALL` に設定し、タイムゾーンも `Asia/Tokyo` に揃えます。Python は `python3` に加えて `python` でも呼べるようにしてあり、Go 1.27.5 (`GOTOOLCHAIN=local`) と SQLite CLI (`sqlite3`) もインストールします。
-   - `postCreateCommand` では workspace 依存の `bun install` に加えて、グローバル CLI として `@github/copilot` (`copilot`) の固定版を導入します。Codex CLI はホストのstandalone版を共有します。coding agent 向けのブラウザ操作 CLIである `@playwright/cli` (`playwright-cli`) は固定版をインストールし、Go LSP の `gopls` も導入します。
-   - ホストの `${HOME}/.codex/packages/standalone` は同じ絶対パスへread-onlyでbind mountされます。`codex` はこのstandalone版を実行するため、ホスト側で更新するとコンテナ側にも反映されます。standalone版が存在しない、実行権限がない、または起動できない場合は `initializeCommand` がインストール案内を表示して起動を中止します。
-   - Dev Container は `${localEnv:HOME}/.codex/auth.json` だけを `/home/node/.codex/auth.json` へ read-write で bind mount します。ローカルでは Dev Container を開く前にホスト側で `codex login` を実行しておくと、その認証を複数の repository / worktree のコンテナから共有できます。`config.toml`、session、history、database、log など `.codex` 配下の他の状態は共有しません。
-   - 認証ファイルがまだ存在しない場合は `initializeCommand` が権限 `0600` の空ファイルを作るため、コンテナ起動後に `codex login` できます。`auth.json` 自体が bind mount point になるため、コンテナ内の `codex logout` ではファイルを削除できない場合があります。認証情報を完全に削除する場合は、Dev Container を停止してホスト側で `codex logout` を実行するか、`${HOME}/.codex/auth.json` を削除してください。GitHub Codespaces でのこの認証 mount 経路は未検証です。ローカルホストの認証は引き継がれないため Codespace 内で別途ログインし、コンテナ内で削除できない認証情報を完全に破棄する場合は Codespace 自体を削除してください。
-   - GitHub CLI はホストの `${HOME}/.config/gh` をコンテナの `/home/node/.config/gh` へ read-write で bind mountし、`GH_CONFIG_DIR` も同じコンテナ内パスへ設定します。ホストで `gh auth login` 済みなら、コンテナ内で再ログインする必要はありません。コンテナ内でのログイン、ログアウト、アカウント切り替えはホストにも反映されます。
-   - GitHub CLI の設定ディレクトリがまだ存在しない場合は `initializeCommand` が権限 `0700` で作成します。GitHub Codespaces ではローカルホストの設定は引き継がれないため、Codespace 内で別途 `gh auth login` を実行してください。
+   - `postCreateCommand` では workspace 依存の `bun install` に加えて、グローバル CLI として `@github/copilot` (`copilot`) の固定版を導入します。coding agent 向けのブラウザ操作 CLIである `@playwright/cli` (`playwright-cli`) は固定版をインストールし、Go LSP の `gopls` も導入します。
+   - ホストの CLI や認証情報は不要です。GitHub CLI や Claude Code を使う場合はコンテナ内で個別にログインしてください。Codex CLI の導入は任意です。
    - コンテナ起動時に `.github/skills` が `.agents/skills` へのシンボリックリンクとして自動作成され、`GitHub Copilot CLI` など `.github/skills` を参照する環境から project skills として見える形になります。
 3. コンテナ起動後、次を実行します。
 
@@ -44,7 +40,7 @@ Pull Request のタイトル、本文、通常コメント、review comment は�
 bash .devcontainer/scripts/install-bun-and-deps.sh
 ```
 
-このスクリプトは `bubblewrap` / `ripgrep` の補完、Bun 本体、workspace 依存、`Copilot CLI`、固定版の `@playwright/cli` (`playwright-cli`)、`gopls` をまとめて導入します。Copilot CLI は Dev Container のビルド時に固定版を導入します。このスクリプトでは、未導入の場合や指定した版と異なる場合にインストールします。Codex CLIはホストのstandalone版を使います。`Codex could not find system bubblewrap at /usr/bin/bwrap` という警告が出た場合も、同じスクリプトで `bubblewrap` をインストールできます。インストール後にターミナルや Codex セッションを開き直すと警告が消える想定です。
+このスクリプトは `bubblewrap` / `ripgrep` の補完、Bun 本体、workspace 依存、`Copilot CLI`、固定版の `@playwright/cli` (`playwright-cli`)、`gopls` をまとめて導入します。Copilot CLI は Dev Container のビルド時に固定版を導入します。このスクリプトでは、未導入の場合や指定した版と異なる場合にインストールします。`Codex could not find system bubblewrap at /usr/bin/bwrap` という警告が出た場合も、同じスクリプトで `bubblewrap` をインストールできます。インストール後にターミナルや Codex セッションを開き直すと警告が消える想定です。
 
 4. ブラウザで `http://localhost:5173` を開きます。`.devcontainer/.env` で `VIEWER_WEB_HOST_PORT` を変更した worktree では、そのポートを使います。
 5. API の疎通確認は `http://localhost:8080/api/health` で行えます。`.devcontainer/.env` で `VIEWER_API_HOST_PORT` を変更した worktree では、そのポートを使います。

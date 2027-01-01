@@ -301,11 +301,9 @@ remove_line_from_file "${HOME}/.profile" 'if command -v go >/dev/null 2>&1; then
 ensure_line_in_file "${HOME}/.bashrc" 'export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"'
 ensure_line_in_file "${HOME}/.bashrc" 'export PATH="$BUN_INSTALL/bin:$PATH"'
 ensure_line_in_file "${HOME}/.bashrc" 'export PATH="$HOME/.local/bin:$PATH"'
-ensure_line_in_file "${HOME}/.bashrc" 'export PATH="/workspace/.devcontainer/bin:$PATH"'
 ensure_line_in_file "${HOME}/.profile" 'export BUN_INSTALL="${BUN_INSTALL:-$HOME/.bun}"'
 ensure_line_in_file "${HOME}/.profile" 'export PATH="$BUN_INSTALL/bin:$PATH"'
 ensure_line_in_file "${HOME}/.profile" 'export PATH="$HOME/.local/bin:$PATH"'
-ensure_line_in_file "${HOME}/.profile" 'export PATH="/workspace/.devcontainer/bin:$PATH"'
 
 ensure_gopls
 ensure_scc
