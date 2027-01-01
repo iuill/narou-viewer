@@ -26,9 +26,7 @@
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/sshd:1": {}
   },
-  "mounts": [
-    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"
-  ],
+  "mounts": ["source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"],
   "forwardPorts": [5173, 8080, 24283],
   "postCreateCommand": "bash .devcontainer/scripts/install-bun-and-deps.sh",
   "postStartCommand": "(bash .devcontainer/scripts/configure-git-safe-directories.sh || true) && bash .devcontainer/scripts/ensure-docker-socket-proxy.sh && (bash .devcontainer/scripts/ensure-ssh-logfile.sh || true) && (bash .devcontainer/scripts/ensure-copilot-skills-links.sh || true)",
