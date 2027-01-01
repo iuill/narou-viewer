@@ -49,18 +49,18 @@ gh pr merge "$pr_url" --squash --match-head-commit "$head_sha"
 
 ## 3. base branch を最新化
 
-現在地が削除予定の worktree 内なら、先にメイン worktree へ移動し、以降の操作は削除対象の外から行う。削除対象では branch を切り替えない。
+Dev Container では一覧取得から後処理まで `/workspaces/...` 側で実行する（`/workspace` 経由では隣のディレクトリを特定できない）。現在地が削除予定の worktree 内なら、先にメイン worktree へ移動し、以降の操作は削除対象の外から行う。削除対象では branch を切り替えない。
 
-base branch が現在の clean worktree で切り替え可能な場合は、次を実行する。
+まず remote-tracking ref を更新する。
 
 ```bash
 git fetch --no-prune --no-tags "$validated_base_fetch_url" \
   "+refs/heads/$base_branch:refs/remotes/$base_remote/$base_branch"
-git switch "$base_branch"
-git merge --ff-only "refs/remotes/$base_remote/$base_branch"
 ```
 
-- base branch が別 worktree で checkout 済みなら、その worktree が clean な場合だけそこで `git merge --ff-only` する。dirty または利用中なら勝手に変更せず報告する。
+- base branch が checkout 済みなら、その worktree が clean かつ別作業で使用中でない場合だけ、そこで `git merge --ff-only "refs/remotes/$base_remote/$base_branch"` を実行する。それ以外は同期を止めて報告する。
+- base branch が未使用で、現在の clean なメイン worktree が対象 PR の head branch なら、`git switch "$base_branch"` 後に同じ fast-forward を行う。
+- それ以外で base branch が未使用なら、現在の checkout を維持し、`git fetch --no-prune --no-tags "$validated_base_fetch_url" "refs/heads/$base_branch:refs/heads/$base_branch"` で local branch を更新する。拒否されたら強制更新せず後処理を止める。
 - `git rev-parse "refs/heads/$base_branch"` と `git rev-parse "refs/remotes/$base_remote/$base_branch"` が一致することを確認する。
 - `git merge-base --is-ancestor "$squash_commit_sha" "refs/remotes/$base_remote/$base_branch"` が成功することを確認する。
 
@@ -86,9 +86,10 @@ git update-ref -d \
 
 ### 使い捨て worktree の削除
 
-1. 手順 1 の branch 削除条件を満たし、base 同期が成功したら、`git worktree list --porcelain` の先頭にあるメイン worktree を基準に、隣の `../worktrees/`（例 `/workspaces/worktrees/`）を特定する。
-2. 削除直前に、登録済みの linked worktree の実パスがこのディレクトリ配下にあり、branch が `refs/heads/$head_branch`、HEAD が記録済み PR head SHA と一致することを確認する。メイン worktree、別の作業や Dev Container で使用中のもの、locked のもの、判定できないものは残す。
-3. `git -C "$worktree_path" status --porcelain --untracked-files=all` が成功し出力が空なら、追加確認なしで `git worktree remove -- "$worktree_path"` を実行する。失敗時は強制削除や直接のディレクトリ削除をせず、理由を報告する。
+1. 「1. merge 前確認」の 8〜10 の branch 削除条件を満たし、base 同期が成功したら、`git worktree list --porcelain` の先頭にあるメイン worktree を基準に、隣の `../worktrees/`（例 `/workspaces/worktrees/`）を特定する。
+2. 削除直前に、登録済みの linked worktree の実パスがこのディレクトリ配下にあり、branch が `refs/heads/$head_branch`、HEAD が記録済み PR head SHA と一致することを確認する。メイン worktree、別の作業や Dev Container で使用中のもの、保持用に `git worktree lock` されたもの、判定できないものは残す。
+3. `git -C "$worktree_path" status --porcelain --untracked-files=all` が失敗するか出力があれば削除せず報告する。成功して出力が空なら `git -C "$worktree_path" status --ignored --short --untracked-files=normal` で無視対象を確認する。`.env` や `data/` 内の保存データなど再生成できないものがある場合や、確認できない場合は削除せず報告する。
+4. 無視対象がないか、`node_modules/` や `dist/` など再生成できるものだけなら、追加確認なしで `git worktree remove -- "$worktree_path"` を実行する。失敗時は強制削除や直接のディレクトリ削除をせず、理由を報告する。
 
 ### local branch の削除
 
